@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-124
+  title: "The freeploy.io landing page — Coolify in TypeScript, free forever — with Freeploy's privacy policy and terms, on its own Worker with freeploy.io and www attached in prod"
+spec:
+  goal: A new component apps/landing (cloudflare-workers-assets-turbo, Worker freeploy-landing-{env}) serves a static landing page that says Freeploy is Coolify converted to TypeScript, free forever, works exactly like Coolify with every feature, and deploys every service Coolify supports (its 359 one-click templates); it links the console (app.freeploy.io), github.com/pullely/freeploy and openproduct.live/freeploy, and publishes /privacy/ and /terms/ for Sourceplane Technologies Private Limited, which the Google OAuth consent screen links to. infra/terraform/cloudflare-domain attaches LANDING_CUSTOM_DOMAINS (prod freeploy.io,www.freeploy.io; empty elsewhere) to the prod Worker, and the Worker redirects www to the apex.
+  affects:
+    - apps/landing/**
+    - infra/terraform/cloudflare-domain/**
+    - intent.yaml
+    - pnpm-lock.yaml
+    - tasks/**
+  doneWhen:
+    - apps/landing/test/pages.test.mjs holds the free-forever and Coolify claims, the GitHub, openproduct.live and console links, and the company name on both legal pages
+    - after the merge deploys, https://freeploy.io/ serves the landing page, https://www.freeploy.io/ redirects to it, and https://freeploy.io/privacy/ and /terms/ answer 200
+  gates: []

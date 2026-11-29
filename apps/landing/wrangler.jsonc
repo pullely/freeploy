@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The freeploy.io landing page: static files from dist/, with a small Worker
+  // in front that sends www.freeploy.io to the apex. The deploy names the
+  // Worker per environment (freeploy-landing-{dev,stage,prod});
+  // infra/terraform/cloudflare-domain attaches freeploy.io and www.freeploy.io
+  // to the prod one.
+  "name": "freeploy-landing",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-05-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
