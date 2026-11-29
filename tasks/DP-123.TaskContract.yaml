@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-123
+  title: "DP3: identity-worker reads its OAuth client ids and callback base from orun secrets — the Freeploy GitHub apps replace the shared baseline apps without a code change"
+spec:
+  goal: The GitHub client ids committed in identity-worker's wrangler template (Ov23liKBsj…, Ov23lilp2a…) are the shared sourceplane-saas baseline apps, not Freeploy's. GITHUB_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_ID and OAUTH_REDIRECT_BASE_URL leave the stage and prod vars and join identity-worker's optionalSecretEnv and runtimeSecrets, so the secrets-live step pushes them from orun secrets (already set per environment to the freeploy org's own GitHub apps, the Google client and https://api(-stage).freeploy.io) right after deploy. Local and dev keep their placeholders.
+  affects:
+    - apps/identity-worker/**
+    - tasks/**
+  doneWhen:
+    - apps/identity-worker/wrangler.template.jsonc declares no GITHUB_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_ID or OAUTH_REDIRECT_BASE_URL for stage or prod, and component.yaml lists the three in optionalSecretEnv and runtimeSecrets
+    - after the merge deploys, GET https://api-stage.freeploy.io/v1/auth/oauth/providers and https://api.freeploy.io/v1/auth/oauth/providers list github and google, and each startUrl redirects to the provider with the freeploy client id and the freeploy.io callback
+  gates: []

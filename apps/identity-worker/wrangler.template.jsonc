@@ -11,13 +11,15 @@
   // so the ceiling is never the thing that blocks a deploy.
   "minify": true,
   // OAuth (B1) configuration:
-  //   - Non-secret vars are declared per-env below. Replace the empty
-  //     {GITHUB,GOOGLE}_OAUTH_CLIENT_ID placeholders with the client id of the
-  //     OAuth app registered for that provider + environment.
-  //   - Secrets are NEVER stored here. Set them with:
-  //       wrangler secret put GITHUB_OAUTH_CLIENT_SECRET --env <env>
-  //       wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET --env <env>
-  //       wrangler secret put OAUTH_STATE_SECRET         --env <env>
+  //   - stage and prod read their whole OAuth configuration from orun
+  //     secrets (component.yaml optionalSecretEnv / runtimeSecrets, pushed by
+  //     the secrets-live step after deploy): GITHUB_OAUTH_CLIENT_ID,
+  //     GOOGLE_OAUTH_CLIENT_ID, OAUTH_REDIRECT_BASE_URL and the
+  //     *_CLIENT_SECRET / OAUTH_STATE_SECRET values. Set them with
+  //       orun secrets set <NAME> --workspace ws_65T3WPCP --env <env>
+  //     and never declare those names as vars for stage or prod: a var and a
+  //     secret cannot share a binding name.
+  //   - local and dev keep their placeholders here.
   //   - Each OAuth app's authorized redirect/callback URL must be:
   //       {OAUTH_REDIRECT_BASE_URL}/v1/auth/oauth/{github|google}/callback
   "vars": {
@@ -48,9 +50,6 @@
         "REQUIRE_EMAIL_VERIFICATION": "false",
         "ENVIRONMENT": "stage",
         "DEBUG_DELIVERY": "true",
-        "GITHUB_OAUTH_CLIENT_ID": "Ov23liKBsjAqJJsmBavV",
-        "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
-        "OAUTH_REDIRECT_BASE_URL": "https://api-stage.freeploy.io",
         "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.freeploy.io,https://freeploy-deploy-web-stage.nexo-7be.workers.dev,https://freeploy-web-console-next-stage.nexo-7be.workers.dev",
         "SOLO_MODE": "true"
       },
@@ -82,9 +81,6 @@
         "REQUIRE_EMAIL_VERIFICATION": "false",
         "ENVIRONMENT": "prod",
         "DEBUG_DELIVERY": "false",
-        "GITHUB_OAUTH_CLIENT_ID": "Ov23lilp2aoyeBDVU8Vc",
-        "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
-        "OAUTH_REDIRECT_BASE_URL": "https://api.freeploy.io",
         "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://app.freeploy.io,https://freeploy-deploy-web-prod.nexo-7be.workers.dev,https://freeploy-web-console-next-prod.nexo-7be.workers.dev",
         "SOLO_MODE": "true"
       },
