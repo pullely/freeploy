@@ -3,7 +3,7 @@ kind: Component
 
 metadata:
   name: cloudflare-domain
-  description: Adopts the freeploy.io Cloudflare zone and attaches the Freeploy console (deploy-web) and API (api-edge) custom domains to each environment's Workers
+  description: Adopts the freeploy.io Cloudflare zone and attaches the Freeploy console (deploy-web), API (api-edge) and landing page (landing) custom domains to each environment's Workers
   labels:
     domain: infra
     scope: dns-and-custom-domains
@@ -58,6 +58,7 @@ spec:
   dependsOn:
     - component: deploy-web
     - component: api-edge
+    - component: landing
 
   # Unparked (DP-120): freeploy.io is delegated to Cloudflare (curt/jule
   # .ns.cloudflare.com) and the zone is in the account, so the zone lookup

@@ -1,0 +1,54 @@
+apiVersion: sourceplane.io/v1
+kind: Component
+metadata:
+  name: landing
+  description: The freeploy.io landing page — Coolify in TypeScript, free forever — with Freeploy's privacy policy and terms (static files on Workers Static Assets)
+spec:
+  docs:
+    overview: docs/overview.md
+    pages:
+      - { path: docs/architecture.md, role: architecture }
+      - { path: docs/runbook.md, role: runbook }
+  type: cloudflare-workers-assets-turbo
+  lifecycle: production
+  owner: platform
+  domain: starter-ui
+  path: apps/landing
+  subscribe:
+    environments:
+      - name: dev
+        profile: verify
+      - name: stage
+        profile: verify
+        profileRules:
+          - profile: deploy
+            when:
+              triggerRef: github-push-main
+      - name: prod
+        profile: verify
+        profileRules:
+          - profile: deploy
+            when:
+              triggerRef: github-push-main
+  parameters:
+    nodeVersion: "22"
+    pnpmVersion: "10.12.1"
+    workspaceDir: ../..
+    appDir: .
+    turboFilter: "@saas/landing"
+    wranglerConfig: wrangler.jsonc
+    workerEntrypoint: worker/index.ts
+    assetsDir: dist
+    # freeploy-landing-{dev,stage,prod}; infra/terraform/cloudflare-domain
+    # attaches freeploy.io and www.freeploy.io to the prod Worker.
+    workerName: freeploy-landing
+    environmentAwareWorkerName: true
+    workersDevSubdomain: nexo-7be
+    installCommand: pnpm install --frozen-lockfile
+    buildCommand: pnpm exec turbo run build --filter=@saas/landing
+    smokeCommand: "for i in $(seq 1 12); do html=$(curl -sfL \"${DEPLOYED_URL}/\") && break; sleep 5; done; echo \"${html}\" | grep -q 'Free forever' && privacy=$(curl -sfL \"${DEPLOYED_URL}/privacy/\") && echo \"${privacy}\" | grep -q 'Privacy Policy'"
+  labels:
+    team: platform
+    layer: delivery
+    surface: landing
+    runtime: cloudflare

@@ -132,6 +132,21 @@ variable "apiWorkerNamePrefix" {
   description = "Worker name prefix for api-edge; the environment is appended."
 }
 
+# The landing page's hostnames (apps/landing), comma separated, attached to
+# the landing Worker exactly as the console and API domains are. prod:
+# "freeploy.io,www.freeploy.io"; empty (stage, dev) attaches nothing.
+variable "LANDING_CUSTOM_DOMAINS" {
+  type        = string
+  default     = ""
+  description = "Comma-separated custom domains for the landing page Worker, from LANDING_CUSTOM_DOMAINS via TF_VAR. Empty = not attached."
+}
+
+variable "landingWorkerNamePrefix" {
+  type        = string
+  default     = "freeploy-landing"
+  description = "Worker name prefix for the landing page; the environment is appended."
+}
+
 # --- Locals ---
 
 locals {
@@ -142,6 +157,9 @@ locals {
   api_custom_domain     = var.API_CUSTOM_DOMAIN
   api_worker_name       = "${var.apiWorkerNamePrefix}-${var.environment}"
   has_api_custom_domain = local.api_custom_domain != ""
+
+  landing_custom_domains = toset([for d in split(",", var.LANDING_CUSTOM_DOMAINS) : trimspace(d) if trimspace(d) != ""])
+  landing_worker_name    = "${var.landingWorkerNamePrefix}-${var.environment}"
 }
 
 # --- Zone lookup (existing mode) ---
@@ -245,4 +263,14 @@ output "api_worker_name" {
 output "api_worker_custom_domain_id" {
   description = "ID of the api-edge worker custom domain (if configured)"
   value       = local.has_api_custom_domain ? cloudflare_workers_domain.api[0].id : "not_configured"
+}
+
+resource "cloudflare_workers_domain" "landing" {
+  for_each = local.landing_custom_domains
+
+  account_id  = var.cloudflare_account_id
+  zone_id     = local.zone_id
+  hostname    = each.value
+  service     = local.landing_worker_name
+  environment = "production"
 }

@@ -156,6 +156,7 @@ environments:
         repo: freeploy
         CONSOLE_CUSTOM_DOMAIN: ""
         API_CUSTOM_DOMAIN: ""
+        LANDING_CUSTOM_DOMAINS: ""
     policies:
       requireApproval: "false"
     env:
@@ -186,6 +187,7 @@ environments:
         repo: freeploy
         CONSOLE_CUSTOM_DOMAIN: stage.freeploy.io
         API_CUSTOM_DOMAIN: api-stage.freeploy.io
+        LANDING_CUSTOM_DOMAINS: ""
     policies:
       requireApproval: "false"
     env:
@@ -219,6 +221,7 @@ environments:
         repo: freeploy
         CONSOLE_CUSTOM_DOMAIN: app.freeploy.io
         API_CUSTOM_DOMAIN: api.freeploy.io
+        LANDING_CUSTOM_DOMAINS: "freeploy.io,www.freeploy.io"
     policies:
       requireApproval: "false"
     env:
