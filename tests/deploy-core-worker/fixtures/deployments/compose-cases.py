@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Writes the DP-136 Docker Compose runs into cases.json (replacing any earlier ones): a Compose application from a
 public repository, its file read from the repository on the server (Application::loadComposeFile), parsed, built and
-started with `docker compose up -d`. The cases are data: Coolify's PHP decides every expectation.
+started with `docker compose up -d`. DP-138: also from a private repository, through a GitHub App (the installation token
+in the URL the server reads) and with a deploy key (written to a file on the server, removed when the script exits).
+The cases are data: Coolify's PHP decides every expectation.
 Usage: python3 compose-cases.py cases.json"""
-import json, sys
+import json, os, sys
 
 path = sys.argv[1]
 doc = json.load(open(path))
@@ -136,6 +138,55 @@ runs = [
         'responses': [{'match': "git ls-remote -- 'https", 'errorOutput': "remote: Repository not found.\nfatal: repository 'https://github.com/coollabsio/coolify-examples/' not found\n", 'exitCode': 128}, LS],
     },
 ]
+
+# ── DP-138: a private repository ──
+# Test keys only (the App's is ../sources' RSA test key; the deploy key private-cases.py's throwaway ed25519 key).
+here = os.path.dirname(os.path.abspath(__file__))
+APP_KEY = next(f['args']['privateKey'] for f in json.load(open(os.path.join(here, '../sources/cases.json')))['functions'] if f['id'] == 'jwt.pkcs1')
+DEPLOY_KEY = """-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz
+c2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA
+AIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b
+FLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/
+pFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF
+-----END OPENSSH PRIVATE KEY-----"""
+GITHUB_APP = {'name': 'freeploy-test', 'organization': 'acme', 'api_url': 'https://api.github.com', 'html_url': 'https://github.com', 'custom_user': 'git', 'custom_port': 22,
+              'app_id': 4242, 'installation_id': 777, 'is_public': False, 'privateKey': APP_KEY}
+TOKEN = {'match': r'^POST https://api\.github\.com/app/installations/777/access_tokens$', 'status': 201, 'body': {'token': 'ghs_TestInstallationToken0123456789'}}
+REPO = {'match': r'^GET https://api\.github\.com/repos/acme/private-compose$', 'body': {'id': 987655, 'full_name': 'acme/private-compose'}}
+PINNED = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c'
+KNOWN = 'git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+NOT_THERE = {'match': 'clone --quiet', 'errorOutput': "ERROR: Repository not found.\nfatal: repository 'acme/private-compose' does not exist\n", 'exitCode': 128}
+
+GH = dict(BASE, git_repository='acme/private-compose')
+DK = dict(BASE, git_repository='git@github.com:acme/private-compose.git', source_id=None, source_type=None)
+private = [
+    ('ghapp.first', 'a Compose application from a private repository through a GitHub App: the token in the URL the server reads', GH, None, [LS, read(BUILT)]),
+    ('ghapp.pinned', 'a GitHub App and a pinned commit: fetched with the token\'s -c options', dict(GH, git_commit_sha=PINNED), None, [LS, read(IMAGES)]),
+    ('ghapp.no-submodules', 'a GitHub App without submodules or a shallow clone', GH, {'is_git_submodules_enabled': False, 'is_git_shallow_clone_enabled': False}, [LS, read(IMAGES)]),
+    ('ghapp.no-repository', 'the server cannot read the repository with the token', GH, None, [{'match': "git ls-remote -- 'https://x-access-token", 'errorOutput': "remote: Repository not found.\nfatal: repository 'https://github.com/acme/private-compose/' not found\n", 'exitCode': 128}, LS]),
+    ('ghapp.not-there', 'the clone on the server says the repository does not exist', GH, None, [LS, NOT_THERE]),
+    ('deploykey.first', 'a Compose application from a private repository with a deploy key: the key written on the server and removed', DK, None, [LS, read(BUILT)]),
+    ('deploykey.pinned', 'a deploy key and a pinned commit', dict(DK, git_commit_sha=PINNED), None, [LS, read(IMAGES)]),
+    ('deploykey.ssh-port', 'a deploy key and an ssh:// URL with its own port', dict(DK, git_repository='ssh://git@git.example.com:2222/acme/private-compose.git'), None, [LS, read(IMAGES)]),
+    ('deploykey.known-hosts', 'a deploy key and a host key the application saved', dict(DK, git_repository='git@git.example.com:acme/private-compose.git', git_ssh_known_hosts=KNOWN), {'is_git_submodules_enabled': False}, [LS, read(IMAGES)]),
+    ('deploykey.not-there', 'the deploy key has no access: the repository does not exist for it', DK, None, [LS, NOT_THERE]),
+    ('deploykey.no-repository', 'the server cannot read the repository with the deploy key', DK, None, [{'match': "ls-remote -- 'git@github.com", 'errorOutput': 'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n', 'exitCode': 128}, LS]),
+]
+for suffix, about, app, settings, responses in private:
+    c = {'id': 'dockercompose.' + suffix, 'about': about, 'application': {k: v for k, v in app.items() if v is not None or k not in ('source_id', 'source_type')}, 'responses': responses}
+    if app.get('source_id', 0) is None:
+        c['application']['source_id'] = None
+        c['application']['source_type'] = None
+    if settings:
+        c['settings'] = settings
+    if suffix.startswith('ghapp.'):
+        c['githubApp'] = GITHUB_APP
+        c['github'] = [TOKEN, REPO]
+    else:
+        c['deployKey'] = DEPLOY_KEY
+    runs.append(c)
+
 doc['runs'].extend(runs)
 json.dump(doc, open(path, 'w'), indent=2, ensure_ascii=False)
 open(path, 'a').write('\n')

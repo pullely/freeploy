@@ -134,7 +134,7 @@ export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secr
  * DP-72: what a private repository is cloned with — the application's GitHub App (its row and its private key,
  * decrypted; the installation token is asked of GitHub at deploy time), and its deploy key (decrypted).
  */
-async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId">> {
+export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId">> {
   const keyCipher = columnCipher(tx, orgId, secret, "private_keys.private_key");
   let githubApp: DeploymentContext["githubApp"] = null;
   if (build.source_type === GITHUB_APP_MORPH_CLASS && build.source_id !== null && String(build.source_id) !== String(PUBLIC_GITHUB_SOURCE.id)) {

@@ -6,9 +6,9 @@
 // generate_buildtime_environment_variables and generate_runtime_environment_variables for a Compose application,
 // modify_dockerfiles_for_compose, resolveComposeDockerfilePath, composeBuildContextOutsideRepository,
 // ensure_compose_build_contexts_inside_repository, composeArgInjectionSkippedMessage), app/Models/Application.php
-// (composeFileReadCommands, composeFileSubmoduleCommand, serverCheckout, gitFailureReason, the parts of
-// generateGitImportCommands, setGitImportSettings and generateGitLsRemoteCommands a public repository uses on the
-// server), bootstrap/helpers/parsers.php (composeEnvFileEntries, composeEnvFileEntryPath, isCoolifyComposeEnvFile,
+// (composeFileReadCommands, composeFileSubmoduleCommand, serverCheckout, serverGitSshSetupPrefix, gitSshKeySetupCommands,
+// gitFailureReason, the parts of generateGitImportCommands, setGitImportSettings and generateGitLsRemoteCommands a
+// public repository, a GitHub App and a deploy key use on the server), bootstrap/helpers/parsers.php (composeEnvFileEntries, composeEnvFileEntryPath, isCoolifyComposeEnvFile,
 // composeEnvFileProjectPath), bootstrap/helpers/docker.php (composeProjectMountsCommand,
 // composeContainersWithRemovedVolumes, composeServiceVolumeTargets) and bootstrap/helpers/shared.php
 // (dockerComposeEnvironmentVariableShouldBeUnset, extractHardcodedEnvironmentVariables) (Apache-2.0), modified.
@@ -30,7 +30,9 @@ import { extractDockerComposeEnvironmentVariableReferences, extractDockerCompose
 import { isValidEnvironmentVariableKey } from "../environment-variables/validation.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 import { buildtimeVariables, escapeBashDoubleQuoted, rawValue, resolvedValue, usesRemoteSecretReferences, validatedBuildtimeKey } from "./build.js";
-import { escapeshellarg, phpTrim } from "./php.js";
+import { gitSshCommand } from "./build.js";
+import { gitKnownHostsFile, gitSshConfigFile, gitSshSetupCommand } from "./git-ssh.js";
+import { base64Encode, escapeshellarg, phpTrim } from "./php.js";
 import { escapeBashEnvValue, escapeComposeEnvFileValue, hostsFromFqdn, runtimeEnvironmentAssignment, type RuntimeVariable } from "./runtime-env.js";
 
 export const BUILD_FINGERPRINT_LABEL = "coolify.build-fingerprint";
@@ -52,47 +54,88 @@ export interface ServerCheckoutInput {
   dockerComposeLocation: string;
   isShallowCloneEnabled: boolean;
   isSubmodulesEnabled: boolean;
+  /**
+   * DP-138, a GitHub App: its `-c url.….insteadOf` options, which send the installation token to submodules on the
+   * same host too (the token is also in `repositoryUrl`, `scheme://x-access-token:<token>@host/<owner/repo>`).
+   */
+  gitConfigOptions?: string;
+  /** DP-138, a deploy key: the key (decrypted), the repository's SSH port, and the application's saved SSH host keys. */
+  deployKey?: { privateKey: string; port: string | number | null; knownHosts: string | null };
 }
 
-/** generateGitLsRemoteCommands(exec_in_docker: false) of a public repository: can the server read it. */
-export function serverLsRemoteCommand(repositoryUrl: string): string {
-  return `git ls-remote -- ${escapeshellarg(repositoryUrl)}`;
+/** The deploy key's file on the server: Coolify's customSshKeyLocation. */
+const deployKeyFile = (uuid: string): string => `/root/.ssh/id_rsa_coolify_${uuid}`;
+
+/**
+ * serverGitSshSetupPrefix(): the SSH client setup git on the server needs for a deploy key, its files removed when
+ * the script exits. A public repository over HTTPS and a GitHub App (a token over HTTPS) get none.
+ */
+function serverGitSshSetupPrefix(input: ServerCheckoutInput): string {
+  if (!input.deployKey) return "";
+  return `trap 'rm -f ${gitSshConfigFile(input.uuid)} ${gitKnownHostsFile(input.uuid)}' EXIT && ${gitSshSetupCommand(input.uuid, input.deployKey.knownHosts, true)} && `;
 }
 
-const gitSshCommandFor = (uuid: string): string => `ssh -F /root/.ssh/coolify_git_${uuid}.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR`;
+/** gitSshKeySetupCommands(exec_in_docker: false): the key written to a file of its own, removed when the script exits. */
+function serverDeployKeyCommands(input: ServerCheckoutInput): string[] {
+  const key = deployKeyFile(input.uuid);
+  return [`trap 'rm -f ${key} ${gitSshConfigFile(input.uuid)} ${gitKnownHostsFile(input.uuid)}' EXIT`, "mkdir -p /root/.ssh", `echo '${base64Encode(input.deployKey?.privateKey ?? "")}' | base64 -d | tee ${key} > /dev/null`, `chmod 600 ${key}`];
+}
+
+/** The deploy key's GIT_SSH_COMMAND (gitSshCommand() with the key and the repository's port). */
+const deployKeySshCommand = (input: ServerCheckoutInput): string => gitSshCommand(input.uuid, input.deployKey?.port ?? null, deployKeyFile(input.uuid));
+
+/**
+ * getGitRemoteStatus()'s command, generateGitLsRemoteCommands(exec_in_docker: false): can the server read the repository.
+ * A GitHub App's URL carries the token; a deploy key is written first and given to ssh.
+ */
+export function serverLsRemoteCommand(input: ServerCheckoutInput): string {
+  if (!input.deployKey) return `git ls-remote -- ${escapeshellarg(input.repositoryUrl)}`;
+  return `${serverGitSshSetupPrefix(input)}${[...serverDeployKeyCommands(input), `GIT_SSH_COMMAND="${deployKeySshCommand(input)}" git ls-remote -- ${escapeshellarg(input.repositoryUrl)}`].join(" && ")}`;
+}
+
+/** The git command of the later steps, with the clone's credentials (serverCheckout()'s `git`). */
+function credentialedGit(input: ServerCheckoutInput): string {
+  if (input.deployKey) return `GIT_SSH_COMMAND="${deployKeySshCommand(input)}" git`;
+  return input.gitConfigOptions ? `git ${input.gitConfigOptions}` : "git";
+}
 
 /** serverCheckout(): the clone without a checkout into /tmp/<uuid>/checkout, its progress on stderr. */
 function serverCheckoutCommand(input: ServerCheckoutInput, checkoutDir: string): string {
   const depth = input.isShallowCloneEnabled ? " --depth=1" : "";
   const submodules = input.isSubmodulesEnabled ? ` --recurse-submodules${input.isShallowCloneEnabled ? " --shallow-submodules" : ""}` : "";
   const baseDir = escapeshellarg(checkoutDir);
+  const git = input.gitConfigOptions ? `git ${input.gitConfigOptions}` : "git";
+  // A deploy key's clone carries its GIT_SSH_COMMAND in front; the later git commands get it from setGitImportSettings().
+  const keySsh = input.deployKey ? `GIT_SSH_COMMAND="${deployKeySshCommand(input)}"` : null;
   // setGitImportSettings(onlyCheckout: true): no LFS objects, no submodule update.
-  let clone = `export GIT_LFS_SKIP_SMUDGE=1 && git clone${depth}${submodules} --no-checkout -b ${escapeshellarg(input.branch)} -- ${escapeshellarg(input.repositoryUrl)} ${baseDir}`;
+  let clone = `export GIT_LFS_SKIP_SMUDGE=1 && ${keySsh ? `${keySsh} ` : ""}${git} clone${depth}${submodules} --no-checkout -b ${escapeshellarg(input.branch)} -- ${escapeshellarg(input.repositoryUrl)} ${baseDir}`;
   if (input.commit !== "HEAD") {
     const commit = escapeshellarg(input.commit);
-    const ssh = `GIT_SSH_COMMAND="${gitSshCommandFor(input.uuid)}"`;
+    const ssh = keySsh ?? `GIT_SSH_COMMAND="${gitSshCommand(input.uuid)}"`;
     if (input.isShallowCloneEnabled) {
-      const checkout = `git -c advice.detachedHead=false checkout ${commit} >/dev/null 2>&1`;
+      const checkout = `${git} -c advice.detachedHead=false checkout ${commit} >/dev/null 2>&1`;
       if (/^[0-9a-fA-F]{7,39}$/.test(input.commit)) {
         const refspec = escapeshellarg("+refs/heads/*:refs/remotes/origin/*");
-        clone += ` && cd ${baseDir} && echo 'Fetching the commit.' && ${ssh} git fetch --depth=1 origin ${refspec} && (${checkout} || (echo 'The commit is not a branch tip. Fetching the full history.' && ${ssh} git fetch --unshallow origin ${refspec} && ${checkout}))`;
+        clone += ` && cd ${baseDir} && echo 'Fetching the commit.' && ${ssh} ${git} fetch --depth=1 origin ${refspec} && (${checkout} || (echo 'The commit is not a branch tip. Fetching the full history.' && ${ssh} ${git} fetch --unshallow origin ${refspec} && ${checkout}))`;
       } else {
-        clone += ` && cd ${baseDir} && echo 'Fetching the commit.' && ${ssh} git fetch --depth=1 origin ${commit} && ${checkout}`;
+        clone += ` && cd ${baseDir} && echo 'Fetching the commit.' && ${ssh} ${git} fetch --depth=1 origin ${commit} && ${checkout}`;
       }
     } else {
-      clone += ` && cd ${baseDir} && ${ssh} git -c advice.detachedHead=false checkout ${commit} >/dev/null 2>&1`;
+      clone += ` && cd ${baseDir} && ${ssh} ${git} -c advice.detachedHead=false checkout ${commit} >/dev/null 2>&1`;
     }
   }
-  return `exec >&2 && ${clone.replace(" clone ", " clone --quiet ")}`;
+  const commands = input.deployKey ? [...serverDeployKeyCommands(input), clone] : [clone];
+  return `exec >&2 && ${serverGitSshSetupPrefix(input)}${commands.join(" && ").replaceAll(" clone ", " clone --quiet ")}`;
 }
 
 /** composeFileReadCommands(): clone on the server and print the Compose file from the Git objects. */
 export function composeFileReadCommands(input: ServerCheckoutInput): string[] {
   const checkoutDir = `/tmp/${input.uuid}/checkout`;
   const clone = serverCheckoutCommand(input, checkoutDir);
+  const git = credentialedGit(input);
   const composeFile = `${input.baseDirectory.replace(/\/+$/, "")}${input.dockerComposeLocation}`.replace(/^\/+/, "");
   const submodule = input.isSubmodulesEnabled
-    ? `cd ${escapeshellarg(checkoutDir)} && git read-tree HEAD && git ls-files -s | while read -r mode object stage path; do if [ "$mode" = 160000 ]; then case ${escapeshellarg(composeFile)} in "$path"/*) git submodule update --init --recursive${input.isShallowCloneEnabled ? " --depth=1" : ""} -- "$path" >/dev/null || exit 1 ;; esac; fi; done`
+    ? `cd ${escapeshellarg(checkoutDir)} && git read-tree HEAD && git ls-files -s | while read -r mode object stage path; do if [ "$mode" = 160000 ]; then case ${escapeshellarg(composeFile)} in "$path"/*) ${git} submodule update --init --recursive${input.isShallowCloneEnabled ? " --depth=1" : ""} -- "$path" >/dev/null || exit 1 ;; esac; fi; done`
     : null;
   const enterSubmodule =
     submodule === null
@@ -153,7 +196,7 @@ const brLines = (text: string): string => text.replace(/<br>/g, "\n");
  */
 export async function readComposeFile(instant: (commands: string[], throwError?: boolean) => Promise<string | null>, input: ServerCheckoutInput): Promise<string> {
   try {
-    await instant([serverLsRemoteCommand(input.repositoryUrl)]);
+    await instant([serverLsRemoteCommand(input)]);
   } catch (e) {
     throw new ComposeReadError(brLines(`Failed to read Git source. Please verify repository access and try again.${gitFailureReason(e instanceof Error ? e.message : String(e))}`));
   }
@@ -167,7 +210,10 @@ export async function readComposeFile(instant: (commands: string[], throwError?:
     const message = e instanceof Error ? e.message : String(e);
     if (message.includes("The Docker Compose file is a symbolic link.")) throw new ComposeReadError(`Docker Compose file at ${file} (branch: ${input.branch}) is a symbolic link. Freeploy reads only regular files from the repository. Commit the file itself instead of a link to it.`);
     if (message.includes("No such file")) throw new ComposeReadError(brLines(`Docker Compose file not found at: ${file} (branch: ${input.branch})<br><br>Check if you used the right extension (.yaml or .yml) in the compose file name.`));
-    if (message.includes("fatal: repository") && message.includes("does not exist")) throw new ComposeReadError("Repository does not exist. Please check your repository URL and try again.");
+    if (message.includes("fatal: repository") && message.includes("does not exist")) {
+      if (input.deployKey) throw new ComposeReadError("Your deploy key does not have access to the repository. Please check your deploy key and try again.");
+      throw new ComposeReadError("Repository does not exist. Please check your repository URL and try again.");
+    }
     if (message.includes("exceeds the 5 MiB size limit")) throw e;
     throw new ComposeReadError(brLines(`Failed to read the Docker Compose file from the repository.${gitFailureReason(message)}`));
   } finally {

@@ -281,9 +281,18 @@ describe("Deploy and Restart", () => {
     expect((await t.call("POST", `${APP}/deploy`, {})).status).toBe(201);
   });
 
+  it("DP-138: a Docker Compose application with a deploy key is queued", async () => {
+    const t = setup({ ssh: true });
+    t.store.application = { ...t.store.application, build_pack: "dockercompose" };
+    t.store.build = { ...t.store.build, private_key_id: 4, source_id: null, source_type: null };
+    expect((await t.call("POST", `${APP}/deploy`, {})).status).toBe(201);
+  });
+
   it.each([
-    // DP-136: a Docker Compose application from a public repository is queued (below); these are not ported.
-    ["a Docker Compose application from a private repository", { build_pack: "dockercompose" }, { private_key_id: 4 }, "Deploying a Docker Compose application from a private repository is not available yet: only public repositories can be deployed."],
+    // DP-136: a Docker Compose application from a public repository is queued (below), and DP-138 one with a deploy key or
+    // through a GitHub App; these are not ported.
+    ["a Docker Compose application from a GitLab App", { build_pack: "dockercompose" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
+    ["a Docker Compose application with HTTPS credentials", { build_pack: "dockercompose" }, { source_id: null, source_type: null, has_git_https_credentials: true }, "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed."],
     ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
     ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
     ["a Railpack application", { build_pack: "railpack" }, {}, "Deploying the railpack build pack is not available yet."],

@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-138
+  title: "Private repositories: deploy keys and the GitHub App, Docker Compose included"
+spec:
+  goal: "Applications from private Git repositories deploy as Coolify deploys them. A Dockerfile, Nixpacks or static application with a deploy key or through a GitHub App already did (DP-72, created by POST /api/v1/applications/private-deploy-key and /private-github-app); a Docker Compose application from a private repository, which DP-136 refused, now does too: Application::loadComposeFile() on the server through a GitHub App (the installation token in the URL and the -c url.insteadOf options of the clone) or with a deploy key (serverGitSshSetupPrefix(), gitSshSetupCommand(onServer: true), the key written to its own file and removed by the script's trap), in the deployment and in the LoadComposeFile application job. The key and the token are read, decrypted and minted inside the Workflow step that uses them and never stored in the log, the Workflow's parameters or a step's answer."
+  affects:
+    - apps/deploy-core-worker/src/deployments/compose-buildpack.ts
+    - apps/deploy-core-worker/src/deployments/git-ssh.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - tests/deploy-core-worker/fixtures/deployments/compose-cases.py
+    - tests/deploy-core-worker/fixtures/deployments/cases.json
+    - tests/deploy-core-worker/fixtures/deployments/goldens.json
+    - tests/deploy-core-worker/fixtures/deployments/README.md
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts passes: the eleven new dockercompose.ghapp.* and dockercompose.deploykey.* runs emitted by Coolify's own ApplicationDeploymentJob replay process by process and log entry by entry, whole and one step at a time"
+    - "tests/deploy-core-worker/src/deployments-workflow.test.ts passes: a Dockerfile application with a deploy key and one through a GitHub App, a Compose application with a deploy key and LoadComposeFile through a GitHub App are created through the API and run through the Workflow over a fake executor and a fake GitHub; neither the key nor the token is in the stored deployment row, the Workflow's parameters or any step's answer; a token GitHub refuses fails LoadComposeFile with Coolify's message"
+    - "without SSH_SESSION and DEPLOYMENT_WORKFLOW the API's instant deploy and Compose create answer 501 as before"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Dockerfile application and a Compose application from a private GitHub repository deploy with a deploy key and through a GitHub App"
+  gates: []

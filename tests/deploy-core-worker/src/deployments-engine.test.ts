@@ -322,9 +322,14 @@ describe("the engine, where no golden run reaches", () => {
   });
 
   it.each([
-    // DP-136: a Docker Compose application from a public repository is deployed (the dockercompose.* golden runs). Its
-    // failed() leaves the containers to Compose: nothing runs at all.
-    ["a Docker Compose application from a private repository", (run: RunCase): void => void (run.application.build_pack = "dockercompose"), "Deploying a Docker Compose application from a private repository is not available yet: only public repositories can be deployed.", 0],
+    // DP-136: a Docker Compose application from a public repository is deployed (the dockercompose.* golden runs), and
+    // DP-138 one through a GitHub App or with a deploy key. Its failed() leaves the containers to Compose: nothing runs.
+    [
+      "a Docker Compose application from a repository over SSH without a deploy key",
+      (run: RunCase): void => void Object.assign(run.application, { build_pack: "dockercompose", git_repository: "ssh://deploy@git.example.com/acme/app.git", source_id: null, source_type: null }),
+      "Deploying a Docker Compose application from a Git repository over SSH without a deploy key is not available yet: add a deploy key, or use the repository's HTTPS URL.",
+      0,
+    ],
     ["another build pack", (run: RunCase): void => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet.", 1],
     ["a non-root server", (run: RunCase): void => void (run.server.user = "deploy"), "Deploying to a server with a non-root user (deploy) is not available yet.", 1],
     ["a file storage with content", (run: RunCase): void => void run.fileStorages.push({ fs_path: "/data/x/app.conf", mount_path: "/etc/app.conf", content: "a=b" }), "Deploying an application with file storages is not available yet: their content is not written to the server.", 1],

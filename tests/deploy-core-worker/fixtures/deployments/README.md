@@ -1,4 +1,4 @@
-# Deployment goldens (DP-56, DP-61, DP-72)
+# Deployment goldens (DP-56, DP-61, DP-72, DP-136, DP-138)
 
 What Coolify's own PHP does when it deploys an application — a Docker image (DP-56), and the builds
 on the server: a Dockerfile in a public Git repository, a pasted Dockerfile, Nixpacks and a static
@@ -103,7 +103,12 @@ running application whose old containers go, build-time variables with ARG lines
 of the repository, a failing build, a missing file, a file Coolify refuses and a repository the server cannot read.
 For these runs `Str::random()` is counted (`Str::createRandomStringsUsing`), so the folder in `/tmp` the file is read
 in has the same name every time. The run records the variables the parser created (`build.createdVariables`), with
-the generated values the replay hands to the port. `src/deployments-engine.test.ts` replays them as every other run,
+the generated values the replay hands to the port. DP-138 adds `dockercompose.ghapp.*` and `dockercompose.deploykey.*`:
+the same application from a private repository, its file read on the server through a GitHub App (the installation
+token in the URL and in the `-c url.….insteadOf` options of the clone; a pinned commit, no submodules, a repository the
+server cannot read, one that does not exist) and with a deploy key (the SSH setup and the key written on the server and
+removed by the script's `trap`; a pinned commit, an `ssh://` URL with its port, a host key the application saved, a
+key without access, a repository the server cannot read). `src/deployments-engine.test.ts` replays them as every other run,
 with one difference: the value of the `coolify.build-fingerprint` label of a written Compose file is not compared,
 as Freeploy's fingerprint hashes other inputs than Coolify's configuration snapshot (see
 `apps/deploy-core-worker/src/deployments/compose-buildpack.ts`).
@@ -131,8 +136,8 @@ Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `ni
 application on one standalone Docker server reached as root is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, and one with a deploy key. No
-golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application from a private
-repository or with raw Compose, custom Compose commands, build secrets or `content:` files, a build
+golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
+Compose, custom Compose commands, build secrets or `content:` files, a build
 server, additional servers, a preview deployment, Docker Swarm, a non-root server user (`sudo`), a
 Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
 `preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the
