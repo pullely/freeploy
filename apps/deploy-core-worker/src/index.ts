@@ -7,6 +7,8 @@ import type { Env } from "./env.js";
 import { route } from "./router.js";
 
 export { SshSession } from "./ssh-session.js";
+// DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
+export { ServerInstallWorkflow } from "./servers/install-workflow.js";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

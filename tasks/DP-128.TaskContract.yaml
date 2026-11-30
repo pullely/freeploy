@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-128
+  title: "Install the prerequisites and Docker Engine during a validation (InstallPrerequisites, InstallDocker), as a Cloudflare Workflow"
+spec:
+  goal: With env.SSH_SESSION and env.SERVER_INSTALL_WORKFLOW bound (stage), the validation with installation (the page's Validate server; POST /api/v1/servers/{uuid}/validate with install) that finds the prerequisites or Docker Engine missing starts one ServerInstallWorkflow instance instead of answering 501, sets is_validating and answers at once. The Workflow runs Coolify's ValidateAndInstall / ValidateAndInstallServerJob loop — InstallPrerequisites or InstallDocker (Coolify's commands per OS byte for byte; daemon.json merged; the Docker restart; the coolify network; the server's CA certificate generated and written when missing; the default destination when missing), the job's 30-second wait, the validation again, at most three installations, then Coolify's "could not be installed" copy — each part one step, the installation one /exec batch with a 1200-second timeout. The installation's output is appended to validation_logs as it arrives and the page polls while is_validating holds. Without SERVER_INSTALL_WORKFLOW (prod) the install step answers its 501 unchanged.
+  affects:
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - packages/db/src/deploy/servers.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-web/src/pages/ServerShow.tsx
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/server-connection.test.ts passes with a fake ExecutorFetch behind a fake SSH_SESSION binding and a fake SERVER_INSTALL_WORKFLOW, covering the commands per OS (daemon.json's base64 equal to PHP's), the page and the API starting the Workflow, the loop over the fixture's rows (prerequisites then Docker, the CA certificate and the default destination, the output in validation_logs, the job's waits), giving up after three installations with the modal's and the job's copy, an installation that cannot run, and the 501 without the Workflow
+    - pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web, and tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, Validate server on a fresh test VM without Docker installs it, shows the output while it runs and ends with the server validated; prod still answers the 501s
+  gates: []

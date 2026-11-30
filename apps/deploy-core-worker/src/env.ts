@@ -11,6 +11,11 @@ export interface Env {
    * for the SSH executor (WAITING.md W3).
    */
   DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } }): Promise<unknown> };
+  /**
+   * The Workflow that installs the prerequisites and Docker Engine during a validation (servers/install-workflow.ts,
+   * DP-128). Bound on stage with SSH_SESSION; without it the installation answers 501.
+   */
+  SERVER_INSTALL_WORKFLOW?: { create(options: { id: string; params: import("./servers/install-sql.js").ServerInstallParams }): Promise<unknown> };
   /** The console's URL for links in notifications (base_url()); https://app.freeploy.io when unset (DP-67). */
   DEPLOY_CONSOLE_URL?: string;
   ENVIRONMENT: string;

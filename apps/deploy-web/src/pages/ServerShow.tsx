@@ -81,6 +81,14 @@ function ServerShowContent() {
   useEffect(() => {
     void load();
   }, [load]);
+  // DP-128: while an installation runs (is_validating), its output arrives in validation_logs: read the server again
+  // every three seconds until it ends (the form is locked meanwhile).
+  const validating = server?.isValidating === true;
+  useEffect(() => {
+    if (!validating) return;
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [validating, load]);
   // DP-118: what the cloud server form could not do yet after it stored the server (its validation over SSH).
   useEffect(() => {
     const notice = takeNotice();
@@ -124,9 +132,12 @@ function ServerShowContent() {
     setServer((s) => (s ? { ...s, serverRole: (r.data.serverRole as ServerInfo["serverRole"]) ?? s.serverRole } : s));
   }
 
-  /** ValidateAndInstall's chain, over the SSH executor (DP-126): its toasts, then the page again (validation logs, status). */
+  /**
+   * ValidateAndInstall's chain, over the SSH executor (DP-126): its toasts, then the page again (validation logs,
+   * status). When it started an installation (DP-128, `installing`), the page polls while it runs.
+   */
   async function validateServer() {
-    const r = await postJson<{ message?: string; info?: string }>(`${base}/validate`, {});
+    const r = await postJson<{ message?: string; info?: string; installing?: string }>(`${base}/validate`, {});
     if (!r.ok) notify.error(plainMessage(summarize(r.error.messages)));
     else {
       if (r.data.message) notify.success(r.data.message);

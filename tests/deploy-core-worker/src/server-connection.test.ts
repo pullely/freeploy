@@ -14,6 +14,8 @@ import { SERVER_SERVICE_MESSAGES } from "@deploy-core-worker/servers/service";
 import { SERVERS_API_MESSAGES } from "@deploy-core-worker/api-v1/servers";
 import { SERVER_UPDATE_MESSAGES } from "@deploy-core-worker/api-v1/servers-update";
 import { SERVER_VALIDATION_LIMITS, validationThrottledMessage } from "@deploy-core-worker/servers/validation-limit";
+import { installDockerCommands, installPrerequisitesCommands, runInstallJob, SERVER_INSTALL_MESSAGES, type InstallSteps } from "@deploy-core-worker/servers/install";
+import { sqlInstallJobOps, type ServerInstallParams } from "@deploy-core-worker/servers/install-sql";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -131,8 +133,9 @@ function binding(fetcher: ExecutorFetch): NonNullable<Env["SSH_SESSION"]> {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answering = (body: unknown) => ({ fetch: async () => json(body) }) as unknown as Fetcher;
 
-function envWith(server: Server | null, calls: Call[]): Env {
+function envWith(server: Server | null, calls: Call[], extra: Partial<Env> = {}): Env {
   return {
+    ...extra,
     ENVIRONMENT: "test",
     DEPLOY_ENCRYPTION_KEY: TEST_KEK,
     DEPLOY_CONSOLE_URL: "http://localhost",
@@ -161,9 +164,9 @@ const server = async (db: TransactionalSqlExecutor) => (await rows(db, "SELECT v
 const set = (db: TransactionalSqlExecutor, sql: string) => rows(db, sql);
 
 /** The console's handler on the fixture's rows, with the fake server (or, with null, without the binding). */
-function consoleOf(db: TransactionalSqlExecutor, fake: Server | null) {
+function consoleOf(db: TransactionalSqlExecutor, fake: Server | null, extra: Partial<Env> = {}) {
   const calls: Call[] = [];
-  const env = envWith(fake, calls);
+  const env = envWith(fake, calls, extra);
   const runner: ServerRunner = (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e)));
   const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Body }> => {
     const init: RequestInit = { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
@@ -174,9 +177,9 @@ function consoleOf(db: TransactionalSqlExecutor, fake: Server | null) {
 }
 
 /** The API's handler on the fixture's rows (a root token of the fixture's owner), with the fake server or without the binding. */
-function apiOf(db: TransactionalSqlExecutor, fake: Server | null) {
+function apiOf(db: TransactionalSqlExecutor, fake: Server | null, extra: Partial<Env> = {}) {
   const calls: Call[] = [];
-  const env = envWith(fake, calls);
+  const env = envWith(fake, calls, extra);
   const runners: Partial<ApiV1Runners> = {
     sql: (_e, _o, fn) => withOrg(db, ORG, fn),
     rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
@@ -639,6 +642,178 @@ describe("the SSH validation rate limit (Server::throttleValidation, DP-127)", (
       expect(await api.call("POST", `/servers/${SERVER}/validate`, {})).toEqual({ status: 501, body: { message: SERVER_SERVICE_MESSAGES.validateUnavailable } });
       expect(await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true })).toEqual({ status: 501, body: { message: SERVERS_API_MESSAGES.validateUnavailable } });
       expect(await counters(db)).toEqual([{ key: "team", attempts: 60 }]);
+    });
+  });
+});
+
+describe("installing the prerequisites and Docker Engine during a validation (DP-128)", () => {
+  /** InstallDocker's base64_encode() of its daemon.json literal, as PHP gives it. */
+  const DAEMON_B64 =
+    "ewogICAgICAgICAgICAibG9nLWRyaXZlciI6ICJqc29uLWZpbGUiLAogICAgICAgICAgICAibG9nLW9wdHMiOiB7CiAgICAgICAgICAgICAgIm1heC1zaXplIjogIjEwbSIsCiAgICAgICAgICAgICAgIm1heC1maWxlIjogIjMiCiAgICAgICAgICAgIH0KICAgICAgICAgIH0=";
+
+  /** A fake SERVER_INSTALL_WORKFLOW binding that records the instances it is asked to create. */
+  function workflow() {
+    const created: Array<{ id: string; params: ServerInstallParams }> = [];
+    return { created, binding: { create: async (o: { id: string; params: ServerInstallParams }) => void created.push(o) } as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]> };
+  }
+
+  /** The Workflow's steps run at once; its sleeps are recorded. */
+  function steps() {
+    const names: string[] = [];
+    const sleeps: number[] = [];
+    const s: InstallSteps = {
+      do: async (name, fn) => {
+        names.push(name);
+        return fn();
+      },
+      sleep: async (_name, seconds) => void sleeps.push(seconds),
+    };
+    return { s, names, sleeps };
+  }
+
+  /** The fake server, where an installation batch runs `onInstall` (it installs what the case says) and prints a few lines. */
+  function installing(server: Server, onInstall: (kind: "prerequisites" | "docker") => void, calls: Call[]): ExecutorFetch {
+    const inner = fakeExecutor(server, calls);
+    return async (path, init) => {
+      const commands = (JSON.parse(init.body) as { commands: string[] }).commands;
+      const kind = commands[0] === "echo 'Installing Prerequisites...'" ? "prerequisites" : commands[0] === "echo 'Installing Docker Engine...'" ? "docker" : null;
+      if (kind === null) return inner(path, init);
+      calls.push({ commands, hostKey: "", privateKey: "" });
+      onInstall(kind);
+      const events = [{ t: "hostkey", key: server.hostKey }, { t: "out", line: commands[0]!.slice(6, -1) }, { t: "out", line: "Reading package lists..." }, { t: "exit", code: 0 }];
+      return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    };
+  }
+
+  const opsEnv = (fetcher: ExecutorFetch) => ({ SSH_SESSION: binding(fetcher), DEPLOY_ENCRYPTION_KEY: TEST_KEK });
+
+  it("InstallPrerequisites' and InstallDocker's commands, per OS", () => {
+    expect(installPrerequisitesCommands("ubuntu debian raspbian pop")).toEqual([
+      "echo 'Installing Prerequisites...'",
+      "apt-get update -y",
+      "command -v curl >/dev/null || apt install -y curl",
+      "command -v wget >/dev/null || apt install -y wget",
+      "command -v git >/dev/null || apt install -y git",
+      "command -v jq >/dev/null || apt install -y jq",
+      "echo 'Prerequisites installed successfully.'",
+    ]);
+    expect(installPrerequisitesCommands("arch")).toEqual(["echo 'Installing Prerequisites for Arch Linux...'", "pacman -Syu --noconfirm --needed curl wget git jq", "echo 'Prerequisites installed successfully.'"]);
+    expect(installPrerequisitesCommands("alpine")[1]).toBe("sed -i '/^#.*\\/community/s/^#//' /etc/apk/repositories 2>/dev/null || true");
+    expect(installPrerequisitesCommands("centos fedora rhel ol rocky amzn almalinux")[1]).toBe("command -v curl >/dev/null || dnf install -y curl");
+    expect(() => installPrerequisitesCommands(false)).toThrow(SERVER_INSTALL_MESSAGES.prerequisitesOsUnsupported);
+    const debian = installDockerCommands("ubuntu debian raspbian pop", false);
+    expect(debian[0]).toBe("echo 'Installing Docker Engine...'");
+    expect(debian[1]).toMatch(/^curl -fsSL https:\/\/get\.docker\.com \| sh \|\| \(\. \/etc\/os-release && DOCKER_CODENAME=/);
+    expect(debian).toContain(`test ! -s /etc/docker/daemon.json && echo '${DAEMON_B64}' | base64 -d | tee /etc/docker/daemon.json > /dev/null`);
+    expect(debian).toContain("jq -s '.[0] * .[1]' /etc/docker/daemon.json.coolify /etc/docker/daemon.json | tee /etc/docker/daemon.json.appended > /dev/null");
+    expect(debian.slice(-4)).toEqual(["systemctl enable docker >/dev/null 2>&1 || true", "systemctl restart docker", expect.stringMatching(/^sh -c 'net='\\''coolify/), "echo 'Done!'"]);
+    const alpineSwarm = installDockerCommands("alpine", true);
+    expect(alpineSwarm[1]).toBe("apk update && apk add docker docker-cli-buildx docker-cli-compose && mkdir -p /etc/docker");
+    expect(alpineSwarm.slice(-3)).toEqual(["rc-update add docker default", "rc-service docker restart", "docker network create --attachable --driver overlay coolify-overlay >/dev/null 2>&1 || true"]);
+    expect(installDockerCommands("sles opensuse-leap opensuse-tumbleweed", false)[1]).toMatch(/zypper addrepo/);
+    expect(() => installDockerCommands(false, false)).toThrow(SERVER_INSTALL_MESSAGES.dockerOsUnsupported);
+  });
+
+  it("the page: missing prerequisites start the installation Workflow and the answer says so; is_validating holds", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.servers SET validation_logs = 'old' WHERE id = 1");
+      const wf = workflow();
+      const t = consoleOf(db, healthy({}, { "command -v jq": { exit: 1 } }), { SERVER_INSTALL_WORKFLOW: wf.binding });
+      const r = await t.call("POST", `${SERVER}/validate`);
+      expect([r.status, r.body.data]).toEqual([200, { message: SERVER_INSTALL_MESSAGES.installStarted("prerequisites"), installing: "prerequisites" }]);
+      expect(wf.created).toEqual([{ id: expect.stringMatching(/^install-s1parityserveruuid000001-\d+$/), params: { orgId: ORG, serverId: "1", flow: "page", step: "prerequisites", tries: 0 } }]);
+      expect(await server(db)).toMatchObject({ validation_logs: null, is_validating: true });
+      // Without installation the modal's copy, as before.
+      const noInstall = await t.call("POST", `${SERVER}/validate`, { install: false });
+      expect([noInstall.status, noInstall.body.error?.message]).toEqual([422, "Prerequisites (jq) are not installed. Please install them before continuing."]);
+      expect(wf.created).toHaveLength(1);
+    });
+  });
+
+  it("the API's validate with install: Docker missing starts the job's Workflow; 201 as Coolify answers", async () => {
+    await fixture.inCase(async (db) => {
+      const wf = workflow();
+      const api = apiOf(db, healthy({}, { "command -v docker": { exit: 1 } }), { SERVER_INSTALL_WORKFLOW: wf.binding });
+      expect(await api.call("POST", `/servers/${SERVER}/validate`, { install: true })).toEqual({ status: 201, body: { message: "Validation and installation started." } });
+      expect(wf.created.map((c) => c.params)).toEqual([{ orgId: ORG, serverId: "1", flow: "job", step: "docker", tries: 0 }]);
+      expect((await server(db)).is_validating).toBe(true);
+      // ValidateServer (without install) never installs.
+      expect((await api.call("POST", `/servers/${SERVER}/validate`, {})).status).toBe(201);
+      expect(wf.created).toHaveLength(1);
+    });
+  });
+
+  it("the Workflow: installs the prerequisites, then Docker (with the CA certificate and the default destination), then the validation passes", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "DELETE FROM deploy.ssl_certificates WHERE server_id = 1");
+      await set(db, "DELETE FROM deploy.standalone_dockers WHERE server_id = 1");
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = false WHERE server_id = 1");
+      await set(db, "UPDATE deploy.servers SET is_validating = true, validation_logs = NULL WHERE id = 1");
+      const fake = healthy({}, { "command -v jq": { exit: 1 }, "command -v docker": { exit: 1 }, "docker compose version": { exit: 127 } });
+      const calls: Call[] = [];
+      const installed: string[] = [];
+      const fetcher = installing(
+        fake,
+        (kind) => {
+          installed.push(kind);
+          if (kind === "prerequisites") fake.answers["command -v jq"] = { out: "/usr/bin/jq" };
+          else Object.assign(fake.answers, { "command -v docker": { out: "/usr/bin/docker" }, "docker compose version": { out: "Docker Compose version v2.29.7" } });
+        },
+        calls,
+      );
+      const run = steps();
+      const job: ServerInstallParams = { orgId: ORG, serverId: "1", flow: "job", step: "prerequisites", tries: 0 };
+      await runInstallJob(run.s, sqlInstallJobOps(db, opsEnv(fetcher), job), job);
+      expect(installed).toEqual(["prerequisites", "docker"]);
+      expect(run.names).toEqual(["install prerequisites 0", "validate 1", "install docker 1", "validate 2", "finish"]);
+      // The job validates again 30 seconds after each installation.
+      expect(run.sleeps).toEqual([30, 30]);
+      // The CA certificate's files were written before Docker was installed.
+      const dockerAt = calls.findIndex((c) => c.commands[0] === "echo 'Installing Docker Engine...'");
+      expect(calls.slice(0, dockerAt).some((c) => c.commands.some((cmd) => cmd.includes("/data/coolify/ssl")))).toBe(true);
+      expect(await rows(db, "SELECT common_name, is_ca_certificate FROM deploy.ssl_certificates WHERE server_id = 1")).toEqual([{ common_name: "Coolify CA Certificate", is_ca_certificate: true }]);
+      expect(await rows(db, "SELECT name, network FROM deploy.standalone_dockers WHERE server_id = 1")).toEqual([{ name: "freeploy", network: "coolify" }]);
+      expect(await settings(db)).toMatchObject({ is_reachable: true, is_usable: true, docker_version: "27.3.1" });
+      // The job keeps what the installations printed; is_validating ends with the loop.
+      const s = await server(db);
+      expect(s.is_validating).toBe(false);
+      expect(s.validation_logs).toBe("Installing Prerequisites...\nReading package lists...\nInstalling Docker Engine...\nReading package lists...\n");
+    });
+  });
+
+  it("the page's loop gives up after three installations, with the modal's copy", async () => {
+    await fixture.inCase(async (db) => {
+      const calls: Call[] = [];
+      const fetcher = installing(healthy({}, { "command -v git": { exit: 1 } }), () => undefined, calls);
+      const run = steps();
+      const job: ServerInstallParams = { orgId: ORG, serverId: "1", flow: "page", step: "prerequisites", tries: 0 };
+      await runInstallJob(run.s, sqlInstallJobOps(db, opsEnv(fetcher), job), job);
+      expect(run.names.filter((n) => n.startsWith("install"))).toEqual(["install prerequisites 0", "install prerequisites 1", "install prerequisites 2"]);
+      expect(run.sleeps).toEqual([]);
+      expect(await server(db)).toMatchObject({ is_validating: false, validation_logs: "Prerequisites (git) could not be installed. Please install them manually before continuing." });
+    });
+  });
+
+  it("the job's copy when it gives up; an installation that cannot run is saved as the job saves an error", async () => {
+    await fixture.inCase(async (db) => {
+      const fetcher = installing(healthy({}, { "command -v docker": { exit: 1 } }), () => undefined, []);
+      const job: ServerInstallParams = { orgId: ORG, serverId: "1", flow: "job", step: "docker", tries: 2 };
+      await runInstallJob(steps().s, sqlInstallJobOps(db, opsEnv(fetcher), job), job);
+      expect((await server(db)).validation_logs).toBe('Docker Engine could not be installed after 3 attempts. Please install Docker manually before continuing: <a target="_blank" class="underline" href="https://docs.docker.com/engine/install/#server">documentation</a>.');
+      const gentoo = installing(healthy({}, { "cat /etc/os-release": { out: "ID=gentoo" } }), () => undefined, []);
+      const run = steps();
+      const first: ServerInstallParams = { ...job, step: "prerequisites", tries: 0 };
+      await runInstallJob(run.s, sqlInstallJobOps(db, opsEnv(gentoo), first), first);
+      expect(run.names).toEqual(["install prerequisites 0", "failed 0"]);
+      expect(await server(db)).toMatchObject({ is_validating: false, validation_logs: "An error occurred during validation: " + SERVER_INSTALL_MESSAGES.prerequisitesOsUnsupported });
+    });
+  });
+
+  it("without the installation Workflow the install step still answers its 501", async () => {
+    await fixture.inCase(async (db) => {
+      const r = await consoleOf(db, healthy({}, { "command -v jq": { exit: 1 } })).call("POST", `${SERVER}/validate`);
+      expect([r.status, r.body.error?.message]).toEqual([501, SERVER_CONNECTION_MESSAGES.installUnavailable]);
+      expect((await server(db)).is_validating).toBe(false);
     });
   });
 });

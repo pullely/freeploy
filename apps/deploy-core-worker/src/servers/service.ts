@@ -57,7 +57,7 @@ export interface ServerContext {
  * What a step on the server answers: Coolify's dispatch('success') (with an info toast), or its
  * dispatch('error') as a ServerError. Returned, not thrown, so that what the step saved is kept.
  */
-export type ServerSshAnswer = { message: string; info?: string | null } | ServerError;
+export type ServerSshAnswer = { message: string; info?: string | null; installing?: string } | ServerError;
 
 /**
  * The server-wide shared variables the created hook adds to every server.
@@ -341,8 +341,8 @@ export async function serverPrivateKeys(ctx: ServerContext, uuid: string): Promi
 }
 
 /** A step's { ok, … } as a ServerSshAnswer. */
-const answerOf = (r: { ok: true; message: string; info?: string | null } | { ok: false; error: string; status?: number }): ServerSshAnswer =>
-  r.ok ? { message: r.message, info: r.info ?? null } : new ServerError(r.error, null, r.status ?? 422);
+const answerOf = (r: { ok: true; message: string; info?: string | null; install?: string } | { ok: false; error: string; status?: number }): ServerSshAnswer =>
+  r.ok ? { message: r.message, info: r.info ?? null, ...(r.install ? { installing: r.install } : {}) } : new ServerError(r.error, null, r.status ?? 422);
 
 /**
  * Server::throttleValidation($team_id, $ip) before a step that connects (DP-127): the 429 with Coolify's message when
