@@ -116,4 +116,4 @@ spec:
     surface: billing
     runtime: cloudflare
 # ci: re-trigger deploy (batch A — runner-starvation recovery 20260622T115650Z)
-# orun: redeploy 04-workers 20261123T032232Z
+# orun: redeploy 04-workers 20261130T094051Z

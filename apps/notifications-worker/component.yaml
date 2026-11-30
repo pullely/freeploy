@@ -96,4 +96,4 @@ spec:
     surface: notifications
     runtime: cloudflare
 # ci: re-trigger deploy (verify orun-secrets brokered CLOUDFLARE_API_TOKEN resolve in worker deploy lane, 20260727T153639Z)
-# orun: redeploy 04-workers 20261123T032232Z
+# orun: redeploy 04-workers 20261130T094051Z

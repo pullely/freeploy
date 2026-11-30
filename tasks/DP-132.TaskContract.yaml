@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-132
+  title: "Redeploy the worker fleet with the executor's array and json fixes"
+spec:
+  goal: "Every worker that bundles @saas/db/hyperdrive redeploys, so array parameters (DP-130) and json parameters (DP-131) reach Postgres correctly everywhere, not only in deploy-core-worker."
+  affects:
+    - "apps/*/component.yaml"
+    - "tasks/DP-132.TaskContract.yaml"
+  doneWhen:
+    - "Each 04-workers component redeploys on stage and prod from main"
+    - "Creating an API token on stage (identity.api_keys.abilities TEXT[]) answers 201 instead of 503"
+  gates: []
