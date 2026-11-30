@@ -569,9 +569,12 @@ function publicGitSource(build: Pick<DeployDeploymentBuildRow, "source_id" | "so
 }
 
 /**
- * Why the engine cannot deploy an application's build yet, or null: Docker Compose and Railpack, a build
- * server, "Preserve repository", and every Git source but a public repository. Asked before a deployment is
- * queued, and again before one runs anything on the server.
+ * Why the engine cannot deploy an application's build yet, or null: Railpack, a build server, "Preserve repository",
+ * a GitLab or Gitea source, HTTPS credentials, and what a Docker Compose application does not have yet
+ * (composeUnavailableReason). A Docker image, a Dockerfile, Nixpacks (Coolify's default build pack, DP-61; deployed
+ * through the Workflow, DP-139), a static site and Docker Compose are deployed, from a public repository, with a
+ * deploy key or through a GitHub App. Asked before a deployment is queued, and again before one runs anything on the
+ * server.
  */
 export function buildUnavailableReason(
   application: Pick<DeployDeploymentApplicationRow, "build_pack" | "has_dockerfile">,

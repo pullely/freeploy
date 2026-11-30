@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-139
+  title: "The Nixpacks build pack through the API and the Workflow"
+spec:
+  goal: "Coolify's default build pack deploys from the API through the deployment Workflow. Its port (generate_nixpacks_confs, nixpacks plan and detect, nixpacks_plan_json, the install, build and start command overrides, the build-time variables in the plan, nixpacks build -o writing .nixpacks/Dockerfile, Docker's build of it) was done with the other builds on the server in DP-61 and is held to 85 nixpacks.* goldens of Coolify's own ApplicationDeploymentJob; buildUnavailableReason never refused it. This task proves it end to end — created with build_pack nixpacks, public and with a deploy key, and deployed through the Workflow — and corrects buildUnavailableReason's description. Railpack stays refused with its message."
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-workflow.test.ts passes: a Node application without a Dockerfile, created with POST /api/v1/applications/public and build_pack nixpacks, gets NIXPACKS_NODE_VERSION and deploys through the Workflow — nixpacks plan with the build-time variables, nixpacks detect, the plan file, nixpacks build -o, docker build of .nixpacks/Dockerfile with the commit's tag, the container behind Traefik, Coolify's log lines; its install, build and start commands reach the plan; one with a deploy key deploys the same way; a repository Nixpacks cannot detect fails with Coolify's message; without the bindings its instant deploy answers 501 and stores nothing"
+    - "the nixpacks.*, ghapp.nixpacks and deploykey.nixpacks golden runs still replay in tests/deploy-core-worker/src/deployments-engine.test.ts"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a public Node repository without a Dockerfile deploys with build_pack nixpacks and answers on its sslip.io domain"
+  gates: []
