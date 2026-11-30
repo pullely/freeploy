@@ -7,6 +7,7 @@
 // bindings (prod) the API's deploys answer 501 as before and nothing is stored.
 // DP-138: an application from a private repository — with a deploy key, and through a GitHub App — deployed the same
 // way, and neither the key nor the installation token in the stored log, the Workflow's parameters or its steps' answers.
+// DP-139: an application without a Dockerfile built with Nixpacks — public, and with a deploy key — the same way.
 import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
 import { deploymentServiceContext, handleDeployments, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
 import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type DeploymentWorkflowParams } from "@deploy-core-worker/deployments/job";
@@ -72,6 +73,10 @@ function answerOf(server: FakeServer, script: string): Answer {
   if (script === "echo $HOME") return { out: "/root" };
   if (script.startsWith("test -f /root/.docker/config.json")) return { out: "OK" };
   if (script.startsWith("for f in /etc/ssl/certs/ca-certificates.crt")) return { out: "/etc/ssl/certs/ca-certificates.crt" };
+  // DP-139: Nixpacks in the helper container — the plan of a Node application, its type, the Dockerfile it wrote.
+  if (/^docker exec \S+ bash -c 'nixpacks plan -f json /.test(script)) return { out: NIXPACKS_PLAN };
+  if (/^docker exec \S+ bash -c 'nixpacks detect /.test(script)) return { out: "node" };
+  if (/^docker exec \S+ bash -c 'cat \/artifacts\/\S+\/\.nixpacks\/Dockerfile'$/.test(script)) return { out: NIXPACKS_DOCKERFILE };
   // DP-136: the Compose file, read from the Git objects of the repository cloned on the server.
   if (script.includes("git ls-tree HEAD")) return { out: COMPOSE_FILE };
   if (script.includes("git ls-remote")) return { out: `${COMMIT}\trefs/heads/master` };
@@ -129,6 +134,16 @@ function fakeExecutor(server: FakeServer): ExecutorFetch {
     return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
   };
 }
+
+/** DP-139: what `nixpacks plan` prints for a Node application (Nixpacks 1.x), and the Dockerfile `nixpacks build -o` writes. */
+const NIXPACKS_PLAN = JSON.stringify({
+  providers: [],
+  buildImage: "ghcr.io/railwayapp/nixpacks:ubuntu-1745885067",
+  variables: { CI: "true", NIXPACKS_METADATA: "node", NODE_ENV: "production", NPM_CONFIG_PRODUCTION: "false" },
+  phases: { setup: { nixPkgs: ["nodejs_22", "npm-9_x"], nixOverlays: [], nixpkgsArchive: "ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7" }, install: { dependsOn: ["setup"], cmds: ["npm ci"] }, build: { dependsOn: ["install"] } },
+  start: { cmd: "npm run start" },
+});
+const NIXPACKS_DOCKERFILE = ["FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067", "ENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]", "WORKDIR /app/", "COPY . /app/.", "RUN  npm ci", "CMD [\"npm run start\"]"].join("\n");
 
 /** DP-136: the Compose file of the repository the Compose application is created from. */
 const COMPOSE_FILE = ["services:", "  web:", "    image: traefik/whoami:v1.10", "    environment:", "      - SERVICE_URL_WEB_80", "      - DB_PASSWORD=${SERVICE_PASSWORD_DB}", "  db:", "    image: postgres:16-alpine", "    environment:", "      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}", "    volumes:", "      - db-data:/var/lib/postgresql/data", "volumes:", "  db-data:"].join("\n");
@@ -687,6 +702,108 @@ describe("an application from a private repository, through the API and the Work
       const result = await runApplicationJob(stepsOf().steps, { db: () => ({ ...db, dispose: async () => undefined }), executorFetch: () => fakeExecutor(server), secret: TEST_KEK, dispatch: async () => undefined, github: { http: refusing, tokens: new InstallationTokens(refusing) } }, workflow.created[0]!.params as unknown as ApplicationJobParams);
       expect(result.error).toBe("Failed to read Git source. Please verify repository access and try again.\n\nReason: Failed to get installation token for RSA App with error: GitHub App installation 2003 was not found. Install the GitHub App again or update its installation ID.");
       expect(server.scripts).toEqual([]);
+    });
+  });
+});
+
+describe("an application built with Nixpacks, through the API and the Workflow (DP-139)", () => {
+  // A Node application without a Dockerfile, as Coolify's default build pack builds it.
+  const NIXPACKS_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "hello-node", git_repository: "https://github.com/acme/hello-node", git_branch: "main", build_pack: "nixpacks", ports_exposes: "3000" };
+
+  it("is planned and built by Nixpacks in the helper, its Dockerfile built by Docker, and started behind Traefik", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/public", { ...NIXPACKS_APP, instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      // The creating hook's NIXPACKS_NODE_VERSION, build-time only, for production and previews.
+      expect(await rows(db, "SELECT \"key\", is_buildtime, is_runtime, is_preview FROM deploy.environment_variables WHERE resourceable_id = (SELECT id FROM deploy.applications WHERE uuid = $1) ORDER BY is_preview", [uuid])).toEqual([
+        { key: "NIXPACKS_NODE_VERSION", is_buildtime: true, is_runtime: false, is_preview: false },
+        { key: "NIXPACKS_NODE_VERSION", is_buildtime: true, is_runtime: false, is_preview: true },
+      ]);
+      const deploymentUuid = workflow.created[0]!.id;
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      const all = server.scripts.join("\n");
+      const workdir = `/artifacts/${deploymentUuid}`;
+      // generate_nixpacks_confs(): the plan with the build-time variables as --env, then the type.
+      expect(all).toContain(`bash -c 'nixpacks plan -f json --env '\\''NIXPACKS_NODE_VERSION=22'\\'' --env '\\''COOLIFY_URL=http://${uuid}.${SERVER_IP}.sslip.io'\\''`);
+      expect(all).toContain(`nixpacks detect ${workdir}`);
+      // The plan written for the build, which writes .nixpacks/Dockerfile; Docker builds it with the commit's tag.
+      expect(all).toMatch(/\| tee \/artifacts\/thegameplan\.json > \/dev\/null/);
+      expect(all).toContain(`nixpacks build -c /artifacts/thegameplan.json --cache-key '\\''${uuid}'\\'' --no-error-without-start -n ${uuid}:${COMMIT} ${workdir} -o ${workdir}`);
+      // The build runs as a script written into the helper (its content base64 in the command).
+      const written = server.scripts.flatMap((script) => [...script.matchAll(/echo '\\''([A-Za-z0-9+/=]{16,})'\\'' \| base64 -d/g)].map((m) => base64Decode(m[1]!)));
+      const build = [...server.scripts, ...written].find((script) => script.includes("docker build") && script.includes(`-f ${workdir}/.nixpacks/Dockerfile`));
+      expect(build).toBeDefined();
+      expect(build).toContain(`${uuid}:${COMMIT}`);
+      expect(all).toContain("rm /artifacts/thegameplan.json");
+      expect(server.running.size).toBe(1);
+      const compose = composeOf(server, uuid);
+      expect(compose).toContain(`image: '${uuid}:${COMMIT}'`);
+      expect(compose).toContain("loadbalancer.server.port=3000");
+      expect(compose).toContain(`Host(\`${uuid}.${SERVER_IP}.sslip.io\`) && PathPrefix(\`/\`)`);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      const logs = ((await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}/logs`)).body.data as { logs: string }).logs;
+      expect(logs).toContain("Generating nixpacks configuration with: nixpacks plan -f json");
+      expect(logs).toContain("Found application type: node.");
+      expect(logs).toContain("If you need further customization, please check the documentation of Nixpacks: https://nixpacks.com/docs/providers/node");
+      expect(logs).toContain("Building docker image completed.");
+    });
+  });
+
+  it("takes the install, build and start commands of the application into the plan", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/public", { ...NIXPACKS_APP, install_command: "npm install", build_command: "npm run build", start_command: "node server.js", instant_deploy: true });
+      expect(created.status).toBe(201);
+      const server = newServer();
+      expect((await runWorkflow(db, server, workflow.created[0]!.params)).result).toEqual({ thrown: null });
+      const plan = server.scripts.find((script) => script.includes("nixpacks plan -f json"))!;
+      expect(plan).toContain(`--build-cmd '\\''npm run build'\\'' --start-cmd '\\''node server.js'\\'' --install-cmd '\\''npm install'\\'' /artifacts/${workflow.created[0]!.id}'`);
+    });
+  });
+
+  it("from a private repository with a deploy key: cloned with the key, then planned and built the same way", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/private-deploy-key", { ...NIXPACKS_APP, git_repository: "git@github.com:acme/hello-node.git", private_key_uuid: "k2unusedprivatekey000002", instant_deploy: true });
+      expect(created.status).toBe(201);
+      const deploymentUuid = workflow.created[0]!.id;
+      const server = newServer();
+      expect((await runWorkflow(db, server, workflow.created[0]!.params)).result).toEqual({ thrown: null });
+      const all = server.scripts.join("\n");
+      expect(all).toContain(`-i /root/.ssh/id_rsa_coolify_${deploymentUuid} -o IdentitiesOnly=yes" git clone`);
+      expect(all).toContain(`nixpacks build -c /artifacts/thegameplan.json`);
+      expect(server.running.size).toBe(1);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+    });
+  });
+
+  it("a repository Nixpacks cannot detect fails the deployment with Coolify's message", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      await apiOf(db, env)("POST", "/applications/public", { ...NIXPACKS_APP, instant_deploy: true });
+      // `nixpacks detect` printed only blanks: no provider matched.
+      const server = newServer({ match: "nixpacks detect", answer: { out: " " } });
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: "App\\Exceptions\\DeploymentException: Nixpacks failed to detect the application type. Please check the documentation of Nixpacks: https://nixpacks.com/docs/providers" });
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [workflow.created[0]!.id])).toEqual([{ status: "failed" }]);
+    });
+  });
+
+  it("without the bindings (prod), its instant deploy answers 501 as before and stores nothing", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env } = envOf(false);
+      const before = await rows(db, "SELECT count(*)::int AS n FROM deploy.applications");
+      expect((await apiOf(db, env)("POST", "/applications/public", { ...NIXPACKS_APP, instant_deploy: true })).status).toBe(501);
+      expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.applications")).toEqual(before);
     });
   });
 });
