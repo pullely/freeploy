@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-135
+  title: "The Compose parser of a Docker Compose application, held to Coolify's PHP"
+spec:
+  goal: Coolify's applicationParser (bootstrap/helpers/parsers.php), Application::parse() for a Docker Compose application (build_pack dockercompose, parser version 3 and later), and the part of Application::loadComposeFile() after the file is read from the repository (the empty-file refusal, validateDockerComposeForInjection, docker_compose_raw stored, the parse and reconcileDockerComposeDomains) are ported to apps/deploy-core-worker/src/applications/compose-parser.ts over an in-memory store of the application's rows — the magic SERVICE_URL_/SERVICE_FQDN_/SERVICE_PASSWORD_… variables with the created hook's preview copies, every variable the file refers to, the per-service domains of docker_compose_domains with their SERVICE_URL_/SERVICE_FQDN_ variables, the application's fqdn, named volumes, bind mounts and file storages, external and network volumes, networks, Traefik and Caddy labels per service, container names, the commit image of a built service — reusing the service parser's helpers (services/compose-helpers.ts, labels/labels.ts), and held byte for byte to goldens that Coolify's own PHP emits for representative Compose files on four server variants. A pull request parse is refused (no previews yet).
+  affects:
+    - apps/deploy-core-worker/src/applications/compose-parser.ts
+    - tests/deploy-core-worker/src/application-compose-parser.test.ts
+    - tests/deploy-core-worker/fixtures/compose-applications/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/application-compose-parser.test.ts passes — for every case of fixtures/compose-applications (Compose files with builds, images, magic variables, every variable form, saved values, volumes of every kind, saved storages, networks, labels, env files, configs and secrets, the domains the user set and legacy domain keys, settings, anchors, an image override, an fqdn already set; on the default, Traefik-exact, Caddy-exact and wildcard-domain servers) the load and the deployment's parse leave the rows and the bytes of docker_compose and docker_compose_raw that Coolify's PHP left, and the refusals (an empty file, YAML that is not, no services, an unsafe service name or volume target, an invalid variable name) throw Coolify's exception with its message
+    - pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift
+  gates: []
