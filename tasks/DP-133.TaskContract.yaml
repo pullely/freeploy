@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-133
+  title: "The SSH executor and its Workflows on prod"
+spec:
+  goal: "deploy-core-worker on prod gets the SshSession container (ssh-executor), the SSH_SESSION binding and the ServerInstallWorkflow and ApplicationDeploymentWorkflow bindings, as on stage, so server validation, Docker install, the proxy and deployments run on prod."
+  affects:
+    - "apps/deploy-core-worker/wrangler.template.jsonc"
+    - "apps/deploy-core-worker/src/env.ts"
+    - "tasks/DP-133.TaskContract.yaml"
+  doneWhen:
+    - "The prod deploy of deploy-core-worker creates the Container application freeploy-deploy-core-worker-sshsession-prod and the two prod Workflows"
+    - "On prod, check connection on a server answers over SSH instead of 501"
+  gates: []

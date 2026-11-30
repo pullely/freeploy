@@ -81,6 +81,30 @@
         "ENVIRONMENT": "prod",
         "DEPLOY_CONSOLE_URL": "https://app.freeploy.io"
       },
+      // DP-133: the SSH executor and its Workflows on prod, as on stage (verified there end to end against a
+      // Hetzner server: validate, install Docker, start Traefik, deploy a Docker image and a Dockerfile repo).
+      "containers": [
+        {
+          "class_name": "SshSession",
+          "image": "../ssh-executor/Dockerfile",
+          "max_instances": 10
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "SSH_SESSION", "class_name": "SshSession" }]
+      },
+      "workflows": [
+        {
+          "name": "freeploy-server-install-prod",
+          "binding": "SERVER_INSTALL_WORKFLOW",
+          "class_name": "ServerInstallWorkflow"
+        },
+        {
+          "name": "freeploy-application-deployment-prod",
+          "binding": "DEPLOYMENT_WORKFLOW",
+          "class_name": "ApplicationDeploymentWorkflow"
+        }
+      ],
       "hyperdrive": [
         {
           "binding": "PLATFORM_DB",
