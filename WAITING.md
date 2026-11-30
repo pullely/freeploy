@@ -3,11 +3,9 @@
 Each entry: what is needed, the exact steps, and the signal that it is done.
 The agent re-checks every entry at the start of each loop iteration.
 
-## W1 — Throwaway test servers for end-to-end parity (blocks DP4 onward behaviour gates)
+## W1 — ✅ Throwaway test servers for end-to-end parity (resolved 2026-11-30)
 
-- **Need:** one or two Ubuntu 24.04 VMs (smallest Hetzner type, e.g. CX22) in a throwaway project, each with an SSH key, labelled `e2e=true`.
-- **Steps:** create the VMs; add workspace secrets in Orunbase → freeploy → Settings → Secrets (or `orun secrets set` from stdin): `TEST_SERVER_1_HOST`, `TEST_SERVER_1_USER`, `TEST_SERVER_1_SSH_KEY` (and `_2_` for a second). Never paste them in chat or a file in the repo.
-- **Unblocked when:** `secrets_list` on workspace `ws_65T3WPCP` shows `TEST_SERVER_1_*`.
+- **Resolved by:** the owner saved a Hetzner Cloud API token for a throwaway project as a network secret on the agent's environment (`api.hetzner.cloud`; the proxy injects it, the agent never sees it). The agent creates the test VM itself when a check needs one — Ubuntu 24.04, the smallest type, labelled `e2e=true`, with an SSH key generated for the run and added to Freeploy as a private key through its own API — and deletes the VM and key after the run. No `TEST_SERVER_*` secrets are needed.
 
 ## W2 — Hetzner token (optional; blocks the DP11 cloud-provider feature)
 
@@ -15,13 +13,11 @@ The agent re-checks every entry at the start of each loop iteration.
 - **Steps:** add it as workspace secret `TEST_HETZNER_TOKEN`.
 - **Unblocked when:** `secrets_list` shows `TEST_HETZNER_TOKEN`.
 
-## W3 — Containers scope on the `nexo` Cloudflare connection (BLOCKS DP4's executor)
+## W3 — ✅ Cloudflare Containers for DP4's executor (resolved 2026-11-30)
 
-- **Tested 2026-11-24 (DP-31, #39):** the first Container deploy (`deploy-core-worker` on stage, the `SshSession` Durable Object with `apps/ssh-executor`'s image) failed: Wrangler's request to the Cloudflare API `/accounts/{id}/containers/me` was refused on all three attempts. The image built; the account or token cannot use Containers.
-- **Need:** Cloudflare Containers on the account behind `nexo`: the **Workers Paid** plan (Containers are not on the free plan), and the account API token with **"Workers Containers: Edit"** (plus "Workers Scripts: Edit" it already has).
-- **Steps:** in the Cloudflare dashboard, confirm the account is on Workers Paid; widen the account API token with "Workers Containers: Edit"; in Orunbase re-save it on the **existing** `nexo` connection. Do not create a new connection.
-- **Meanwhile:** the stage `containers` entry and `SSH_SESSION` binding are held back (DP-31 follow-up), so deploys are green; the executor, its client and the Durable Object class are in place and tested.
-- **Unblocked when:** the agent restores the two entries and the stage deploy of `deploy-core-worker` succeeds.
+- **Was:** every deploy of `deploy-core-worker` with the `SshSession` container was refused at the Cloudflare API's `/accounts/{id}/containers/me` (DP-31 #39/#41, again in #137/#138), though the account is on Workers Paid and the `nexo` token has Containers.
+- **Cause:** CI deploys with the brokered `CLOUDFLARE_API_TOKEN`, minted per run from the connection's `workers-deploy` template (Workers Scripts, KV, Account Settings): no Containers permission.
+- **Resolved by:** orun-cloud CMS-3 (sourceplane/orun-cloud#2431) added the template `workers-containers-deploy` (adds Containers Write); the owner re-added the Nexo connection, repointed `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_HYPERDRIVE_TOKEN`, and `CLOUDFLARE_API_TOKEN` was re-created brokered from the new template. #139 restored the stage `containers` entry and `SSH_SESSION` binding; its deploy created the Container application `freeploy-deploy-core-worker-sshsession-stage`.
 
 ## W4 — ✅ Supabase project slots for `nexara-orun` (resolved 2026-11-23; a risk remains)
 
