@@ -1,5 +1,7 @@
 import {
   createSqlExecutor,
+  toPgArrayLiteral,
+  toPgParams,
   type SqlRow,
 } from "@saas/db/hyperdrive";
 
@@ -328,5 +330,32 @@ describe("SqlExecutor", () => {
       expect(typeof executor.transaction).toBe("function");
       await executor.dispose();
     });
+  });
+});
+
+// Array parameters (DP-130): the client runs with fetch_types: false, so a JS array would reach Postgres as
+// "a,b" and `= ANY($1::text[])` would fail with "malformed array literal"; the executor sends array literals.
+describe("SqlExecutor array parameters", () => {
+  it("writes Postgres array literals, quoting and escaping each element", () => {
+    expect(toPgArrayLiteral(["ip:1.2.3.4", "team"])).toBe('{"ip:1.2.3.4","team"}');
+    expect(toPgArrayLiteral([])).toBe("{}");
+    expect(toPgArrayLiteral(['a"b', "c\\d", "e,f", null])).toBe('{"a\\"b","c\\\\d","e,f",NULL}');
+    expect(toPgArrayLiteral([1, 2])).toBe('{"1","2"}');
+    expect(toPgArrayLiteral([["a"], ["b"]])).toBe('{{"a"},{"b"}}');
+  });
+
+  it("sends array parameters as literals and leaves the others as they are", async () => {
+    let captured: unknown[] | undefined;
+    const fakeSql = Object.assign(() => undefined, {
+      unsafe: (_text: string, params: unknown[]) => {
+        captured = params;
+        return Promise.resolve([]);
+      },
+      end: () => Promise.resolve(),
+    });
+    const executor = createSqlExecutor({ connectionString: "postgres://fake:fake@localhost/test" }, () => fakeSql as never);
+    await executor.execute("SELECT 1 WHERE k = ANY($1::text[]) AND n = $2", [["a", "b"], 3]);
+    expect(captured).toEqual(['{"a","b"}', 3]);
+    expect(toPgParams(undefined)).toEqual([]);
   });
 });

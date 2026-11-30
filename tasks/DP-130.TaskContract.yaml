@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-130
+  title: "Array parameters reach Postgres as array literals"
+spec:
+  goal: "The Hyperdrive SqlExecutor sends JS array parameters as Postgres array literals, so `= ANY($n::text[])` queries work on real Postgres; the SSH validation rate limit (DP-127) and every other array query stop failing with 'malformed array literal'."
+  affects:
+    - "packages/db/src/hyperdrive/executor.ts"
+    - "packages/db/src/hyperdrive/index.ts"
+    - "tests/db/src/executor.test.ts"
+    - "tasks/DP-130.TaskContract.yaml"
+  doneWhen:
+    - "A JS array parameter is sent as a quoted, escaped Postgres array literal; other parameters are unchanged"
+    - "On stage, check connection and validate answer again instead of 503 (they read deploy.server_validation_limits with = ANY($1::text[]))"
+    - "tests/db and tests/deploy-core-worker pass"
+  gates: []

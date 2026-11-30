@@ -2,4 +2,4 @@ export type { HyperdriveAdapter, DbHealthResult, SqlClient } from "./adapter.js"
 export { createHyperdriveAdapter } from "./adapter.js";
 
 export type { SqlRow, SqlExecutorResult, SqlExecutor, SqlExecutorFactory, TransactionalSqlExecutor } from "./executor.js";
-export { createSqlExecutor } from "./executor.js";
+export { createSqlExecutor, toPgArrayLiteral, toPgParams } from "./executor.js";
