@@ -482,11 +482,11 @@ class Operation {
   }
 
   /** StopDatabase::handle(); `resetRestartCount` is the page's "docker cleanup" checkbox, as Heading::stop() passes it. */
-  async stop(resetRestartCount: boolean): Promise<string> {
+  async stop(resetRestartCount: boolean, keepAnonymousDataVolume = true): Promise<string> {
     try {
       if (!this.ctx.server.functional) return DATABASE_OPERATION_MESSAGES.serverNotFunctional;
-      // A removed container loses the link to the unnamed volume that holds the current data.
-      const removeContainer = !(this.ctx.engine === "clickhouse" && (await this.anonymousDataVolume()) !== null);
+      // A removed container loses the link to the unnamed volume that holds the current data (DeleteResourceJob: removed all the same).
+      const removeContainer = !keepAnonymousDataVolume || !(this.ctx.engine === "clickhouse" && (await this.anonymousDataVolume()) !== null);
       // stopContainer()
       const commands = [dockerStopCommand(30, this.uuid, this.ctx.server.dockerVersion)];
       if (removeContainer) commands.push(`docker rm -f ${this.uuid}`);
@@ -631,8 +631,13 @@ export async function runDatabaseRestart(deps: DatabaseEngineDeps, ctx: Database
  * StopDatabase::run($database, false, $docker_cleanup), as the page's Stop dispatches it: the answer Coolify's
  * action returns. `dockerCleanup` is the page's checkbox (checked by default), which resets the restart counters.
  */
-export function runDatabaseStop(deps: DatabaseEngineDeps, ctx: DatabaseOperationContext, dockerCleanup = true): Promise<string> {
-  return new Operation(deps, ctx).stop(dockerCleanup);
+export function runDatabaseStop(deps: DatabaseEngineDeps, ctx: DatabaseOperationContext, dockerCleanup = true, keepAnonymousDataVolume = true): Promise<string> {
+  return new Operation(deps, ctx).stop(dockerCleanup, keepAnonymousDataVolume);
+}
+
+/** RestartDatabase::handle()'s own checks (DP-140: the first step of a queued restart); null when the restart goes on. */
+export function runDatabaseRestartCheck(deps: DatabaseEngineDeps, ctx: DatabaseOperationContext): Promise<string | null> {
+  return new Operation(deps, ctx).restartCheck();
 }
 
 /** StartDatabaseProxy::run(). Throws RemoteCommandError when the proxy cannot be started for another reason than a taken port. */

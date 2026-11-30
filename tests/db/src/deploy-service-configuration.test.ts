@@ -25,6 +25,8 @@ import {
   deleteServiceVariables,
   deleteServicePartFiles,
   serviceHasRun,
+  setServicePartStatus,
+  resetServiceApplicationsRestartLimit,
   deleteServicePart,
   deleteService,
   listDomainOwners,
@@ -230,6 +232,27 @@ describe("a service's rows for its configuration pages", () => {
     const owners = await withOrg(ex, A, (tx) => listDomainOwners(tx));
     expect(owners.map((o) => o.fqdn)).toEqual(expect.arrayContaining(["http://umami-cfgo.example.com"]));
     expect(await withOrg(ex, B, (tx) => listDomainOwners(tx))).toEqual([]);
+  });
+
+  it("stores a part's status from its container and resets the applications' restart limit, only the service's own (DP-140)", async () => {
+    const row = (await withOrg(ex, A, (tx) => findServiceConfiguration(tx, "cfga")))!;
+    expect(row.server_docker_version).toBeNull();
+    const app = (await raw("service_applications", "service_id = $1", [row.id]))[0]!;
+    const database = (await raw("service_databases", "service_id = $1", [row.id]))[0]!;
+    await admin(`UPDATE deploy.service_applications SET restart_count = 4, last_restart_at = now(), last_restart_type = 'crash', restart_limit_reached = true, last_online_at = '2020-01-01' WHERE id = ${Number(app.id)}`);
+    expect(await withOrg(ex, A, (tx) => setServicePartStatus(tx, "application", row.id, app.id as string, "running:healthy", true))).toBe(true);
+    expect(await withOrg(ex, A, (tx) => setServicePartStatus(tx, "database", row.id, database.id as string, "exited", false))).toBe(true);
+    // Another service's part, another org.
+    expect(await withOrg(ex, A, (tx) => setServicePartStatus(tx, "application", Number(row.id) + 1000, app.id as string, "exited", false))).toBe(false);
+    expect(await withOrg(ex, B, (tx) => setServicePartStatus(tx, "application", row.id, app.id as string, "exited", false))).toBe(false);
+    await withOrg(ex, B, (tx) => resetServiceApplicationsRestartLimit(tx, row.id));
+    expect((await raw("service_applications", "id = $1", [app.id]))[0]).toMatchObject({ status: "running:healthy", restart_count: 4, restart_limit_reached: true });
+    await withOrg(ex, A, (tx) => resetServiceApplicationsRestartLimit(tx, row.id));
+    const after = (await raw("service_applications", "id = $1", [app.id]))[0]!;
+    expect(after).toMatchObject({ status: "running:healthy", restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
+    expect(new Date(String(after.last_online_at)).getUTCFullYear()).toBeGreaterThan(2020);
+    expect((await raw("service_databases", "id = $1", [database.id]))[0]).toMatchObject({ status: "exited" });
+    expect(await withOrg(ex, A, (tx) => setServicePartStatus(tx, "application", row.id, app.id as string, "exited", false))).toBe(true);
   });
 
   it("lists the environment's services with their server and their parts' statuses", async () => {

@@ -4,18 +4,20 @@
 //
 // One instance runs one deployment: runDeploymentJob() (job.ts), one `step.do` for each of the engine's steps and a
 // `step.sleep` for each of its waits. DP-134: an instance whose parameters name a `job` runs an application's stop or
-// the server side of its delete instead (runApplicationJob(), application-jobs.ts).
+// the server side of its delete instead (runApplicationJob(), application-jobs.ts); DP-140: one whose parameters name a
+// `resource` runs a database's or a service's start, restart, stop or delete (runResourceJob(), resource-jobs.ts).
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { sessionFetcher } from "../ssh-session.js";
 import { runDeploymentJob, type DeploymentWorkflowParams } from "./job.js";
 import { isApplicationJob, runApplicationJob, type ApplicationJobParams, type ApplicationJobResult } from "./application-jobs.js";
+import { isResourceJob, runResourceJob, type ResourceJobParams, type ResourceJobResult } from "./resource-jobs.js";
 
 export type { DeploymentWorkflowParams } from "./job.js";
 
-/** What an instance runs: a deployment, or an application job (DP-134). */
-export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams;
+/** What an instance runs: a deployment, an application job (DP-134), or a database's or service's job (DP-140). */
+export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams;
 
 /** What the Workflow can start: another instance of itself. */
 export interface DeploymentWorkflowBinding {
@@ -26,7 +28,7 @@ export interface DeploymentWorkflowBinding {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as const;
 
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
-  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult> {
+  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult> {
     const env = this.env;
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
@@ -44,6 +46,8 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       },
     };
     const params = event.payload;
-    return isApplicationJob(params) ? runApplicationJob(steps, deps, params) : runDeploymentJob(steps, deps, params as DeploymentWorkflowParams);
+    if (isResourceJob(params)) return runResourceJob(steps, deps, params);
+    const other = params as Readonly<DeploymentWorkflowParams | ApplicationJobParams>;
+    return isApplicationJob(other) ? runApplicationJob(steps, deps, other) : runDeploymentJob(steps, deps, other as DeploymentWorkflowParams);
   }
 }

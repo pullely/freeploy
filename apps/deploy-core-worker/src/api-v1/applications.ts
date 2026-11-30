@@ -370,7 +370,7 @@ async function deleteApplication(c: ApiV1Context, uuid: string): Promise<Coolify
 }
 
 /** $request->boolean($key, $default): the query string or the JSON body. */
-async function requestBoolean(c: ApiV1Context, key: string, fallback: boolean): Promise<boolean> {
+export async function requestBoolean(c: ApiV1Context, key: string, fallback: boolean): Promise<boolean> {
   let value: unknown = c.url.searchParams.get(key) ?? undefined;
   if (value === undefined) {
     try {

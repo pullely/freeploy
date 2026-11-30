@@ -15,15 +15,19 @@
 // The broadcasts and the notification have no receiver yet.
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import type { GenerateSslCertificateOptions, GeneratedSslCertificate } from "../ssl/ssl-helper.js";
-import { saveContentFileOnServer } from "./content-files.js";
+import { escapeshellarg } from "../deployments/php.js";
+import { instantRemote, saveContentFileOnServer } from "./content-files.js";
 import {
   DATABASE_OPERATION_MESSAGES,
+  initialStartState,
   regenerateDatabaseCertificate,
   runDatabaseProxyStart,
   runDatabaseProxyStop,
   runDatabaseRestart,
+  runDatabaseRestartCheck,
   runDatabaseStart,
   runDatabaseStop,
+  runStartStep,
   type DatabaseEffect,
   type DatabaseEngineDeps,
   type DatabaseOperationContext,
@@ -168,4 +172,97 @@ export async function regenerateCertificate(access: DatabaseServerAccess): Promi
   const beside = beside0();
   const outcome = await regenerateDatabaseCertificate(depsOf(access, ctx.database.uuid, beside), ctx);
   return { outcome, filesWritten: access.executor !== null && beside.fileErrors.length === 0, deferred: beside.deferred };
+}
+
+// ── DP-140: the queued Start, Restart, Stop and delete ─────────────────────────────────────────────────
+
+/**
+ * Where a queued start or restart stands between two steps of its Workflow: a plain object the Workflow keeps
+ * between steps. Each step reads the database again (`access` is new for each).
+ */
+export interface QueuedDatabaseStart {
+  action: "start" | "restart";
+  /** RestartDatabase's own checks have run (a start has none). */
+  restartChecked: boolean;
+  state: DatabaseStartState;
+  /** The start asked for StartDatabaseProxy. */
+  proxyQueued: boolean;
+  proxy: DatabaseActionAnswer["proxy"];
+  deferred: string[];
+  fileErrors: string[];
+  /** Nothing is left to run. */
+  done: boolean;
+}
+
+export const queuedDatabaseStart = (action: "start" | "restart"): QueuedDatabaseStart => ({
+  action,
+  restartChecked: action === "start",
+  state: initialStartState(),
+  proxyQueued: false,
+  proxy: null,
+  deferred: [],
+  fileErrors: [],
+  done: false,
+});
+
+/**
+ * One step of StartDatabase::dispatch() or RestartDatabase::dispatch() as a Workflow runs it: RestartDatabase's
+ * checks, then each step of the start (check, start, status or failed), then the StartDatabaseProxy it queued.
+ */
+export async function runQueuedDatabaseStartStep(access: DatabaseServerAccess, progress: QueuedDatabaseStart): Promise<QueuedDatabaseStart> {
+  const next: QueuedDatabaseStart = { ...progress, deferred: [...progress.deferred], fileErrors: [...progress.fileErrors] };
+  if (next.done) return next;
+  const ctx = await access.context();
+  const beside: Beside = { proxyQueued: next.proxyQueued, deferred: next.deferred, fileErrors: next.fileErrors };
+  const deps = depsOf(access, ctx.database.uuid, beside);
+  // A server Coolify would use, which the executor cannot reach: nothing runs.
+  if (access.executor === null && ctx.server.functional) return { ...next, state: { ...next.state, step: null, refused: OPERATION_MESSAGES.noExecutor }, done: true };
+  if (!next.restartChecked) {
+    const refused = await runDatabaseRestartCheck(deps, ctx);
+    if (refused !== null) return { ...next, state: { ...initialStartState(), step: null, refused }, done: true };
+    return { ...next, restartChecked: true };
+  }
+  if (next.state.step !== null) {
+    const state = await runStartStep(deps, ctx, next.state);
+    return { ...next, state, proxyQueued: beside.proxyQueued };
+  }
+  if (next.proxyQueued && next.proxy === null && next.state.refused === null) {
+    // StartDatabaseProxy::dispatch($database)
+    try {
+      const proxy = await runDatabaseProxyStart(deps, ctx);
+      return { ...next, proxy: { started: proxy.disabled === null, disabled: proxy.disabled, error: null } };
+    } catch (e) {
+      return { ...next, proxy: { started: false, disabled: null, error: e instanceof Error ? e.message : String(e) } };
+    }
+  }
+  return { ...next, done: true };
+}
+
+/** DeleteResourceJob's options for a database. */
+export interface DatabaseDeleteOptions {
+  deleteVolumes: boolean;
+  deleteConfigurations: boolean;
+  dockerCleanup: boolean;
+}
+
+/**
+ * DeleteResourceJob::handle() for a database, its server's part: StopDatabase::run($database, dockerCleanup,
+ * keepAnonymousDataVolume: false), then deleteConfigurations() and deleteVolumes() (each without throwError).
+ * Answers what went wrong, if anything: the rows are deleted whatever happened (deleteLocalResource()).
+ */
+export async function deleteDatabaseOnServer(access: DatabaseServerAccess, options: DatabaseDeleteOptions): Promise<{ error: string | null }> {
+  const ctx = await access.context();
+  if (!ctx.server.functional) return { error: DATABASE_OPERATION_MESSAGES.serverNotFunctional };
+  if (access.executor === null) return { error: OPERATION_MESSAGES.noExecutor };
+  const deps = depsOf(access, ctx.database.uuid, beside0());
+  try {
+    const stopped = await runDatabaseStop(deps, ctx, options.dockerCleanup, false);
+    const workdir = databaseWorkdir(ctx.database.uuid);
+    // deleteConfigurations(): only a directory that ends with the database's uuid.
+    if (options.deleteConfigurations && workdir.endsWith(ctx.database.uuid)) await instantRemote(access.executor, [`rm -rf ${workdir}`], false);
+    if (options.deleteVolumes) for (const storage of ctx.persistentStorages) await instantRemote(access.executor, [`docker volume rm -f ${escapeshellarg(storage.name)}`], false);
+    return { error: stopped === DATABASE_OPERATION_MESSAGES.stopped ? null : stopped };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }

@@ -13,8 +13,10 @@
 // applied as the controller applies them (the domains checked against the org's, updateCompose()), it is changed by
 // loading its rows, parsing again and writing back what changed (rows.ts, as StackForm::submit()), deleted by the Danger
 // Zone's deleteServiceNow() (the never-started rule), and its variables are the Environment Variables page's
-// (createVariable(), saveVariable()). What runs on the server — start, restart, stop of a running service, an instant
-// deploy — answers 501 in Coolify's envelope (DP-70's convention).
+// (createVariable(), saveVariable()). DP-140: where the SSH executor and the deployment Workflow are bound, StartService
+// (an instant deploy of a create or an update, start), RestartService, StopService and DeleteResourceJob are queued in
+// the Workflow after the request's transaction commits (deployments/resource-jobs.ts, services/start.ts); without them
+// they answer 501 in Coolify's envelope (DP-70's convention).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { SERVICE_MORPH_CLASS, listServerDestinations, type ApiRow, type DeployEnvironmentVariableResourceRow } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, obj, put, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
@@ -36,7 +38,10 @@ import { loadServiceRows, writeServiceRows } from "../services/rows.js";
 import { insertParsedRows, newServiceParserContext } from "../services/service.js";
 import { MemoryServiceStore, type ServiceStore } from "../services/store.js";
 import { newPublicId } from "../helpers/names.js";
-import { functional, lookupKey, nestedServer, normalizedKey, validateVariable, variableModel } from "./applications.js";
+import { functional, lookupKey, nestedServer, normalizedKey, requestBoolean as inputBoolean, validateVariable, variableModel } from "./applications.js";
+import { canRunResourceJobs, dispatchResourceJob, type ServiceJobParams } from "../deployments/resource-jobs.js";
+import { SERVICE_START_MESSAGES } from "../services/start.js";
+import { deleteOptions } from "../applications/danger.js";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { inCoolifyOrder } from "./columns.js";
 import { hasDeployAbility, message, queryBoolean, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
@@ -331,7 +336,8 @@ async function createService(c: ApiV1Context): Promise<CoolifyAnswer> {
   if (filled(all.type) && filled(all.docker_compose_raw)) return message("You cannot provide both service type and docker_compose_raw. Use one or the other.", 422);
   if (!filled(all.environment_uuid) && !filled(all.environment_name)) return message("You need to provide at least one of environment_name or environment_uuid.", 422);
 
-  return inTransaction(c, async (tx) => {
+  const queue: ServiceJobParams[] = [];
+  return afterCommit(c, queue, await inTransaction(c, async (tx) => {
     const p = await placement(tx, c, all);
     const templates = serviceTemplates();
     const type = filled(all.type) ? resolveServiceTemplateKey(String(all.type), templates) : (all.type as string | null | undefined);
@@ -382,8 +388,10 @@ async function createService(c: ApiV1Context): Promise<CoolifyAnswer> {
     } else {
       return coolifyJson(obj({ message: "Invalid service type.", valid_service_types: keys }), 404);
     }
-    // An instant deploy queues StartService, which needs the SSH executor: refused before anything is stored.
-    if (requestBoolean(all, "instant_deploy")) throw new Rollback(unavailable(SERVICE_CONFIGURATION_MESSAGES.start));
+    // An instant deploy queues StartService (DP-140: after the creation, where the SSH executor and the Workflow are
+    // bound); without them refused before anything is stored.
+    const instantDeploy = requestBoolean(all, "instant_deploy");
+    if (instantDeploy && !canRunResourceJobs(c.env)) throw new Rollback(unavailable(SERVICE_CONFIGURATION_MESSAGES.start));
     // applyNewServiceUrls(): a refused url rolls the whole creation back.
     if (Array.isArray(all.urls) || (all.urls !== null && typeof all.urls === "object")) {
       const result = await applyServiceUrls(tx, memory, context, Object.values(all.urls as object), requestBoolean(all, "force_domain_override"));
@@ -395,8 +403,20 @@ async function createService(c: ApiV1Context): Promise<CoolifyAnswer> {
     if ("redact_all_env_values_in_logs" in all) rest.redact_all_env_values_in_logs = requestBoolean(all, "redact_all_env_values_in_logs");
     if (Object.keys(rest).length) await serviceResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY).configuration.store.update("service", id, id, rest as never);
     for (const name of tags) await attachTagTo(tx, c, { type: SERVICE_MORPH_CLASS, id }, name);
+    if (instantDeploy) queue.push(serviceJob(c, memory.service.uuid, "start", false));
     return coolifyJson(obj({ uuid: memory.service.uuid, domains: await domainsOf(tx, id) }), 201);
-  });
+  }));
+}
+
+/** DP-140: a service's queued job (StartService::dispatch(), StopService::dispatch(), DeleteResourceJob::dispatch()). */
+function serviceJob(c: ApiV1Context, uuid: string, job: ServiceJobParams["job"], pullLatestImages: boolean, dockerCleanup = true, options?: ServiceJobParams["delete"]): ServiceJobParams {
+  return { orgId: c.orgId, resource: "service", job, uuid, pullLatestImages, dockerCleanup, ...(options ? { delete: options } : {}) };
+}
+
+/** DP-140: the answer once its transaction has committed, with the jobs it queued handed to the deployment Workflow. */
+async function afterCommit(c: ApiV1Context, queue: readonly ServiceJobParams[], answer: CoolifyAnswer): Promise<CoolifyAnswer> {
+  if (answer.status < 300) for (const job of queue) await dispatchResourceJob(c.env, job);
+  return answer;
 }
 
 /** $service->applications()->pluck('fqdn')->filter()->sort()->values() */
@@ -542,7 +562,8 @@ async function updateService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return inTransaction(c, async (tx) => {
+  const queue: ServiceJobParams[] = [];
+  return afterCommit(c, queue, await inTransaction(c, async (tx) => {
     const row = await serviceRow(rowsOf(tx), param(c, all, uuid));
     if (!row) return message(NOT_FOUND, 404);
     const no = await denied(c, true);
@@ -556,8 +577,9 @@ async function updateService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
     );
     if (errors.length) return validationFailed(errors);
     const raw = "docker_compose_raw" in all ? composeOf(all.docker_compose_raw) : null;
-    // An instant deploy queues StartService, which needs the SSH executor: refused before anything is stored.
-    if (phpTruthy(all.instant_deploy)) return unavailable(SERVICE_CONFIGURATION_MESSAGES.start);
+    // An instant deploy queues StartService (DP-140: after the save, where the SSH executor and the Workflow are bound);
+    // without them refused before anything is stored.
+    if (phpTruthy(all.instant_deploy) && !canRunResourceJobs(c.env)) return unavailable(SERVICE_CONFIGURATION_MESSAGES.start);
 
     const resources = serviceResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY);
     const store = resources.configuration.store;
@@ -580,8 +602,10 @@ async function updateService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
     if ("redact_all_env_values_in_logs" in all) rest.redact_all_env_values_in_logs = requestBoolean(all, "redact_all_env_values_in_logs");
     if ("include_coolify_default_variables" in all) rest.include_coolify_default_variables = memory.service.include_coolify_default_variables;
     if (Object.keys(rest).length) await store.update("service", id, id, rest as never);
-    return answer ?? coolifyJson(obj({ uuid: rowValue(row, "uuid") as PhpValue, domains: await domainsOf(tx, id) }), 200);
-  });
+    if (answer) return answer;
+    if (phpTruthy(all.instant_deploy)) queue.push(serviceJob(c, String(rowValue(row, "uuid")), "start", false));
+    return coolifyJson(obj({ uuid: rowValue(row, "uuid") as PhpValue, domains: await domainsOf(tx, id) }), 200);
+  }));
 }
 
 /**
@@ -589,13 +613,21 @@ async function updateService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
  * none of whose parts ever ran at once (deleteServiceNow()) and answers 501 for any other.
  */
 async function deleteService(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queue: ServiceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const row = await serviceRow(rowsOf(tx), param(c, {}, uuid));
     if (!row) return message(NOT_FOUND, 404);
     const no = await denied(c, true);
     if (no) return no;
     if (queryBoolean(c.url, "delete_from_coolify_only", false)) {
       return message("The delete_from_coolify_only parameter is no longer supported. Nothing was deleted. Send the request without it: Coolify removes the service also when the server is not reachable.", 422);
+    }
+    // DP-140: DeleteResourceJob::dispatch() — the Workflow stops the service, removes its containers, volumes, network
+    // and directory on the server, then deletes the rows.
+    if (canRunResourceJobs(c.env)) {
+      const o = deleteOptions(c.url.searchParams);
+      queue.push(serviceJob(c, String(rowValue(row, "uuid")), "delete", false, o.docker_cleanup, { deleteVolumes: o.delete_volumes, deleteConnectedNetworks: o.delete_connected_networks, deleteConfigurations: o.delete_configurations, dockerCleanup: o.docker_cleanup }));
+      return message("Service deletion request queued.", 200);
     }
     try {
       await deleteServiceNow(serviceResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY), String(rowValue(row, "uuid")));
@@ -604,22 +636,31 @@ async function deleteService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
       throw e;
     }
     return message("Service deletion request queued.", 200);
-  });
+  }));
 }
 
 /** action_deploy, action_stop, action_restart: what Coolify queues runs on the server (501), after its own checks of the status. */
 async function action(c: ApiV1Context, uuid: string, which: "start" | "restart" | "stop"): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const dockerCleanup = which === "stop" ? await inputBoolean(c, "docker_cleanup", true) : true;
+  const latest = which === "restart" ? await inputBoolean(c, "latest", false) : false;
+  const queue: ServiceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const rows = rowsOf(tx);
     const row = await serviceRow(rows, param(c, {}, uuid));
     if (!row) return message(NOT_FOUND, 404);
     const no = await denied(c, true);
     if (no) return no;
     const status = statusOf(await partsOf(rows, rowValue(row, "id")));
-    if (which === "start") return status.includes("running") ? message("Service is already running.", 400) : unavailable(SERVICE_CONFIGURATION_MESSAGES.start);
-    if (which === "stop") return status.includes("stopped") || status.includes("exited") ? message("Service is already stopped.", 400) : unavailable(SERVICE_CONFIGURATION_MESSAGES.stop);
-    return unavailable(SERVICE_CONFIGURATION_MESSAGES.restart);
-  });
+    if (which === "start" && status.includes("running")) return message("Service is already running.", 400);
+    if (which === "stop" && (status.includes("stopped") || status.includes("exited"))) return message("Service is already stopped.", 400);
+    // DP-140: StartService::dispatch(, true), StopService::dispatch(, false, ),
+    // RestartService::dispatch(, ) — queued in the deployment Workflow; without it, 501.
+    if (canRunResourceJobs(c.env)) {
+      queue.push(serviceJob(c, String(rowValue(row, "uuid")), which, which === "start" ? true : latest, dockerCleanup));
+      return message({ start: SERVICE_START_MESSAGES.startQueued, stop: SERVICE_START_MESSAGES.stopQueued, restart: SERVICE_START_MESSAGES.restartQueued }[which], 200);
+    }
+    return unavailable({ start: SERVICE_CONFIGURATION_MESSAGES.start, stop: SERVICE_CONFIGURATION_MESSAGES.stop, restart: SERVICE_CONFIGURATION_MESSAGES.restart }[which]);
+  }));
 }
 
 // ── environment variables ───────────────────────────────────────────────────

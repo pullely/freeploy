@@ -59,6 +59,8 @@ export interface DeployServiceConfigurationRow extends SqlRow {
   server_is_logdrain_axiom_enabled: boolean | null;
   server_is_logdrain_custom_enabled: boolean | null;
   server_is_logdrain_cloudwatch_enabled: boolean | null;
+  /** DP-140: the version docker stop's flag depends on (dockerStopCommand()). */
+  server_docker_version: string | null;
   destination_id: Id | null;
   destination_type: string | null;
   destination_uuid: string | null;
@@ -77,7 +79,7 @@ const SELECT_CONFIGURATION = `SELECT s.id, s.uuid, s.name, s.description, s.dock
         ss.traefik_certificate_resolver AS server_traefik_certificate_resolver, ss.is_traffic_analytics_enabled AS server_is_traffic_analytics_enabled,
         ss.is_logdrain_newrelic_enabled AS server_is_logdrain_newrelic_enabled, ss.is_logdrain_axiom_enabled AS server_is_logdrain_axiom_enabled,
         ss.is_logdrain_custom_enabled AS server_is_logdrain_custom_enabled, ss.is_logdrain_cloudwatch_enabled AS server_is_logdrain_cloudwatch_enabled,
-        s.destination_id, s.destination_type, COALESCE(sd.uuid, wd.uuid) AS destination_uuid, COALESCE(sd.name, wd.name) AS destination_name,
+        ss.docker_version AS server_docker_version, s.destination_id, s.destination_type, COALESCE(sd.uuid, wd.uuid) AS destination_uuid, COALESCE(sd.name, wd.name) AS destination_name,
         COALESCE(sd.network, wd.network) AS destination_network, s.created_at, s.updated_at
    FROM deploy.services s
    JOIN deploy.environments e ON e.id = s.environment_id
@@ -384,6 +386,27 @@ export async function serviceHasRun(tx: SqlExecutor, serviceId: Id): Promise<boo
     [serviceId],
   );
   return r.rows[0]?.ran === true;
+}
+
+/**
+ * DP-140: a part's status as GetContainersStatus stores it after StartService or StopService — with last_online_at
+ * now when its container was seen (Coolify's updateLastOnline()). The part must be the service's. False when no such part.
+ */
+export async function setServicePartStatus(tx: SqlExecutor, kind: ServicePartKind, serviceId: Id, id: Id, status: string, seen: boolean): Promise<boolean> {
+  const table = kind === "database" ? "deploy.service_databases" : "deploy.service_applications";
+  const r = await tx.execute(
+    `UPDATE ${table} SET status = $3, last_online_at = CASE WHEN $4::boolean THEN ${NOW} ELSE last_online_at END, updated_at = ${NOW} WHERE id = $2 AND service_id = $1 RETURNING id`,
+    [serviceId, id, status, seen],
+  );
+  return r.rows.length > 0;
+}
+
+/**
+ * DP-140: ServiceApplication::resetRestartLimit() for every application of the service, as StartService and StopService
+ * call it.
+ */
+export async function resetServiceApplicationsRestartLimit(tx: SqlExecutor, serviceId: Id): Promise<void> {
+  await tx.execute(`UPDATE deploy.service_applications SET restart_count = 0, last_restart_at = NULL, last_restart_type = NULL, restart_limit_reached = false, updated_at = ${NOW} WHERE service_id = $1 AND (restart_count <> 0 OR last_restart_at IS NOT NULL OR restart_limit_reached)`, [serviceId]);
 }
 
 /**

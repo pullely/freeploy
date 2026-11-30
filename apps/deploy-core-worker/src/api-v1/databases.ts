@@ -15,8 +15,11 @@
 // API's fields as create_standalone_*()'s $otherData), its connection URLs are showDatabase()'s, it is deleted by
 // deleteDatabaseNow() (the never-started rule), its columns are written through the console's store, and a schedule
 // through the backup schedule stores (DP-65) with the backup helpers' checks (validateDatabasesBackupInput, the
-// cron expression, isBackupSolutionAvailable). What runs on a server — start, restart, the TCP proxy, a backup that
-// runs now, the files of a backup — answers 501 in Coolify's envelope (DP-70's convention).
+// cron expression, isBackupSolutionAvailable). DP-140: where the SSH executor and the deployment Workflow are bound,
+// what Coolify queues on a server — StartDatabase (an instant deploy, start), RestartDatabase (restart, an update's
+// instant deploy), StopDatabase, StartDatabaseProxy / StopDatabaseProxy (an update of is_public) and DeleteResourceJob —
+// is queued in the Workflow after the request's transaction commits (deployments/resource-jobs.ts). Without them, and
+// for a backup that runs now and the files of a backup, 501 in Coolify's envelope (DP-70's convention).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import {
   DATABASE_ENGINES,
@@ -50,6 +53,7 @@ import type { KeyCipher } from "../private-keys/service.js";
 import { DATABASE_ENGINE_SPECS, SQLITE_DATABASES_PATTERN, isDatabaseEngine } from "../databases/engines.js";
 import { DATABASE_SERVICE_MESSAGES, DatabaseError, createDatabase, databaseStatus, deleteDatabaseNow, saveRedisPasswordVariable, showDatabase, type DatabaseContext } from "../databases/service.js";
 import { DB_IDENTIFIER_PATTERN, DB_PASSWORD_PATTERN } from "../databases/validation.js";
+import { sqliteConnectedApplicationNames } from "../databases/sqlite.js";
 import { BACKUP_MESSAGES, BackupError, backupSolutionAvailable, validateDatabasesBackupInput } from "../databases/backups.js";
 import { validateCronExpressionStrict } from "../helpers/cron.js";
 import { redactSensitiveText } from "../helpers/remote-process.js";
@@ -57,7 +61,8 @@ import { effectiveServerRole } from "../servers/service.js";
 import { stripTags, tagName } from "../applications/tags.js";
 import { deleteOptions } from "../applications/danger.js";
 import { newPublicId } from "../helpers/names.js";
-import { nestedServer } from "./applications.js";
+import { nestedServer, requestBoolean as inputBoolean } from "./applications.js";
+import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
 import { inCoolifyOrder, type CoolifyTable } from "./columns.js";
 import { decryptColumn, hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { DESTINATION, rowValue, toModel, type ModelShape } from "./models.js";
@@ -350,7 +355,8 @@ async function createDatabaseApi(c: ApiV1Context, engine: DatabaseEngine): Promi
   if (!filled(all.environment_uuid) && !filled(all.environment_name)) return message("You need to provide at least one of environment_name or environment_uuid.", 422);
   if (phpTruthy(all.is_public) && !phpTruthy(all.public_port)) all.is_public = false;
 
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queue: ResourceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const ctx = databaseContext(tx, c);
     const project = typeof all.project_uuid === "string" ? await ctx.store.findProject(all.project_uuid) : null;
     if (!project) return message("Project not found.", 404);
@@ -421,8 +427,10 @@ async function createDatabaseApi(c: ApiV1Context, engine: DatabaseEngine): Promi
       if (decoded === null) return notBase64(spec.conf);
       data[spec.conf] = decoded;
     }
-    // StartDatabase::dispatch(): the start runs on the server (Freeploy's convention: refused before anything is stored).
-    if (requestBoolean(all, "instant_deploy")) return unavailable(DATABASE_SERVICE_MESSAGES.startUnavailable);
+    // StartDatabase::dispatch(): the start runs on the server — queued after the creation (DP-140) where the SSH executor
+    // and the Workflow are bound; without them refused before anything is stored.
+    const instantDeploy = requestBoolean(all, "instant_deploy");
+    if (instantDeploy && !canRunResourceJobs(c.env)) return unavailable(DATABASE_SERVICE_MESSAGES.startUnavailable);
 
     // create_standalone_<engine>($environment->id, $destination, $request->only($allowedFields))
     const values: Record<string, DatabaseColumnValue> = {};
@@ -441,6 +449,7 @@ async function createDatabaseApi(c: ApiV1Context, engine: DatabaseEngine): Promi
       { values, redisPassword },
     );
     const db = (await findDatabaseByUuid(tx, created!.uuid))!;
+    if (instantDeploy) queue.push({ orgId: c.orgId, resource: "database", job: "start", uuid: db.uuid, dockerCleanup: true });
     for (const name of tags) await attachTagTo(tx, c, { type: DATABASE_TABLES[engine].morphClass, id: db.id }, name);
     // createdDatabasePayload(): the connection URLs need sensitive read access; Dragonfly and SQLite answer the uuid only.
     const payload: Array<[string, PhpValue]> = [["uuid", db.uuid]];
@@ -450,7 +459,16 @@ async function createDatabaseApi(c: ApiV1Context, engine: DatabaseEngine): Promi
       if (db.is_public && db.public_port) payload.push(["external_db_url", shown.dbUrlPublic]);
     }
     return coolifyJson(serializeApiResponse(obj(payload)), 201);
-  });
+  }));
+}
+
+/**
+ * DP-140: the answer once its transaction has committed, with the jobs it queued (StartDatabase::dispatch(), …) handed
+ * to the deployment Workflow — never before, so that a job never reads rows that are not there yet.
+ */
+async function afterCommit(c: ApiV1Context, queue: readonly ResourceJobParams[], answer: CoolifyAnswer): Promise<CoolifyAnswer> {
+  if (answer.status < 300) for (const job of queue) await dispatchResourceJob(c.env, job);
+  return answer;
 }
 
 /** A request value as the model stores it: the name and description through strip_tags(), the booleans cast. */
@@ -523,7 +541,8 @@ async function updateDatabase(c: ApiV1Context, routeUuid: string): Promise<Cooli
   const includeDefaults = "include_coolify_default_variables" in all ? requestBoolean(all, "include_coolify_default_variables") : null;
   const data = removeUnnecessary(all);
 
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queue: ResourceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const found = await findDatabase(tx, uuid);
     if (!found) return message("Database not found.", 404);
     const { engine, db } = found;
@@ -557,11 +576,16 @@ async function updateDatabase(c: ApiV1Context, routeUuid: string): Promise<Cooli
     ]);
     for (const k of Object.keys(data)) if (!allowed.includes(k)) addError(fieldErrors, k, "This field is not allowed.");
     if (fieldErrors.length) return validationFailed(fieldErrors);
-    // RestartDatabase after the save: it runs on the server (Freeploy's convention: refused before anything is stored).
-    if (instantDeploy) return unavailable(DATABASE_SERVICE_MESSAGES.restartUnavailable);
-    // StartDatabaseProxy / StopDatabaseProxy: a database that never started has no proxy to stop; any other change runs on the server.
-    if (data.is_public === true && phpTruthy(data.public_port) && !isPublic) return unavailable(DATABASE_SERVICE_MESSAGES.proxyStartUnavailable);
-    if (data.is_public === false && isPublic && !neverStarted(db)) return unavailable(DATABASE_SERVICE_MESSAGES.proxyStopUnavailable);
+    // RestartDatabase after the save, and StartDatabaseProxy / StopDatabaseProxy: queued after the save (DP-140) where
+    // the SSH executor and the Workflow are bound. Without them refused before anything is stored (a database that
+    // never started has no proxy to stop).
+    const jobs = canRunResourceJobs(c.env);
+    const proxy = data.is_public === true && phpTruthy(data.public_port) && !isPublic ? "proxy-start" : data.is_public === false && isPublic ? "proxy-stop" : null;
+    if (instantDeploy && !jobs) return unavailable(DATABASE_SERVICE_MESSAGES.restartUnavailable);
+    if (proxy === "proxy-start" && !jobs) return unavailable(DATABASE_SERVICE_MESSAGES.proxyStartUnavailable);
+    if (proxy === "proxy-stop" && !jobs && !neverStarted(db)) return unavailable(DATABASE_SERVICE_MESSAGES.proxyStopUnavailable);
+    if (jobs && proxy !== null && (proxy === "proxy-start" || !neverStarted(db))) queue.push({ orgId: c.orgId, resource: "database", job: proxy, uuid: db.uuid, dockerCleanup: true });
+    if (jobs && instantDeploy) queue.push({ orgId: c.orgId, resource: "database", job: "restart", uuid: db.uuid, dockerCleanup: true });
 
     const changes: Record<string, DatabaseColumnValue> = {};
     if (redactAll !== null) changes.redact_all_env_values_in_logs = redactAll;
@@ -579,7 +603,7 @@ async function updateDatabase(c: ApiV1Context, routeUuid: string): Promise<Cooli
     // The Redis password is stored in the REDIS_PASSWORD variable, not in a column.
     if (engine === "redis" && filled(data.redis_password)) await saveRedisPasswordVariable(ctx, db.uuid, String(data.redis_password));
     return message("Database updated.", 200);
-  });
+  }));
 }
 
 // ── deleting, starting, stopping ────────────────────────────────────────────
@@ -589,11 +613,21 @@ async function updateDatabase(c: ApiV1Context, routeUuid: string): Promise<Cooli
  * database that never started at once (deleteDatabaseNow(), the console's rule) and answers 501 for any other.
  */
 async function deleteDatabase(c: ApiV1Context, routeUuid: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queue: ResourceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const found = await findDatabase(tx, param(c, {}, "uuid", routeUuid));
     if (!found) return message("Database not found.", 404);
     const no = await denied(c, true);
     if (no) return no;
+    // DP-140: DeleteResourceJob::dispatch() — the Workflow stops the database, removes its configuration directory
+    // and (delete_volumes) its volumes, then deletes the rows. A SQLite database an application mounts: Coolify's 422.
+    if (canRunResourceJobs(c.env)) {
+      const mounts = found.engine === "sqlite" ? await sqliteConnectedApplicationNames(tx, { id: found.db.id, serverId: found.db.server_id }) : null;
+      if (mounts !== null) return message(DATABASE_SERVICE_MESSAGES.sqliteMounted(mounts), 422);
+      const o = deleteOptions(c.url.searchParams);
+      queue.push({ orgId: c.orgId, resource: "database", job: "delete", uuid: found.db.uuid, dockerCleanup: o.docker_cleanup, delete: { deleteVolumes: o.delete_volumes, deleteConnectedNetworks: o.delete_connected_networks, deleteConfigurations: o.delete_configurations, dockerCleanup: o.docker_cleanup } });
+      return message("Database deletion request queued.", 200);
+    }
     try {
       await deleteDatabaseNow(databaseContext(tx, c), found.db.uuid, deleteOptions(c.url.searchParams));
     } catch (e) {
@@ -602,12 +636,18 @@ async function deleteDatabase(c: ApiV1Context, routeUuid: string): Promise<Cooli
       throw e;
     }
     return message("Database deletion request queued.", 200);
-  });
+  }));
 }
 
-/** action_deploy, action_restart, action_stop: Coolify's own refusals, then the server's part (501). */
+/**
+ * action_deploy, action_restart, action_stop: Coolify's own refusals, then StartDatabase / RestartDatabase /
+ * StopDatabase::dispatch() — queued in the deployment Workflow where the SSH executor and the Workflow are bound
+ * (DP-140); without them, 501.
+ */
 async function action(c: ApiV1Context, routeUuid: string, which: "start" | "restart" | "stop"): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const dockerCleanup = which === "stop" ? await inputBoolean(c, "docker_cleanup", true) : true;
+  const queue: ResourceJobParams[] = [];
+  return afterCommit(c, queue, await c.sql(c.env, c.orgId, async (tx) => {
     const found = await findDatabase(tx, param(c, {}, "uuid", routeUuid));
     if (!found) return message("Database not found.", 404);
     const no = await denied(c, true);
@@ -615,8 +655,12 @@ async function action(c: ApiV1Context, routeUuid: string, which: "start" | "rest
     const status = found.db.status;
     if (which === "start" && status.includes("running")) return message("Database is already running.", 400);
     if (which === "stop" && (status.includes("stopped") || status.includes("exited"))) return message("Database is already stopped.", 400);
+    if (canRunResourceJobs(c.env)) {
+      queue.push({ orgId: c.orgId, resource: "database", job: which, uuid: found.db.uuid, dockerCleanup });
+      return message({ start: "Database starting request queued.", restart: "Database restarting request queued.", stop: "Database stopping request queued." }[which], 200);
+    }
     return unavailable({ start: DATABASE_SERVICE_MESSAGES.startUnavailable, restart: DATABASE_SERVICE_MESSAGES.restartUnavailable, stop: DATABASE_SERVICE_MESSAGES.stopUnavailable }[which]);
-  });
+  }));
 }
 
 // ── backup schedules ────────────────────────────────────────────────────────

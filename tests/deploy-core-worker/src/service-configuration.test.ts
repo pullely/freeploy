@@ -74,7 +74,7 @@ class MemoryDb implements ServiceConfigurationStore {
       redact_all_env_values_in_logs: true, config_hash: null, environment_id: 10, environment_uuid: "env1", environment_name: "production", project_id: 1, project_uuid: "prj1", project_name: "Shop",
       server_id: 100, server_uuid: "srv1", server_name: "main", server_ip: "203.0.113.10", server_proxy: { type: "TRAEFIK" }, server_is_reachable: false, server_is_usable: false, server_force_disabled: false,
       server_wildcard_domain: null, server_generate_exact_labels: false, server_traefik_certificate_resolver: "letsencrypt", server_is_traffic_analytics_enabled: false,
-      server_is_logdrain_newrelic_enabled: false, server_is_logdrain_axiom_enabled: false, server_is_logdrain_custom_enabled: false, server_is_logdrain_cloudwatch_enabled: false,
+      server_is_logdrain_newrelic_enabled: false, server_is_logdrain_axiom_enabled: false, server_is_logdrain_custom_enabled: false, server_is_logdrain_cloudwatch_enabled: false, server_docker_version: null,
       destination_id: 200, destination_type: "App\\Models\\StandaloneDocker", destination_uuid: "dst1", destination_name: "default", destination_network: "coolify", created_at: null, updated_at: null,
     };
     const base = { description: null, status: "exited", last_online_at: null, restart_count: 0, max_restart_count: 0, restart_limit_reached: false, public_port: null, public_port_timeout: null, is_public: null };
