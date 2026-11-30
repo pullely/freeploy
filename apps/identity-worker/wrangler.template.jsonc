@@ -47,7 +47,7 @@
       "vars": {
         "DEPLOY_WEB_URL": "https://stage.freeploy.io",
         "DEPLOY_WEB_ALT_URLS": "https://freeploy-deploy-web-stage.nexo-7be.workers.dev",
-        "REQUIRE_EMAIL_VERIFICATION": "false",
+        "REQUIRE_EMAIL_VERIFICATION": "true",
         "ENVIRONMENT": "stage",
         "DEBUG_DELIVERY": "true",
         "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.freeploy.io,https://freeploy-deploy-web-stage.nexo-7be.workers.dev,https://freeploy-web-console-next-stage.nexo-7be.workers.dev",
@@ -78,7 +78,7 @@
       "vars": {
         "DEPLOY_WEB_URL": "https://app.freeploy.io",
         "DEPLOY_WEB_ALT_URLS": "https://freeploy-deploy-web-prod.nexo-7be.workers.dev",
-        "REQUIRE_EMAIL_VERIFICATION": "false",
+        "REQUIRE_EMAIL_VERIFICATION": "true",
         "ENVIRONMENT": "prod",
         "DEBUG_DELIVERY": "false",
         "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://app.freeploy.io,https://freeploy-deploy-web-prod.nexo-7be.workers.dev,https://freeploy-web-console-next-prod.nexo-7be.workers.dev",

@@ -32,8 +32,8 @@ The agent re-checks every entry at the start of each loop iteration.
 ## W5 — Domain (`freeploy.io`) and email
 
 - **Domain — resolved (DP-120):** the owner added `freeploy.io` to the Cloudflare account (delegated to `curt`/`jule.ns.cloudflare.com`). `infra/terraform/cloudflare-domain` adopts the zone and attaches the Freeploy console (deploy-web) and the API (api-edge): prod `app.freeploy.io` and `api.freeploy.io`, stage `stage.freeploy.io` and `api-stage.freeploy.io`. The `*.nexo-7be.workers.dev` hostnames keep serving alongside.
-- **Still open — email:** the notifications worker sends from `no-reply@mail.freeploy.io`, and Cloudflare Email Service needs that sending domain verified (DKIM/SPF on `mail.freeploy.io`). Until it is, stage and prod deliver no email: no password-reset links, no verification links, no email-change codes. Account verification is therefore not enforced yet (`REQUIRE_EMAIL_VERIFICATION=false` on identity-worker); once mail is delivered, the agent sets it to `true` for Coolify Cloud's behaviour.
-- **Needs from a person:** verify `mail.freeploy.io` in Cloudflare Email Service.
+- **Email — resolved (DP-125):** the owner verified `mail.freeploy.io` as a Cloudflare Email Service sending domain (SPF and MX on `cf-bounce.mail.freeploy.io`, DMARC `p=reject` on `_dmarc.mail.freeploy.io`) and routes `*@freeploy.io` to their inbox. A password reset sent from stage to a throwaway `@freeploy.io` account arrived from `Freeploy <no-reply@mail.freeploy.io>` (2026-11-30). identity-worker now enforces account verification on stage and prod (`REQUIRE_EMAIL_VERIFICATION=true`), as Coolify Cloud does.
+- **Needs from a person:** nothing.
 
 ## W6 — Reference host
 
