@@ -1,0 +1,520 @@
+// DP-126: Check connection (PrivateKey/Show::checkConnection → Server::validateConnection), Validate server
+// (Show::validateServer → ValidateAndInstall), Refresh server details (Show::refreshServerMetadata →
+// gatherServerMetadata), the connection check of a new private key (PrivateKey/Show::setPrivateKey) and the API's
+// validation (POST /api/v1/servers/{uuid}/validate, instant_validate on create and update), over the SSH executor.
+// The rows are the API fixture's (api-v1-database.ts: PGlite at the head schema), the server is a fake executor
+// (an ExecutorFetch behind a fake SSH_SESSION binding) that answers each command of a batch as a case says, and
+// every case is rolled back. Without the binding — how prod runs — every route answers the 501 it answered before.
+import { handleServers, serverContext, type ServerRunner } from "@deploy-core-worker/handlers/servers";
+import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
+import type { Env } from "@deploy-core-worker/env";
+import { HOST_KEY_CHANGED_MESSAGE, type ExecutorFetch } from "@deploy-core-worker/executor";
+import { SERVER_CONNECTION_MESSAGES, supportedOsFromOsRelease } from "@deploy-core-worker/servers/connection";
+import { SERVER_SERVICE_MESSAGES } from "@deploy-core-worker/servers/service";
+import { SERVERS_API_MESSAGES } from "@deploy-core-worker/api-v1/servers";
+import { SERVER_UPDATE_MESSAGES } from "@deploy-core-worker/api-v1/servers-update";
+import { apiRows, withOrg } from "@saas/db/deploy";
+import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
+import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
+import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+
+const ORG = ORG_UUID[1]!;
+const ORG_PUBLIC = "org_" + "0".repeat(31) + "a";
+const SERVER = "s1parityserveruuid000001";
+const OTHER_KEY = "k2unusedprivatekey000002";
+const KEY_A = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const KEY_B = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+const BASE = `https://x/v1/organizations/${ORG_PUBLIC}/deploy/servers`;
+const actor = { subjectId: "usr_" + "0".repeat(31) + "1", subjectType: "user" };
+
+const OS_UBUNTU = 'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian';
+const DOCKER_JSON = (version: string) => JSON.stringify({ Client: { Version: version }, Server: { Version: version } });
+const METADATA_OUTPUT = [
+  "---PRETTY_NAME---",
+  "Ubuntu 24.04.1 LTS",
+  "---ARCH---",
+  "x86_64",
+  "---KERNEL---",
+  "6.8.0-45-generic",
+  "---CPUS---",
+  "4",
+  "---MEMORY---",
+  "8331264000",
+  "---UPTIME_SINCE---",
+  "2026-11-01 10:00:00",
+  "---DOCKER---",
+  "27.3.1",
+  "---COMPOSE---",
+  "2.29.7",
+  "---GPUS---",
+  "---NVIDIA_TOOLKIT---",
+].join("\n");
+
+/** One command's answer: its stdout, stderr and exit code. */
+interface Answer {
+  out?: string;
+  err?: string;
+  exit?: number;
+}
+
+interface Server {
+  /** The host key the server presents. */
+  hostKey: string;
+  /** A connection that never gets as far as the host key (no route, refused). */
+  unreachable?: string;
+  /** Which private keys the server accepts (by their text); all when absent. */
+  accepts?: (privateKey: string) => boolean;
+  /** The answers per command; anything else exits 127 ("command not found"). */
+  answers: Record<string, Answer>;
+}
+
+interface Call {
+  commands: string[];
+  hostKey: string;
+  privateKey: string;
+}
+
+/** A healthy Ubuntu server with Docker 27. */
+function healthy(over: Partial<Server> = {}, answers: Record<string, Answer> = {}): Server {
+  return {
+    hostKey: KEY_A,
+    answers: {
+      "ls /": { out: "bin\nboot\netc" },
+      "cat /etc/os-release": { out: OS_UBUNTU },
+      "command -v git": { out: "/usr/bin/git" },
+      "command -v curl": { out: "/usr/bin/curl" },
+      "command -v jq": { out: "/usr/bin/jq" },
+      "command -v docker": { out: "/usr/bin/docker" },
+      "docker version": { out: "Client: Docker Engine - Community" },
+      "docker compose version": { out: "Docker Compose version v2.29.7" },
+      "docker version --format json": { out: DOCKER_JSON("27.3.1") },
+      "docker compose version --short": { out: "2.29.7" },
+      ...answers,
+    },
+    ...over,
+  };
+}
+
+/** The executor as apps/ssh-executor answers (README: POST /exec, NDJSON), for one fake server. */
+function fakeExecutor(server: Server, calls: Call[]): ExecutorFetch {
+  return async (path, init) => {
+    expect(path).toBe("/exec");
+    const req = JSON.parse(init.body) as { conn: { hostKey: string; privateKey: string }; commands: string[] };
+    calls.push({ commands: req.commands, hostKey: req.conn.hostKey, privateKey: req.conn.privateKey });
+    const events: unknown[] = [];
+    if (server.unreachable) events.push({ t: "error", code: 255, message: server.unreachable });
+    else {
+      events.push({ t: "hostkey", key: server.hostKey });
+      if (req.conn.hostKey && req.conn.hostKey !== server.hostKey) events.push({ t: "error", code: 255, message: HOST_KEY_CHANGED_MESSAGE });
+      else if (server.accepts && !server.accepts(req.conn.privateKey)) events.push({ t: "error", code: 255, message: "ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]" });
+      else {
+        const command = req.commands.join("\n");
+        const answer = server.answers[command] ?? (command.startsWith("sh -c 'net=") ? { exit: 0 } : command.startsWith('echo "---PRETTY_NAME---"') ? { out: METADATA_OUTPUT } : { err: `bash: ${command.split(" ")[0]}: command not found`, exit: 127 });
+        for (const line of (answer.out ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "out", line });
+        for (const line of (answer.err ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "err", line });
+        events.push({ t: "exit", code: answer.exit ?? 0 });
+      }
+    }
+    return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n", { status: 200, headers: { "content-type": "application/x-ndjson" } });
+  };
+}
+
+/** A fake SSH_SESSION binding: every server's session is the fake executor. */
+function binding(fetcher: ExecutorFetch): NonNullable<Env["SSH_SESSION"]> {
+  return {
+    idFromName: (name: string) => name,
+    get: () => ({ fetch: async (request: Request) => fetcher(new URL(request.url).pathname, { method: "POST", body: await request.text(), headers: {} }) }),
+  } as unknown as NonNullable<Env["SSH_SESSION"]>;
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const answering = (body: unknown) => ({ fetch: async () => json(body) }) as unknown as Fetcher;
+
+function envWith(server: Server | null, calls: Call[]): Env {
+  return {
+    ENVIRONMENT: "test",
+    DEPLOY_ENCRYPTION_KEY: TEST_KEK,
+    DEPLOY_CONSOLE_URL: "http://localhost",
+    PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive,
+    MEMBERSHIP_WORKER: answering({ data: { memberships: [] } }),
+    POLICY_WORKER: answering({ data: { decision: "allow", allow: true } }),
+    ...(server ? { SSH_SESSION: binding(fakeExecutor(server, calls)) } : {}),
+  } as Env;
+}
+
+let fixture: FixtureDatabase;
+beforeAll(async () => {
+  fixture = await fixtureDatabase();
+}, 120_000);
+afterAll(async () => fixture?.pg.close());
+
+interface Body {
+  data?: Record<string, unknown>;
+  error?: { code: string; message: string };
+}
+
+const rows = async (db: TransactionalSqlExecutor, sql: string): Promise<Array<Record<string, unknown>>> => withOrg(db, ORG, async (tx: SqlExecutor) => (await tx.execute(sql)).rows as Array<Record<string, unknown>>);
+const settings = async (db: TransactionalSqlExecutor) =>
+  (await rows(db, "SELECT is_reachable, is_usable, force_disabled, ssh_host_key, ssh_host_key_source, ssh_host_key_pending, docker_version, compose_version FROM deploy.server_settings WHERE server_id = 1"))[0]!;
+const server = async (db: TransactionalSqlExecutor) => (await rows(db, "SELECT validation_logs, is_validating, server_metadata, private_key_id FROM deploy.servers WHERE id = 1"))[0]!;
+const set = (db: TransactionalSqlExecutor, sql: string) => rows(db, sql);
+
+/** The console's handler on the fixture's rows, with the fake server (or, with null, without the binding). */
+function consoleOf(db: TransactionalSqlExecutor, fake: Server | null) {
+  const calls: Call[] = [];
+  const env = envWith(fake, calls);
+  const runner: ServerRunner = (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e)));
+  const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Body }> => {
+    const init: RequestInit = { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
+    const res = await handleServers(env, "req_1", actor, ORG, path.split("/").filter(Boolean), new Request(`${BASE}/${path}`, init), runner);
+    return { status: res.status, body: (await res.json()) as Body };
+  };
+  return { call, calls, commands: () => calls.map((c) => c.commands.join("\n")) };
+}
+
+/** The API's handler on the fixture's rows (a root token of the fixture's owner), with the fake server or without the binding. */
+function apiOf(db: TransactionalSqlExecutor, fake: Server | null) {
+  const calls: Call[] = [];
+  const env = envWith(fake, calls);
+  const runners: Partial<ApiV1Runners> = {
+    sql: (_e, _o, fn) => withOrg(db, ORG, fn),
+    rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
+    allows: async () => true,
+    org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),
+  };
+  const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const headers = new Headers({ [API_V1_HEADERS.org]: ORG_PUBLIC, [API_V1_HEADERS.user]: `usr_${"1".padStart(32, "0")}`, [API_V1_HEADERS.abilities]: "root", [API_V1_HEADERS.canReadSensitive]: "1" });
+    if (body !== undefined) headers.set("content-type", "application/json");
+    const req = new Request(`https://deploy-core.internal/v1/internal/api-v1/${ORG_PUBLIC}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await handleApiV1(req, env, "req_1", { subjectId: `usr_${"1".padStart(32, "0")}`, subjectType: "user" }, ORG, ORG_PUBLIC, path, runners);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  return { call, calls };
+}
+
+describe("supportedOsFromOsRelease()", () => {
+  it("matches ID, then each ID_LIKE token, against SUPPORTED_OS", () => {
+    expect(supportedOsFromOsRelease(OS_UBUNTU)).toBe("ubuntu debian raspbian pop");
+    expect(supportedOsFromOsRelease("ID=manjaro\nID_LIKE=arch")).toBe("arch");
+    expect(supportedOsFromOsRelease('ID="rocky"\nID_LIKE="rhel centos fedora"')).toBe("centos fedora rhel ol rocky amzn almalinux");
+    expect(supportedOsFromOsRelease("ID=gentoo")).toBe(false);
+    expect(supportedOsFromOsRelease(null)).toBe(false);
+  });
+});
+
+describe("Check connection (PrivateKey/Show::checkConnection)", () => {
+  it("reaches the server with `ls /`, once, and pins its host key on first use", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false, ssh_host_key = NULL WHERE server_id = 1");
+      const t = consoleOf(db, healthy());
+      const r = await t.call("POST", `${SERVER}/check-connection`);
+      expect([r.status, r.body.data]).toEqual([200, { message: "Server is reachable." }]);
+      expect(t.commands()).toEqual(["ls /"]);
+      expect(t.calls[0]!.hostKey).toBe("");
+      expect(t.calls[0]!.privateKey).toContain("PRIVATE KEY");
+      expect(await settings(db)).toMatchObject({ is_reachable: true, is_usable: false, ssh_host_key: KEY_A, ssh_host_key_source: "tofu", ssh_host_key_pending: null });
+      // The pinned key is what the next connection checks.
+      await t.call("POST", `${SERVER}/check-connection`);
+      expect(t.calls[1]!.hostKey).toBe(KEY_A);
+    });
+  });
+
+  it("a usable server learns its key as 'upgrade'; a server whose checking is off learns none", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, ssh_host_key = NULL WHERE server_id = 1");
+      await consoleOf(db, healthy()).call("POST", `${SERVER}/check-connection`);
+      expect(await settings(db)).toMatchObject({ ssh_host_key: KEY_A, ssh_host_key_source: "upgrade" });
+      await set(db, `UPDATE deploy.server_settings SET ssh_host_key = NULL, ssh_host_key_source = NULL, is_ssh_host_key_check_disabled = true WHERE server_id = 1`);
+      const t = consoleOf(db, healthy());
+      expect((await t.call("POST", `${SERVER}/check-connection`)).status).toBe(200);
+      expect((await settings(db)).ssh_host_key).toBeNull();
+    });
+  });
+
+  it("an unreachable server: is_reachable false and Coolify's message with the error, escaped", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      const t = consoleOf(db, healthy({ unreachable: 'dial tcp 203.0.113.10:22: connect: connection refused <"x">' }));
+      const r = await t.call("POST", `${SERVER}/check-connection`);
+      expect(r.status).toBe(422);
+      expect(r.body.error?.message).toBe(
+        'Server is not reachable.<br><br>Check this <a target="_blank" class="underline" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help.<br><br>Error: dial tcp 203.0.113.10:22: connect: connection refused &lt;&quot;x&quot;&gt;',
+      );
+      expect(await settings(db)).toMatchObject({ is_reachable: false, ssh_host_key: null });
+    });
+  });
+
+  it("a changed host key: refused, the new key saved as pending (recordHostKeyMismatch)", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, `UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, ssh_host_key = '${KEY_A}', ssh_host_key_source = 'tofu' WHERE server_id = 1`);
+      const t = consoleOf(db, healthy({ hostKey: KEY_B }));
+      const r = await t.call("POST", `${SERVER}/check-connection`);
+      expect(r.status).toBe(422);
+      expect(r.body.error?.message).toBe(SERVER_CONNECTION_MESSAGES.unreachable(HOST_KEY_CHANGED_MESSAGE));
+      expect(t.calls[0]!.hostKey).toBe(KEY_A);
+      expect(await settings(db)).toMatchObject({ is_reachable: false, ssh_host_key: KEY_A, ssh_host_key_pending: KEY_B });
+      // The GET of the server tells the page.
+      expect((await t.call("GET", SERVER)).body.data?.server).toMatchObject({ sshHostKeyPending: true });
+    });
+  });
+
+  it("a host key failure while the server still sends the trusted key is a normal connection error", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, `UPDATE deploy.server_settings SET is_reachable = true, ssh_host_key = '${KEY_A}' WHERE server_id = 1`);
+      const fake = healthy();
+      const t = consoleOf(db, fake);
+      // The executor says the key changed, but the key it saw is the pinned one.
+      const fetcherCalls: Call[] = [];
+      const inner = fakeExecutor(fake, fetcherCalls);
+      const changed: ExecutorFetch = async (path, init) => {
+        const res = await inner(path, init);
+        const text = (await res.text()).replace(/\{"t":"out".*\n|\{"t":"exit".*\n/g, "") + JSON.stringify({ t: "error", code: 255, message: HOST_KEY_CHANGED_MESSAGE }) + "\n";
+        return new Response(text);
+      };
+      const env = { ...envWith(null, []), SSH_SESSION: binding(changed) } as Env;
+      const runner: ServerRunner = (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e)));
+      const res = await handleServers(env, "req_1", actor, ORG, [SERVER, "check-connection"], new Request(`${BASE}/${SERVER}/check-connection`, { method: "POST" }), runner);
+      const body = (await res.json()) as Body;
+      expect(body.error?.message).toBe(SERVER_CONNECTION_MESSAGES.unreachable(SERVER_CONNECTION_MESSAGES.trustedKeyStillSent));
+      expect((await settings(db)).ssh_host_key_pending).toBeNull();
+      expect(t.calls).toEqual([]);
+    });
+  });
+
+  it("enables a force-disabled server again only when the connection works", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET force_disabled = true, is_reachable = false WHERE server_id = 1");
+      expect((await consoleOf(db, healthy({ unreachable: "i/o timeout" })).call("POST", `${SERVER}/check-connection`)).status).toBe(422);
+      expect(await settings(db)).toMatchObject({ force_disabled: true, is_reachable: false });
+      expect((await consoleOf(db, healthy()).call("POST", `${SERVER}/check-connection`)).status).toBe(200);
+      expect(await settings(db)).toMatchObject({ force_disabled: false, is_reachable: true });
+    });
+  });
+
+  it("skips a server with a placeholder address", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.servers SET ip = '1.2.3.4' WHERE id = 1");
+      const t = consoleOf(db, healthy());
+      const r = await t.call("POST", `${SERVER}/check-connection`);
+      expect(r.body.error?.message).toBe(SERVER_CONNECTION_MESSAGES.unreachable("Server skipped."));
+      expect(t.calls).toEqual([]);
+    });
+  });
+});
+
+describe("Validate server (Show::validateServer → ValidateAndInstall)", () => {
+  const validate = (db: TransactionalSqlExecutor, fake: Server, body?: unknown) => {
+    const t = consoleOf(db, fake);
+    return t.call("POST", `${SERVER}/validate`, body).then((r) => ({ ...r, commands: t.commands() }));
+  };
+
+  it("validates: reachable, usable, the versions remembered, the details collected, the logs cleared", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      await set(db, `UPDATE deploy.servers SET validation_logs = 'old', is_validating = true, server_metadata = '{"transfer":{"status":"none"}}' WHERE id = 1`);
+      const r = await validate(db, healthy());
+      expect(r.status).toBe(200);
+      expect(r.body.data).toEqual({ message: "Server validated.", info: SERVER_CONNECTION_MESSAGES.proxyNotStarted });
+      expect(r.commands.slice(0, 9)).toEqual(["ls /", "cat /etc/os-release", "command -v git", "command -v curl", "command -v jq", "command -v docker", "docker version", expect.stringMatching(/^sh -c 'net='\\''coolify/), "docker compose version"]);
+      expect(r.commands.slice(9, 11)).toEqual(["docker version --format json", "docker compose version --short"]);
+      expect(r.commands[11]).toMatch(/^echo "---PRETTY_NAME---"/);
+      expect(await settings(db)).toMatchObject({ is_reachable: true, is_usable: true, docker_version: "27.3.1", compose_version: "2.29.7", ssh_host_key: KEY_A });
+      const s = await server(db);
+      expect(s).toMatchObject({ validation_logs: null, is_validating: false });
+      expect(s.server_metadata).toMatchObject({ transfer: { status: "none" }, os: "Ubuntu 24.04.1 LTS", arch: "x86_64", kernel: "6.8.0-45-generic", cpus: 4, memory_bytes: 8331264000, uptime_since: "2026-11-01 10:00:00", gpus: [], nvidia_container_toolkit: false });
+      // Refresh server details now works.
+      const refreshed = await consoleOf(db, healthy()).call("POST", `${SERVER}/refresh-metadata`);
+      expect([refreshed.status, refreshed.body.data]).toEqual([200, { message: "Server details refreshed." }]);
+    });
+  });
+
+  it("an unreachable server: the modal's copy, saved in validation_logs", async () => {
+    await fixture.inCase(async (db) => {
+      const r = await validate(db, healthy({ unreachable: "no route to host" }));
+      const expected =
+        'Server is not reachable. Please validate your configuration and connection.<br>Check this <a target="_blank" class="text-black underline dark:text-white" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help. <br><br><div class="text-error">Error: no route to host</div>';
+      expect([r.status, r.body.error?.message]).toEqual([422, expected]);
+      expect((await server(db)).validation_logs).toBe(expected);
+    });
+  });
+
+  it("an unsupported OS", async () => {
+    await fixture.inCase(async (db) => {
+      const r = await validate(db, healthy({}, { "cat /etc/os-release": { out: 'NAME="Gentoo"\nID=gentoo' } }));
+      const expected = 'Server OS type is not supported. Please install Docker manually before continuing: <a target="_blank" class="underline" href="https://docs.docker.com/engine/install/#server">documentation</a>.';
+      expect([r.status, r.body.error?.message]).toEqual([422, expected]);
+      expect((await server(db)).validation_logs).toBe(expected);
+      expect(r.commands).toEqual(["ls /", "cat /etc/os-release"]);
+    });
+  });
+
+  it("missing prerequisites", async () => {
+    await fixture.inCase(async (db) => {
+      const missing = healthy({}, { "command -v jq": { exit: 1 }, "command -v git": { exit: 1 } });
+      const r = await validate(db, missing, { install: false });
+      expect([r.status, r.body.error?.message]).toEqual([422, "Prerequisites (git, jq) are not installed. Please install them before continuing."]);
+      // The modal would install them: that step is not ported.
+      const installing = await validate(db, missing);
+      expect([installing.status, installing.body.error?.code, installing.body.error?.message]).toEqual([501, "unsupported", SERVER_CONNECTION_MESSAGES.installUnavailable]);
+    });
+  });
+
+  it("Docker missing: not usable; the install step answers 501", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = 1");
+      const noDocker = healthy({}, { "command -v docker": { exit: 1 }, "docker compose version": { exit: 127 } });
+      const r = await validate(db, noDocker, { install: false });
+      expect([r.status, r.body.error?.message]).toEqual([422, 'Docker Engine is not installed. Please install Docker manually before continuing: <a target="_blank" class="underline" href="https://docs.docker.com/engine/install/#server">documentation</a>.']);
+      expect((await settings(db)).is_usable).toBe(false);
+      const installing = await validate(db, noDocker);
+      expect([installing.status, installing.body.error?.message]).toEqual([501, SERVER_CONNECTION_MESSAGES.installUnavailable]);
+      expect((await server(db)).validation_logs).toBe(SERVER_CONNECTION_MESSAGES.installUnavailable);
+    });
+  });
+
+  it("Docker too old, or a version that cannot be read", async () => {
+    await fixture.inCase(async (db) => {
+      const r = await validate(db, healthy({}, { "docker version --format json": { out: DOCKER_JSON("20.10.7") } }));
+      expect([r.status, r.body.error?.message]).toEqual([422, 'Docker Engine 20.10.7 is installed, but Freeploy needs version 24 or newer. Please upgrade Docker: <a target="_blank" class="underline" href="https://docs.docker.com/engine/install/#server">documentation</a>.']);
+      expect(await settings(db)).toMatchObject({ is_usable: false, is_reachable: true, docker_version: "20.10.7" });
+      const unread = await validate(db, healthy({}, { "docker version --format json": { out: "Welcome!\n" + DOCKER_JSON("27.0.0") } }));
+      expect(unread.body.error?.message).toBe(
+        'Freeploy could not read the Docker Engine version. Run "docker version --format json" on the server as the root user. It must exit without an error and print only JSON. Text from shell startup files (for example ~/.bashrc) breaks the output.',
+      );
+    });
+  });
+
+  it("refuses a transferred server before anything runs", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, `UPDATE deploy.servers SET server_metadata = '{"transfer":{"status":"transferred"}}' WHERE id = 1`);
+      const r = await validate(db, healthy());
+      expect([r.status, r.body.error?.message, r.commands]).toEqual([422, SERVER_SERVICE_MESSAGES.cannotRevalidate, []]);
+    });
+  });
+});
+
+describe("Refresh server details (Show::refreshServerMetadata)", () => {
+  it("asks for a validation first; then collects the details", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      const first = await consoleOf(db, healthy()).call("POST", `${SERVER}/refresh-metadata`);
+      expect([first.status, first.body.error?.message]).toEqual([422, "Validate the server connection before fetching details."]);
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      const failed = await consoleOf(db, healthy({ unreachable: "timeout" })).call("POST", `${SERVER}/refresh-metadata`);
+      expect([failed.status, failed.body.error?.message]).toEqual([422, "Could not collect server details. Check the application logs for the remote command output."]);
+      const t = consoleOf(db, healthy());
+      const r = await t.call("POST", `${SERVER}/refresh-metadata`);
+      expect([r.status, r.body.data]).toEqual([200, { message: "Server details refreshed." }]);
+      expect((await server(db)).server_metadata).toMatchObject({ os: "Ubuntu 24.04.1 LTS", cpus: 4 });
+    });
+  });
+});
+
+describe("A new private key is checked (PrivateKey/Show::setPrivateKey)", () => {
+  it("keeps a key the server accepts; brings the old key back when it refuses the new one", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      // Learn the old key's text from a first check.
+      const probe = consoleOf(db, healthy());
+      await probe.call("POST", `${SERVER}/check-connection`);
+      const oldKey = probe.calls[0]!.privateKey;
+      const t = consoleOf(db, healthy({ accepts: (k) => k === oldKey }));
+      const refused = await t.call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY });
+      expect(refused.status).toBe(422);
+      expect(refused.body.error?.message).toBe(SERVER_CONNECTION_MESSAGES.unreachable("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]"));
+      expect((await server(db)).private_key_id).toBe(1);
+      // The new key was tried, then the old one again (refresh + validateConnection()).
+      expect(t.calls.map((c) => c.privateKey === oldKey)).toEqual([false, true]);
+      expect((await settings(db)).is_reachable).toBe(true);
+      const accepted = await consoleOf(db, healthy()).call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY });
+      expect([accepted.status, accepted.body.data]).toEqual([200, { message: "Private key updated successfully." }]);
+      expect((await server(db)).private_key_id).toBe(2);
+    });
+  });
+});
+
+describe("The API's validation with the SSH executor", () => {
+  it("POST /servers/{uuid}/validate runs ValidateServer now and answers Coolify's 201", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      const api = apiOf(db, healthy());
+      const r = await api.call("POST", `/servers/${SERVER}/validate`, {});
+      expect(r).toEqual({ status: 201, body: { message: "Validation started." } });
+      expect(await settings(db)).toMatchObject({ is_reachable: true, is_usable: true });
+      // ValidateServer (the action) does not collect the details.
+      expect(api.calls.map((c) => c.commands[0])).not.toContainEqual(expect.stringMatching(/PRETTY_NAME/));
+    });
+  });
+
+  it("a failed validation still answers 201; its reason is in validation_logs", async () => {
+    await fixture.inCase(async (db) => {
+      const r = await apiOf(db, healthy({}, { "command -v docker": { exit: 1 } })).call("POST", `/servers/${SERVER}/validate`, {});
+      expect(r.status).toBe(201);
+      expect((await server(db)).validation_logs).toBe('Docker Engine is not installed. Please install Docker manually before continuing: <a target="_blank" class="text-black underline dark:text-white" href="https://docs.docker.com/engine/install/#server">documentation</a>.');
+    });
+  });
+
+  it("with install: the job's run; where it would install Docker, a 501", async () => {
+    await fixture.inCase(async (db) => {
+      const ok = await apiOf(db, healthy()).call("POST", `/servers/${SERVER}/validate`, { install: true });
+      expect(ok).toEqual({ status: 201, body: { message: "Validation and installation started." } });
+      expect((await server(db)).server_metadata).toMatchObject({ os: "Ubuntu 24.04.1 LTS" });
+      const install = await apiOf(db, healthy({}, { "command -v docker": { exit: 1 } })).call("POST", `/servers/${SERVER}/validate`, { install: true });
+      expect(install).toEqual({ status: 501, body: { message: SERVER_CONNECTION_MESSAGES.installUnavailable } });
+      expect(await server(db)).toMatchObject({ is_validating: false, validation_logs: SERVER_CONNECTION_MESSAGES.installUnavailable });
+    });
+  });
+
+  it("instant_validate on update validates after the save", async () => {
+    await fixture.inCase(async (db) => {
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      const api = apiOf(db, healthy());
+      const r = await api.call("PATCH", `/servers/${SERVER}`, { name: "renamed", instant_validate: true });
+      expect(r).toEqual({ status: 201, body: { uuid: SERVER } });
+      expect(await settings(db)).toMatchObject({ is_reachable: true, is_usable: true });
+      expect(api.calls[0]!.commands).toEqual(["ls /"]);
+    });
+  });
+
+  it("instant_validate on create validates the new server", async () => {
+    await fixture.inCase(async (db) => {
+      const api = apiOf(db, healthy());
+      const r = await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true });
+      expect(r.status).toBe(201);
+      const uuid = String(r.body.uuid);
+      const [created] = await rows(db, `SELECT ss.is_reachable, ss.is_usable, ss.ssh_host_key FROM deploy.servers s JOIN deploy.server_settings ss ON ss.server_id = s.id WHERE s.uuid = '${uuid}'`);
+      expect(created).toEqual({ is_reachable: true, is_usable: true, ssh_host_key: KEY_A });
+    });
+  });
+});
+
+describe("without the SSH executor (no SSH_SESSION binding: prod) every 501 is unchanged", () => {
+  it("the console's routes", async () => {
+    await fixture.inCase(async (db) => {
+      const t = consoleOf(db, null);
+      const validate = await t.call("POST", `${SERVER}/validate`);
+      expect(validate.status).toBe(501);
+      expect(validate.body.error).toMatchObject({ code: "unsupported", message: "Validating the server needs the SSH executor, which is not available yet." });
+      const check = await t.call("POST", `${SERVER}/check-connection`);
+      expect([check.status, check.body.error?.message]).toEqual([501, "Checking the connection needs the SSH executor, which is not available yet."]);
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      const details = await t.call("POST", `${SERVER}/refresh-metadata`);
+      expect([details.status, details.body.error?.message]).toEqual([501, "Fetching server details needs the SSH executor, which is not available yet."]);
+      // The key is stored unchecked, as before.
+      const key = await t.call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY });
+      expect([key.status, key.body.data]).toEqual([200, { message: "Private key updated successfully." }]);
+      expect((await server(db)).private_key_id).toBe(2);
+    });
+  });
+
+  it("the API's routes", async () => {
+    await fixture.inCase(async (db) => {
+      const api = apiOf(db, null);
+      expect(await api.call("POST", `/servers/${SERVER}/validate`, {})).toEqual({ status: 501, body: { message: SERVER_SERVICE_MESSAGES.validateUnavailable } });
+      expect(await api.call("PATCH", `/servers/${SERVER}`, { name: "renamed", instant_validate: true })).toEqual({ status: 501, body: { message: SERVER_UPDATE_MESSAGES.validateUnavailable } });
+      expect(await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true })).toEqual({ status: 501, body: { message: SERVERS_API_MESSAGES.validateUnavailable } });
+      expect(await rows(db, "SELECT name FROM deploy.servers WHERE id = 1")).toEqual([{ name: expect.not.stringMatching(/^renamed$/) }]);
+      expect(await rows(db, "SELECT 1 FROM deploy.servers WHERE ip = '198.51.100.7'")).toEqual([]);
+    });
+  });
+});

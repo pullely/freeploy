@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { headline, plainMessage, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 test("Str::headline() of a resource type and of a status", () => {
   assert.equal(headline("application"), "Application");
@@ -61,4 +61,12 @@ test("the status badges: a resource's, and Sentinel's", () => {
   assert.deepEqual(sentinelBadge("in_sync"), { label: "In sync", type: "success" });
   assert.deepEqual(sentinelBadge("out_of_sync"), { label: "Out of sync", type: "warning" });
   assert.deepEqual(sentinelBadge("restarting"), { label: "Out of sync", type: "warning" });
+});
+
+test("a validation message with Coolify's HTML reads as plain text in a toast (DP-126)", () => {
+  assert.equal(
+    plainMessage('Server is not reachable.<br><br>Check this <a target="_blank" class="underline" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help.<br><br>Error: dial tcp: &quot;x&quot; &lt;refused&gt; &#039;y&#039;'),
+    "Server is not reachable. Check this documentation for further help. Error: dial tcp: \"x\" <refused> 'y'",
+  );
+  assert.equal(plainMessage("Server is reachable."), "Server is reachable.");
 });

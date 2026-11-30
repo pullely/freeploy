@@ -7,11 +7,13 @@
 // Coolify's /api/v1 for creating and deleting a server and for a server's resources and domains (DP-78), on the
 // console's server service (createServer(), deleteServer()) and stores. Validating a server, removing the SSH key from
 // it, deleting the resources on it or the server at its cloud provider run on the server or the provider: they answer
-// 501 in Coolify's envelope before anything is stored (DP-70's convention).
+// 501 in Coolify's envelope before anything is stored (DP-70's convention). Validating runs when the worker has the SSH
+// executor (DP-126).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { DATABASE_ENGINES, DATABASE_TABLES, otherBuildServerExists, trustServerSshHostKey, type ApiRow, type ApiTable } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { serverContext } from "../handlers/servers.js";
+import { validateServerInOrg } from "../servers/connection-sql.js";
 import { createServer, deleteServer, isTransferredAway, ServerError } from "../servers/service.js";
 import { normalizeServerIp, serverIpError } from "../servers/ip.js";
 import { SERVER_USERNAME_PATTERN } from "../servers/validation.js";
@@ -359,8 +361,9 @@ async function createServerApi(c: ApiV1Context): Promise<CoolifyAnswer> {
     const ctx = serverContext(tx, c.orgId, c.env);
     // Server::sshEndpointInUse(): within the org here (row-level security), where Coolify looks across every team.
     if (await ctx.store.sshEndpointInUse(normalizeServerIp(String(all.ip)), port)) return message("A server with this IP/Domain and SSH port is already in use.", 400);
-    // ValidateServer::dispatch() runs over SSH: refused before anything is stored.
-    if (phpTruthy(all.instant_validate) && requestBool(all.instant_validate)) return unavailable(SERVERS_API_MESSAGES.validateUnavailable);
+    // ValidateServer::dispatch() runs over SSH: without the executor, refused before anything is stored.
+    const validateNow = phpTruthy(all.instant_validate) && requestBool(all.instant_validate);
+    if (validateNow && !c.env.SSH_SESSION) return unavailable(SERVERS_API_MESSAGES.validateUnavailable);
     try {
       const server = await createServer(ctx, {
         privateKeyUuid: String(all.private_key_uuid),
@@ -375,6 +378,8 @@ async function createServerApi(c: ApiV1Context): Promise<CoolifyAnswer> {
       });
       const hostKey = typeof all.ssh_host_key === "string" ? normalizeSshHostKeys(all.ssh_host_key) : null;
       if (hostKey !== null) await trustServerSshHostKey(tx, server.id, hostKey);
+      // DP-126: ValidateServer runs now (Coolify queues it); its outcome is the server's validation_logs.
+      if (validateNow) await validateServerInOrg(tx, c.orgId, c.env, server.id, "action", false);
       return coolifyJson(obj({ uuid: server.uuid }), 201);
     } catch (e) {
       if (e instanceof ServerError) return message(e.message, 422);

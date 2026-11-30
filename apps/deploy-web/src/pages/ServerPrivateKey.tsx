@@ -13,6 +13,7 @@ import { Reicon } from "../components/Reicon";
 import { Button, Empty, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { CreatePrivateKey } from "./PrivateKeys";
 import { limit, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
+import { plainMessage } from "../lib/server-pages";
 
 interface KeyItem {
   uuid: string;
@@ -72,14 +73,20 @@ function ServerPrivateKeyContent() {
 
   async function setPrivateKey(keyUuid: string) {
     const r = await postJson<{ message: string }>(`${base}/private-key`, { private_key_uuid: keyUuid }, "PATCH");
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) {
+      // The connection check with the new key failed and the old key is back (DP-126).
+      await load();
+      return notify.error(plainMessage(summarize(r.error.messages)));
+    }
     await load();
     notify.success(r.data.message);
   }
 
   async function checkConnection() {
-    const r = await postJson(`${base}/check-connection`, {});
-    if (!r.ok) notify.error(summarize(r.error.messages));
+    const r = await postJson<{ message?: string }>(`${base}/check-connection`, {});
+    if (!r.ok) return notify.error(plainMessage(summarize(r.error.messages)));
+    if (r.data.message) notify.success(r.data.message);
+    await load();
   }
 
   /** generatePrivateKey(): the new key's public key goes to the clipboard. */
