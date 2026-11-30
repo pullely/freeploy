@@ -1,0 +1,343 @@
+{
+ "defaults": {
+  "application": {
+   "uuid": "app0000000000000000000001",
+   "name": "compose-app",
+   "build_pack": "dockercompose",
+   "git_repository": "https://github.com/example/compose-app",
+   "git_branch": "main",
+   "base_directory": "/",
+   "docker_compose_location": "/docker-compose.yaml",
+   "ports_exposes": "3000",
+   "compose_parsing_version": "5",
+   "fqdn": null
+  },
+  "settings": {},
+  "server": "default",
+  "variables": [],
+  "fileStorages": [],
+  "persistentStorages": [],
+  "domains": null,
+  "commit": "4f2a9c1e0b7d3a6f8e5c2b1a0d9f8e7c6b5a4d3c"
+ },
+ "cases": [
+  {
+   "id": "build-and-image",
+   "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n"
+  },
+  {
+   "id": "fqdn-declaration",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n      SERVICE_URL_WEB: \"\"\n"
+  },
+  {
+   "id": "url-with-path",
+   "compose": "services:\n  api:\n    image: ghcr.io/example/api:1.2.3\n    environment:\n      - SERVICE_URL_API_8080=/api\n      - SERVICE_FQDN_API=/v1\n"
+  },
+  {
+   "id": "service-names",
+   "compose": "services:\n  my-app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_MY_APP_80\n  api.test:\n    image: traefik/whoami\n    environment:\n      - SERVICE_FQDN_API_TEST_8000\n  admin_ui:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_ADMIN_UI\n"
+  },
+  {
+   "id": "magic-variables",
+   "compose": "services:\n  app:\n    image: ghcr.io/example/app:latest\n    environment:\n      - DATABASE_URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@db:5432/app\n      - SECRET_KEY=$SERVICE_BASE64_64_SECRET\n      - HEX=${SERVICE_HEX_32_KEY}\n      - PUBLIC_URL=${SERVICE_URL_APP}\n      - PUBLIC_HOST=$SERVICE_FQDN_APP\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_USER: ${SERVICE_USER_POSTGRES}\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}\n      POSTGRES_DB: ${POSTGRES_DB:-app}\n    volumes:\n      - pg-data:/var/lib/postgresql/data\nvolumes:\n  pg-data:\n"
+  },
+  {
+   "id": "variable-forms",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    command: sleep infinity\n    environment:\n      PLAIN: value\n      EMPTY: \"\"\n      NULLED:\n      SAME: ${SAME}\n      DEFAULTED: ${DEFAULTED_SOURCE:-fallback}\n      DASH_DEFAULT: ${DASH_SOURCE-dash}\n      REQUIRED: ${REQUIRED_SOURCE:?the source is required}\n      REQUIRED_PLAIN: ${REQUIRED_PLAIN_SOURCE?}\n      NESTED: ${OUTER:-${INNER:-deep}}\n      NESTED_PLAIN: ${OUTER_PLAIN:-${INNER_PLAIN}}\n      BARE: $BARE_SOURCE\n      MIXED: prefix-${MIXED_SOURCE}-suffix\n      COOLIFY_LIKE: ${COOLIFY_FQDN}\n      LIST_STYLE_URL: ${SERVICE_URL_APP}\n      PASSTHROUGH:\n      QUOTED: \"with spaces\"\n      NUMBER: 42\n      BOOL: true\n"
+  },
+  {
+   "id": "variable-list",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    environment:\n      - LIST_ONE=1\n      - LIST_REF=${LIST_REF_SOURCE:-x}\n      - LIST_EMPTY=\n      - LIST_BARE\n    build:\n      context: .\n      args:\n        BUILD_ARG: ${BUILD_ARG_SOURCE:-from-default}\n"
+  },
+  {
+   "id": "saved-values",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    environment:\n      EMPTY_WITH_SAVED: \"\"\n      EMPTY_WITHOUT_SAVED: \"\"\n      REFERENCE: ${SAVED_REFERENCE}\n      DEFAULTED: ${SAVED_DEFAULTED:-default}\n      SHARED: \"{{environment.SHARED_VALUE}}\"\n",
+   "variables": [
+    {
+     "key": "EMPTY_WITH_SAVED",
+     "value": "from the database"
+    },
+    {
+     "key": "SAVED_REFERENCE",
+     "value": "saved"
+    },
+    {
+     "key": "SAVED_DEFAULTED",
+     "value": "kept"
+    },
+    {
+     "key": "COOLIFY_BRANCH",
+     "value": "custom-branch"
+    }
+   ]
+  },
+  {
+   "id": "volumes",
+   "compose": "services:\n  app:\n    image: nginx:1.27-alpine\n    volumes:\n      - ./data:/data\n      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro\n      - /var/run/docker.sock:/var/run/docker.sock\n      - /tmp:/tmp\n      - /srv/absolute:/absolute\n      - named:/named\n      - named-ro:/named-ro:ro\n      - type: bind\n        source: ./long\n        target: /long\n      - type: volume\n        source: long-named\n        target: /long-named\n      - type: bind\n        source: ./missing\n        target: /missing\n        bind:\n          create_host_path: false\n      - type: bind\n        source: ./file.txt\n        target: /file.txt\n        content: |\n          hello from content\n      - type: bind\n        source: ./empty-dir\n        target: /empty-dir\n        is_directory: true\nvolumes:\n  named:\n  named-ro:\n    driver: local\n  long-named:\n    labels:\n      example.com/keep: \"true\"\n"
+  },
+  {
+   "id": "external-and-network-volumes",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    volumes:\n      - shared:/shared\n      - nfs-data:/nfs\n      - plain:/plain\nvolumes:\n  shared:\n    external: true\n  nfs-data:\n    driver_opts:\n      type: nfs\n      o: addr=10.0.0.10,rw\n      device: \":/exports/data\"\n  plain:\n"
+  },
+  {
+   "id": "volume-variables",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    volumes:\n      - ${DATA_DIR:-./data}:/data\n      - type: bind\n        source: ${LONG_DIR:-./long}\n        target: /long\n",
+   "variables": [
+    {
+     "key": "LONG_DIR",
+     "value": "/srv/long"
+    }
+   ]
+  },
+  {
+   "id": "networks-and-labels",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    networks:\n      - backend\n      - frontend\n    labels:\n      com.example.team: platform\n      com.example.cost: \"$$cheap\"\n    ports:\n      - \"8080:80\"\n      - target: 443\n        published: 8443\n        protocol: tcp\n    environment:\n      - SERVICE_URL_APP_80\n  sidecar:\n    image: busybox\n    network_mode: service:app\n    command: sleep infinity\n  db:\n    image: mysql:8\n    networks:\n      backend:\n        aliases:\n          - database\nnetworks:\n  backend:\n  frontend:\n    name: ${FRONTEND_NETWORK:-frontend-net}\n  default:\n"
+  },
+  {
+   "id": "labels-list",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    labels:\n      - traefik.enable=true\n      - com.example.list=yes\n    restart: always\n    logging:\n      driver: json-file\n"
+  },
+  {
+   "id": "env-files",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    env_file:\n      - .env.app\n      - path: ./optional.env\n        required: false\n  other:\n    image: alpine:3.20\n    env_file: other.env\n"
+  },
+  {
+   "id": "top-level-sections",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    configs:\n      - app_config\n    secrets:\n      - app_secret\nconfigs:\n  app_config:\n    file: ./config.txt\nsecrets:\n  app_secret:\n    file: ./secret.txt\n"
+  },
+  {
+   "id": "user-domains",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      - SERVICE_URL_WEB_80\n  api:\n    image: ghcr.io/example/api:1\n    ports:\n      - \"4000\"\n  db:\n    image: postgres:16\n",
+   "domains": "{\"web\":{\"domain\":\"https://www.example.com,https://example.com\",\"redirect\":\"non-www\"},\"api\":{\"domain\":\"https://api.example.com:4000\"},\"gone\":{\"domain\":\"https://gone.example.com\"}}"
+  },
+  {
+   "id": "legacy-domain-keys",
+   "compose": "services:\n  my-app:\n    image: traefik/whoami\n  api.test:\n    image: traefik/whoami\n",
+   "domains": "{\"my_app\":{\"domain\":\"https://legacy.example.com\"},\"api.test\":{\"domain\":\"\"}}"
+  },
+  {
+   "id": "settings-variants",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_APP_80\n    labels:\n      - com.example.price=$$5\n",
+   "settings": {
+    "connect_to_docker_network": true,
+    "is_container_label_escape_enabled": false,
+    "include_coolify_default_variables": false,
+    "is_force_https_enabled": false,
+    "is_gzip_enabled": false,
+    "is_stripprefix_enabled": false,
+    "is_consistent_container_name_enabled": true,
+    "custom_internal_name": "stable-name"
+   }
+  },
+  {
+   "id": "saved-storages",
+   "compose": "services:\n  app:\n    image: alpine:3.20\n    volumes:\n      - ./config.json:/app/config.json\n      - legacy:/legacy\n      - kept:/kept\nvolumes:\n  legacy:\n    external: true\n  kept:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: /srv/kept\n",
+   "fileStorages": [
+    {
+     "fs_path": "/data/coolify/applications/app0000000000000000000001/config.json",
+     "mount_path": "/app/config.json",
+     "content": "{\"saved\":true}",
+     "is_directory": false
+    }
+   ],
+   "persistentStorages": [
+    {
+     "name": "app0000000000000000000001_legacy",
+     "mount_path": "/legacy"
+    },
+    {
+     "name": "app0000000000000000000001_kept",
+     "mount_path": "/kept",
+     "ignores_compose_driver_options": true
+    }
+   ]
+  },
+  {
+   "id": "anchors-and-extensions",
+   "compose": "x-defaults: &defaults\n  restart: always\n  environment:\n    SHARED: from-anchor\nservices:\n  app:\n    <<: *defaults\n    image: ghcr.io/example/app:2\n    expose:\n      - \"8080\"\n    depends_on:\n      db:\n        condition: service_healthy\n    healthcheck:\n      test: [\"CMD\", \"wget\", \"-qO-\", \"http://localhost:8080/health\"]\n      interval: 10s\n    environment:\n      - SERVICE_FQDN_APP\n  db:\n    <<: *defaults\n    image: postgres:16\n"
+  },
+  {
+   "id": "existing-fqdn-and-override",
+   "compose": "services:\n  app:\n    image: nginx:1.25\n    build: ./app\n    environment:\n      - SERVICE_FQDN_APP_8080=/\n",
+   "application": {
+    "fqdn": "https://app.example.com:8080,https://www.app.example.com",
+    "docker_compose_image_overrides": {
+     "app": {
+      "from": "nginx:1.25",
+      "to": "nginx:1.25.5"
+     }
+    }
+   },
+   "settings": {
+    "custom_container_name_prefix": "my-prefix",
+    "is_permanent_redirect_enabled": true
+   }
+  },
+  {
+   "id": "runtime-only-volume-source",
+   "compose": "services:\n  app:\n    image: alpine\n    volumes:\n      - ${BUILD_ONLY_DIR:-./fallback}:/a\n      - ${RUNTIME_DIR:-./fallback-b}:/b\n",
+   "variables": [
+    {
+     "key": "BUILD_ONLY_DIR",
+     "value": "/srv/build-only",
+     "is_runtime": false
+    },
+    {
+     "key": "RUNTIME_DIR",
+     "value": "/srv/runtime"
+    }
+   ]
+  },
+  {
+   "id": "dollar-escape",
+   "compose": "services:\n  app:\n    image: alpine\n    environment:\n      - TEMPLATE=$$NOT_A_VARIABLE\n"
+  },
+  {
+   "id": "empty-file",
+   "compose": ""
+  },
+  {
+   "id": "not-yaml",
+   "compose": "services: [unclosed\n"
+  },
+  {
+   "id": "no-services",
+   "compose": "version: '3.8'\nvolumes:\n  data:\n"
+  },
+  {
+   "id": "services-not-a-map",
+   "compose": "services: just text\n"
+  },
+  {
+   "id": "bad-service-name",
+   "compose": "services:\n  \"app;rm -rf /\":\n    image: alpine\n"
+  },
+  {
+   "id": "bad-volume-target",
+   "compose": "services:\n  app:\n    image: alpine\n    volumes:\n      - type: bind\n        source: ./data\n        target: /data$(whoami)\n"
+  },
+  {
+   "id": "traefik-exact.build-and-image",
+   "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n",
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.fqdn-declaration",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n      SERVICE_URL_WEB: \"\"\n",
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.service-names",
+   "compose": "services:\n  my-app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_MY_APP_80\n  api.test:\n    image: traefik/whoami\n    environment:\n      - SERVICE_FQDN_API_TEST_8000\n  admin_ui:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_ADMIN_UI\n",
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.networks-and-labels",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    networks:\n      - backend\n      - frontend\n    labels:\n      com.example.team: platform\n      com.example.cost: \"$$cheap\"\n    ports:\n      - \"8080:80\"\n      - target: 443\n        published: 8443\n        protocol: tcp\n    environment:\n      - SERVICE_URL_APP_80\n  sidecar:\n    image: busybox\n    network_mode: service:app\n    command: sleep infinity\n  db:\n    image: mysql:8\n    networks:\n      backend:\n        aliases:\n          - database\nnetworks:\n  backend:\n  frontend:\n    name: ${FRONTEND_NETWORK:-frontend-net}\n  default:\n",
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.user-domains",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      - SERVICE_URL_WEB_80\n  api:\n    image: ghcr.io/example/api:1\n    ports:\n      - \"4000\"\n  db:\n    image: postgres:16\n",
+   "domains": "{\"web\":{\"domain\":\"https://www.example.com,https://example.com\",\"redirect\":\"non-www\"},\"api\":{\"domain\":\"https://api.example.com:4000\"},\"gone\":{\"domain\":\"https://gone.example.com\"}}",
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.settings-variants",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_APP_80\n    labels:\n      - com.example.price=$$5\n",
+   "settings": {
+    "connect_to_docker_network": true,
+    "is_container_label_escape_enabled": false,
+    "include_coolify_default_variables": false,
+    "is_force_https_enabled": false,
+    "is_gzip_enabled": false,
+    "is_stripprefix_enabled": false,
+    "is_consistent_container_name_enabled": true,
+    "custom_internal_name": "stable-name"
+   },
+   "server": "traefik-exact"
+  },
+  {
+   "id": "caddy-exact.build-and-image",
+   "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n",
+   "server": "caddy-exact"
+  },
+  {
+   "id": "caddy-exact.fqdn-declaration",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n      SERVICE_URL_WEB: \"\"\n",
+   "server": "caddy-exact"
+  },
+  {
+   "id": "caddy-exact.service-names",
+   "compose": "services:\n  my-app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_MY_APP_80\n  api.test:\n    image: traefik/whoami\n    environment:\n      - SERVICE_FQDN_API_TEST_8000\n  admin_ui:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_ADMIN_UI\n",
+   "server": "caddy-exact"
+  },
+  {
+   "id": "caddy-exact.networks-and-labels",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    networks:\n      - backend\n      - frontend\n    labels:\n      com.example.team: platform\n      com.example.cost: \"$$cheap\"\n    ports:\n      - \"8080:80\"\n      - target: 443\n        published: 8443\n        protocol: tcp\n    environment:\n      - SERVICE_URL_APP_80\n  sidecar:\n    image: busybox\n    network_mode: service:app\n    command: sleep infinity\n  db:\n    image: mysql:8\n    networks:\n      backend:\n        aliases:\n          - database\nnetworks:\n  backend:\n  frontend:\n    name: ${FRONTEND_NETWORK:-frontend-net}\n  default:\n",
+   "server": "caddy-exact"
+  },
+  {
+   "id": "caddy-exact.user-domains",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      - SERVICE_URL_WEB_80\n  api:\n    image: ghcr.io/example/api:1\n    ports:\n      - \"4000\"\n  db:\n    image: postgres:16\n",
+   "domains": "{\"web\":{\"domain\":\"https://www.example.com,https://example.com\",\"redirect\":\"non-www\"},\"api\":{\"domain\":\"https://api.example.com:4000\"},\"gone\":{\"domain\":\"https://gone.example.com\"}}",
+   "server": "caddy-exact"
+  },
+  {
+   "id": "caddy-exact.settings-variants",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_APP_80\n    labels:\n      - com.example.price=$$5\n",
+   "settings": {
+    "connect_to_docker_network": true,
+    "is_container_label_escape_enabled": false,
+    "include_coolify_default_variables": false,
+    "is_force_https_enabled": false,
+    "is_gzip_enabled": false,
+    "is_stripprefix_enabled": false,
+    "is_consistent_container_name_enabled": true,
+    "custom_internal_name": "stable-name"
+   },
+   "server": "caddy-exact"
+  },
+  {
+   "id": "wildcard.build-and-image",
+   "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n",
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.fqdn-declaration",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n      SERVICE_URL_WEB: \"\"\n",
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.service-names",
+   "compose": "services:\n  my-app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_MY_APP_80\n  api.test:\n    image: traefik/whoami\n    environment:\n      - SERVICE_FQDN_API_TEST_8000\n  admin_ui:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_ADMIN_UI\n",
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.networks-and-labels",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    networks:\n      - backend\n      - frontend\n    labels:\n      com.example.team: platform\n      com.example.cost: \"$$cheap\"\n    ports:\n      - \"8080:80\"\n      - target: 443\n        published: 8443\n        protocol: tcp\n    environment:\n      - SERVICE_URL_APP_80\n  sidecar:\n    image: busybox\n    network_mode: service:app\n    command: sleep infinity\n  db:\n    image: mysql:8\n    networks:\n      backend:\n        aliases:\n          - database\nnetworks:\n  backend:\n  frontend:\n    name: ${FRONTEND_NETWORK:-frontend-net}\n  default:\n",
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.user-domains",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      - SERVICE_URL_WEB_80\n  api:\n    image: ghcr.io/example/api:1\n    ports:\n      - \"4000\"\n  db:\n    image: postgres:16\n",
+   "domains": "{\"web\":{\"domain\":\"https://www.example.com,https://example.com\",\"redirect\":\"non-www\"},\"api\":{\"domain\":\"https://api.example.com:4000\"},\"gone\":{\"domain\":\"https://gone.example.com\"}}",
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.settings-variants",
+   "compose": "services:\n  app:\n    image: traefik/whoami\n    environment:\n      - SERVICE_URL_APP_80\n    labels:\n      - com.example.price=$$5\n",
+   "settings": {
+    "connect_to_docker_network": true,
+    "is_container_label_escape_enabled": false,
+    "include_coolify_default_variables": false,
+    "is_force_https_enabled": false,
+    "is_gzip_enabled": false,
+    "is_stripprefix_enabled": false,
+    "is_consistent_container_name_enabled": true,
+    "custom_internal_name": "stable-name"
+   },
+   "server": "wildcard"
+  }
+ ]
+}
