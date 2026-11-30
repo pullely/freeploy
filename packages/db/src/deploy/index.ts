@@ -99,6 +99,7 @@ export {
   pinServerSshHostKey,
   setServerSshHostKeyPending,
   updateServerValidation,
+  appendServerValidationLogs,
   mergeServerMetadata,
   type DeployServerSshStateRow,
   type ServerSshSettingsChanges,

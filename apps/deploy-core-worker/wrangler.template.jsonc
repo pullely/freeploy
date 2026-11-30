@@ -41,6 +41,15 @@
       "durable_objects": {
         "bindings": [{ "name": "SSH_SESSION", "class_name": "SshSession" }]
       },
+      // DP-128: ValidateAndInstallServerJob as a Workflow (servers/install-workflow.ts): installs the
+      // prerequisites and Docker Engine during a validation, over SSH_SESSION.
+      "workflows": [
+        {
+          "name": "freeploy-server-install-stage",
+          "binding": "SERVER_INSTALL_WORKFLOW",
+          "class_name": "ServerInstallWorkflow"
+        }
+      ],
       "hyperdrive": [
         {
           "binding": "PLATFORM_DB",

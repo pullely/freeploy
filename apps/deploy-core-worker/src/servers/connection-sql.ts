@@ -9,17 +9,22 @@ import { sessionFetch } from "../deployments/session-executor.js";
 import type { ExecutorFetch } from "../executor.js";
 import { validateServer, type ServerSsh, type ValidationOutcome } from "./connection.js";
 import { sqlValidationLimiter, ValidationThrottled } from "./validation-limit.js";
+import { installInstanceId, type InstallJob } from "./install.js";
 
 /** One server's ServerSsh by its id; null when the server is not the org's. */
 export type ServerSshAccess = (serverId: string | number) => Promise<ServerSsh | null>;
 
-export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | undefined, fetcherOf: (serverUuid: string) => ExecutorFetch): ServerSshAccess {
+/** What starts the installation Workflow for a server (env.SERVER_INSTALL_WORKFLOW, DP-128). */
+export type InstallStarter = (server: { id: string | number; uuid: string }, job: InstallJob) => Promise<void>;
+
+export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | undefined, fetcherOf: (serverUuid: string) => ExecutorFetch, startInstall?: InstallStarter): ServerSshAccess {
   return async (serverId) => {
     const first = await findServerSshState(tx, serverId);
     if (!first) return null;
     return {
       fetcher: fetcherOf(first.uuid),
       limiter: sqlValidationLimiter(tx),
+      ...(startInstall ? { installer: (job: InstallJob) => startInstall({ id: first.id, uuid: first.uuid }, job) } : {}),
       store: {
         load: async () => {
           const row = await findServerSshState(tx, serverId);
@@ -40,11 +45,20 @@ export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | un
   };
 }
 
-/** The ServerSshAccess of an org's transaction when the worker has the SSH executor (env.SSH_SESSION); else none. */
-export function serverSshOf(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">): ServerSshAccess | undefined {
+/**
+ * The ServerSshAccess of an org's transaction when the worker has the SSH executor (env.SSH_SESSION); else none. With
+ * the installation Workflow (env.SERVER_INSTALL_WORKFLOW) a validation with installation starts one instance of it.
+ */
+export function serverSshOf(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY" | "SERVER_INSTALL_WORKFLOW">): ServerSshAccess | undefined {
   const namespace = env.SSH_SESSION;
   if (!namespace) return undefined;
-  return sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid));
+  const workflow = env.SERVER_INSTALL_WORKFLOW;
+  const startInstall: InstallStarter | undefined = workflow
+    ? async (server, job) => {
+        await workflow.create({ id: installInstanceId(server.uuid, new Date()), params: { orgId, serverId: String(server.id), ...job } });
+      }
+    : undefined;
+  return sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid), startInstall);
 }
 
 /**
@@ -52,7 +66,7 @@ export function serverSshOf(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_
  * now rather than queued: the answer is the outcome, which validation_logs keeps. Null without the SSH executor or
  * when the server is gone; a failure of the executor itself is an outcome too, as a failed job is.
  */
-export async function validateServerInOrg(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, serverId: string | number, flow: "action" | "job", install: boolean): Promise<ValidationOutcome | null> {
+export async function validateServerInOrg(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY" | "SERVER_INSTALL_WORKFLOW">, serverId: string | number, flow: "action" | "job", install: boolean): Promise<ValidationOutcome | null> {
   const ssh = await serverSshOf(tx, orgId, env)?.(serverId);
   if (!ssh) return null;
   try {

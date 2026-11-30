@@ -24,14 +24,17 @@
 //   here yet).
 // - Commands run as given: the sudo prefixes of a non-root user (parseCommandsByLineForSudo) are not ported, as in
 //   the rest of the SSH paths.
-// - Installing the prerequisites or Docker, and starting the proxy after a validation, are not ported: the
-//   validation stops with INSTALL_UNAVAILABLE where Coolify would start an installation.
+// - Installing the prerequisites or Docker (DP-128) is servers/install.ts: where Coolify starts an installation, the
+//   validation starts the installation Workflow (ServerSsh.installer, when SERVER_INSTALL_WORKFLOW is bound) and
+//   answers at once; without it the validation stops with installUnavailable (501). Starting the proxy after a
+//   validation is not ported.
 import type { DeployServerSshStateRow, ServerSshSettingsChanges } from "@saas/db/deploy";
 import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorMessage, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { dockerEngineVersionFromJson, parseDockerEngineVersion } from "../helpers/docker.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
 import type { ValidationLimiter } from "./validation-limit.js";
+import { MAX_INSTALL_TRIES, SERVER_INSTALL_MESSAGES, type InstallJob, type InstallStep } from "./install.js";
 
 /** One server's rows, as the connection check and the validation read and write them. */
 export interface ServerSshStore {
@@ -61,6 +64,8 @@ export interface ServerSsh {
   now?: () => Date;
   /** The org's SSH validation rate limit (DP-127): a connection that works gives its attempt back. */
   limiter?: ValidationLimiter;
+  /** Starts an installation (DP-128): only when the worker has the installation Workflow (SERVER_INSTALL_WORKFLOW). */
+  installer?: (job: InstallJob) => Promise<void>;
 }
 
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy" where it names the product). */
@@ -109,6 +114,8 @@ const FLOW_MESSAGES = {
     osUnsupported: `Server OS type is not supported. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
     prerequisitesMissing: (missing: string) => `Prerequisites (${missing}) are not installed. Please install them before continuing.`,
     dockerMissing: `Docker Engine is not installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
+    prerequisitesGaveUp: (missing: string) => `Prerequisites (${missing}) could not be installed. Please install them manually before continuing.`,
+    dockerGaveUp: `Docker Engine could not be installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
   },
   action: {
     unreachable: (error: string | null) =>
@@ -119,6 +126,9 @@ const FLOW_MESSAGES = {
     prerequisitesMissing: (missing: string) =>
       `Prerequisites (${missing}) are not installed. Please install them before continuing or use the validation with installation endpoint.`,
     dockerMissing: `Docker Engine is not installed. Please install Docker manually before continuing: ${DOCKER_DOCS_DARK}.`,
+    // ValidateServer never installs.
+    prerequisitesGaveUp: (missing: string) => `Prerequisites (${missing}) could not be installed. Please install them manually before continuing.`,
+    dockerGaveUp: `Docker Engine could not be installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
   },
   job: {
     unreachable: (error: string | null) =>
@@ -127,6 +137,8 @@ const FLOW_MESSAGES = {
     osUnsupported: `Server OS type is not supported. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
     prerequisitesMissing: (missing: string) => `Prerequisites (${missing}) are not installed. Please install them before continuing.`,
     dockerMissing: `Docker Engine is not installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
+    prerequisitesGaveUp: (missing: string) => `Prerequisites (${missing}) could not be installed after ${MAX_INSTALL_TRIES} attempts. Please install them manually before continuing.`,
+    dockerGaveUp: `Docker Engine could not be installed after ${MAX_INSTALL_TRIES} attempts. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
   },
 } as const;
 
@@ -180,21 +192,21 @@ const keyLines = (keys: string | null): string[] =>
     .map((line) => line.trim().split(/\s+/).slice(0, 2).join(" "))
     .filter(Boolean);
 
-async function loadOrThrow(ssh: ServerSsh): Promise<ServerSshState> {
+export async function loadServerSsh(ssh: ServerSsh): Promise<ServerSshState> {
   const state = await ssh.store.load();
   if (!state) throw new Error("The server is gone.");
   return state;
 }
 
 /** The connection as Coolify's ssh would make it: without the pinned key when checking is off. */
-function connOf(state: ServerSshState): ExecutorConn | null {
+export function connectionOf(state: ServerSshState): ExecutorConn | null {
   if (!state.conn) return null;
   return hostKeyCheckingMode(state.row) === "off" ? { ...state.conn, hostKey: "" } : state.conn;
 }
 
 /** instant_remote_process($commands, $server, $throwError). */
 async function remote(ssh: ServerSsh, state: ServerSshState, commands: string[], throwError = true): Promise<string | null> {
-  const conn = connOf(state);
+  const conn = connectionOf(state);
   if (!conn) {
     if (!throwError) return null;
     throw new Error(SERVER_CONNECTION_MESSAGES.noPrivateKey);
@@ -224,7 +236,7 @@ export interface ConnectionResult {
 
 /** Server::validateConnection(). */
 export async function validateConnection(ssh: ServerSsh, justCheckingNewKey = false): Promise<ConnectionResult> {
-  let state = await loadOrThrow(ssh);
+  let state = await loadServerSsh(ssh);
   const row = state.row;
   // A validation enables a disabled self-hosted server again, but only when the connection works.
   const isReEnabling = row.force_disabled === true && !serverTransferredAway(row) && !hasPlaceholderIp(row);
@@ -234,7 +246,7 @@ export async function validateConnection(ssh: ServerSsh, justCheckingNewKey = fa
   }
   // skipServer()
   if (hasPlaceholderIp(state.row) || state.row.force_disabled === true) return { uptime: false, error: SERVER_CONNECTION_MESSAGES.skipped };
-  const conn = connOf(state);
+  const conn = connectionOf(state);
   let error: string | null = null;
   let seen: string | null = null;
   if (!conn) error = SERVER_CONNECTION_MESSAGES.noPrivateKey;
@@ -283,7 +295,7 @@ export function supportedOsFromOsRelease(osRelease: string | null): string | fal
 }
 
 /** Server::validateOS() */
-async function validateOS(ssh: ServerSsh, state: ServerSshState): Promise<string | false> {
+export async function validateOS(ssh: ServerSsh, state: ServerSshState): Promise<string | false> {
   return supportedOsFromOsRelease(await remote(ssh, state, ["cat /etc/os-release"]));
 }
 
@@ -387,22 +399,44 @@ function isProxyShouldRun(row: DeployServerSshStateRow): boolean {
 }
 
 export type ValidationOutcome =
-  | { ok: true; message: string; info: string | null }
+  /** `install`: the validation started (or, in the Workflow, asks for) that installation; it goes on after it. */
+  | { ok: true; message: string; info: string | null; install?: InstallStep }
   | { ok: false; error: string; status: 422 | 501 };
+
+/** Where the validation is in the installation loop (DP-128). */
+export interface ValidationTries {
+  /** ValidateAndInstall's number_of_tries / the job's numberOfTries: the installations so far. */
+  tries?: number;
+  /** In the installation Workflow: ask for the next installation instead of starting one. */
+  continueInstall?: boolean;
+}
 
 /**
  * The validation chain: connection, OS, prerequisites, Docker Engine and Compose, the Docker version (or the swarm),
  * with `flow`'s copy. Every failure is saved in validation_logs, as Coolify saves it; `install` is the modal's and
- * the job's: where they would install the prerequisites or Docker, this stops with installUnavailable (501).
- * Never throws for what the server answers, so that what it saved is kept.
+ * the job's: where they install the prerequisites or Docker, this starts the installation (ssh.installer) and answers
+ * with `install`, gives up after MAX_INSTALL_TRIES installations, or — without an installer — stops with
+ * installUnavailable (501). Never throws for what the server answers, so that what it saved is kept.
  */
-export async function validateServer(ssh: ServerSsh, flow: ValidationFlow, install: boolean): Promise<ValidationOutcome> {
+export async function validateServer(ssh: ServerSsh, flow: ValidationFlow, install: boolean, at: ValidationTries = {}): Promise<ValidationOutcome> {
   const copy = FLOW_MESSAGES[flow];
+  const tries = at.tries ?? 0;
+  /** validatePrerequisites() / validateDockerEngine() with $install: the next installation, or the end of the loop. */
+  const installing = async (step: InstallStep, gaveUp: string): Promise<ValidationOutcome> => {
+    if (tries >= MAX_INSTALL_TRIES) return await fail(gaveUp);
+    const started = { ok: true, message: SERVER_INSTALL_MESSAGES.installStarted(step), info: null, install: step } as const;
+    if (at.continueInstall) return started;
+    if (!ssh.installer || flow === "action") return await fail(SERVER_CONNECTION_MESSAGES.installUnavailable, 501);
+    // The installation's output goes to validation_logs; is_validating holds until the loop ends.
+    await ssh.store.saveServer({ validation_logs: null, is_validating: true });
+    await ssh.installer({ flow, step, tries });
+    return started;
+  };
   const fail = async (error: string, status: 422 | 501 = 422, logs: string = error): Promise<ValidationOutcome> => {
     await ssh.store.saveServer({ validation_logs: logs, ...(flow === "page" ? {} : { is_validating: false }) });
     return { ok: false, error, status };
   };
-  const first = await loadOrThrow(ssh);
+  const first = await loadServerSsh(ssh);
   if (serverTransferredAway(first.row)) {
     await ssh.store.saveServer({ validation_logs: SERVER_CONNECTION_MESSAGES.cannotRevalidate, is_validating: false });
     return { ok: false, error: SERVER_CONNECTION_MESSAGES.cannotRevalidate, status: 422 };
@@ -412,17 +446,17 @@ export async function validateServer(ssh: ServerSsh, flow: ValidationFlow, insta
     const { uptime, error } = await validateConnection(ssh);
     if (!uptime) return await fail(copy.unreachable(error));
     // What validateConnection() learned (the pinned key, the reachability) is what the next steps use.
-    const state = await loadOrThrow(ssh);
+    const state = await loadServerSsh(ssh);
     if (!(await validateOS(ssh, state))) return await fail(copy.osUnsupported);
     const prerequisites = await validatePrerequisites(ssh, state);
     if (!prerequisites.success) {
-      if (install) return await fail(SERVER_CONNECTION_MESSAGES.installUnavailable, 501);
+      if (install) return await installing("prerequisites", copy.prerequisitesGaveUp(prerequisites.missing.join(", ")));
       return await fail(copy.prerequisitesMissing(prerequisites.missing.join(", ")));
     }
     const docker = await validateDockerEngine(ssh, state);
     const compose = await validateDockerCompose(ssh, state);
     if (!docker || !compose) {
-      if (install) return await fail(SERVER_CONNECTION_MESSAGES.installUnavailable, 501);
+      if (install) return await installing("docker", copy.dockerGaveUp);
       return await fail(copy.dockerMissing);
     }
     if (flow === "page" && isSwarm(state.row)) {
@@ -530,7 +564,7 @@ export async function gatherServerMetadata(ssh: ServerSsh): Promise<Record<strin
 
 /** Show::refreshServerMetadata() without a cloud provider refresh. */
 export async function refreshMetadata(ssh: ServerSsh): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
-  const state = await loadOrThrow(ssh);
+  const state = await loadServerSsh(ssh);
   if (!isFunctional(state.row)) return { ok: false, error: SERVER_CONNECTION_MESSAGES.validateFirst };
   if (!(await gatherServerMetadata(ssh))) return { ok: false, error: SERVER_CONNECTION_MESSAGES.detailsFailed };
   // The details were read over a working connection: its attempt of the rate limit comes back (DP-127).

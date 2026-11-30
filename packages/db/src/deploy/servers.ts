@@ -387,6 +387,14 @@ export async function updateServerValidation(tx: SqlExecutor, serverId: string |
 }
 
 /**
+ * An installation's output as it arrives (DP-128): appended to validation_logs, where the page shows it while
+ * is_validating holds.
+ */
+export async function appendServerValidationLogs(tx: SqlExecutor, serverId: string | number, text: string): Promise<void> {
+  await tx.execute(`UPDATE deploy.servers SET validation_logs = COALESCE(validation_logs, '') || $2, updated_at = ${NOW} WHERE id = $1`, [serverId, text]);
+}
+
+/**
  * gatherServerMetadata()'s save: the details merged into the saved server_metadata (which also holds the transfer
  * and migration state), the row locked for the merge.
  */

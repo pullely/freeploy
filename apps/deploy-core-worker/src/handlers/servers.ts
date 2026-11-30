@@ -131,7 +131,7 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 }
 
 /** The server service's context over one org's transaction (also /api/v1's, DP-78). */
-export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION">): ServerContext {
+export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW">): ServerContext {
   const ssh = serverSshOf(tx, orgId, env);
   return {
     store: sqlStore(tx, orgId),
@@ -304,7 +304,8 @@ export async function handleServers(
   function answered(answer: ServerSshAnswer | null): Response {
     if (!answer) return notFound();
     if (answer instanceof ServerError) return failure(answer, requestId);
-    return successResponse(answer.info ? { message: answer.message, info: answer.info } : { message: answer.message }, requestId);
+    // `installing` (DP-128): the validation started an installation; the page polls the server while it runs.
+    return successResponse({ message: answer.message, ...(answer.info ? { info: answer.info } : {}), ...(answer.installing ? { installing: answer.installing } : {}) }, requestId);
   }
 
   async function setPrivateKey(uuid: string): Promise<Response> {
