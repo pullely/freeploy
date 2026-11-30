@@ -8,6 +8,7 @@
 import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
 import { deploymentServiceContext, handleDeployments, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
 import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type DeploymentWorkflowParams } from "@deploy-core-worker/deployments/job";
+import { runApplicationJob, type ApplicationJobParams } from "@deploy-core-worker/deployments/application-jobs";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import { aggregateFromStrings, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
@@ -60,7 +61,16 @@ function answerOf(server: FakeServer, script: string): Answer {
   if (script === "echo $HOME") return { out: "/root" };
   if (script.startsWith("test -f /root/.docker/config.json")) return { out: "OK" };
   if (script.startsWith("for f in /etc/ssl/certs/ca-certificates.crt")) return { out: "/etc/ssl/certs/ca-certificates.crt" };
+  // DP-136: the Compose file, read from the Git objects of the repository cloned on the server.
+  if (script.includes("git ls-tree HEAD")) return { out: COMPOSE_FILE };
   if (script.includes("git ls-remote")) return { out: `${COMMIT}\trefs/heads/master` };
+  // `docker compose … up -d` of a Compose application: the containers of the file it wrote start.
+  if (/docker compose --env-file \S+ --project-name \S+ [^\n]* up -d/.test(script)) {
+    for (const [file, content] of server.files) {
+      if (file.startsWith("/artifacts/") && file.endsWith("/docker-compose.yaml")) for (const m of content.matchAll(/container_name: (\S+)/g)) server.running.add(m[1]!);
+    }
+    return {};
+  }
   // `docker compose … up`: the containers of the compose file the deployment wrote start.
   if (/docker compose --project-name \S+ [^\n]* up /.test(script)) {
     for (const [file, content] of server.files) {
@@ -97,6 +107,9 @@ function fakeExecutor(server: FakeServer): ExecutorFetch {
     return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
   };
 }
+
+/** DP-136: the Compose file of the repository the Compose application is created from. */
+const COMPOSE_FILE = ["services:", "  web:", "    image: traefik/whoami:v1.10", "    environment:", "      - SERVICE_URL_WEB_80", "      - DB_PASSWORD=${SERVICE_PASSWORD_DB}", "  db:", "    image: postgres:16-alpine", "    environment:", "      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}", "    volumes:", "      - db-data:/var/lib/postgresql/data", "volumes:", "  db-data:"].join("\n");
 
 const newServer = (failing?: FakeServer["failing"]): FakeServer => ({ scripts: [], files: new Map(), running: new Set(), ...(failing ? { failing } : {}) });
 
@@ -385,6 +398,103 @@ describe("a public Git repository with a Dockerfile deployed through the console
       const run = await runWorkflow(db, newServer(), workflow.created[0]!.params);
       expect(run.result).toEqual({ thrown: null });
       expect((await api("GET", `/deployments/${started.body.deployment_uuid as string}`)).body).toMatchObject({ status: "finished" });
+    });
+  });
+});
+
+describe("a Docker Compose application from a public repository, through the API and the Workflow (DP-136)", () => {
+  const COMPOSE_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "compose-demo", git_repository: "https://github.com/coollabsio/coolify-examples", git_branch: "main", build_pack: "dockercompose", docker_compose_location: "/docker-compose.yaml" };
+
+  it("is created and deployed at once: its file read on the server, parsed, and its services started behind Traefik", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const created = await api("POST", "/applications/public", { ...COMPOSE_APP, instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      // A Compose application gets no domain of its own: its services get theirs from the file.
+      expect(created.body.domains).toBeNull();
+      expect(workflow.created).toHaveLength(1);
+      const deploymentUuid = workflow.created[0]!.id;
+
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params as DeploymentWorkflowParams);
+      expect(run.result).toEqual({ thrown: null });
+      const all = server.scripts.join("\n");
+      // check_git_if_build_needed and clone_repository in the helper; the Compose file read on the server.
+      expect(all).toContain("git clone");
+      expect(all).toContain("git ls-remote -- 'https://github.com/coollabsio/coolify-examples'\n");
+      expect(all).toContain("git clone --quiet --depth=1 --recurse-submodules --shallow-submodules --no-checkout -b");
+      expect(all).toContain(`--project-name ${uuid} --project-directory /artifacts/${deploymentUuid} -f /artifacts/${deploymentUuid}/docker-compose.yaml pull --ignore-buildable '\\''web'\\'' '\\''db'\\''`);
+      expect(all).toContain(`--project-name ${uuid} --project-directory /artifacts/${deploymentUuid} -f /artifacts/${deploymentUuid}/docker-compose.yaml up -d`);
+      expect([...server.running].sort()).toEqual([expect.stringMatching(new RegExp(`^db-${uuid}-\\d{8}T\\d{6}$`)), expect.stringMatching(new RegExp(`^web-${uuid}-\\d{8}T\\d{6}$`))]);
+      // The file deployed: the web service routed by Traefik to its generated domain, the volume renamed.
+      const compose = composeOf(server, uuid);
+      expect(compose).toMatch(new RegExp(`traefik\\.http\\.routers\\.http-0-${uuid}-web-[0-9a-f]{4}\\.rule=Host\\(\`web-${uuid}\\.${SERVER_IP.replaceAll(".", "\\.")}\\.sslip\\.io\`\\) && PathPrefix\\(\`/\`\\)`));
+      expect(compose).toMatch(new RegExp(`traefik\\.http\\.services\\.http-0-${uuid}-web-[0-9a-f]{4}\\.loadbalancer\\.server\\.port=80`));
+      expect(compose).toContain(`${uuid}_db-data:/var/lib/postgresql/data`);
+      expect(server.files.get(`/data/coolify/applications/${uuid}/.env`)).toContain(`SERVICE_URL_WEB=http://web-${uuid}.${SERVER_IP}.sslip.io`);
+
+      // What the parse stored: the files, the domains, the variables and the volume.
+      const [application] = await rows(db, "SELECT docker_compose_raw, docker_compose, docker_compose_domains FROM deploy.applications WHERE uuid = $1", [uuid]);
+      expect(application!.docker_compose_raw).toBe(COMPOSE_FILE);
+      expect(application!.docker_compose).toContain(`container_name: web-${uuid}-`);
+      expect(JSON.parse(String(application!.docker_compose_domains))).toEqual({ web: { domain: `http://web-${uuid}.${SERVER_IP}.sslip.io:80` } });
+      const variables = await rows(db, "SELECT \"key\", is_preview FROM deploy.environment_variables WHERE resourceable_id = (SELECT id FROM deploy.applications WHERE uuid = $1) ORDER BY id", [uuid]);
+      expect(variables.filter((v) => v.is_preview === false).map((v) => v.key)).toEqual(["SERVICE_PASSWORD_DB", "SERVICE_URL_WEB_80", "SERVICE_URL_WEB", "SERVICE_FQDN_WEB"]);
+      expect(variables.some((v) => v.key === "SERVICE_PASSWORD_DB" && v.is_preview === true)).toBe(false);
+      expect(await rows(db, "SELECT name, mount_path FROM deploy.local_persistent_volumes WHERE resource_id = (SELECT id FROM deploy.applications WHERE uuid = $1)", [uuid])).toEqual([{ name: `${uuid}_db-data`, mount_path: "/var/lib/postgresql/data" }]);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      const logs = ((await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}/logs`)).body.data as { logs: string }).logs;
+      expect(logs).toContain("Starting deployment of compose-demo to parity-server.");
+      expect(logs).toContain("Pulling & building required images.");
+      expect(logs).toContain("Starting new application.");
+      expect(logs).toContain("New container started.");
+    });
+  });
+
+  it("without the instant deploy, LoadComposeFile runs as an application job of the Workflow", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const created = await api("POST", "/applications/public", COMPOSE_APP);
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect(workflow.created).toHaveLength(1);
+      const params = workflow.created[0]!.params as unknown as ApplicationJobParams;
+      expect(params).toMatchObject({ orgId: ORG, job: "load-compose", dockerCleanup: false });
+      const server = newServer();
+      const result = await runApplicationJob(stepsOf().steps, { db: () => ({ ...db, dispose: async () => undefined }), executorFetch: () => fakeExecutor(server), secret: TEST_KEK, dispatch: async () => undefined }, params);
+      expect(result).toEqual({ error: null });
+      expect(server.scripts[0]).toBe("git ls-remote -- 'https://github.com/coollabsio/coolify-examples'");
+      const [application] = await rows(db, "SELECT docker_compose_raw, docker_compose_domains FROM deploy.applications WHERE uuid = $1", [uuid]);
+      expect(application).toEqual({ docker_compose_raw: COMPOSE_FILE, docker_compose_domains: `{"web":{"domain":"http:\\/\\/web-${uuid}.${SERVER_IP}.sslip.io:80"}}` });
+      // Nothing runs on the server but the read: the application is not deployed.
+      expect(server.running.size).toBe(0);
+    });
+  });
+
+  it("a file the server cannot find fails the deployment with Coolify's message", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      await api("POST", "/applications/public", { ...COMPOSE_APP, instant_deploy: true });
+      const server = newServer({ match: "git ls-tree HEAD", answer: { err: "No such file", exit: 1 } });
+      const run = await runWorkflow(db, server, workflow.created[0]!.params as DeploymentWorkflowParams);
+      expect(run.result).toEqual({ thrown: "RuntimeException: Docker Compose file not found at: /docker-compose.yaml (branch: main)\n\nCheck if you used the right extension (.yaml or .yml) in the compose file name." });
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [workflow.created[0]!.id])).toEqual([{ status: "failed" }]);
+    });
+  });
+
+  it("without the bindings (prod), its creation answers 501 as before", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env } = envOf(false);
+      const r = await apiOf(db, env)("POST", "/applications/public", COMPOSE_APP);
+      expect(r.status).toBe(501);
     });
   });
 });

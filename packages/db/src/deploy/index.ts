@@ -444,6 +444,29 @@ export {
   type CancelledDeploymentRow,
   type ApplicationVolumeForDeletion,
 } from "./application-delete.js";
+// DP-136: the rows the Compose parser of an application reads and writes.
+export {
+  findApplicationComposeRow,
+  updateApplicationComposeColumns,
+  listApplicationComposeVariables,
+  updateApplicationComposeVariable,
+  insertApplicationComposeVariable,
+  listApplicationComposeVolumes,
+  updateApplicationComposeVolume,
+  insertApplicationComposeVolume,
+  listApplicationComposeFiles,
+  updateApplicationComposeFile,
+  insertApplicationComposeFile,
+  deleteApplicationComposeFiles,
+  type DeployApplicationComposeRow,
+  type ApplicationComposeChanges,
+  type DeployApplicationComposeVariableRow,
+  type ApplicationComposeVariableChanges,
+  type NewApplicationComposeVariable,
+  type DeployApplicationComposeVolumeRow,
+  type DeployApplicationComposeFileRow,
+  type ApplicationComposeFileValues,
+} from "./application-compose.js";
 // DP-58: an application's Git Source, Servers, Webhooks, Scheduled Tasks and Rollback pages.
 export {
   findApplicationSource,

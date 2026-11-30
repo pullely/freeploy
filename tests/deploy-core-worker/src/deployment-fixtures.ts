@@ -12,6 +12,8 @@ import { DEFAULT_ENGINE_CONFIG, type DeploymentContext, type DeploymentEffect, t
 import type { RuntimeVariable } from "@deploy-core-worker/deployments/runtime-env";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import { formatPrivateKey } from "@deploy-core-worker/keys/ssh-keys";
+import { generateEnvValue } from "@deploy-core-worker/services/magic-values";
+import { DEFAULT_APPLICATION_COMPOSE_SETTINGS, MemoryApplicationComposeStore, type ApplicationEnvironmentVariableRow } from "@deploy-core-worker/applications/compose-parser";
 import { GOLDEN_NOW, goldenRun, type GoldenLog, type GoldenProcess, type GoldenRun, type Json, type RunCase } from "./deployment-goldens";
 
 /** The APP_KEY the goldens were made with — the one of Coolify's own .env.testing, which the `testing` environment reads: the key of the build secrets hash. */
@@ -143,6 +145,7 @@ export function applicationRow(run: RunCase): DeployDeploymentApplicationRow {
     server_docker_version: text(ss.docker_version),
     server_timezone: "UTC",
     server_generate_exact_labels: false,
+    server_wildcard_domain: null,
     server_traefik_certificate_resolver: "letsencrypt",
     server_is_traffic_analytics_enabled: false,
     is_logdrain_newrelic_enabled: bool(ss.is_logdrain_newrelic_enabled, false),
@@ -232,6 +235,11 @@ export function buildRow(run: RunCase): DeployDeploymentBuildRow {
     is_build_server_enabled: flag("is_build_server_enabled", false),
     is_preserve_repository_enabled: flag("is_preserve_repository_enabled", false),
     server_role: "both",
+    // DP-136: what a Docker Compose application's deployment reads.
+    docker_compose_location: text(run.application.docker_compose_location, "/docker-compose.yaml"),
+    docker_compose_custom_start_command: text(run.application.docker_compose_custom_start_command),
+    docker_compose_custom_build_command: text(run.application.docker_compose_custom_build_command),
+    is_raw_compose_deployment_enabled: run.settings.is_raw_compose_deployment_enabled === true,
   };
 }
 
@@ -346,6 +354,8 @@ export interface World {
   /** DP-72: what was asked of GitHub, and the repository id stored. */
   github: Array<{ method: string; url: string }>;
   repositoryProjectId: number | null;
+  /** DP-136: a Docker Compose application's rows as its parser reads and writes them. */
+  compose: MemoryApplicationComposeStore | null;
 }
 
 export function newWorld(run: RunCase): World {
@@ -377,7 +387,91 @@ export function newWorld(run: RunCase): World {
     nextQueuedCalls: [],
     github: [],
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
+    compose: text(run.application.build_pack) === "dockercompose" ? composeStoreOf(run) : null,
   };
+}
+
+/**
+ * DP-136: the rows of a Docker Compose case as Coolify's emitter made them: the application with nothing loaded yet,
+ * its settings, and the case's variables, each created with its preview copy (the created hook).
+ */
+function composeStoreOf(run: RunCase): MemoryApplicationComposeStore {
+  const a = run.application;
+  const s = run.settings;
+  const domains = normalizeDomainPortOverrides(text(a.fqdn), null);
+  const variables: ApplicationEnvironmentVariableRow[] = [];
+  run.variables.forEach((v, index) => {
+    const stored = text(v.value);
+    const value = stored === null ? null : withoutEdgeLineBreaks(stored);
+    for (const isPreview of [false, true]) {
+      variables.push({
+        id: variables.length + 1,
+        key: text(v.key)!,
+        value,
+        is_preview: isPreview,
+        is_required: false,
+        is_shared: false,
+        is_literal: v.is_literal === true,
+        is_multiline: v.is_multiline === true,
+        is_runtime: v.is_runtime !== false,
+        is_buildtime: v.is_buildtime !== false,
+        is_shown_once: false,
+        comment: null,
+        version: "4.7.6",
+        preserve_compose_null: false,
+        order: isPreview ? null : index + 1,
+      });
+    }
+  });
+  return new MemoryApplicationComposeStore({
+    application: {
+      id: 1,
+      uuid: text(a.uuid)!,
+      name: text(a.name)!,
+      build_pack: "dockercompose",
+      fqdn: domains.fqdn,
+      git_branch: text(a.git_branch, "main"),
+      base_directory: text(a.base_directory, "/"),
+      docker_compose_location: text(a.docker_compose_location, "/docker-compose.yaml"),
+      docker_compose_raw: null,
+      docker_compose: null,
+      docker_compose_domains: null,
+      compose_parsing_version: "5",
+      docker_compose_image_overrides: null,
+      domain_port_overrides: domains.overrides,
+      noindex_domains: null,
+    },
+    settings: {
+      ...DEFAULT_APPLICATION_COMPOSE_SETTINGS,
+      connect_to_docker_network: s.connect_to_docker_network === true,
+      is_consistent_container_name_enabled: s.is_consistent_container_name_enabled === true,
+      custom_internal_name: text(s.custom_internal_name),
+      custom_container_name_prefix: text(s.custom_container_name_prefix),
+      include_coolify_default_variables: s.include_coolify_default_variables !== false,
+    },
+    environmentVariables: variables,
+    persistentVolumes: [],
+    fileVolumes: [],
+  });
+}
+
+/** loadDeploymentVariables() over the case's compose rows: the production variables in the page's order. */
+function composeDeploymentVariables(store: MemoryApplicationComposeStore, sorted: boolean): RuntimeVariable[] {
+  const rows = store.environmentVariables().filter((row) => !row.is_preview);
+  const byOrder = [...rows].sort((x, y) => (x.order === y.order ? x.id - y.id : x.order === null ? 1 : y.order === null ? -1 : x.order - y.order));
+  const ordered = sorted ? [...rows].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.id - y.id)) : byOrder;
+  return ordered.map((row) => ({
+    id: row.id,
+    key: row.key,
+    value: row.value,
+    realValue: resolveRealValue(row.value, { find: () => null }),
+    is_literal: row.is_literal,
+    is_multiline: row.is_multiline,
+    is_runtime: row.is_runtime,
+    is_buildtime: row.is_buildtime,
+    is_shown_once: row.is_shown_once,
+    referencesLockedSharedVariable: false,
+  }));
 }
 
 export function storeOf(world: World): DeploymentStore {
@@ -435,6 +529,8 @@ export function storeOf(world: World): DeploymentStore {
     setRepositoryProjectId: async (_id, id) => {
       world.repositoryProjectId = id;
     },
+    composeRows: async (_id, fn) => (world.compose ? { value: fn(world.compose) } : null),
+    deploymentVariables: async (application) => (world.compose ? composeDeploymentVariables(world.compose, application.is_env_sorting_enabled === true) : []),
   };
 }
 
@@ -455,6 +551,12 @@ export function githubOf(world: World, run: RunCase): { http: SourceHttp; tokens
 }
 
 /**
+ * A Docker Compose file without the value of its build fingerprint label (DP-136): Freeploy's fingerprint hashes other
+ * inputs than Coolify's configuration snapshot, so only its place in the file is compared.
+ */
+export const withoutFingerprint = (text: string | null): string | null => (text === null ? null : text.replace(/coolify\.build-fingerprint=[0-9a-f]{64}/g, "coolify.build-fingerprint=<fingerprint>"));
+
+/**
  * An executor that answers like the server of a golden run: the processes must come in Coolify's order, each
  * with Coolify's script and input, and gets the output the case scripted. `cancelOn`: the user cancels while
  * the first process with that text runs.
@@ -472,7 +574,7 @@ export function replayExecutor(world: World, golden: GoldenProcess[], cancelOn?:
       };
       if (!expected) return refuse(`Process ${index + 1} is one more than Coolify ran:\n${process.script}`);
       if (expected.script !== process.script) return refuse(`Process ${index + 1} is not Coolify's.\n  Coolify: ${expected.script}\n  engine:  ${process.script}`);
-      if ((expected.input ?? null) !== (process.input ?? null)) return refuse(`Process ${index + 1} (${process.script}) has another stdin.\n--- Coolify\n${expected.input}\n--- engine\n${process.input}`);
+      if (withoutFingerprint(expected.input ?? null) !== withoutFingerprint(process.input ?? null)) return refuse(`Process ${index + 1} (${process.script}) has another stdin.\n--- Coolify\n${expected.input}\n--- engine\n${process.input}`);
       if (!cancelled && cancelOn !== undefined && process.script.includes(cancelOn)) {
         cancelled = true;
         world.deployment.status = "cancelled-by-user";
@@ -496,6 +598,13 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
       world.effects.push(effect);
     },
     config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: GOLDEN_APP_KEY },
+    // DP-136: the generated values of the magic variables, replayed from the variables Coolify's job created.
+    composeMagicValue: (command, key, signingKey) => {
+      const created = run ? (goldenRun(run.id).build?.createdVariables ?? []).find((variable) => !variable.is_preview && variable.key === key) : undefined;
+      return typeof created?.value === "string" ? created.value : generateEnvValue(command, { bytes: (count) => crypto.getRandomValues(new Uint8Array(count)), now: () => Date.parse(GOLDEN_NOW) / 1000 }, signingKey);
+    },
+    // DP-136: the folder a Docker Compose file is read in, as the emitter's counted random strings named it.
+    newUuid: () => /^rm -rf \/tmp\/(\S+)/m.exec((run ? goldenRun(run.id).processes : []).map((p) => p.script).find((script) => /^rm -rf \/tmp\//.test(script)) ?? "")?.[1] ?? "tmp",
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
   };
 }

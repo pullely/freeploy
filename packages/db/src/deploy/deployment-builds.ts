@@ -49,6 +49,11 @@ export interface DeployDeploymentBuildRow extends SqlRow {
    * server for deployments only builds nothing.
    */
   server_role: string | null;
+  /** DP-136: what a Docker Compose application's deployment reads. */
+  docker_compose_location?: string | null;
+  docker_compose_custom_start_command?: string | null;
+  docker_compose_custom_build_command?: string | null;
+  is_raw_compose_deployment_enabled?: boolean | null;
 }
 
 /** What a build reads of the application a deployment is of. Null when it is not the org's. */
@@ -58,6 +63,7 @@ export async function findDeploymentBuild(tx: SqlExecutor, applicationId: string
     `SELECT a.id AS application_id, a.git_repository, a.git_commit_sha, a.base_directory, a.publish_directory, a.dockerfile, a.dockerfile_location,
             a.install_command, a.build_command, a.start_command, a.static_image, a.custom_nginx_configuration, a.source_id, a.source_type,
             a.private_key_id, (a.git_https_username IS NOT NULL AND a.git_https_username <> '') AS has_git_https_credentials,
+            a.docker_compose_location, a.docker_compose_custom_start_command, a.docker_compose_custom_build_command, st.is_raw_compose_deployment_enabled,
             st.is_spa, st.is_git_submodules_enabled, st.is_git_lfs_enabled, st.is_git_shallow_clone_enabled, st.disable_build_cache,
             st.inject_build_args_to_dockerfile, st.include_source_commit_in_build, st.is_build_server_enabled, st.is_preserve_repository_enabled,
             COALESCE(ss.server_role, CASE WHEN ss.is_build_server THEN 'build' ELSE 'both' END) AS server_role

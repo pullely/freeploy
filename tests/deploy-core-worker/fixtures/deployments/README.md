@@ -93,6 +93,21 @@ the installation token, the repository); a deploy key run gives the key, a throw
 key that protects nothing. The run records the requests sent to GitHub and the
 `repository_project_id` the job stored.
 
+## Docker Compose applications (DP-136)
+
+`compose-cases.py` writes the `dockercompose.*` runs (`python3 compose-cases.py cases.json`): a Compose application
+from a public repository whose file the server reads from the Git objects (`Application::loadComposeFile()`), which
+is parsed (`applicationParser()`), built (`docker compose build`), pulled and started (`docker compose up -d`) by
+`deploy_docker_compose_buildpack()` — a built service and an image, images only with a generated password, a
+running application whose old containers go, build-time variables with ARG lines added to a Dockerfile and env files
+of the repository, a failing build, a missing file, a file Coolify refuses and a repository the server cannot read.
+For these runs `Str::random()` is counted (`Str::createRandomStringsUsing`), so the folder in `/tmp` the file is read
+in has the same name every time. The run records the variables the parser created (`build.createdVariables`), with
+the generated values the replay hands to the port. `src/deployments-engine.test.ts` replays them as every other run,
+with one difference: the value of the `coolify.build-fingerprint` label of a written Compose file is not compared,
+as Freeploy's fingerprint hashes other inputs than Coolify's configuration snapshot (see
+`apps/deploy-core-worker/src/deployments/compose-buildpack.ts`).
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -116,7 +131,8 @@ Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `ni
 application on one standalone Docker server reached as root is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, and one with a deploy key. No
-golden exists, and the engine refuses or does not reach, Docker Compose and Railpack, a build
+golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application from a private
+repository or with raw Compose, custom Compose commands, build secrets or `content:` files, a build
 server, additional servers, a preview deployment, Docker Swarm, a non-root server user (`sudo`), a
 Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
 `preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the

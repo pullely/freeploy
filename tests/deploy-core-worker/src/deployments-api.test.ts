@@ -267,6 +267,13 @@ describe("Deploy and Restart", () => {
     expect(t.store.rows.map((r) => [r.commit, r.restart_only])).toEqual([["HEAD", false], ["0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", true]]);
   });
 
+  it("a Docker Compose application from a public repository is queued (DP-136)", async () => {
+    const t = setup({ ssh: true });
+    t.store.application = { ...t.store.application, build_pack: "dockercompose", docker_registry_image_name: null, docker_registry_image_tag: null };
+    expect((await t.call("POST", `${APP}/deploy`, {})).status).toBe(201);
+    expect(t.store.rows).toHaveLength(1);
+  });
+
   it("a pasted Dockerfile is deployed whatever its Git columns say", async () => {
     const t = setup({ ssh: true });
     t.store.application = { ...t.store.application, build_pack: "dockerfile", has_dockerfile: true, docker_registry_image_name: null, docker_registry_image_tag: null };
@@ -275,7 +282,10 @@ describe("Deploy and Restart", () => {
   });
 
   it.each([
-    ["a Docker Compose application", { build_pack: "dockercompose" }, {}, "Deploying a Docker Compose application is not available yet."],
+    // DP-136: a Docker Compose application from a public repository is queued (below); these are not ported.
+    ["a Docker Compose application from a private repository", { build_pack: "dockercompose" }, { private_key_id: 4 }, "Deploying a Docker Compose application from a private repository is not available yet: only public repositories can be deployed."],
+    ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
+    ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
     ["a Railpack application", { build_pack: "railpack" }, {}, "Deploying the railpack build pack is not available yet."],
     ["a build server", { build_pack: "nixpacks" }, { is_build_server_enabled: true }, "Building on a build server is not available yet: turn off \"Use a Build Server\" to build on the application's server."],
     ["a server for deployments only", { build_pack: "dockerfile" }, { server_role: "deployment" }, "The application's server is set to deployments only, so the application is built on a build server, which is not available yet."],

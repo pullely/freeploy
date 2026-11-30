@@ -54,6 +54,7 @@ import { ENVIRONMENT_VARIABLE_VERSION } from "../environment-variables/service.j
 import { newPublicId } from "../helpers/names.js";
 import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore } from "./engine.js";
 import type { RuntimeVariable } from "./runtime-env.js";
+import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
 
 /**
  * The application's production variables as a deployment reads them: decrypted, with their shared variable
@@ -225,6 +226,26 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
     setRepositoryProjectId: async (applicationId, repositoryProjectId) => {
       await run((tx) => setApplicationRepositoryProjectId(tx, applicationId, repositoryProjectId));
     },
+    // DP-136: the parser's rows, loaded, changed and written in one transaction (also when the parse throws).
+    composeRows: async (applicationId, fn) => {
+      const outcome = await run(async (tx) => {
+        const ciphers = { variables: columnCipher(tx, orgId, secret, "environment_variables.value"), content: columnCipher(tx, orgId, secret, "local_file_volumes.content") };
+        const loaded = await loadApplicationComposeRows(tx, applicationId, ciphers);
+        if (!loaded) return null;
+        let result: { ok: true; value: ReturnType<typeof fn> } | { ok: false; error: unknown };
+        try {
+          result = { ok: true, value: fn(loaded.store) };
+        } catch (error) {
+          result = { ok: false, error };
+        }
+        await writeApplicationComposeRows(tx, orgId, loaded, ciphers);
+        return result;
+      });
+      if (outcome === null) return null;
+      if (!outcome.ok) throw outcome.error;
+      return { value: outcome.value };
+    },
+    deploymentVariables: (application) => run((tx) => loadDeploymentVariables(tx, orgId, secret, application)),
   };
 }
 

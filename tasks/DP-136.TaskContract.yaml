@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-136
+  title: "Deploying a Docker Compose application from a public repository"
+spec:
+  goal: With env.SSH_SESSION and env.DEPLOYMENT_WORKFLOW bound (stage), a Docker Compose application (build_pack dockercompose) from a public repository — the public GitHub source or an http(s) URL — is deployed as Coolify's ApplicationDeploymentJob::deploy_docker_compose_buildpack does it, in the deployment Workflow's configure step (deployments/engine.ts, deployments/compose-buildpack.ts) — check_git_if_build_needed, clone_repository, cleanup_git, generate_build_env_variables, Application::loadComposeFile() (the repository cloned without a checkout on the server and the file read from its Git objects, Coolify's errors), the parse with the deployment's commit (DP-135's parser over the application's rows, loaded and written back in one transaction by applications/compose-rows.ts and packages/db deploy/application-compose.ts), withRepositoryEnvFiles, the build-time and runtime .env files, the build fingerprint, modify_dockerfiles_for_compose, docker compose build, pull --ignore-buildable, the old containers stopped, the application's network, the containers that would keep a deleted volume removed, docker compose up -d and write_deployment_configurations; buildUnavailableReason no longer refuses such an application. POST /api/v1/applications/public with build_pack dockercompose is created there, deployed at once with instant_deploy, and otherwise LoadComposeFile::dispatch() runs as a "load-compose" application job of the Workflow. Without the bindings (prod) the create keeps its 501. Not ported (refused with a reason): a private repository (deploy key, GitHub App), raw Compose deployments, custom Compose build and start commands, build secrets, `content:` file storages, previews; the console's General page still answers 501 when it would load the file.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/compose-buildpack.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/applications/compose-rows.ts
+    - apps/deploy-core-worker/src/api-v1/application-create.ts
+    - packages/db/src/deploy/application-compose.ts
+    - packages/db/src/deploy/deployment-builds.ts
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - tests/db/src/deploy-application-compose.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/deployments-engine.test.ts passes — the eight dockercompose.* runs Coolify's own PHP made (fixtures/deployments, compose-cases.py) are replayed process by process (script and stdin, the build fingerprint's value aside), log entry by entry, with the variables the parser created, also one step at a time with the state as JSON
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts passes — through the API's POST /applications/public and the Workflow's steps over a fake SSH executor, a Compose application is created and deployed (its file read on the server, parsed and stored, its services started behind Traefik), is loaded by the load-compose application job without instant_deploy, fails with Coolify's message for a missing file, and answers 501 without the bindings
+    - tests/db/src/deploy-application-compose.test.ts passes, and the same SQL runs against the local Postgres 16 with the migrations applied
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, a Compose application created from a public repository with POST /api/v1/applications/public (build_pack dockercompose, instant_deploy) runs its services on the server, reachable on their generated sslip.io domains; prod still answers 501
+  gates: []
