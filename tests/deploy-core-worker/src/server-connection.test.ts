@@ -13,6 +13,7 @@ import { SERVER_CONNECTION_MESSAGES, supportedOsFromOsRelease } from "@deploy-co
 import { SERVER_SERVICE_MESSAGES } from "@deploy-core-worker/servers/service";
 import { SERVERS_API_MESSAGES } from "@deploy-core-worker/api-v1/servers";
 import { SERVER_UPDATE_MESSAGES } from "@deploy-core-worker/api-v1/servers-update";
+import { SERVER_VALIDATION_LIMITS, validationThrottledMessage } from "@deploy-core-worker/servers/validation-limit";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -182,14 +183,17 @@ function apiOf(db: TransactionalSqlExecutor, fake: Server | null) {
     allows: async () => true,
     org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),
   };
-  const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+  const raw = async (method: string, path: string, body?: unknown): Promise<Response> => {
     const headers = new Headers({ [API_V1_HEADERS.org]: ORG_PUBLIC, [API_V1_HEADERS.user]: `usr_${"1".padStart(32, "0")}`, [API_V1_HEADERS.abilities]: "root", [API_V1_HEADERS.canReadSensitive]: "1" });
     if (body !== undefined) headers.set("content-type", "application/json");
     const req = new Request(`https://deploy-core.internal/v1/internal/api-v1/${ORG_PUBLIC}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-    const res = await handleApiV1(req, env, "req_1", { subjectId: `usr_${"1".padStart(32, "0")}`, subjectType: "user" }, ORG, ORG_PUBLIC, path, runners);
+    return handleApiV1(req, env, "req_1", { subjectId: `usr_${"1".padStart(32, "0")}`, subjectType: "user" }, ORG, ORG_PUBLIC, path, runners);
+  };
+  const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const res = await raw(method, path, body);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  return { call, calls };
+  return { call, raw, calls };
 }
 
 describe("supportedOsFromOsRelease()", () => {
@@ -515,6 +519,126 @@ describe("without the SSH executor (no SSH_SESSION binding: prod) every 501 is u
       expect(await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true })).toEqual({ status: 501, body: { message: SERVERS_API_MESSAGES.validateUnavailable } });
       expect(await rows(db, "SELECT name FROM deploy.servers WHERE id = 1")).toEqual([{ name: expect.not.stringMatching(/^renamed$/) }]);
       expect(await rows(db, "SELECT 1 FROM deploy.servers WHERE ip = '198.51.100.7'")).toEqual([]);
+    });
+  });
+});
+
+describe("the SSH validation rate limit (Server::throttleValidation, DP-127)", () => {
+  const THROTTLED = /^Too many server validations\. Please try again in (\d+) seconds\.$/;
+  const counters = (db: TransactionalSqlExecutor) => rows(db, `SELECT "key", attempts FROM deploy.server_validation_limits ORDER BY "key"`);
+  /** The org's counter at `attempts`, its window running for another `seconds`. */
+  const preset = (db: TransactionalSqlExecutor, key: string, attempts: number, seconds = 1800) =>
+    set(db, `INSERT INTO deploy.server_validation_limits (org_id, "key", attempts, available_at) VALUES ('${ORG}', '${key}', ${attempts}, now() + interval '${seconds} seconds')`);
+
+  it("the limits are generous: 10 failed attempts per server address in 10 minutes, 60 per organization in an hour", () => {
+    expect(SERVER_VALIDATION_LIMITS).toEqual({ perAddress: { maxAttempts: 10, decaySeconds: 600 }, perOrg: { maxAttempts: 60, decaySeconds: 3600 } });
+    expect(validationThrottledMessage(42)).toBe("Too many server validations. Please try again in 42 seconds.");
+  });
+
+  it("Check connection: the 11th failed attempt on one address in its window is refused before anything connects", async () => {
+    await fixture.inCase(async (db) => {
+      const t = consoleOf(db, healthy({ unreachable: "connection refused" }));
+      for (let i = 0; i < 10; i++) expect((await t.call("POST", `${SERVER}/check-connection`)).status).toBe(422);
+      expect(t.calls).toHaveLength(10);
+      const limited = await t.call("POST", `${SERVER}/check-connection`);
+      expect(limited.status).toBe(429);
+      expect(limited.body.error?.code).toBe("rate_limited");
+      const seconds = Number(THROTTLED.exec(limited.body.error?.message ?? "")?.[1]);
+      expect(seconds).toBeGreaterThan(590);
+      expect(seconds).toBeLessThanOrEqual(600);
+      expect(t.calls).toHaveLength(10);
+      expect(await counters(db)).toEqual([
+        { key: "ip:203.0.113.10", attempts: 10 },
+        { key: "team", attempts: 10 },
+      ]);
+      // Validate, Refresh server details and a new private key count against the same limit.
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      expect((await t.call("POST", `${SERVER}/validate`)).status).toBe(429);
+      expect((await t.call("POST", `${SERVER}/refresh-metadata`)).status).toBe(429);
+      const key = await t.call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY });
+      expect([key.status, key.body.error?.message]).toEqual([429, expect.stringMatching(THROTTLED)]);
+      expect((await server(db)).private_key_id).toBe(1);
+      expect(t.calls).toHaveLength(10);
+    });
+  });
+
+  it("a connection that works gives its attempt back (refundValidationAttempt): only failed logins use up the limit", async () => {
+    await fixture.inCase(async (db) => {
+      const t = consoleOf(db, healthy());
+      for (let i = 0; i < 15; i++) expect((await t.call("POST", `${SERVER}/check-connection`)).status).toBe(200);
+      expect(await counters(db)).toEqual([
+        { key: "ip:203.0.113.10", attempts: 0 },
+        { key: "team", attempts: 0 },
+      ]);
+      // A validation, its details, a refresh and a new private key the server accepts give theirs back too.
+      expect((await t.call("POST", `${SERVER}/validate`)).status).toBe(200);
+      expect((await t.call("POST", `${SERVER}/refresh-metadata`)).status).toBe(200);
+      expect((await t.call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY })).status).toBe(200);
+      expect(await counters(db)).toEqual([
+        { key: "ip:203.0.113.10", attempts: 0 },
+        { key: "team", attempts: 0 },
+      ]);
+      // A failure after a success counts.
+      await consoleOf(db, healthy({ unreachable: "timeout" })).call("POST", `${SERVER}/check-connection`);
+      expect(await counters(db)).toEqual([
+        { key: "ip:203.0.113.10", attempts: 1 },
+        { key: "team", attempts: 1 },
+      ]);
+    });
+  });
+
+  it("the organization's cap applies across addresses; a limit whose window ended counts again", async () => {
+    await fixture.inCase(async (db) => {
+      await preset(db, "team", 60, 1200);
+      const t = consoleOf(db, healthy());
+      const limited = await t.call("POST", `${SERVER}/validate`);
+      expect(limited.status).toBe(429);
+      expect(Number(THROTTLED.exec(limited.body.error?.message ?? "")?.[1])).toBeGreaterThan(1190);
+      const api = apiOf(db, healthy());
+      const res = await api.raw("POST", `/servers/${SERVER}/validate`, {});
+      expect(res.status).toBe(429);
+      const body = (await res.json()) as { message: string };
+      expect(body.message).toMatch(THROTTLED);
+      expect(res.headers.get("retry-after")).toBe(THROTTLED.exec(body.message)![1]);
+      // instant_validate: refused before the server is created or saved.
+      const created = await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true });
+      expect([created.status, created.body.message]).toEqual([429, expect.stringMatching(THROTTLED)]);
+      expect(await rows(db, "SELECT 1 FROM deploy.servers WHERE ip = '198.51.100.7'")).toEqual([]);
+      const updated = await api.call("PATCH", `/servers/${SERVER}`, { name: "renamed", instant_validate: true });
+      expect(updated.status).toBe(429);
+      expect(await rows(db, "SELECT name FROM deploy.servers WHERE id = 1")).toEqual([{ name: expect.not.stringMatching(/^renamed$/) }]);
+      expect([...t.calls, ...api.calls]).toEqual([]);
+      // The window ends: the next attempt counts from one.
+      await set(db, `UPDATE deploy.server_validation_limits SET available_at = now() - interval '1 second' WHERE "key" = 'team'`);
+      expect((await t.call("POST", `${SERVER}/check-connection`)).status).toBe(200);
+    });
+  });
+
+  it("instant_validate counts the address the request names", async () => {
+    await fixture.inCase(async (db) => {
+      await preset(db, "ip:198.51.100.7", 10);
+      const api = apiOf(db, healthy());
+      const created = await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true });
+      expect(created.status).toBe(429);
+      // Without instant_validate nothing connects, and nothing is counted.
+      expect((await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001" })).status).toBe(201);
+      expect(await counters(db)).toEqual([{ key: "ip:198.51.100.7", attempts: 10 }]);
+    });
+  });
+
+  it("has no effect without the SSH executor: the 501s are unchanged and nothing is counted", async () => {
+    await fixture.inCase(async (db) => {
+      await preset(db, "team", 60);
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+      const t = consoleOf(db, null);
+      expect((await t.call("POST", `${SERVER}/validate`)).status).toBe(501);
+      expect((await t.call("POST", `${SERVER}/check-connection`)).status).toBe(501);
+      expect((await t.call("POST", `${SERVER}/refresh-metadata`)).status).toBe(501);
+      expect((await t.call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY })).status).toBe(200);
+      const api = apiOf(db, null);
+      expect(await api.call("POST", `/servers/${SERVER}/validate`, {})).toEqual({ status: 501, body: { message: SERVER_SERVICE_MESSAGES.validateUnavailable } });
+      expect(await api.call("POST", "/servers", { ip: "198.51.100.7", private_key_uuid: "k1parityprivatekey000001", instant_validate: true })).toEqual({ status: 501, body: { message: SERVERS_API_MESSAGES.validateUnavailable } });
+      expect(await counters(db)).toEqual([{ key: "team", attempts: 60 }]);
     });
   });
 });

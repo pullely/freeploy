@@ -162,7 +162,7 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 function failure(e: unknown, requestId: string): Response {
   if (e instanceof ServerError) {
     if (e.field) return validationError(requestId, { [e.field]: [e.message] });
-    const code = e.status === 501 ? "unsupported" : e.status >= 500 ? "internal_error" : "validation_failed";
+    const code = e.status === 501 ? "unsupported" : e.status === 429 ? "rate_limited" : e.status >= 500 ? "internal_error" : "validation_failed";
     return errorResponse(code, e.message, e.status, requestId);
   }
   return errorResponse("internal_error", "Service unavailable", 503, requestId);

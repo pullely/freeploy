@@ -336,5 +336,14 @@ export const manifest: MigrationManifest = {
       description:
         "The instance-wide image scan policy (freeploy-coolify-parity DP11, DP-116) — a FOR SELECT policy on image_scan_policies that shows every org the platform's row with no scope (owned by the nil UUID, written only by the platform operator), Coolify's instance level of the scan rules",
     },
+    {
+      id: "750_deploy_server_validation_limits",
+      context: "deploy",
+      path: "750_deploy_server_validation_limits/up.sql",
+      checksum:
+        "1f3c690645239d9a30f54752d0cbfd3fb9ec745ae8e4cf870375f91987207bfb",
+      description:
+        "The SSH validation rate limit (freeploy-coolify-parity DP4, DP-127) — deploy.server_validation_limits, one fixed-window counter per org and key (Server::throttleValidation, refundValidationAttempt), confined to the org by forced row-level security",
+    },
   ],
 };

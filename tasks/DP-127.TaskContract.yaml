@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-127
+  title: "A generous rate limit on SSH validation (Server::throttleValidation), on every path that opens an SSH connection to a user's host"
+spec:
+  goal: With env.SSH_SESSION bound (stage), every step that opens an SSH connection to a user-supplied host because of a user action counts one attempt of Coolify's validation rate limit first (Server::throttleValidation) — Check connection, Validate server (the page; POST /api/v1/servers/{uuid}/validate; instant_validate on POST /api/v1/servers and PATCH /api/v1/servers/{uuid}, before anything is created or saved), Refresh server details and the connection check of a new private key — and a connection that works gives it back (refundValidationAttempt), so only failed logins use up the limit. A limit reached answers 429 with Coolify's message "Too many server validations. Please try again in N seconds." (Retry-After on the API) and nothing connects. The limits are generous — per server address 10 failed attempts per 10 minutes (Coolify's per-IP default), per organization 60 per hour — each a Laravel fixed window, stored in deploy.server_validation_limits (migration 750, forced row-level security). Without the binding (prod) nothing is counted and every 501 is unchanged.
+  affects:
+    - packages/db/src/migrations/750_deploy_server_validation_limits/**
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/server-validation-limits.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/api-v1/handler.ts
+    - apps/deploy-core-worker/src/api-v1/context.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - apps/deploy-core-worker/src/api-v1/servers-update.ts
+    - tests/db/src/deploy-server-validation-limits.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/server-connection.test.ts passes with a fake ExecutorFetch behind a fake SSH_SESSION binding, covering the 11th failed attempt on one address refused before anything connects (Check connection, then Validate, Refresh server details and a new private key against the same limit), attempts given back by connections that work, the organization's cap across addresses on the page, the API's validate (429 and Retry-After) and instant_validate on create and update (nothing created or saved), the message text, a window that ended, and no effect without SSH_SESSION
+    - tests/db/src/deploy-server-validation-limits.test.ts passes (fixed window, refund, row-level security), and the schema parity test with the table listed as Freeploy-only
+    - pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db, and tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage (migration 750 applied), eleven failed Check connection on an unreachable address answer the 429 on the eleventh, and prod still answers the 501s
+  gates: []

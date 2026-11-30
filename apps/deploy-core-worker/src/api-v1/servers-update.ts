@@ -18,17 +18,17 @@
 // for traffic analytics, and instant_validate (ValidateServer, queued; Coolify saves and answers 201) without the SSH
 // executor. With it (env.SSH_SESSION, DP-126), ValidateServer runs after the save, before the answer.
 //
-// Not ported: Server::throttleValidation() (Coolify Cloud's limit on validations; no validation runs here), the audit log
-// line (`api.server.updated`).
+// Server::throttleValidation() (Coolify Cloud's limit on validations) runs before the save when instant_validate runs a
+// validation (DP-127, servers/validation-limit.ts). Not ported: the audit log line (`api.server.updated`).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer } from "@saas/contracts/coolify-api";
 import { needsExecutor } from "../applications/resources.js";
 import { normalizeServerIp, serverIpError, isIpv4, isIpv6 } from "../servers/ip.js";
 import { SERVER_USERNAME_PATTERN, timezones } from "../servers/validation.js";
 import { validateCronExpressionStrict } from "../helpers/cron.js";
-import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
+import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type ApiV1Context } from "./context.js";
 import { rowValue } from "./models.js";
-import { validateServerInOrg } from "../servers/connection-sql.js";
+import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
 import { addError, descriptionRules, extraFields, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
 import { legacyRoleConflict, notRegex, primaryResources, PROXY_TYPES, SERVER_NAME_CONTROL_CHARACTERS, SERVER_ROLES } from "./servers.js";
@@ -240,6 +240,11 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
     // What Coolify runs on the server after saving: refused before anything is stored.
     const validateNow = truthy(all.instant_validate);
     if (validateNow && !c.env.SSH_SESSION) return unavailable(SERVER_UPDATE_MESSAGES.validateUnavailable);
+    // Server::throttleValidation($teamId, $request->ip ?? $server->ip) before the save (DP-127).
+    if (validateNow) {
+      const retryAfter = await throttleValidationInOrg(tx, c.env, filled(all.ip) ? String(all.ip) : rawIp);
+      if (retryAfter !== null) return throttledAnswer(retryAfter);
+    }
     if (proxyTypeChanged) {
       const buildAfter = role === null ? isBuildServer(f) : role === "build";
       // proxySet(): a type that is not NONE, on a functional server that is not a Swarm worker or a build server.

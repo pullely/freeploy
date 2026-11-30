@@ -77,8 +77,8 @@ describe("Coolify's schema dump", () => {
 });
 
 describe(`${CATCH_UP}`, () => {
-  it("is the last deploy migration that changes the catalog (740, DP-116, adds a row-level security policy only) and follows 630", () => {
-    expect(all.slice(all.indexOf(CATCH_UP) + 1)).toEqual(["740_deploy_image_scan_instance_policy"]);
+  it("is the last deploy migration that changes Coolify's tables (740, DP-116, adds a row-level security policy only; 750, DP-127, a Freeploy-only table) and follows 630", () => {
+    expect(all.slice(all.indexOf(CATCH_UP) + 1)).toEqual(["740_deploy_image_scan_instance_policy", "750_deploy_server_validation_limits"]);
     expect(earlier[earlier.length - 1]).toBe("630_deploy_database_public_port_timeout");
   });
 

@@ -18,8 +18,10 @@
 //   saved as pending, for an admin to compare and trust on the Security page. The executor reports the key it saw
 //   in the same connection, so no second scan is needed; there is no notification or audit entry yet.
 // - "off" connects without a pinned key and learns none, as Coolify does.
-// - Coolify's validation rate limit (throttleValidation) and the cloud provider status refreshes before a
-//   validation are not ported; nor are ServerReachabilityChanged / ServerValidated (no listeners here yet).
+// - Coolify's validation rate limit (throttleValidation) is servers/validation-limit.ts (DP-127): the callers count
+//   the attempt; a connection that works gives it back here (refundValidationAttempt). The cloud provider status
+//   refreshes before a validation are not ported; nor are ServerReachabilityChanged / ServerValidated (no listeners
+//   here yet).
 // - Commands run as given: the sudo prefixes of a non-root user (parseCommandsByLineForSudo) are not ported, as in
 //   the rest of the SSH paths.
 // - Installing the prerequisites or Docker, and starting the proxy after a validation, are not ported: the
@@ -29,6 +31,7 @@ import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorM
 import { dockerEngineVersionFromJson, parseDockerEngineVersion } from "../helpers/docker.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
+import type { ValidationLimiter } from "./validation-limit.js";
 
 /** One server's rows, as the connection check and the validation read and write them. */
 export interface ServerSshStore {
@@ -56,6 +59,8 @@ export interface ServerSsh {
   fetcher: ExecutorFetch;
   /** Carbon's now(), for collected_at. */
   now?: () => Date;
+  /** The org's SSH validation rate limit (DP-127): a connection that works gives its attempt back. */
+  limiter?: ValidationLimiter;
 }
 
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy" where it names the product). */
@@ -249,6 +254,7 @@ export async function validateConnection(ssh: ServerSsh, justCheckingNewKey = fa
     if (hostKeyCheckingMode(state.row) !== "off" && !String(state.row.ssh_host_key ?? "").trim() && seen) {
       await ssh.store.pinHostKey(keyLines(seen).join("\n"), state.row.is_usable ? "upgrade" : "tofu");
     }
+    await ssh.limiter?.refund(state.row.ip);
     if (state.row.is_reachable === false) await ssh.store.saveSettings({ is_reachable: true });
     return { uptime: true, error: null };
   }
@@ -526,7 +532,10 @@ export async function gatherServerMetadata(ssh: ServerSsh): Promise<Record<strin
 export async function refreshMetadata(ssh: ServerSsh): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const state = await loadOrThrow(ssh);
   if (!isFunctional(state.row)) return { ok: false, error: SERVER_CONNECTION_MESSAGES.validateFirst };
-  return (await gatherServerMetadata(ssh)) ? { ok: true, message: SERVER_CONNECTION_MESSAGES.detailsRefreshed } : { ok: false, error: SERVER_CONNECTION_MESSAGES.detailsFailed };
+  if (!(await gatherServerMetadata(ssh))) return { ok: false, error: SERVER_CONNECTION_MESSAGES.detailsFailed };
+  // The details were read over a working connection: its attempt of the rate limit comes back (DP-127).
+  await ssh.limiter?.refund(state.row.ip);
+  return { ok: true, message: SERVER_CONNECTION_MESSAGES.detailsRefreshed };
 }
 
 /** PHP's trim() character list. */
