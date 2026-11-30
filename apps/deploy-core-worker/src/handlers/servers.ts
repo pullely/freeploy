@@ -305,7 +305,8 @@ export async function handleServers(
     if (!answer) return notFound();
     if (answer instanceof ServerError) return failure(answer, requestId);
     // `installing` (DP-128): the validation started an installation; the page polls the server while it runs.
-    return successResponse({ message: answer.message, ...(answer.info ? { info: answer.info } : {}), ...(answer.installing ? { installing: answer.installing } : {}) }, requestId);
+    // `proxyError` (DP-129): CheckProxy's error after a validation that passed, the modal's second toast.
+    return successResponse({ message: answer.message, ...(answer.info ? { info: answer.info } : {}), ...(answer.installing ? { installing: answer.installing } : {}), ...(answer.proxyError ? { proxyError: answer.proxyError } : {}) }, requestId);
   }
 
   async function setPrivateKey(uuid: string): Promise<Response> {

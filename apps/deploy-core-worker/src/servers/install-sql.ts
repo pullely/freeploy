@@ -1,4 +1,4 @@
-// The rows and the executor behind servers/install.ts (DP-128): what the installation Workflow reads and writes, one
+// The rows and the executor behind servers/install.ts (DP-128) and the Workflow's proxy steps (DP-129): what the installation Workflow reads and writes, one
 // org's rows through row-level security. The installation runs for minutes, so it holds no transaction: each statement
 // is its own transaction confined to the org (perStatement). The validation after it runs in one transaction, as a
 // request's does.
@@ -9,15 +9,22 @@ import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { SSL_CERTIFICATE_COLUMN, SSL_PRIVATE_KEY_COLUMN } from "../ssl/ca-certificate.js";
-import { sqlServerSsh } from "./connection-sql.js";
+import { sqlServerSsh, type ProxyStarter } from "./connection-sql.js";
+import { proxyJobOps, startProxyAfterValidation, type ProxyJobOps } from "./proxy.js";
+import { proxyDepsOf, sqlProxyStore } from "./proxy-sql.js";
+import type { ServerProxyParams } from "./proxy-sql.js";
 import { installFailureLog, installOnServer, validateAfterInstall, withoutLimiter, type InstallJob, type InstallJobOps, type InstallStore } from "./install.js";
 
 /** One installation Workflow instance's parameters. */
 export interface ServerInstallParams extends InstallJob {
+  kind?: "install";
   /** The org's uuid. */
   orgId: string;
   serverId: string;
 }
+
+/** What one instance of the server's Workflow runs: an installation loop, or the proxy's start, stop or restart (DP-129). */
+export type ServerWorkflowParams = ServerInstallParams | ServerProxyParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
@@ -67,10 +74,31 @@ export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "S
     },
     validate: (tries) =>
       withOrg(db, orgId, async (tx) => {
-        const ssh = await sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, fetcherOf)(serverId);
-        return ssh ? (await validateAfterInstall(ssh, flow, tries)).next : null;
+        // StartProxy::dispatch() after a validation that passed: this instance's proxy steps (runInstallJob).
+        let proxyDispatched = false;
+        const startProxy: ProxyStarter = async (ssh, server) => {
+          await startProxyAfterValidation({ ssh, store: sqlProxyStore(tx, server.id) }, async () => {
+            proxyDispatched = true;
+          });
+        };
+        const ssh = await sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, fetcherOf, undefined, startProxy)(serverId);
+        if (!ssh) return null;
+        const { next } = await validateAfterInstall(ssh, flow, tries);
+        return next ?? (proxyDispatched ? "proxy" : null);
       }),
+    proxy: sqlProxyJobOps(db, env, { kind: "proxy", orgId, serverId, action: "start" }),
     failed: (message) => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { validation_logs: installFailureLog(flow, message), is_validating: false })),
     finish: () => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { is_validating: false })),
   };
+}
+
+/** What the Workflow's proxy steps run (DP-129), each over fresh rows of the org, statement by statement. */
+export function sqlProxyJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerProxyParams): ProxyJobOps {
+  const { orgId, serverId } = params;
+  const namespace = env.SSH_SESSION;
+  if (!namespace) throw new Error("The proxy Workflow needs SSH_SESSION.");
+  return proxyJobOps(() => {
+    const tx = perStatement(db, orgId);
+    return proxyDepsOf(sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid))(serverId), tx, serverId);
+  });
 }

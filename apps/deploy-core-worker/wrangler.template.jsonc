@@ -42,7 +42,8 @@
         "bindings": [{ "name": "SSH_SESSION", "class_name": "SshSession" }]
       },
       // DP-128: ValidateAndInstallServerJob as a Workflow (servers/install-workflow.ts): installs the
-      // prerequisites and Docker Engine during a validation, over SSH_SESSION.
+      // prerequisites and Docker Engine during a validation, over SSH_SESSION. DP-129: the same Workflow starts,
+      // restarts and stops the server's proxy ("proxy" instances).
       "workflows": [
         {
           "name": "freeploy-server-install-stage",

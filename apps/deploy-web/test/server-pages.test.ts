@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, plainMessage, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { headline, plainMessage, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 test("Str::headline() of a resource type and of a status", () => {
   assert.equal(headline("application"), "Application");
@@ -69,4 +69,21 @@ test("a validation message with Coolify's HTML reads as plain text in a toast (D
     "Server is not reachable. Check this documentation for further help. Error: dial tcp: \"x\" <refused> 'y'",
   );
   assert.equal(plainMessage("Server is reachable."), "Server is reachable.");
+});
+
+test("the navbar's proxy actions (DP-129): Restart and Stop while it runs or is on its way, else Start", () => {
+  assert.deepEqual(["running", "starting", "restarting", "exited", "stopping", "error", null].map(proxyCanBeStopped), [true, true, true, false, false, false, false]);
+  assert.deepEqual(["starting", "restarting", "stopping", "running", "exited", null].map(proxyTransitioning), [true, true, true, false, false, false]);
+});
+
+test("Navbar::showNotification(): the toasts of a proxy status change", () => {
+  assert.deepEqual(proxyStatusNotification("exited", "running"), { type: "success", message: "Proxy is running." });
+  assert.deepEqual(proxyStatusNotification(null, "running"), { type: "success", message: "Proxy is running." });
+  // Not during a start or restart.
+  assert.equal(proxyStatusNotification("starting", "running"), null);
+  assert.equal(proxyStatusNotification("restarting", "running"), null);
+  assert.deepEqual(proxyStatusNotification("running", "exited"), { type: "info", message: "Proxy has exited." });
+  assert.equal(proxyStatusNotification("stopping", "exited"), null);
+  assert.deepEqual(proxyStatusNotification("restarting", "error"), { type: "error", message: "Proxy restart failed. Check logs." });
+  assert.equal(proxyStatusNotification("running", "running"), null);
 });

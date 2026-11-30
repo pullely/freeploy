@@ -1,0 +1,28 @@
+{
+  "$comment": "Proxy goldens (DP-129): each case calls one of Coolify's proxy functions with a stub server (emit.php). The TypeScript ports in apps/deploy-core-worker/src/servers/proxy.ts must return the same value byte for byte (src/server-proxy.test.ts).",
+  "cases": [
+    { "id": "config.traefik", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"] } },
+    { "id": "config.traefik.networks", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify", "my-net", "host", "coolify"] } },
+    { "id": "config.traefik.no-destination", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": [] } },
+    { "id": "config.traefik.analytics", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"], "analytics": true } },
+    { "id": "config.traefik.analytics-off-restores", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK", "traffic_analytics_user_accesslog_commands": ["--accesslog=true", "--accesslog.filepath=/tmp/x.log"] }, "networks": ["coolify"] } },
+    { "id": "config.traefik.custom", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"] }, "custom": ["--entrypoints.https.forwardedHeaders.trustedIPs=173.245.48.0/20", "--accesslog.filepath=/x"] },
+    { "id": "config.traefik.custom-analytics", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"], "analytics": true }, "custom": ["--accesslog.filepath=/x", "--log.format=json"] },
+    { "id": "config.traefik.swarm", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "TRAEFIK" }, "swarm": true } },
+    { "id": "config.caddy", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "CADDY" }, "networks": ["coolify"] } },
+    { "id": "config.caddy.analytics", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "CADDY" }, "networks": ["coolify", "x"], "analytics": true } },
+    { "id": "config.nginx", "fn": "generateDefaultProxyConfiguration", "server": { "proxy": { "type": "NGINX" } } },
+    { "id": "custom.traefik", "fn": "extractCustomProxyCommands", "server": { "proxy": { "type": "TRAEFIK" } }, "args": ["services:\n  traefik:\n    command:\n      - '--ping=true'\n      - '--entrypoints.https.forwardedHeaders.trustedIPs=173.245.48.0/20'\n      - '--accesslog.format=json'\n      - '--log.format=json'\n"] },
+    { "id": "custom.caddy", "fn": "extractCustomProxyCommands", "server": { "proxy": { "type": "CADDY" } }, "args": ["services:\n  traefik:\n    command:\n      - '--log.format=json'\n"] },
+    { "id": "start.traefik", "fn": "startCommands", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"] } },
+    { "id": "start.traefik.resources", "fn": "startCommands", "server": { "proxy": { "type": "TRAEFIK" }, "networks": ["coolify"], "docker": "28.1.1", "services": [{ "networks": ["svc1", "default"], "running": true }, { "networks": ["svc2"], "running": false }], "composeApps": [{ "uuid": "app1", "running": true }, { "uuid": "app2", "running": false }] } },
+    { "id": "start.caddy.nonroot", "fn": "startCommands", "server": { "proxy": { "type": "CADDY" }, "networks": ["coolify", "extra"], "user": "deploy" } },
+    { "id": "start.swarm", "fn": "startCommands", "server": { "proxy": { "type": "TRAEFIK" }, "swarm": true, "swarmManager": true } },
+    { "id": "ports.80", "fn": "portCheckScript", "args": [80, "coolify-proxy", null] },
+    { "id": "ports.443.addresses", "fn": "portCheckScript", "args": [443, "coolify-proxy", ["100.64.0.1", "2001:db8::1"]] },
+    { "id": "parser.default", "fn": "hostAddressesByPort", "args": ["services:\n  traefik:\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n"] },
+    { "id": "parser.addresses", "fn": "hostAddressesByPort", "args": ["services:\n  caddy:\n    ports:\n      - '100.64.0.1:80:80'\n      - '[2001:0db8:0000::1]:80:80'\n      - '0.0.0.0:443:443'\n      - '127.0.0.1:443:443'\n      - target: 8080\n        published: 9090\n        host_ip: 10.0.0.1\n      - '${HTTP_PORT}:80'\n      - '${HTTPS_PORT:-8443}:443'\n      - '20000-20010:20000-20010'\n"] },
+    { "id": "parser.unchecked", "fn": "publishesOnlyUncheckedPorts", "args": ["services:\n  traefik:\n    ports:\n      - '${HTTP_PORT}:80'\n"] },
+    { "id": "parser.none", "fn": "publishesOnlyUncheckedPorts", "args": ["services:\n  traefik:\n    ports: []\n"] }
+  ]
+}

@@ -12,7 +12,8 @@
 // setting and SSH host key (DP-88), on the server and server_settings rows the console's server pages write. Each is
 // rows only until Coolify runs something on the server; there Freeploy answers 501 in Coolify's envelope after Coolify's
 // own checks and before anything is stored: a proxy whose type changes on a server that would start it (StartProxy),
-// a redirect or certificate resolver change on a functional server (setupDefaultRedirect), restarting the proxy, a
+// a redirect or certificate resolver change on a functional server (setupDefaultRedirect), restarting the proxy (DP-129:
+// with the SSH executor and the server's Workflow it is queued as Coolify queues it), a
 // Sentinel change while Sentinel is on (StartSentinel), a log drain change on a functional server (StartLogDrain /
 // StopLogDrain), turning image scanning on (PrepareImageScannerJob) and resetting the host key (ServerConnectionCheckJob).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
@@ -30,6 +31,8 @@ import { rowValue } from "./models.js";
 import { addError, extraFields, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules, type Rule, type Rules } from "./rules.js";
 import { normalizeSshHostKeys } from "./servers.js";
+import { proxyDispatcherOf } from "../servers/connection-sql.js";
+import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
 
 export const SERVER_SETTINGS_API_MESSAGES = {
   /** Freeploy's: what Coolify then runs on the server. */
@@ -215,7 +218,7 @@ export async function serverSettingsApi(c: ApiV1Context, uuid: string, sub: stri
 // ── the proxy ───────────────────────────────────────────────────────────────
 
 /** ServerProxyController::payload() */
-function proxyPayload(c: ApiV1Context, f: Found): PhpObject {
+export function proxyPayload(c: ApiV1Context, f: Found): PhpObject {
   const proxy = proxyOf(f);
   const resolver = setting(f, "traefik_certificate_resolver");
   const out = obj({
@@ -301,7 +304,10 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
   });
 }
 
-/** restart(): the manageProxy policy, a functional server, then RestartProxyJob (501). */
+/**
+ * restart(): the manageProxy policy, a functional server, then RestartProxyJob::dispatch() — the server's Workflow
+ * (DP-129) when the worker has it and the SSH executor, else 501.
+ */
 async function restartProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
@@ -309,7 +315,10 @@ async function restartProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswe
     const no = await denied(c, true);
     if (no) return no;
     if (!functional(f)) return message("Server is not functional.", 400);
-    return unavailable(SERVER_SETTINGS_API_MESSAGES.restartProxyUnavailable);
+    const dispatch = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
+    if (!dispatch) return unavailable(SERVER_SETTINGS_API_MESSAGES.restartProxyUnavailable);
+    await dispatch({ id: rowValue(f.server, "id") as string | number, uuid: String(rowValue(f.server, "uuid")) }, "restart");
+    return message(SERVER_PROXY_MESSAGES.restartQueued, 200);
   });
 }
 

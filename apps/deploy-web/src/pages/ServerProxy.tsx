@@ -1,18 +1,26 @@
 // Derived from coollabsio/coolify@91b7e3e:resources/views/livewire/server/proxy/{show,dynamic-configurations,
-// certificates-show,certificates,logs}.blade.php, resources/views/livewire/project/shared/get-logs.blade.php and
-// app/Livewire/Server/Proxy/{Show,DynamicConfigurations,CertificatesShow,Logs}.php (Apache-2.0), modified.
+// certificates-show,certificates,logs}.blade.php, resources/views/livewire/server/navbar.blade.php (the proxy's
+// actions), resources/views/livewire/project/shared/get-logs.blade.php and
+// app/Livewire/Server/Proxy/{Show,DynamicConfigurations,CertificatesShow,Logs}.php, app/Livewire/Server/Navbar.php
+// (Apache-2.0), modified.
 //
 // /server/{uuid}/proxy, /proxy/dynamic, /proxy/certificates and /proxy/logs. Each reads the server's proxy from its
 // row (GET …/proxy). What Coolify then reads on the server — the proxy's configuration file, the dynamic
 // configurations, Traefik's acme.json and the proxy container's logs — needs the SSH executor: those calls answer
 // that it is not available yet. A server that is not validated shows Coolify's "Server validation required" (the
 // logs page its empty log viewer, as GetLogs reads nothing from such a server).
-import { useCallback, useEffect, useState } from "react";
+//
+// The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
+// update it: Start Proxy, or Restart Proxy and Stop Proxy (each confirmed, with Coolify's dialogs), and Refresh Proxy
+// Status. The start, restart and stop run in the server's Workflow; the page asks for the status again while it
+// changes and shows Coolify's toasts of the change.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, Empty, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { headline } from "../lib/server-pages";
+import { headline, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning } from "../lib/server-pages";
+import { toast } from "../lib/toast";
 
 interface ProxyData extends ServerPageData {
   proxy: { type: string | null; status: string | null };
@@ -85,9 +93,89 @@ export function LogsPanel({ load }: { load: () => Promise<string | null> }) {
   );
 }
 
+/** How often, and how many times, the page asks for the proxy's status after an action. */
+const POLL_MS = 3000;
+const POLL_TIMES = 40;
+
+/**
+ * The navbar's proxy actions: Start Proxy (checkProxy, then startProxy), or Restart Proxy and Stop Proxy behind
+ * Coolify's confirmations, and Refresh Proxy Status. After one the page reloads the proxy's status until it settles.
+ */
+function ProxyActions({ status, act, reload }: { status: string | null; act: <R extends object>(action: string) => Promise<R | null>; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [polls, setPolls] = useState(0);
+  const previous = useRef(status);
+  useEffect(() => {
+    const note = proxyStatusNotification(previous.current, status);
+    if (note) toast(note.message, { type: note.type === "error" ? "danger" : note.type });
+    previous.current = status;
+  }, [status]);
+  useEffect(() => {
+    if (polls <= 0) return;
+    const timer = setTimeout(() => {
+      void reload();
+      // Ask a few times even before the Workflow marks the change, then until the status settles.
+      setPolls((n) => (n > POLL_TIMES - 3 || proxyTransitioning(status) ? n - 1 : 0));
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [polls, status, reload]);
+  async function run(action: string) {
+    setBusy(true);
+    const r = await act<{ proxy?: { status: string | null } }>(action);
+    setBusy(false);
+    await reload();
+    if (r && action !== "proxy/check") setPolls(POLL_TIMES);
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 px-1">
+      {proxyCanBeStopped(status) ? (
+        <>
+          <ModalConfirmation
+            title="Confirm Proxy Restart?"
+            buttonTitle="Restart Proxy"
+            actions={["This proxy will be stopped and started again.", "All resources hosted on Freeploy will be unavailable during the restart."]}
+            confirmationText={null}
+            step2ButtonText="Restart Proxy"
+            trigger={
+              <Button disabled={busy}>
+                <Reicon name="restart" className="size-3.5" />
+                Restart Proxy
+              </Button>
+            }
+            onSubmit={() => run("proxy/restart")}
+          />
+          <ModalConfirmation
+            title="Confirm Proxy Stopping?"
+            buttonTitle="Stop Proxy"
+            actions={["The Freeploy proxy will be stopped.", "All resources hosted on Freeploy will be unavailable."]}
+            confirmationText={null}
+            step2ButtonText="Stop Proxy"
+            trigger={
+              <Button error disabled={busy}>
+                <Reicon name="stop-circle" className="size-3.5" />
+                Stop Proxy
+              </Button>
+            }
+            onSubmit={() => run("proxy/stop")}
+          />
+        </>
+      ) : (
+        <Button highlighted disabled={busy} onClick={() => void run("proxy/start")}>
+          <Reicon name="play-circle" className="size-3.5" />
+          Start Proxy
+        </Button>
+      )}
+      <Button disabled={busy} onClick={() => void run("proxy/check")}>
+        <Reicon name="refresh" className="size-3.5 opacity-70" />
+        Refresh Proxy Status
+      </Button>
+    </div>
+  );
+}
+
 function ServerProxyContent({ page }: { page: ProxyPage }) {
   const title = useCallback(() => TITLES[page], [page]);
-  const { me, data, act } = useServerPage<ProxyData>("proxy", title);
+  const { me, data, act, reload } = useServerPage<ProxyData>("proxy", title);
   const loadLogs = useCallback(async () => (await act<{ logs: string }>("proxy/logs"))?.logs ?? null, [act]);
   // DynamicConfigurations::initLoadDynamicConfigurations and Certificates' x-init: the first load.
   const functional = data?.server.isFunctional ?? false;
@@ -182,6 +270,11 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
 
   return (
     <ServerWorkspace server={server} orgId={me.team?.id} active="proxy" activeSub={sub} canUpdate={canUpdate} proxy={{ type: proxy.type, proxySet: data.proxySet }}>
+      {data.proxySet && canUpdate ? (
+        <div className="mb-4 w-full">
+          <ProxyActions status={proxy.status} act={act} reload={reload} />
+        </div>
+      ) : null}
       {content}
     </ServerWorkspace>
   );

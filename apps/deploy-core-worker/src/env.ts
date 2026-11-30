@@ -13,9 +13,10 @@ export interface Env {
   DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } }): Promise<unknown> };
   /**
    * The Workflow that installs the prerequisites and Docker Engine during a validation (servers/install-workflow.ts,
-   * DP-128). Bound on stage with SSH_SESSION; without it the installation answers 501.
+   * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage with SSH_SESSION;
+   * without it the installation and the proxy's start, stop and restart answer 501.
    */
-  SERVER_INSTALL_WORKFLOW?: { create(options: { id: string; params: import("./servers/install-sql.js").ServerInstallParams }): Promise<unknown> };
+  SERVER_INSTALL_WORKFLOW?: { create(options: { id: string; params: import("./servers/install-sql.js").ServerWorkflowParams }): Promise<unknown> };
   /** The console's URL for links in notifications (base_url()); https://app.freeploy.io when unset (DP-67). */
   DEPLOY_CONSOLE_URL?: string;
   ENVIRONMENT: string;

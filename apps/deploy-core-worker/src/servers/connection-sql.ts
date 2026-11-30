@@ -10,6 +10,8 @@ import type { ExecutorFetch } from "../executor.js";
 import { validateServer, type ServerSsh, type ValidationOutcome } from "./connection.js";
 import { sqlValidationLimiter, ValidationThrottled } from "./validation-limit.js";
 import { installInstanceId, type InstallJob } from "./install.js";
+import { startProxyAfterValidation, type ProxyAction } from "./proxy.js";
+import { sqlProxyStore } from "./proxy-sql.js";
 
 /** One server's ServerSsh by its id; null when the server is not the org's. */
 export type ServerSshAccess = (serverId: string | number) => Promise<ServerSsh | null>;
@@ -17,11 +19,14 @@ export type ServerSshAccess = (serverId: string | number) => Promise<ServerSsh |
 /** What starts the installation Workflow for a server (env.SERVER_INSTALL_WORKFLOW, DP-128). */
 export type InstallStarter = (server: { id: string | number; uuid: string }, job: InstallJob) => Promise<void>;
 
-export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | undefined, fetcherOf: (serverUuid: string) => ExecutorFetch, startInstall?: InstallStarter): ServerSshAccess {
+/** What starts the proxy after a validation (DP-129): ServerSsh.startProxy of the server. */
+export type ProxyStarter = (ssh: ServerSsh, server: { id: string | number; uuid: string }) => Promise<void>;
+
+export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | undefined, fetcherOf: (serverUuid: string) => ExecutorFetch, startInstall?: InstallStarter, startProxy?: ProxyStarter): ServerSshAccess {
   return async (serverId) => {
     const first = await findServerSshState(tx, serverId);
     if (!first) return null;
-    return {
+    const ssh: ServerSsh = {
       fetcher: fetcherOf(first.uuid),
       limiter: sqlValidationLimiter(tx),
       ...(startInstall ? { installer: (job: InstallJob) => startInstall({ id: first.id, uuid: first.uuid }, job) } : {}),
@@ -42,6 +47,22 @@ export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | un
         },
       },
     };
+    if (startProxy) ssh.startProxy = () => startProxy(ssh, { id: first.id, uuid: first.uuid });
+    return ssh;
+  };
+}
+
+/** A proxy Workflow instance's id: the server's uuid, the action and the time (at most 64 characters of [A-Za-z0-9_-]). */
+export const proxyInstanceId = (serverUuid: string, action: ProxyAction, now: Date): string => `proxy-${action}-${serverUuid}-${now.getTime()}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+
+/** Starts the proxy's Workflow instance for an action (StartProxy::dispatch, RestartProxyJob::dispatch, StopProxy::dispatch). */
+export type ProxyDispatcher = (server: { id: string | number; uuid: string }, action: ProxyAction) => Promise<void>;
+
+export function proxyDispatcherOf(orgId: string, env: Pick<Env, "SERVER_INSTALL_WORKFLOW">): ProxyDispatcher | undefined {
+  const workflow = env.SERVER_INSTALL_WORKFLOW;
+  if (!workflow) return undefined;
+  return async (server, action) => {
+    await workflow.create({ id: proxyInstanceId(server.uuid, action, new Date()), params: { kind: "proxy", orgId, serverId: String(server.id), action } });
   };
 }
 
@@ -58,7 +79,10 @@ export function serverSshOf(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_
         await workflow.create({ id: installInstanceId(server.uuid, new Date()), params: { orgId, serverId: String(server.id), ...job } });
       }
     : undefined;
-  return sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid), startInstall);
+  const dispatch = proxyDispatcherOf(orgId, env);
+  // ValidateAndInstall / ValidateAndInstallServerJob: CheckProxy, the networks, then StartProxy::dispatch().
+  const startProxy: ProxyStarter | undefined = dispatch ? (ssh, server) => startProxyAfterValidation({ ssh, store: sqlProxyStore(tx, server.id) }, () => dispatch(server, "start")).then(() => undefined) : undefined;
+  return sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid), startInstall, startProxy);
 }
 
 /**
