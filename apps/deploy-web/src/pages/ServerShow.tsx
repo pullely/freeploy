@@ -137,11 +137,13 @@ function ServerShowContent() {
    * status). When it started an installation (DP-128, `installing`), the page polls while it runs.
    */
   async function validateServer() {
-    const r = await postJson<{ message?: string; info?: string; installing?: string }>(`${base}/validate`, {});
+    const r = await postJson<{ message?: string; info?: string; installing?: string; proxyError?: string }>(`${base}/validate`, {});
     if (!r.ok) notify.error(plainMessage(summarize(r.error.messages)));
     else {
       if (r.data.message) notify.success(r.data.message);
       if (r.data.info) toast(r.data.info, { type: "info" });
+      // DP-129: CheckProxy's error after the validation passed (a port in use), as the modal's handleError shows it.
+      if (r.data.proxyError) notify.error(plainMessage(r.data.proxyError));
     }
     if (r.ok || r.error.status !== 501) await load();
   }

@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-129
+  title: "Start the proxy after a validation (CheckProxy, StartProxy) and the proxy page's start, restart and stop"
+spec:
+  goal: With env.SSH_SESSION and env.SERVER_INSTALL_WORKFLOW bound (stage), a validation that passes on a server whose proxy should run (the page's Validate server, the API's validate with install, the installation Workflow's last validation) runs CheckProxy (the proxy container's status; GetProxyConfiguration — the stored configuration, else the file on the server, else Coolify's generateDefaultProxyConfiguration for Traefik or Caddy with traffic analytics, dumped as Yaml::dump($config, 12, 2) and written by SaveProxyConfiguration; ProxyPortParser's published ports; one port check batch per port with Coolify's script, a port in use refused with Coolify's message), ensures the proxy's networks and dispatches StartProxy to the server's Workflow (a "proxy" instance of ServerInstallWorkflow, no new binding), which saves and applies the configuration, sets the status "starting", runs StartProxy::startCommands as one batch (the image pull and `up -d --wait`, then connectProxyToNetworks) and ends with ProxyStatusChanged (the container's status, force_stop cleared when it runs, a created container removed). The proxy page gets Coolify's navbar actions — Start Proxy (CheckProxy, StartProxy with force prepared in the request, its batch in the Workflow), Restart Proxy (RestartProxyJob: "restarting", force_stop cleared, "error" on a failure other than an invalid configuration), Stop Proxy (StopProxy: "stopping", the containers removed, "exited" and force_stop) and Refresh Proxy Status — and the API's proxy restart is queued ("Proxy restart queued.") and its configuration written on the server. Without the bindings (prod) the validation answers as before and every proxy action answers 501.
+  affects:
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-core-worker/src/api-v1/proxy-configuration.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/pages/ServerShow.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - tests/deploy-core-worker/fixtures/proxy/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/server-proxy.test.ts passes — the goldens emitted by Coolify's own PHP (fixtures/proxy, emit.php) for generateDefaultProxyConfiguration (Traefik, Caddy, swarm, networks, traffic analytics on and off with the user's access log flags, custom commands), extractCustomProxyCommands, StartProxy::startCommands, CheckProxy's port check script and ProxyPortParser; and, with a fake ExecutorFetch behind a fake SSH_SESSION and a fake SERVER_INSTALL_WORKFLOW on the fixture's rows, the proxy started after a validation, a port in use (the page's toast, the job's error), a proxy already running, the custom proxy, the installation Workflow's proxy steps, the Workflow's start, stop and restart with their status transitions (starting, restarting, stopping, running, exited, error), the page's actions, the API's restart and configuration, and no change and the 501s without the bindings
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, Validate server on a fresh test VM ends with the Traefik proxy running (the proxy page shows Running), and Restart, Stop and Start Proxy change its status; prod still answers the 501s
+  gates: []

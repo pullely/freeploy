@@ -27,7 +27,7 @@
 // - Installing the prerequisites or Docker (DP-128) is servers/install.ts: where Coolify starts an installation, the
 //   validation starts the installation Workflow (ServerSsh.installer, when SERVER_INSTALL_WORKFLOW is bound) and
 //   answers at once; without it the validation stops with installUnavailable (501). Starting the proxy after a
-//   validation is not ported.
+//   validation (DP-129) is servers/proxy.ts, through ServerSsh.startProxy when the server's Workflow is bound.
 import type { DeployServerSshStateRow, ServerSshSettingsChanges } from "@saas/db/deploy";
 import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorMessage, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { dockerEngineVersionFromJson, parseDockerEngineVersion } from "../helpers/docker.js";
@@ -66,6 +66,12 @@ export interface ServerSsh {
   limiter?: ValidationLimiter;
   /** Starts an installation (DP-128): only when the worker has the installation Workflow (SERVER_INSTALL_WORKFLOW). */
   installer?: (job: InstallJob) => Promise<void>;
+  /**
+   * The proxy after a validation that passed (DP-129, servers/proxy.ts): CheckProxy::run($server, true), then — when
+   * the proxy should start — ensureProxyNetworksExist and StartProxy::dispatch(). Throws CheckProxy's errors. Only
+   * with the server's Workflow (SERVER_INSTALL_WORKFLOW).
+   */
+  startProxy?: () => Promise<void>;
 }
 
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy" where it names the product). */
@@ -91,8 +97,10 @@ export const SERVER_CONNECTION_MESSAGES = {
   /** Freeploy's: InstallPrerequisites and InstallDocker are not ported. */
   installUnavailable:
     "Installing the prerequisites or Docker Engine on the server is not available yet. Install them manually, then validate the server again.",
-  /** Freeploy's: CheckProxy and StartProxy are not ported, so a validated server's proxy is not started. */
+  /** Freeploy's: without the server's Workflow (SERVER_INSTALL_WORKFLOW) a validated server's proxy is not started. */
   proxyNotStarted: "Starting the proxy is not available yet: the proxy was not started.",
+  /** ValidateAndInstall: the proxy starts after the validation (DP-129). */
+  validatedProxyStarting: "Server validated, proxy is starting in a moment.",
 } as const;
 
 const DOCKER_DOCS = '<a target="_blank" class="underline" href="https://docs.docker.com/engine/install/#server">documentation</a>';
@@ -400,7 +408,7 @@ function isProxyShouldRun(row: DeployServerSshStateRow): boolean {
 
 export type ValidationOutcome =
   /** `install`: the validation started (or, in the Workflow, asks for) that installation; it goes on after it. */
-  | { ok: true; message: string; info: string | null; install?: InstallStep }
+  | { ok: true; message: string; info: string | null; install?: InstallStep; proxyError?: string }
   | { ok: false; error: string; status: 422 | 501 };
 
 /** Where the validation is in the installation loop (DP-128). */
@@ -465,12 +473,23 @@ export async function validateServer(ssh: ServerSsh, flow: ValidationFlow, insta
     }
     const version = await validateDockerEngineVersion(ssh, state);
     if (!version.ok) return await fail(dockerEngineVersionError(state.row, version.dockerVersion));
+    const proxyShouldRun = flow !== "action" && isProxyShouldRun(state.row);
+    // The job checks and starts the proxy before it ends the validation; what CheckProxy throws is the job's error.
+    if (flow === "job" && proxyShouldRun && ssh.startProxy) await ssh.startProxy();
     if (flow !== "action") {
       await ssh.store.saveServer({ is_validating: false });
       await gatherServerMetadata(ssh);
     }
-    const proxy = flow !== "action" && isProxyShouldRun(state.row) ? SERVER_CONNECTION_MESSAGES.proxyNotStarted : null;
-    return { ok: true, message: SERVER_CONNECTION_MESSAGES.validated, info: proxy };
+    if (!proxyShouldRun) return { ok: true, message: SERVER_CONNECTION_MESSAGES.validated, info: null };
+    if (!ssh.startProxy) return { ok: true, message: SERVER_CONNECTION_MESSAGES.validated, info: SERVER_CONNECTION_MESSAGES.proxyNotStarted };
+    if (flow === "job") return { ok: true, message: SERVER_CONNECTION_MESSAGES.validated, info: null };
+    // The modal: its toast, then CheckProxy's error as handleError shows it.
+    try {
+      await ssh.startProxy();
+      return { ok: true, message: SERVER_CONNECTION_MESSAGES.validatedProxyStarting, info: null };
+    } catch (err) {
+      return { ok: true, message: SERVER_CONNECTION_MESSAGES.validatedProxyStarting, info: null, proxyError: err instanceof Error ? err.message : String(err) };
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // The job saves what went wrong; the modal and the action show it (handleError, or the job's failure).

@@ -1,6 +1,6 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Actions/Server/{InstallPrerequisites,InstallDocker}.php,
 // app/Jobs/ValidateAndInstallServerJob.php (the installation's retries), app/Livewire/Server/ValidateAndInstall.php
-// (installationStep, number_of_tries, max_tries, activityMonitor), app/Helpers/SslHelper.php (the CA certificate
+// (installationStep, number_of_tries, max_tries, activityMonitor, the proxy's start after it), app/Helpers/SslHelper.php (the CA certificate
 // InstallDocker generates) and bootstrap/helpers/proxy.php (dockerProxyNetworkEnsureCommand) (Apache-2.0), modified.
 //
 // Installing the prerequisites and Docker Engine during a validation (DP-128). Where the validation with installation
@@ -25,6 +25,7 @@ import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
 import { CA_COMMON_NAME, CA_VALIDITY_DAYS, caCertificateFileCommands, generateSslCertificate, type GenerateSslCertificateOptions, type GeneratedSslCertificate } from "../ssl/ssl-helper.js";
 import { connectionOf, loadServerSsh, validateOS, validateServer, type ServerSsh, type ValidationFlow, type ValidationOutcome } from "./connection.js";
+import { runProxyJob, type ProxyJobOps } from "./proxy.js";
 
 /** What is installed: ValidateAndInstall's installationStep. */
 export type InstallStep = "prerequisites" | "docker";
@@ -264,8 +265,13 @@ export interface InstallSteps {
 /** What runInstallJob() runs in its steps, each over rows read fresh. */
 export interface InstallJobOps {
   install(step: InstallStep): Promise<void>;
-  /** The validation with installation, at `tries`: the next installation it asks for, or null when it ended. */
-  validate(tries: number): Promise<InstallStep | null>;
+  /**
+   * The validation with installation, at `tries`: the next installation it asks for, null when it ended, or "proxy"
+   * when it passed and the proxy is to start (DP-129: StartProxy::dispatch, run here as the `proxy` steps).
+   */
+  validate(tries: number): Promise<InstallStep | "proxy" | null>;
+  /** The proxy's start after the validation (servers/proxy.ts). */
+  proxy?: ProxyJobOps;
   /** An installation that threw: its message saved as the flow saves it; is_validating false. */
   failed(message: string): Promise<void>;
   /** The loop ended: is_validating false. */
@@ -277,9 +283,9 @@ export interface InstallJobOps {
  * until the validation passes, fails, or gives up after MAX_INSTALL_TRIES installations.
  */
 export async function runInstallJob(steps: InstallSteps, ops: InstallJobOps, job: InstallJob): Promise<void> {
-  let next: InstallStep | null = job.step;
+  let next: InstallStep | "proxy" | null = job.step;
   let tries = job.tries;
-  while (next !== null) {
+  while (next !== null && next !== "proxy") {
     const step: InstallStep = next;
     const error = await steps.do(`install ${step} ${tries}`, async () => {
       try {
@@ -304,6 +310,7 @@ export async function runInstallJob(steps: InstallSteps, ops: InstallJobOps, job
     await ops.finish();
     return null;
   });
+  if (next === "proxy" && ops.proxy) await runProxyJob(steps, ops.proxy, "start");
 }
 
 /** The server's steps without the rate limit: the Workflow's connections are not user attempts. */

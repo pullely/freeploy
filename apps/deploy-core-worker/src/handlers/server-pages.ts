@@ -1,4 +1,5 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Livewire/Server/Proxy/{Show,DynamicConfigurations,CertificatesShow,Logs}.php,
+// app/Livewire/Server/Navbar.php (checkProxy, startProxy, restart, stop, checkProxyStatus),
 // app/Livewire/Server/Security/{Index,HostKey,TerminalAccess,Patches}.php, app/Livewire/Server/CloudflareTunnel.php,
 // app/Livewire/Server/Sentinel/Logs.php, app/Livewire/Server/Transfer.php, app/Livewire/Server/Resources.php,
 // app/Livewire/Server/DockerImages.php, app/Livewire/Project/Shared/GetLogs.php (canReadSingleContainer),
@@ -17,6 +18,11 @@
 //   POST  /proxy/dynamic                  DynamicConfigurations::loadDynamicConfigurations — reads over SSH (501)
 //   POST  /proxy/certificates             Proxy/Certificates — reads acme.json over SSH (501)
 //   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else 501
+//   POST  /proxy/check                    Navbar::checkProxyStatus — CheckProxy over SSH (DP-129; 501 without SSH_SESSION)
+//   POST  /proxy/start                    Navbar::checkProxy, then startProxy — CheckProxy, StartProxy(force), the start's
+//                                         batch and ProxyStatusChanged in the server's Workflow (DP-129; 501 without it)
+//   POST  /proxy/restart                  Navbar::restart — RestartProxyJob in the server's Workflow (DP-129; 501 without it)
+//   POST  /proxy/stop                     Navbar::stop — StopProxy in the server's Workflow (DP-129; 501 without it)
 //   GET   /security                       Security/Index with HostKey and TerminalAccess (update: writers)
 //   POST  /security/terminal              TerminalAccess::toggleTerminal
 //   POST  /security/host-key/{trust,reset,check}
@@ -37,7 +43,8 @@
 //   POST  /images                         DockerImages::load: nothing on a server that is not functional, else 501
 //
 // Coolify's policy: view = team member; update, viewSentinel, viewSecurity and transfer = team admin (transfer the
-// owner). Here deploy.resource.read and deploy.resource.write, as every server page; a denial answers 404.
+// owner); manageProxy = team admin. Here deploy.resource.read and deploy.resource.write, as every server page; a denial
+// answers 404.
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
@@ -54,6 +61,9 @@ import { sshFingerprints } from "../api-v1/handler.js";
 import { definedResources, resourceStatus } from "../api-v1/servers.js";
 import { findServer, functional, isBuildServer, proxyOf, saveSettings, sentinelEnabled, setTunnel, transferredAway, type Found } from "../api-v1/server-settings.js";
 import { metadataOf, transferStartError } from "../api-v1/server-registries-transfer.js";
+import { checkProxy, prepareStartProxy } from "../servers/proxy.js";
+import { sqlProxyDeps } from "../servers/proxy-sql.js";
+import { proxyDispatcherOf } from "../servers/connection-sql.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -78,6 +88,17 @@ export const SERVER_PAGE_MESSAGES = {
   imagesUnavailable: needsExecutor("Reading the Docker images on the server"),
   /** /api/v1's migrate (DP-88). */
   migrateUnavailable: needsExecutor("Running the transfer checks"),
+  /** The proxy's actions (DP-129): what runs them on the server. */
+  proxyCheckUnavailable: needsExecutor("Checking the proxy on the server"),
+  proxyStartUnavailable: needsExecutor("Starting the proxy on the server"),
+  proxyRestartUnavailable: needsExecutor("Restarting the proxy"),
+  proxyStopUnavailable: needsExecutor("Stopping the proxy on the server"),
+  /** Freeploy's: Navbar shows the proxy's actions only when Server::proxySet(). */
+  proxyNotSet: "This server has no proxy to manage: validate the server and choose a proxy type first.",
+  /** Freeploy's toasts of the actions (Coolify shows its activity monitor and the status events). */
+  proxyStarting: "Proxy is starting.",
+  proxyRestarting: "Proxy is restarting.",
+  proxyStopping: "Proxy is stopping.",
   /** HostKey::changeHostKey(): canBeValidated(). */
   transferred: "This server was transferred to another Coolify instance.",
   /** Server::assertNotTransferredAway(). */
@@ -187,6 +208,10 @@ export async function handleServerPages(
     "proxy/dynamic": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.dynamicUnavailable) } },
     "proxy/certificates": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.certificatesUnavailable) } },
     "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable) } },
+    "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
+    "proxy/start": { POST: { write: true, run: () => proxyAction("start") } },
+    "proxy/restart": { POST: { write: true, run: () => proxyAction("restart") } },
+    "proxy/stop": { POST: { write: true, run: () => proxyAction("stop") } },
     security: { GET: { write: true, run: securityPage } },
     "security/terminal": { POST: { write: true, run: toggleTerminal } },
     "security/host-key/trust": { POST: { write: true, run: () => hostKey("trust") } },
@@ -243,6 +268,42 @@ export async function handleServerPages(
       await page(async (l) => {
         const proxy = proxyOf(l.f);
         return { server: l.server, proxy: { type: (proxy.type as string | undefined) ?? null, status: (proxy.status as string | undefined) ?? null }, proxySet: proxySet(l.f), canUpdate: canWrite };
+      }),
+    );
+  }
+
+  /**
+   * Navbar's proxy actions (manageProxy: writers), for a server whose proxy is set. CheckProxy runs here; what Coolify
+   * queues (the start's batch, RestartProxyJob, StopProxy, then ProxyStatusChanged) runs in the server's Workflow. Its
+   * errors answer as handleError() shows them. Without the SSH executor (or the Workflow) the action answers 501.
+   */
+  async function proxyAction(action: "check" | "start" | "restart" | "stop"): Promise<Response> {
+    const dispatch = proxyDispatcherOf(orgId, env);
+    const unavailable = { check: SERVER_PAGE_MESSAGES.proxyCheckUnavailable, start: SERVER_PAGE_MESSAGES.proxyStartUnavailable, restart: SERVER_PAGE_MESSAGES.proxyRestartUnavailable, stop: SERVER_PAGE_MESSAGES.proxyStopUnavailable }[action];
+    return ok(
+      await page(async (l, tx) => {
+        if (!proxySet(l.f)) throw new PageError(SERVER_PAGE_MESSAGES.proxyNotSet);
+        const server = { id: rowValue(l.f.server, "id") as string | number, uuid: String(rowValue(l.f.server, "uuid")) };
+        const deps = await sqlProxyDeps(tx, orgId, env, server.id);
+        if (!deps || (action !== "check" && !dispatch)) throw new PageError(unavailable, 501);
+        let message: string | null = null;
+        try {
+          if (action === "check") await checkProxy(deps, true);
+          else if (action === "start") {
+            // checkProxy(), then startProxy(): StartProxy::run($server, force: true); its remote_process is the Workflow's.
+            await checkProxy(deps, true);
+            if ((await prepareStartProxy(deps, true)) !== null) await dispatch!(server, "run");
+            message = SERVER_PAGE_MESSAGES.proxyStarting;
+          } else {
+            await dispatch!(server, action);
+            message = action === "restart" ? SERVER_PAGE_MESSAGES.proxyRestarting : SERVER_PAGE_MESSAGES.proxyStopping;
+          }
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        const fresh = await deps.store.load();
+        const proxy = fresh?.proxy ?? {};
+        return { ...(message ? { message } : {}), proxy: { type: (proxy.type as string | undefined) ?? null, status: (proxy.status as string | undefined) ?? null } };
       }),
     );
   }

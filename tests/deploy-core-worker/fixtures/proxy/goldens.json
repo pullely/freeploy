@@ -1,0 +1,288 @@
+{
+    "config.caddy": {
+        "ok": true,
+        "value": "networks:\n  coolify:\n    external: true\nservices:\n  caddy:\n    container_name: coolify-proxy\n    image: 'lucaslorentz/caddy-docker-proxy:2.13-alpine'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    environment:\n      - CADDY_DOCKER_POLLING_INTERVAL=5s\n      - CADDY_DOCKER_CADDYFILE_PATH=/dynamic/Caddyfile\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n    labels:\n      - coolify.managed=true\n      - coolify.proxy=true\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/caddy/dynamic:/dynamic'\n      - '/data/coolify/proxy/caddy/config:/config'\n      - '/data/coolify/proxy/caddy/data:/data'\n",
+        "proxy": {
+            "type": "CADDY"
+        }
+    },
+    "config.caddy.analytics": {
+        "ok": true,
+        "value": "networks:\n  coolify:\n    external: true\n  x:\n    external: true\nservices:\n  caddy:\n    container_name: coolify-proxy\n    image: 'lucaslorentz/caddy-docker-proxy:2.13-alpine'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    environment:\n      - CADDY_DOCKER_POLLING_INTERVAL=5s\n      - CADDY_DOCKER_CADDYFILE_PATH=/dynamic/Caddyfile\n    networks:\n      - coolify\n      - x\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n    labels:\n      - coolify.managed=true\n      - coolify.proxy=true\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/caddy/dynamic:/dynamic'\n      - '/data/coolify/proxy/caddy/config:/config'\n      - '/data/coolify/proxy/caddy/data:/data'\n      - '/data/coolify/proxy/caddy:/traffic'\n",
+        "proxy": {
+            "type": "CADDY"
+        }
+    },
+    "config.nginx": {
+        "ok": true,
+        "value": null,
+        "proxy": {
+            "type": "NGINX"
+        }
+    },
+    "config.traefik": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "config.traefik.analytics": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n      - '--accesslog=true'\n      - '--accesslog.filepath=/traefik/access.log'\n      - '--accesslog.format=json'\n      - '--accesslog.fields.headers.names.Cf-Connecting-Ip=keep'\n      - '--accesslog.fields.headers.names.Cf-Ipcountry=keep'\n      - '--accesslog.fields.headers.names.Cf-Cache-Status=keep'\n      - '--accesslog.fields.headers.names.Cf-Verified-Bot=keep'\n      - '--accesslog.fields.headers.names.Cf-Ray=keep'\n      - '--accesslog.fields.headers.names.X-Forwarded-For=keep'\n      - '--accesslog.fields.headers.names.User-Agent=keep'\n      - '--accesslog.fields.headers.names.Referer=keep'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n  traefik-logrotate:\n    container_name: coolify-proxy-logrotate\n    image: 'alpine:3.24'\n    restart: unless-stopped\n    network_mode: none\n    volumes:\n      - '/data/coolify/proxy/:/traefik'\n    labels:\n      - coolify.managed=true\n    entrypoint:\n      - /bin/sh\n      - '-c'\n      - \"log=\\\"$${TRAEFIK_ACCESS_LOG:-/traefik/access.log}\\\"\\nmax_bytes=\\\"$${TRAEFIK_ACCESS_LOG_MAX_BYTES:-20971520}\\\"\\ninterval=\\\"$${TRAEFIK_ACCESS_LOG_ROTATE_INTERVAL:-60}\\\"\\nkeep=5\\nwhile true; do\\n  size=$$(stat -c %s \\\"$$log\\\" 2>/dev/null || echo 0)\\n  if [ \\\"$$size\\\" -gt \\\"$$max_bytes\\\" ]; then\\n    rm -f \\\"$$log.$$keep.gz\\\"\\n    i=$$((keep - 1))\\n    while [ \\\"$$i\\\" -ge 1 ]; do\\n      if [ -f \\\"$$log.$$i.gz\\\" ]; then mv -f \\\"$$log.$$i.gz\\\" \\\"$$log.$$((i + 1)).gz\\\"; fi\\n      i=$$((i - 1))\\n    done\\n    if cp \\\"$$log\\\" \\\"$$log.1\\\"; then\\n      : > \\\"$$log\\\"\\n      gzip -f \\\"$$log.1\\\"\\n    fi\\n  fi\\n  sleep \\\"$$interval\\\"\\ndone\"\n",
+        "proxy": {
+            "type": "TRAEFIK",
+            "traffic_analytics_user_accesslog_commands": []
+        }
+    },
+    "config.traefik.analytics-off-restores": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n      - '--accesslog=true'\n      - '--accesslog.filepath=/tmp/x.log'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "config.traefik.custom": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n      - '--entrypoints.https.forwardedHeaders.trustedIPs=173.245.48.0/20'\n      - '--accesslog.filepath=/x'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "config.traefik.custom-analytics": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n      - '--log.format=json'\n      - '--accesslog=true'\n      - '--accesslog.filepath=/traefik/access.log'\n      - '--accesslog.format=json'\n      - '--accesslog.fields.headers.names.Cf-Connecting-Ip=keep'\n      - '--accesslog.fields.headers.names.Cf-Ipcountry=keep'\n      - '--accesslog.fields.headers.names.Cf-Cache-Status=keep'\n      - '--accesslog.fields.headers.names.Cf-Verified-Bot=keep'\n      - '--accesslog.fields.headers.names.Cf-Ray=keep'\n      - '--accesslog.fields.headers.names.X-Forwarded-For=keep'\n      - '--accesslog.fields.headers.names.User-Agent=keep'\n      - '--accesslog.fields.headers.names.Referer=keep'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n  traefik-logrotate:\n    container_name: coolify-proxy-logrotate\n    image: 'alpine:3.24'\n    restart: unless-stopped\n    network_mode: none\n    volumes:\n      - '/data/coolify/proxy/:/traefik'\n    labels:\n      - coolify.managed=true\n    entrypoint:\n      - /bin/sh\n      - '-c'\n      - \"log=\\\"$${TRAEFIK_ACCESS_LOG:-/traefik/access.log}\\\"\\nmax_bytes=\\\"$${TRAEFIK_ACCESS_LOG_MAX_BYTES:-20971520}\\\"\\ninterval=\\\"$${TRAEFIK_ACCESS_LOG_ROTATE_INTERVAL:-60}\\\"\\nkeep=5\\nwhile true; do\\n  size=$$(stat -c %s \\\"$$log\\\" 2>/dev/null || echo 0)\\n  if [ \\\"$$size\\\" -gt \\\"$$max_bytes\\\" ]; then\\n    rm -f \\\"$$log.$$keep.gz\\\"\\n    i=$$((keep - 1))\\n    while [ \\\"$$i\\\" -ge 1 ]; do\\n      if [ -f \\\"$$log.$$i.gz\\\" ]; then mv -f \\\"$$log.$$i.gz\\\" \\\"$$log.$$((i + 1)).gz\\\"; fi\\n      i=$$((i - 1))\\n    done\\n    if cp \\\"$$log\\\" \\\"$$log.1\\\"; then\\n      : > \\\"$$log\\\"\\n      gzip -f \\\"$$log.1\\\"\\n    fi\\n  fi\\n  sleep \\\"$$interval\\\"\\ndone\"\n",
+        "proxy": {
+            "type": "TRAEFIK",
+            "traffic_analytics_user_accesslog_commands": [
+                "--accesslog.filepath=/x"
+            ]
+        }
+    },
+    "config.traefik.networks": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\n  my-net:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n      - my-net\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "config.traefik.no-destination": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify:\n    external: true\nservices:\n  traefik:\n    container_name: coolify-proxy\n    image: 'traefik:v3.7'\n    restart: unless-stopped\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.docker=true'\n      - '--providers.docker.exposedbydefault=false'\n    labels:\n      - traefik.enable=false\n      - coolify.managed=true\n      - coolify.proxy=true\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "config.traefik.swarm": {
+        "ok": true,
+        "value": "name: coolify-proxy\nnetworks:\n  coolify-overlay:\n    external: true\nservices:\n  traefik:\n    image: 'traefik:v3.7'\n    extra_hosts:\n      - 'host.docker.internal:host-gateway'\n    networks:\n      - coolify-overlay\n    ports:\n      - '80:80'\n      - '443:443'\n      - '443:443/udp'\n      - '8080:8080'\n    healthcheck:\n      test: 'wget -qO- http://localhost:80/ping || exit 1'\n      interval: 4s\n      timeout: 2s\n      retries: 5\n    volumes:\n      - '/var/run/docker.sock:/var/run/docker.sock:ro'\n      - '/data/coolify/proxy/:/traefik'\n    command:\n      - '--ping=true'\n      - '--ping.entrypoint=http'\n      - '--api.dashboard=true'\n      - '--entrypoints.http.address=:80'\n      - '--entrypoints.https.address=:443'\n      - '--entrypoints.http.http.encodequerysemicolons=true'\n      - '--entryPoints.http.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http.encodequerysemicolons=true'\n      - '--entryPoints.https.http2.maxConcurrentStreams=250'\n      - '--entrypoints.https.http3'\n      - '--providers.file.directory=/traefik/dynamic/'\n      - '--providers.file.watch=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'\n      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'\n      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'\n      - '--api.insecure=false'\n      - '--providers.swarm.endpoint=unix:///var/run/docker.sock'\n      - '--providers.swarm.exposedbydefault=false'\n    deploy:\n      labels:\n        - traefik.enable=false\n        - coolify.managed=true\n        - coolify.proxy=true\n      placement:\n        constraints:\n          - node.role==manager\n",
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "custom.caddy": {
+        "ok": true,
+        "value": [],
+        "proxy": {
+            "type": "CADDY"
+        }
+    },
+    "custom.traefik": {
+        "ok": true,
+        "value": [
+            "--entrypoints.https.forwardedHeaders.trustedIPs=173.245.48.0/20",
+            "--log.format=json"
+        ],
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "parser.addresses": {
+        "ok": true,
+        "value": {
+            "80": [
+                "100.64.0.1",
+                "2001:db8::1"
+            ],
+            "443": null,
+            "9090": [
+                "10.0.0.1"
+            ],
+            "8443": null
+        },
+        "proxy": []
+    },
+    "parser.default": {
+        "ok": true,
+        "value": {
+            "80": null,
+            "443": null,
+            "8080": null
+        },
+        "proxy": []
+    },
+    "parser.none": {
+        "ok": true,
+        "value": false,
+        "proxy": []
+    },
+    "parser.unchecked": {
+        "ok": true,
+        "value": true,
+        "proxy": []
+    },
+    "ports.443.addresses": {
+        "ok": true,
+        "value": "\n            \n            CONTAINER_ID=$(docker ps -a --filter name=coolify-proxy --format '{{.ID}}');\n            if [ ! -z \"$CONTAINER_ID\" ]; then\n                if docker inspect $CONTAINER_ID --format '{{json .NetworkSettings.Ports}}' | grep -q '\"443/tcp\"'; then\n                    echo 'proxy_using_port';\n                    exit 0;\n                fi;\n            fi;\n        \n            \n            # Try ss command first\n            if command -v ss >/dev/null 2>&1; then\n                ss_output=$(ss -Htuln state listening sport = ':443' 2>/dev/null | grep -E '(^|[[:space:]])(0\\.0\\.0\\.0|\\*|\\[::\\]|::|100\\.64\\.0\\.1|\\[100\\.64\\.0\\.1\\]|2001:db8::1|\\[2001:db8::1\\])(%[^[:space:]]+)?:443([[:space:]]|$)');\n                if [ -z \"$ss_output\" ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                count=$(echo \"$ss_output\" | grep -c ':443 ');\n                if [ $count -eq 0 ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                echo \"port_conflict|$ss_output\";\n                exit 0;\n            fi;\n            \n            # Try netstat as fallback\n            if command -v netstat >/dev/null 2>&1; then\n                netstat_output=$(netstat -tuln 2>/dev/null | grep ':443 ' | grep -E '(^|[[:space:]])(0\\.0\\.0\\.0|\\*|\\[::\\]|::|100\\.64\\.0\\.1|\\[100\\.64\\.0\\.1\\]|2001:db8::1|\\[2001:db8::1\\])(%[^[:space:]]+)?:443([[:space:]]|$)');\n                if [ -z \"$netstat_output\" ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                count=$(echo \"$netstat_output\" | grep -c 'LISTEN');\n                if [ $count -eq 0 ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                echo \"port_conflict|$netstat_output\";\n                exit 0;\n            fi;\n            \n            # Final fallback without tools: the kernel socket table\n            if cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -qE '^ *[0-9]+: [0-9A-F]+:01BB [0-9A-F]+:[0-9A-F]+ 0A '; then\n                echo 'port_conflict|proc_net_tcp';\n            else\n                echo 'port_free';\n            fi;\n        ",
+        "proxy": []
+    },
+    "ports.80": {
+        "ok": true,
+        "value": "\n            \n            CONTAINER_ID=$(docker ps -a --filter name=coolify-proxy --format '{{.ID}}');\n            if [ ! -z \"$CONTAINER_ID\" ]; then\n                if docker inspect $CONTAINER_ID --format '{{json .NetworkSettings.Ports}}' | grep -q '\"80/tcp\"'; then\n                    echo 'proxy_using_port';\n                    exit 0;\n                fi;\n            fi;\n        \n            \n            # Try ss command first\n            if command -v ss >/dev/null 2>&1; then\n                ss_output=$(ss -Htuln state listening sport = ':80' 2>/dev/null);\n                if [ -z \"$ss_output\" ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                count=$(echo \"$ss_output\" | grep -c ':80 ');\n                if [ $count -eq 0 ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                echo \"port_conflict|$ss_output\";\n                exit 0;\n            fi;\n            \n            # Try netstat as fallback\n            if command -v netstat >/dev/null 2>&1; then\n                netstat_output=$(netstat -tuln 2>/dev/null | grep ':80 ');\n                if [ -z \"$netstat_output\" ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                count=$(echo \"$netstat_output\" | grep -c 'LISTEN');\n                if [ $count -eq 0 ]; then\n                    echo 'port_free';\n                    exit 0;\n                fi;\n                echo \"port_conflict|$netstat_output\";\n                exit 0;\n            fi;\n            \n            # Final fallback without tools: the kernel socket table\n            if cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -qE '^ *[0-9]+: [0-9A-F]+:0050 [0-9A-F]+:[0-9A-F]+ 0A '; then\n                echo 'port_conflict|proc_net_tcp';\n            else\n                echo 'port_free';\n            fi;\n        ",
+        "proxy": []
+    },
+    "start.caddy.nonroot": {
+        "ok": true,
+        "value": [
+            "mkdir -p /data/coolify/proxy/caddy/dynamic",
+            "echo 'aW1wb3J0IC9keW5hbWljLyouY2FkZHkK' | base64 -d | tee /data/coolify/proxy/caddy/dynamic/Caddyfile > /dev/null",
+            "echo 'Creating required Docker Compose file.'",
+            "echo 'Pulling docker image.'",
+            "DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/proxy/caddy/docker-compose.yml pull",
+            "if docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "    echo 'Stopping and removing existing coolify-proxy.'",
+            "    docker stop --time=30 coolify-proxy 2>/dev/null || true",
+            "    docker rm -f coolify-proxy 2>/dev/null || true",
+            "    # Wait for container to be fully removed",
+            "    for i in {1..10}; do",
+            "        if ! docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "            break",
+            "        fi",
+            "        echo \"Waiting for coolify-proxy to be removed... ($i/10)\"",
+            "        sleep 1",
+            "    done",
+            "    echo 'Successfully stopped and removed existing coolify-proxy.'",
+            "fi",
+            "docker rm -f coolify-proxy-logrotate 2>/dev/null || true",
+            "echo 'Ensuring network 'coolify' exists...'",
+            "sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Ensuring network 'extra' exists...'",
+            "sh -c 'net='\\''extra'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Starting coolify-proxy.'",
+            "docker compose -f /data/coolify/proxy/caddy/docker-compose.yml up -d --wait --remove-orphans",
+            "echo 'Successfully started coolify-proxy.'",
+            "for network in $(docker inspect $(docker ps -a --filter label=coolify.managed=true --format \"{{.ID}}\") --format='{{range $network, $_ := .NetworkSettings.Networks}}{{println $network}}{{end}}' 2>/dev/null | sort -u); do",
+            "    if [ -z \"$network\" ] || [ \"$network\" = \"bridge\" ] || [ \"$network\" = \"host\" ] || [ \"$network\" = \"none\" ] || [ \"$network\" = \"default\" ]; then",
+            "        continue",
+            "    fi",
+            "    if docker network inspect \"$network\" >/dev/null 2>&1; then",
+            "        docker network connect \"$network\" coolify-proxy >/dev/null 2>&1 || true",
+            "    fi",
+            "done"
+        ],
+        "proxy": {
+            "type": "CADDY"
+        }
+    },
+    "start.swarm": {
+        "ok": true,
+        "value": [
+            "mkdir -p /data/coolify/proxy//dynamic",
+            "echo 'Creating required Docker Compose file.'",
+            "echo 'Starting coolify-proxy.'",
+            "docker stack deploy --detach=true -c /data/coolify/proxy/docker-compose.yml coolify-proxy",
+            "echo 'Successfully started coolify-proxy.'"
+        ],
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "start.traefik": {
+        "ok": true,
+        "value": [
+            "mkdir -p /data/coolify/proxy//dynamic",
+            "echo 'aW1wb3J0IC9keW5hbWljLyouY2FkZHkK' | base64 -d | tee /data/coolify/proxy//dynamic/Caddyfile > /dev/null",
+            "echo 'Creating required Docker Compose file.'",
+            "echo 'Pulling docker image.'",
+            "docker compose -f /data/coolify/proxy/docker-compose.yml pull",
+            "if docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "    echo 'Stopping and removing existing coolify-proxy.'",
+            "    docker stop --time=30 coolify-proxy 2>/dev/null || true",
+            "    docker rm -f coolify-proxy 2>/dev/null || true",
+            "    # Wait for container to be fully removed",
+            "    for i in {1..10}; do",
+            "        if ! docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "            break",
+            "        fi",
+            "        echo \"Waiting for coolify-proxy to be removed... ($i/10)\"",
+            "        sleep 1",
+            "    done",
+            "    echo 'Successfully stopped and removed existing coolify-proxy.'",
+            "fi",
+            "echo 'Ensuring network 'coolify' exists...'",
+            "sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Starting coolify-proxy.'",
+            "docker compose -f /data/coolify/proxy/docker-compose.yml up -d --wait --remove-orphans",
+            "echo 'Successfully started coolify-proxy.'",
+            "for network in $(docker inspect $(docker ps -a --filter label=coolify.managed=true --format \"{{.ID}}\") --format='{{range $network, $_ := .NetworkSettings.Networks}}{{println $network}}{{end}}' 2>/dev/null | sort -u); do",
+            "    if [ -z \"$network\" ] || [ \"$network\" = \"bridge\" ] || [ \"$network\" = \"host\" ] || [ \"$network\" = \"none\" ] || [ \"$network\" = \"default\" ]; then",
+            "        continue",
+            "    fi",
+            "    if docker network inspect \"$network\" >/dev/null 2>&1; then",
+            "        docker network connect \"$network\" coolify-proxy >/dev/null 2>&1 || true",
+            "    fi",
+            "done"
+        ],
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    },
+    "start.traefik.resources": {
+        "ok": true,
+        "value": [
+            "mkdir -p /data/coolify/proxy//dynamic",
+            "echo 'aW1wb3J0IC9keW5hbWljLyouY2FkZHkK' | base64 -d | tee /data/coolify/proxy//dynamic/Caddyfile > /dev/null",
+            "echo 'Creating required Docker Compose file.'",
+            "echo 'Pulling docker image.'",
+            "docker compose -f /data/coolify/proxy/docker-compose.yml pull",
+            "if docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "    echo 'Stopping and removing existing coolify-proxy.'",
+            "    docker stop --timeout=30 coolify-proxy 2>/dev/null || true",
+            "    docker rm -f coolify-proxy 2>/dev/null || true",
+            "    # Wait for container to be fully removed",
+            "    for i in {1..10}; do",
+            "        if ! docker ps -a --format \"{{.Names}}\" | grep -q \"^coolify-proxy$\"; then",
+            "            break",
+            "        fi",
+            "        echo \"Waiting for coolify-proxy to be removed... ($i/10)\"",
+            "        sleep 1",
+            "    done",
+            "    echo 'Successfully stopped and removed existing coolify-proxy.'",
+            "fi",
+            "echo 'Ensuring network 'coolify' exists...'",
+            "sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Ensuring network 'svc1' exists...'",
+            "sh -c 'net='\\''svc1'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Ensuring network 'svc2' exists...'",
+            "sh -c 'net='\\''svc2'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Ensuring network 'app1' exists...'",
+            "sh -c 'net='\\''app1'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Ensuring network 'app2' exists...'",
+            "sh -c 'net='\\''app2'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'",
+            "echo 'Starting coolify-proxy.'",
+            "docker compose -f /data/coolify/proxy/docker-compose.yml up -d --wait --remove-orphans",
+            "echo 'Successfully started coolify-proxy.'",
+            "for network in $(docker inspect $(docker ps -a --filter label=coolify.managed=true --format \"{{.ID}}\") --format='{{range $network, $_ := .NetworkSettings.Networks}}{{println $network}}{{end}}' 2>/dev/null | sort -u); do",
+            "    if [ -z \"$network\" ] || [ \"$network\" = \"bridge\" ] || [ \"$network\" = \"host\" ] || [ \"$network\" = \"none\" ] || [ \"$network\" = \"default\" ]; then",
+            "        continue",
+            "    fi",
+            "    if docker network inspect \"$network\" >/dev/null 2>&1; then",
+            "        docker network connect \"$network\" coolify-proxy >/dev/null 2>&1 || true",
+            "    fi",
+            "done"
+        ],
+        "proxy": {
+            "type": "TRAEFIK"
+        }
+    }
+}

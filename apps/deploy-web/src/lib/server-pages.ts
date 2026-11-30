@@ -1,8 +1,10 @@
-// Derived from coollabsio/coolify@91b7e3e:app/Livewire/Server/Resources.php (render, sortColumns) and
-// resources/views/livewire/server/{resources,sentinel/logs}.blade.php (Apache-2.0), modified.
+// Derived from coollabsio/coolify@91b7e3e:app/Livewire/Server/Resources.php (render, sortColumns),
+// app/Livewire/Server/Navbar.php (showNotification) and resources/views/livewire/server/{resources,sentinel/logs,
+// navbar}.blade.php (Apache-2.0), modified.
 //
 // What the server pages of DP-96 decide in the browser: Laravel's Str::headline() of a type or status (as the views
-// call it), the resource list's sort, search and pages, the status badges' types and Sentinel's status badge.
+// call it), the resource list's sort, search and pages, the status badges' types and Sentinel's status badge; and the
+// proxy's actions (DP-129): which ones the navbar offers and the toast of a status change.
 
 /** Str::headline(): words split on -, _, spaces and capitals, each capitalized (a colon starts a word, as MB_CASE_TITLE). */
 export function headline(value: string): string {
@@ -90,4 +92,24 @@ export function plainMessage(html: string): string {
     .replace(/&amp;/g, "&")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+/** The navbar's $proxyCanBeStopped: Restart and Stop while the proxy runs or is on its way; else Start. */
+export function proxyCanBeStopped(status: string | null): boolean {
+  return status === "running" || status === "starting" || status === "restarting";
+}
+
+/** A status the proxy's Workflow is still changing: the page asks again. */
+export function proxyTransitioning(status: string | null): boolean {
+  return status === "starting" || status === "restarting" || status === "stopping";
+}
+
+/** Navbar::showNotification(): the toast of a change of the proxy's status, or none. */
+export function proxyStatusNotification(previous: string | null, status: string | null): { type: "success" | "info" | "error"; message: string } | null {
+  const before = previous ?? "unknown";
+  if (before === status) return null;
+  if (status === "running") return ["exited", "stopped", "unknown"].includes(before) ? { type: "success", message: "Proxy is running." } : null;
+  if (status === "exited") return before === "running" ? { type: "info", message: "Proxy has exited." } : null;
+  if (status === "error") return { type: "error", message: "Proxy restart failed. Check logs." };
+  return null;
 }
