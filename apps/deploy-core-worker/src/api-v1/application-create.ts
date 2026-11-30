@@ -27,6 +27,7 @@
 // GET /repos/{slug}, DP-93), a Gitea App's with its instance (oauth-source-apps.ts: the source connected, its token
 // refreshed when it is about to expire, then GET /repos/{owner}/{name}, DP-103).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
+import type { DeployDeploymentRow } from "@saas/db/deploy";
 import {
   APPLICATION_MORPH_CLASS,
   DESTINATION_MORPH_CLASS,
@@ -82,6 +83,15 @@ import { attachTagTo, normalizeTags } from "./databases.js";
 import { domainConflicts } from "./services.js";
 import type { ServiceStore } from "../services/store.js";
 import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
+import { canDeployApplications, queueFromApi, refusedAnswer, startQueued } from "./application-deploy.js";
+import { DeploymentError } from "../deployments/service.js";
+
+/** A refused instant deploy: its answer, thrown so the application's transaction rolls back. */
+class InstantDeployRefused extends Error {
+  constructor(readonly answer: CoolifyAnswer) {
+    super(answer.body);
+  }
+}
 import { rowValue } from "./models.js";
 import { addError, descriptionRules, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules, type Rule, type Rules } from "./rules.js";
@@ -709,7 +719,19 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
     all.custom_nginx_configuration = decoded;
   }
 
-  return c.sql(c.env, c.orgId, async (tx) => {
+  // DP-131: the instant deploy's deployment, handed to its Workflow once the application is committed.
+  const started: DeployDeploymentRow[] = [];
+  let answer: CoolifyAnswer;
+  try {
+    answer = await c.sql(c.env, c.orgId, async (tx) => createInTransaction(tx));
+  } catch (e) {
+    // A deployment Coolify would refuse rolls the application back: nothing is stored.
+    if (e instanceof InstantDeployRefused) return e.answer;
+    throw e;
+  }
+  return startQueued(c, { answer, started });
+
+  async function createInTransaction(tx: SqlExecutor): Promise<CoolifyAnswer> {
     const rows = rowsOf(tx);
     const project = typeof all.project_uuid === "string" ? (await rows("projects", "t.uuid = $1", [all.project_uuid]))[0] : undefined;
     if (!project) return message("Project not found.", 404);
@@ -903,7 +925,7 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
       if (other) return validationFailed([["docker_registry_image_name", [APPLICATION_CREATE_MESSAGES.sharedImageName(other.name, String(attrs.docker_registry_image_name))]]]);
     }
     // Freeploy's: what Coolify queues on the server is refused before anything is stored.
-    if (truthy(instantDeploy)) return unavailable(APPLICATION_CREATE_MESSAGES.deployUnavailable);
+    if (truthy(instantDeploy) && !canDeployApplications(c.env)) return unavailable(APPLICATION_CREATE_MESSAGES.deployUnavailable);
     if (git && attrs.build_pack === "dockercompose") return unavailable(APPLICATION_CREATE_MESSAGES.composeUnavailable);
 
     // $application->save(): the creating hook (the webhook secrets, compose_parsing_version), the saving hook, the created hook.
@@ -955,7 +977,18 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
       await updateApiApplication(tx, id, { custom_labels: labels.join("\n") });
     }
     for (const name of tagNames) await attachTagTo(tx, c, { type: APPLICATION_MORPH_CLASS, id }, name);
+    // DP-131: queue_application_deployment(no_questions_asked: true, is_api: true), where the deployment can run.
+    if (truthy(instantDeploy)) {
+      try {
+        const outcome = await queueFromApi(tx, c, uuid, { noQuestionsAsked: true });
+        if (outcome?.status === "skipped") return message(outcome.message, 200);
+        if (outcome?.status === "queued" && outcome.dispatch) started.push(outcome.dispatch);
+      } catch (e) {
+        if (e instanceof DeploymentError) throw new InstantDeployRefused(refusedAnswer(e));
+        throw e;
+      }
+    }
     const domains = (await rows("applications", "t.id = $1", [id]))[0];
     return coolifyJson(serializeApiResponse(obj({ uuid, domains: (domains ? rowValue(domains, "fqdn") : null) as PhpValue })), 201);
-  });
+  }
 }

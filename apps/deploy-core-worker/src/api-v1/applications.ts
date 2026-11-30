@@ -9,7 +9,8 @@
 // routes use: an application is deleted by the Danger Zone's deleteApplicationNow(), a variable is created and
 // saved by the Environment Variables page's createVariable() and saveVariable() (the model's hooks: the preview
 // copy, the lock, the NUL check). Starting, stopping, restarting and the container logs run on the server:
-// they answer 501 in Coolify's envelope until the SSH executor exists (DP-70's convention).
+// they answer 501 in Coolify's envelope until the SSH executor exists (DP-70's convention). DP-131: starting and
+// restarting are queued where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound (application-deploy.ts).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { APPLICATION_MORPH_CLASS, type ApiRow, type DeployEnvironmentVariableResourceRow, type DeployEnvironmentVariableRow, type EnvironmentVariableResourceType } from "@saas/db/deploy";
 import { coolifyJson, obj, put, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
@@ -28,6 +29,7 @@ import { isFunctional } from "../servers/service.js";
 import { LARAVEL } from "../servers/settings-validation.js";
 import { COOLIFY_API } from "@saas/contracts/coolify-api";
 import { decryptColumn, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
+import { actionQueue, canDeployApplications, startQueued, type Queued } from "./application-deploy.js";
 import { inCoolifyOrder } from "./columns.js";
 import {
   APPLICATION,
@@ -319,15 +321,21 @@ async function logs(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   });
 }
 
-/** action_deploy, action_restart, action_stop: the deploy ability is policy-worker's write. */
+/**
+ * action_deploy, action_restart, action_stop: the deploy ability is policy-worker's write. Deploy and restart are
+ * queued where the SSH executor and the deployment Workflow are bound (DP-131); stop, and both without them, 501.
+ */
 async function action(c: ApiV1Context, uuid: string, which: "start" | "restart" | "stop"): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
-    if (!(await applicationRow(rowsOf(tx), uuid))) return message("Application not found.", 404);
+  const queued = await c.sql(c.env, c.orgId, async (tx): Promise<Queued> => {
+    const none = (answer: CoolifyAnswer): Queued => ({ answer, started: [] });
+    if (!(await applicationRow(rowsOf(tx), uuid))) return none(message("Application not found.", 404));
     const no = await denied(c, true);
-    if (no) return no;
+    if (no) return none(no);
+    if (which !== "stop" && canDeployApplications(c.env)) return actionQueue(tx, c, uuid, which);
     const text = { start: APPLICATION_SERVICE_MESSAGES.deployUnavailable, restart: APPLICATION_SERVICE_MESSAGES.restartUnavailable, stop: APPLICATION_SERVICE_MESSAGES.stopUnavailable }[which];
-    return unavailable(text);
+    return none(unavailable(text));
   });
+  return startQueued(c, queued);
 }
 
 /**

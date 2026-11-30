@@ -9,6 +9,8 @@ import { route } from "./router.js";
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
 export { ServerInstallWorkflow } from "./servers/install-workflow.js";
+// DP-131: bound as DEPLOYMENT_WORKFLOW where SSH_SESSION is (stage).
+export { ApplicationDeploymentWorkflow } from "./deployments/workflow.js";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

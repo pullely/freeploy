@@ -127,7 +127,12 @@ export type QueueOutcome =
  * Heading::deploy() and restart(), with queue_application_deployment(): the checks, a new uuid, the admission.
  * A full queue is an error; an already queued commit is "skipped". Null when the application is not the org's.
  */
-export async function queueDeployment(ctx: DeploymentServiceContext, applicationUuid: string, options: { forceRebuild?: boolean; restartOnly?: boolean }): Promise<QueueOutcome | null> {
+export async function queueDeployment(
+  ctx: DeploymentServiceContext,
+  applicationUuid: string,
+  /** isApi and noQuestionsAsked: queue_application_deployment's $is_api and $no_questions_asked (the API's deploys, DP-131). */
+  options: { forceRebuild?: boolean; restartOnly?: boolean; isApi?: boolean; noQuestionsAsked?: boolean },
+): Promise<QueueOutcome | null> {
   const application = await ctx.store.findApplication(applicationUuid);
   if (!application) return null;
   // Freeploy's: what the engine cannot deploy yet (engine.ts says what) is refused before anything is queued.
@@ -153,6 +158,8 @@ export async function queueDeployment(ctx: DeploymentServiceContext, application
     commit: application.build_pack === "dockerimage" || build.git_commit_sha === "" || build.git_commit_sha === "0" ? "HEAD" : build.git_commit_sha,
     forceRebuild: options.forceRebuild ?? false,
     restartOnly: options.restartOnly ?? false,
+    isApi: options.isApi ?? false,
+    noQuestionsAsked: options.noQuestionsAsked ?? false,
   });
   if (result.status === "queue_full") throw new DeploymentError(DEPLOYMENT_MESSAGES.queueFull, 409, DEPLOYMENT_MESSAGES.queueFullTitle);
   if (result.status === "skipped") return { status: "skipped", title: DEPLOYMENT_MESSAGES.skippedTitle, message: DEPLOYMENT_MESSAGES.skipped, deploymentUuid: result.deploymentUuid };

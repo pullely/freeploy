@@ -345,5 +345,14 @@ export const manifest: MigrationManifest = {
       description:
         "The SSH validation rate limit (freeploy-coolify-parity DP4, DP-127) — deploy.server_validation_limits, one fixed-window counter per org and key (Server::throttleValidation, refundValidationAttempt), confined to the org by forced row-level security",
     },
+    {
+      id: "760_deploy_json_double_encoded",
+      context: "deploy",
+      path: "760_deploy_json_double_encoded/up.sql",
+      checksum:
+        "6758e8fd68e20f9c581175dbcbf55c83de68daae62d8fdd2226ab4359dceea1e",
+      description:
+        "Repairs the json and jsonb values written encoded twice (freeploy-coolify-parity DP4, DP-131) — every deploy json or jsonb value that is a JSON string holding an object or array (a server's proxy among them) turned back into that JSON; no schema change",
+    },
   ],
 };

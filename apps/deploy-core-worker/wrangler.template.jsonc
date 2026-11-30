@@ -49,6 +49,13 @@
           "name": "freeploy-server-install-stage",
           "binding": "SERVER_INSTALL_WORKFLOW",
           "class_name": "ServerInstallWorkflow"
+        },
+        // DP-131: ApplicationDeploymentJob as a Workflow (deployments/workflow.ts): one instance per deployment,
+        // its commands over SSH_SESSION.
+        {
+          "name": "freeploy-application-deployment-stage",
+          "binding": "DEPLOYMENT_WORKFLOW",
+          "class_name": "ApplicationDeploymentWorkflow"
         }
       ],
       "hyperdrive": [

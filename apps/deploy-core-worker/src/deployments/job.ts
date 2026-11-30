@@ -1,0 +1,145 @@
+// Derived from coollabsio/coolify@91b7e3e:app/Jobs/ApplicationDeploymentJob.php (handle, failed) and
+// bootstrap/helpers/applications.php (fail_unattended_deployment) (Apache-2.0), modified.
+//
+// One deployment as its Workflow runs it (DP-131), apart from the Workflow's runtime so a test can run it: the
+// engine's steps (engine.ts), one Workflow step each, with the rows read again for every step, so nothing decrypted —
+// a variable's value, the Basic Authentication password, the server's key — is ever part of what the Workflow
+// stores. The state between two steps is the engine's plain EngineState. The waits of a deployment (the
+// healthcheck's start period and interval, the proxy drain) are the Workflow's sleeps, so a deployment that waits
+// costs nothing. deployments/workflow.ts is the Workflow (DEPLOYMENT_WORKFLOW) around it.
+import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
+import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, startNextQueuedDeployments, withOrg } from "@saas/db/deploy";
+import type { ExecutorFetch } from "../executor.js";
+import { InstallationTokens, type SourceHttp } from "../sources/github.js";
+import { buildSecretsHashKey } from "./build.js";
+import { applicationContainerStatesScript, applicationStatusFrom } from "./containers-status.js";
+import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentEffect, type DeploymentExecutor, type EngineDeps, type EngineState } from "./engine.js";
+import { buildLogEntry } from "./logs.js";
+import { sessionExecutor } from "./session-executor.js";
+import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
+
+export interface DeploymentWorkflowParams {
+  /** The org's uuid. */
+  orgId: string;
+  deploymentUuid: string;
+}
+
+/** What the Workflow's runtime gives a deployment: its steps and its sleeps (WorkflowStep). */
+export interface DeploymentSteps {
+  /** One step: run once, its JSON answer kept. */
+  do(name: string, fn: () => Promise<string>): Promise<string>;
+  sleep(name: string, seconds: number): Promise<void>;
+}
+
+/** What a deployment reaches: the database, the server's SSH session, GitHub, and the next deployments' Workflow. */
+export interface DeploymentJobDeps {
+  /** A database executor for one step; disposed after it. */
+  db(): TransactionalSqlExecutor & { dispose(): Promise<void> };
+  /** The SSH executor of the server with this uuid (its SshSession). */
+  executorFetch(serverUuid: string): ExecutorFetch;
+  /** DEPLOY_ENCRYPTION_KEY */
+  secret: string | undefined;
+  /** Starts the Workflow of another deployment (ApplicationDeploymentJob::dispatch()). */
+  dispatch(params: DeploymentWorkflowParams): Promise<void>;
+  github?: { http: SourceHttp; tokens: InstallationTokens };
+  now?: () => Date;
+}
+
+const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
+
+/** fail_unattended_deployment()'s lines. */
+export const UNATTENDED_FAILURE_LINES = ["========================================", "Deployment failed: the worker that ran it stopped. Deploy again.", "========================================"] as const;
+
+/** Runs one deployment, step by step, to its end. Answers what the job threw, if anything. */
+export async function runDeploymentJob(steps: DeploymentSteps, deps: DeploymentJobDeps, params: DeploymentWorkflowParams): Promise<{ thrown: string | null }> {
+  const { orgId, deploymentUuid } = params;
+  let state: EngineState | null = null;
+  try {
+    // A deployment has at most a few dozen steps: its retries decide how many healthcheck attempts there are.
+    for (let n = 0; state === null || state.next !== "done"; n++) {
+      const before: EngineState | null = state;
+      const after = await steps.do(`${before?.next ?? "start"} ${n}`, async () => JSON.stringify(await deploymentStep(deps, orgId, deploymentUuid, before)));
+      const next = JSON.parse(after) as EngineState | null;
+      // The deployment row is gone: nothing to run.
+      if (next === null) return { thrown: null };
+      state = next;
+      if (state.wait) await steps.sleep(`wait ${n}`, state.wait.seconds);
+    }
+  } catch (e) {
+    // A step that could not run at all (the database, the executor's container): left in progress, the
+    // deployment would block every later one of its application, so it fails as Coolify fails the
+    // deployment of a worker that stopped (fail_unattended_deployment).
+    await steps.do("fail unattended", async () => JSON.stringify(await failUnattended(deps, orgId, deploymentUuid)));
+    throw e;
+  }
+  return { thrown: state.thrown ? `${state.thrown.phpClass}: ${state.thrown.message}` : null };
+}
+
+async function failUnattended(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string): Promise<null> {
+  const db = deps.db();
+  try {
+    const started = await withOrg(db, orgId, async (tx) => {
+      const deployment = await findDeploymentForJob(tx, deploymentUuid);
+      if (!deployment || !(await failUnattendedDeployment(tx, deployment.id))) return [];
+      for (const message of UNATTENDED_FAILURE_LINES) {
+        await appendDeploymentLog(tx, deployment.id, buildLogEntry({ message, type: "stderr" }, { known: [], locked: [] }, new Date(), true).entry);
+      }
+      return /^[0-9]+$/.test(String(deployment.application_id)) ? startNextQueuedDeployments(tx, deployment.application_id, deployment.server_id) : [];
+    });
+    for (const next of started) await effect(deps, orgId, { type: "dispatch", deploymentUuid: next.deployment_uuid });
+  } finally {
+    await db.dispose();
+  }
+  return null;
+}
+
+/** One engine step, with the rows read now. Null when the deployment or its application is gone. */
+export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string, state: EngineState | null): Promise<EngineState | null> {
+  const db = deps.db();
+  try {
+    const loaded = await withOrg(db, orgId, async (tx) => {
+      const ctx = await loadDeploymentContext(tx, orgId, deps.secret, deploymentUuid);
+      const connection = ctx && ctx.application.server_id !== null ? await loadServerConnection(tx, orgId, deps.secret, ctx.application.server_id) : null;
+      return { ctx, connection };
+    });
+    if (!loaded.ctx) return null;
+    const connection = loaded.connection;
+    const now = deps.now ?? (() => new Date());
+    const ctx = loaded.ctx;
+    // A server without a key cannot be reached: every command fails as a closed connection does.
+    const executor: DeploymentExecutor = connection
+      ? sessionExecutor(deps.executorFetch(connection.serverUuid), connection.conn)
+      : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The server has no private key.\n" }) };
+    const store = sqlDeploymentStore(db, orgId, deps.secret);
+    const engine: EngineDeps = {
+      executor,
+      store,
+      now,
+      // The waits between steps are the Workflow's sleeps, not the engine's.
+      sleep: async () => {},
+      effect: async (e) => {
+        // GetContainersStatus, for the deployed application (containers-status.ts).
+        if (e.type === "job" && e.job === "GetContainersStatus") {
+          const result = await executor.run({ script: applicationContainerStatesScript(ctx.application.uuid) });
+          if (result.exitCode === 0) await store.updateApplication(ctx.application.id, { status: applicationStatusFrom(result.stdout) });
+          return;
+        }
+        await effect(deps, orgId, e);
+      },
+      config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: await buildSecretsHashKey(deps.secret, orgId) },
+      // DP-72: a GitHub App application asks GitHub for an installation token (and its repository id) at deploy time.
+      github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) },
+    };
+    return await runStep(engine, ctx, state ?? initialState(ctx, now()));
+  } finally {
+    await db.dispose();
+  }
+}
+
+/**
+ * What a deployment hands on. A deployment that the queue started gets its own instance. Notifications, the
+ * server-wide container status check, the delayed cleanups and the broadcasts have no receiver yet (DP6, DP11).
+ */
+async function effect(deps: DeploymentJobDeps, orgId: string, e: DeploymentEffect): Promise<void> {
+  if (e.type === "dispatch") await deps.dispatch({ orgId, deploymentUuid: e.deploymentUuid });
+}
