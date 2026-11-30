@@ -4,17 +4,17 @@ export interface Env {
   POLICY_WORKER?: Fetcher;
   /** Platform KEK (base64, 32 bytes) wrapping each org's data key. A Worker secret. */
   DEPLOY_ENCRYPTION_KEY?: string;
-  /** One SshSession (Container-backed Durable Object) per server; stage first (DP4). */
+  /** One SshSession (Container-backed Durable Object) per server; stage and prod (DP4, DP-133). */
   SSH_SESSION?: DurableObjectNamespace<import("./ssh-session.js").SshSession>;
   /**
    * The Workflow that runs a deployment (deployments/workflow.ts, DP-131): one instance per deployment that starts.
-   * Bound on stage with SSH_SESSION; without both, Deploy answers 501 in the API (the console's Deploy needs
+   * Bound on stage and prod with SSH_SESSION; without both, Deploy answers 501 in the API (the console's Deploy needs
    * SSH_SESSION, and fails the deployment it queued when this is missing).
    */
   DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } }): Promise<unknown> };
   /**
    * The Workflow that installs the prerequisites and Docker Engine during a validation (servers/install-workflow.ts,
-   * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage with SSH_SESSION;
+   * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage and prod with SSH_SESSION;
    * without it the installation and the proxy's start, stop and restart answer 501.
    */
   SERVER_INSTALL_WORKFLOW?: { create(options: { id: string; params: import("./servers/install-sql.js").ServerWorkflowParams }): Promise<unknown> };
