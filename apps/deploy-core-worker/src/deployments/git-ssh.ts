@@ -63,15 +63,26 @@ export function gitKnownHostsLines(text: string | null): string[] {
 }
 
 /**
- * gitSshSetupCommand() for the helper container: write the known_hosts file (the pinned keys, then the
+ * gitSshSetupCommand() for the helper container (or, with `onServer`, for git on the server, DP-138): write the known_hosts file (the pinned keys, then the
  * application's saved ones) and the SSH config that checks the pinned hosts strictly and trusts any other
  * host on first use.
  */
-export function gitSshSetupCommand(uuid: string, knownHosts: string | null = null): string {
+export function gitSshSetupCommand(uuid: string, knownHosts: string | null = null, onServer = false): string {
   const knownHostsFile = gitKnownHostsFile(uuid);
   const config =
     [`Host ${gitPinnedHosts().join(" ")}`, "    StrictHostKeyChecking yes", "Host *", "    StrictHostKeyChecking accept-new", `    UserKnownHostsFile ${knownHostsFile}`, "    HashKnownHosts no", "    Include ~/.ssh/config /etc/ssh/ssh_config"].join("\n") + "\n";
   const knownHostsContent = [...GIT_PINNED_HOST_KEYS, ...gitKnownHostsLines(knownHosts)].join("\n") + "\n";
   const write = (content: string, file: string): string => `echo '${base64Encode(content)}' | base64 -d | tee ${file} > /dev/null`;
-  return "mkdir -p /root/.ssh && " + write(knownHostsContent, knownHostsFile) + " && " + write(config, gitSshConfigFile(uuid));
+  const setup = "mkdir -p /root/.ssh && " + write(knownHostsContent, knownHostsFile) + " && ";
+  if (!onServer) return setup + write(config, gitSshConfigFile(uuid));
+  // DP-138, on the server itself: an ssh without accept-new (OpenSSH older than 7.6) rejects the whole config, so
+  // there every host is checked strictly against the pinned and saved keys, and root's and the system's config
+  // are appended instead of included.
+  const strictConfig = ["Host *", "    StrictHostKeyChecking yes", `    UserKnownHostsFile ${knownHostsFile}`, "    HashKnownHosts no"].join("\n") + "\n";
+  return (
+    setup +
+    "if ssh -F /dev/null -G -o StrictHostKeyChecking=accept-new localhost > /dev/null 2>&1; then " +
+    write(config, gitSshConfigFile(uuid)) +
+    `; else { echo '${base64Encode(strictConfig)}' | base64 -d; cat /root/.ssh/config /etc/ssh/ssh_config 2> /dev/null; } | tee ${gitSshConfigFile(uuid)} > /dev/null; fi`
+  );
 }

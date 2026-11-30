@@ -5,6 +5,8 @@
 // server with Docker; then the deployment's status, its log (the console's logs endpoint and the API's deployment) and
 // the compose file written on the server, with the Traefik labels of the generated sslip.io domain. Without the
 // bindings (prod) the API's deploys answer 501 as before and nothing is stored.
+// DP-138: an application from a private repository — with a deploy key, and through a GitHub App — deployed the same
+// way, and neither the key nor the installation token in the stored log, the Workflow's parameters or its steps' answers.
 import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
 import { deploymentServiceContext, handleDeployments, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
 import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type DeploymentWorkflowParams } from "@deploy-core-worker/deployments/job";
@@ -14,11 +16,13 @@ import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import { aggregateFromStrings, applicationContainersScript, applicationStatusChanges, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
 import { bufferedDeploymentStore } from "@deploy-core-worker/deployments/log-buffer";
 import { sessionExecutor } from "@deploy-core-worker/deployments/session-executor";
+import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import type { DeploymentStore } from "@deploy-core-worker/deployments/engine";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+import { readFileSync } from "node:fs";
 
 const base64Decode = (b64: string): string => Buffer.from(b64, "base64").toString("utf8");
 
@@ -156,12 +160,13 @@ function envOf(bound: boolean, workflow = workflowBinding()): { env: Env; workfl
   return { env, workflow };
 }
 
-function apiOf(db: TransactionalSqlExecutor, env: Env) {
+function apiOf(db: TransactionalSqlExecutor, env: Env, fetch?: typeof globalThis.fetch) {
   const runners: Partial<ApiV1Runners> = {
     sql: (_e, _o, fn) => withOrg(db, ORG, fn),
     rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
     allows: async () => true,
     org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),
+    ...(fetch ? { providers: { fetch, sleep: async () => undefined, now: () => new Date() } } : {}),
   };
   return async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
     const headers = new Headers({ [API_V1_HEADERS.org]: ORG_PUBLIC, [API_V1_HEADERS.user]: actor.subjectId, [API_V1_HEADERS.abilities]: "root", [API_V1_HEADERS.canReadSensitive]: "1" });
@@ -192,18 +197,22 @@ function consoleOf(db: TransactionalSqlExecutor, env: Env) {
 function stepsOf() {
   const names: string[] = [];
   const sleeps: number[] = [];
+  /** What each step answered: what the Workflow stores between its steps (DP-138). */
+  const answers: string[] = [];
   const steps: DeploymentSteps = {
     do: async (name, fn) => {
       names.push(name);
-      return fn();
+      const answer = await fn();
+      answers.push(answer);
+      return answer;
     },
     sleep: async (_name, seconds) => void sleeps.push(seconds),
   };
-  return { steps, names, sleeps };
+  return { steps, names, sleeps, answers };
 }
 
 /** Runs the Workflow instance the request created, over the fake server. */
-async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, params: DeploymentWorkflowParams, dispatched: DeploymentWorkflowParams[] = [], writes?: { log: number }) {
+async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, params: DeploymentWorkflowParams, dispatched: DeploymentWorkflowParams[] = [], writes?: { log: number }, github?: SourceHttp) {
   const s = stepsOf();
   // DP-137: the writes of the deployment's log, counted.
   const counting = (tx: SqlExecutor): SqlExecutor => ({
@@ -222,7 +231,7 @@ async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, par
       },
       secret: TEST_KEK,
       dispatch: async (p) => void dispatched.push(p),
-      github: { http: { fetch: async () => new Response("{}", { status: 404 }) }, tokens: undefined as never },
+      github: github ? { http: github, tokens: new InstallationTokens(github) } : { http: { fetch: async () => new Response("{}", { status: 404 }) }, tokens: undefined as never },
     },
     params,
   );
@@ -520,6 +529,164 @@ describe("a Docker Compose application from a public repository, through the API
       const { env } = envOf(false);
       const r = await apiOf(db, env)("POST", "/applications/public", COMPOSE_APP);
       expect(r.status).toBe(501);
+    });
+  });
+});
+
+describe("an application from a private repository, through the API and the Workflow (DP-138)", () => {
+  // The fixture's ECDSA key (not the server's), as a deploy key; and the fixture's GitHub App of DP-93, with its RSA key.
+  const DEPLOY_KEY_UUID = "k2unusedprivatekey000002";
+  const DEPLOY_KEY_TEXT = readFileSync(new URL("../fixtures/ssh-keys/ecdsa256.openssh", import.meta.url), "utf8");
+  const APP_SQL =
+    "insert into deploy.github_apps (id, uuid, name, organization, api_url, html_url, custom_user, custom_port, app_id, installation_id, client_id, is_system_wide, is_public, private_key_id, org_id, created_at, updated_at) values (3, 'j3parityrsaapp0000000003', 'RSA App', 'parity-org', 'https://api.github.com', 'https://github.com', 'git', 22, 1003, 2003, 'Iv1.parity3', false, false, 4, deploy.current_org(), '2025-12-03 00:00:00', '2025-12-03 00:00:00')";
+  const TOKEN = "ghs_SecretInstallationToken0123456789";
+  /** GitHub: the installation token and the repository; every request recorded. */
+  function github(asked: string[] = []): SourceHttp & { fetch: typeof globalThis.fetch } {
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      asked.push(`${method} ${url}`);
+      if (method === "POST" && url === "https://api.github.com/app/installations/2003/access_tokens") return new Response(JSON.stringify({ token: TOKEN, expires_at: "2099-01-01T00:00:00Z" }), { status: 201, headers: { "content-type": "application/json" } });
+      if (url === "https://api.github.com/repos/acme/private") return new Response(JSON.stringify({ id: 4242, full_name: "acme/private", private: true }), { headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }) as typeof globalThis.fetch;
+    return { fetch, sleep: async () => undefined };
+  }
+  const keyLines = DEPLOY_KEY_TEXT.split("\n").filter((line) => line !== "" && !line.startsWith("-----"));
+  /** Neither the deploy key (its PEM lines, its base64) nor the installation token in the text. */
+  function expectNoSecret(what: string, text: string, keyBase64: string | null): void {
+    expect([what, text.includes(TOKEN) || text.includes(encodeURIComponent(TOKEN))]).toEqual([what, false]);
+    for (const line of keyLines) expect([what, text.includes(line)]).toEqual([what, false]);
+    if (keyBase64 !== null) expect([what, text.includes(keyBase64)]).toEqual([what, false]);
+  }
+  /** The stored log, as the database holds it, and the deployment row's other columns. */
+  const storedDeployment = async (db: TransactionalSqlExecutor, deploymentUuid: string) => JSON.stringify(await rows(db, "SELECT * FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid]));
+  const DEPLOY_KEY_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "private-src", private_key_uuid: DEPLOY_KEY_UUID, git_repository: "git@github.com:acme/private.git", git_branch: "main", build_pack: "dockerfile", ports_exposes: "80" };
+  const GITHUB_APP_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "private-app", github_app_uuid: "j3parityrsaapp0000000003", git_repository: "acme/private", git_branch: "main", build_pack: "dockerfile", ports_exposes: "80" };
+
+  it("with a deploy key: the key written in the helper container for the clone, and nowhere in the log or the Workflow", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/private-deploy-key", { ...DEPLOY_KEY_APP, instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect(workflow.created).toHaveLength(1);
+      const deploymentUuid = workflow.created[0]!.id;
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      const keyFile = `/root/.ssh/id_rsa_coolify_${deploymentUuid}`;
+      // gitSshKeySetupCommands(): the key written in the helper, made private, then given to ssh for ls-remote and the clone.
+      const write = server.scripts.find((script) => script.includes(`| base64 -d | tee ${keyFile} > /dev/null`));
+      expect(write).toBeDefined();
+      const keyBase64 = /echo '\\''([A-Za-z0-9+/=]+)'\\'' \| base64 -d \| tee/.exec(write!)![1]!;
+      expect(Buffer.from(keyBase64, "base64").toString("utf8").trim()).toBe(DEPLOY_KEY_TEXT.trim());
+      expect(server.scripts.some((script) => script.includes(`chmod 600 ${keyFile}`))).toBe(true);
+      const ssh = `-i ${keyFile} -o IdentitiesOnly=yes" git`;
+      expect(server.scripts.filter((script) => script.includes(ssh) && script.includes("ls-remote")).length).toBe(1);
+      expect(server.scripts.some((script) => script.includes(ssh) && script.includes(" clone ") && script.includes("git@github.com:acme/private.git"))).toBe(true);
+      expect(server.running.size).toBe(1);
+      expect(composeOf(server, uuid)).toContain(`image: '${uuid}:${COMMIT}'`);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      // Never stored: not in the log (its commands included), not in what the Workflow keeps.
+      expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), keyBase64);
+      expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), keyBase64);
+      for (const answer of run.answers) expectNoSecret("a step's answer", answer, keyBase64);
+    });
+  });
+
+  it("with a GitHub App: the installation token asked of GitHub in the step, in the clone URL, and nowhere in the log or the Workflow", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      const { env, workflow } = envOf(true);
+      const asked: string[] = [];
+      const http = github(asked);
+      const created = await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect((await rows(db, "SELECT source_id, repository_project_id FROM deploy.applications WHERE uuid = $1", [uuid]))[0]).toEqual({ source_id: 3, repository_project_id: 4242 });
+      const deploymentUuid = workflow.created[0]!.id;
+      asked.length = 0;
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      // update_repository_project_id(), with a token the step asked for.
+      expect(asked).toEqual(["POST https://api.github.com/app/installations/2003/access_tokens", "GET https://api.github.com/repos/acme/private"]);
+      const all = server.scripts.join("\n");
+      expect(all).toContain(`git ls-remote -- '\\''https://x-access-token:${TOKEN}@github.com/acme/private.git'\\''`);
+      expect(all).toContain(`-c '\\''url.https://x-access-token:${TOKEN}@github.com/.insteadOf=https://github.com/'\\''`);
+      expect(all).toMatch(/ clone [^\n]*'\\''https:\/\/x-access-token:ghs_\w+@github\.com\/acme\/private\.git'\\''/);
+      expect(server.running.size).toBe(1);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), null);
+      expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), null);
+      for (const answer of run.answers) expectNoSecret("a step's answer", answer, null);
+    });
+  });
+
+  it("a Docker Compose application with a deploy key: its file read on the server with the key, which the script removes", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/private-deploy-key", { ...DEPLOY_KEY_APP, name: "compose-private", build_pack: "dockercompose", docker_compose_location: "/docker-compose.yaml", instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      const deploymentUuid = workflow.created[0]!.id;
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      // getGitRemoteStatus() and composeFileReadCommands() on the server: the SSH setup and the key, each removed on exit.
+      const onServer = server.scripts.filter((script) => script.startsWith("trap 'rm -f /root/.ssh/coolify_git_") || script.includes("sh -c 'exec >&2 && trap"));
+      expect(onServer.length).toBe(2);
+      for (const script of onServer) {
+        expect(script).toMatch(/trap '(?:\\'')?rm -f \/root\/\.ssh\/id_rsa_coolify_\w+ \/root\/\.ssh\/coolify_git_\w+\.config \/root\/\.ssh\/coolify_git_\w+\.known_hosts'(?:\\'')? EXIT/);
+        expect(script).toContain("if ssh -F /dev/null -G -o StrictHostKeyChecking=accept-new localhost > /dev/null 2>&1; then");
+      }
+      expect([...server.running].sort()).toEqual([expect.stringMatching(new RegExp(`^db-${uuid}-`)), expect.stringMatching(new RegExp(`^web-${uuid}-`))]);
+      expect((await rows(db, "SELECT docker_compose_raw FROM deploy.applications WHERE uuid = $1", [uuid]))[0]).toEqual({ docker_compose_raw: COMPOSE_FILE });
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      const keyBase64 = Buffer.from(DEPLOY_KEY_TEXT.trim(), "utf8").toString("base64");
+      expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), keyBase64);
+      for (const answer of run.answers) expectNoSecret("a step's answer", answer, keyBase64);
+    });
+  });
+
+  it("a Docker Compose application through a GitHub App: LoadComposeFile reads the file with a token it asks for in its step", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      const { env, workflow } = envOf(true);
+      const http = github();
+      const created = await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, name: "compose-app", build_pack: "dockercompose", docker_compose_location: "/docker-compose.yaml" });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      const params = workflow.created[0]!.params as unknown as ApplicationJobParams;
+      expect(params).toMatchObject({ orgId: ORG, job: "load-compose" });
+      const server = newServer();
+      const steps = stepsOf();
+      const result = await runApplicationJob(steps.steps, { db: () => ({ ...db, dispose: async () => undefined }), executorFetch: () => fakeExecutor(server), secret: TEST_KEK, dispatch: async () => undefined, github: { http, tokens: new InstallationTokens(http) } }, params);
+      expect(result).toEqual({ error: null });
+      expect(server.scripts[0]).toBe(`git ls-remote -- 'https://x-access-token:${TOKEN}@github.com/acme/private'`);
+      expect(server.scripts[1]).toContain(`export GIT_LFS_SKIP_SMUDGE=1 && git -c '\\''url.https://x-access-token:${TOKEN}@github.com/.insteadOf=https://github.com/'\\''`);
+      expect((await rows(db, "SELECT docker_compose_raw FROM deploy.applications WHERE uuid = $1", [uuid]))[0]).toEqual({ docker_compose_raw: COMPOSE_FILE });
+      expectNoSecret("the job's parameters", JSON.stringify(workflow.created), null);
+      for (const answer of steps.answers) expectNoSecret("a step's answer", answer, null);
+    });
+  });
+
+  it("a GitHub App whose installation token GitHub refuses: LoadComposeFile fails with Coolify's message, no token stored", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      const { env, workflow } = envOf(true);
+      await apiOf(db, env, github().fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, name: "compose-app", build_pack: "dockercompose", docker_compose_location: "/docker-compose.yaml" });
+      const refusing: SourceHttp = { fetch: async () => new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }), sleep: async () => undefined };
+      const server = newServer();
+      const result = await runApplicationJob(stepsOf().steps, { db: () => ({ ...db, dispose: async () => undefined }), executorFetch: () => fakeExecutor(server), secret: TEST_KEK, dispatch: async () => undefined, github: { http: refusing, tokens: new InstallationTokens(refusing) } }, workflow.created[0]!.params as unknown as ApplicationJobParams);
+      expect(result.error).toBe("Failed to read Git source. Please verify repository access and try again.\n\nReason: Failed to get installation token for RSA App with error: GitHub App installation 2003 was not found. Install the GitHub App again or update its installation ID.");
+      expect(server.scripts).toEqual([]);
     });
   });
 });

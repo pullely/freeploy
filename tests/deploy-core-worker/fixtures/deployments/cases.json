@@ -15990,6 +15990,463 @@
           "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
         }
       ]
+    },
+    {
+      "id": "dockercompose.ghapp.first",
+      "about": "a Compose application from a private repository through a GitHub App: the token in the URL the server reads",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.ghapp.pinned",
+      "about": "a GitHub App and a pinned commit: fetched with the token's -c options",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "git_commit_sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.ghapp.no-submodules",
+      "about": "a GitHub App without submodules or a shallow clone",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "is_git_submodules_enabled": false,
+        "is_git_shallow_clone_enabled": false
+      },
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.ghapp.no-repository",
+      "about": "the server cannot read the repository with the token",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "git ls-remote -- 'https://x-access-token",
+          "errorOutput": "remote: Repository not found.\nfatal: repository 'https://github.com/acme/private-compose/' not found\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.ghapp.not-there",
+      "about": "the clone on the server says the repository does not exist",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "clone --quiet",
+          "errorOutput": "ERROR: Repository not found.\nfatal: repository 'acme/private-compose' does not exist\n",
+          "exitCode": 128
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.deploykey.first",
+      "about": "a Compose application from a private repository with a deploy key: the key written on the server and removed",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@github.com:acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.deploykey.pinned",
+      "about": "a deploy key and a pinned commit",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@github.com:acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "git_commit_sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.deploykey.ssh-port",
+      "about": "a deploy key and an ssh:// URL with its own port",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "ssh://git@git.example.com:2222/acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.deploykey.known-hosts",
+      "about": "a deploy key and a host key the application saved",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@git.example.com:acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "git_ssh_known_hosts": "git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "is_git_submodules_enabled": false
+      },
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.deploykey.not-there",
+      "about": "the deploy key has no access: the repository does not exist for it",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@github.com:acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "clone --quiet",
+          "errorOutput": "ERROR: Repository not found.\nfatal: repository 'acme/private-compose' does not exist\n",
+          "exitCode": 128
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.deploykey.no-repository",
+      "about": "the server cannot read the repository with the deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@github.com:acme/private-compose.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "source_id": null,
+        "source_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote -- 'git@github.com",
+          "errorOutput": "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
     }
   ],
   "functions": [

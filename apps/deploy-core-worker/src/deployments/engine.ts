@@ -41,9 +41,11 @@
 // DP-136: a Docker Compose application from a public repository follows deploy_docker_compose_buildpack() — its file
 // read from the repository on the server and parsed (applications/compose-parser.ts), its images built and pulled,
 // its services started with `docker compose up -d` — all in the configure step (compose-buildpack.ts computes it).
+// DP-138: so does one from a private repository, through a GitHub App (the installation token in the URL git reads on
+// the server) or a deploy key (written to a file on the server that the script removes when it exits).
 //
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
-// additional servers, previews, Swarm, Railpack, a Compose application's private repository, raw Compose, custom
+// additional servers, previews, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // file storages with content, "Preserve repository", the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
@@ -131,8 +133,10 @@ import {
   withBuildFingerprint,
   withRepositoryEnvFiles,
   readComposeFile,
+  gitFailureReason,
   ComposeReadError,
   type ComposeVariablesInput,
+  type ServerCheckoutInput,
 } from "./compose-buildpack.js";
 import { generateRuntimeEnvironmentVariables, logRedactionSecretsFor, RuntimeEnvError, validateDeploymentEnvironmentVariableKeys, type EnvLogEntry, type LogRedactionSecrets, type RuntimeVariable } from "./runtime-env.js";
 
@@ -607,10 +611,17 @@ function composeUnavailableReason(
   if (build.is_preserve_repository_enabled) return 'Deploying with "Preserve Repository During Deployment" is not available yet.';
   if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
   if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
-  const isPublicSource = publicGitSource(build) !== null;
-  const isUrl = !filled(build.source_type) && build.source_id === null && /^https?:\/\//i.test(build.git_repository ?? "");
-  if (build.private_key_id !== null || build.has_git_https_credentials || !(isPublicSource || isUrl)) {
-    return "Deploying a Docker Compose application from a private repository is not available yet: only public repositories can be deployed.";
+  // DP-138: a deploy key (which wins over the source) and a GitHub App are read on the server as the other build packs
+  // clone; a GitLab or Gitea App and HTTPS credentials are not ported.
+  if (build.private_key_id !== null) return null;
+  if (filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
+    return "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed.";
+  }
+  if (build.has_git_https_credentials) return "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed.";
+  const hasSource = filled(build.source_type) && build.source_id !== null;
+  // A repository without a source or a key is read over HTTPS; one over SSH would need the server's own key.
+  if (!hasSource && !/^https?:\/\//i.test(build.git_repository ?? "")) {
+    return "Deploying a Docker Compose application from a Git repository over SSH without a deploy key is not available yet: add a deploy key, or use the repository's HTTPS URL.";
   }
   return null;
 }
@@ -641,6 +652,44 @@ export function composeRepositoryUrl(build: Pick<DeployDeploymentBuildRow, "git_
   const source = publicGitSource(build);
   const { repository } = convertGitUrl(build.git_repository, deploymentType(build.private_key_id, source), source);
   return source !== null ? `${source.htmlUrl}/${repository}` : repository;
+}
+
+/**
+ * DP-138: how git on the server reaches a Compose application's repository (generateGitLsRemoteCommands and
+ * generateGitImportCommands with exec_in_docker: false): a GitHub App's URL with its installation token (rawurlencoded,
+ * without `.git`) and its `-c url.….insteadOf` options; a deploy key with the repository's SSH port and the saved host
+ * keys; else composeRepositoryUrl(). The token and the key exist only in what this answers, for the step that runs it.
+ * A token GitHub refuses, or a deploy key whose row is gone, is getGitRemoteStatus()'s "Failed to read Git source.".
+ */
+export async function composeServerGit(
+  build: Pick<DeployDeploymentBuildRow, "git_repository" | "source_id" | "source_type" | "private_key_id">,
+  knownHosts: string | null,
+  privateSource: Pick<DeploymentContext, "githubApp" | "deployKey">,
+  token: (credentials: GithubAppCredentials) => Promise<string>,
+): Promise<Pick<ServerCheckoutInput, "repositoryUrl" | "gitConfigOptions" | "deployKey">> {
+  const unreadable = (message: string): ComposeReadError => new ComposeReadError(`Failed to read Git source. Please verify repository access and try again.${gitFailureReason(message)}`.replace(/<br>/g, "\n"));
+  const github = publicGitSource(build) === null ? (privateSource.githubApp ?? null) : null;
+  const source = publicGitSource(build) ?? github?.source ?? null;
+  const type = deploymentType(build.private_key_id, source);
+  if (type === "deploy_key") {
+    const { repository, port } = convertGitUrl(build.git_repository, type, source);
+    if (privateSource.deployKey === null || privateSource.deployKey === undefined) throw unreadable("Private key not found. Please add a private key to the application and try again.");
+    return { repositoryUrl: repository, deployKey: { privateKey: privateSource.deployKey, port, knownHosts } };
+  }
+  if (type === "source" && github) {
+    const { repository } = convertGitUrl(build.git_repository, type, source);
+    let encoded: string;
+    try {
+      encoded = rawurlencode(await token(github.credentials));
+    } catch (e) {
+      throw unreadable(e instanceof Error ? e.message : String(e));
+    }
+    const url = parseUrl(github.source.htmlUrl) ?? {};
+    const scheme = url.scheme ?? "";
+    const host = url.host ?? "";
+    return { repositoryUrl: `${scheme}://x-access-token:${encoded}@${host}/${repository}`, gitConfigOptions: gitTokenUrlRewriteOptions(`${scheme}://x-access-token:${encoded}@${host}/`, `${scheme}://${host}/`, host, github.source.customUser) };
+  }
+  return { repositoryUrl: composeRepositoryUrl(build) };
 }
 
 /** html_entity_decode($text, ENT_QUOTES | ENT_HTML5) of what Laravel's e() escapes. */
@@ -1394,12 +1443,13 @@ class Job {
   private async loadComposeFileForDeployment(): Promise<void> {
     const uuid = (this.deps.newUuid ?? newPublicId)();
     const branch = this.app.git_branch;
-    const repositoryUrl = this.repository.url;
     let content: string;
     try {
+      // DP-138: a GitHub App's token (asked of GitHub now, in this step) or the deploy key, for git on the server.
+      const git = await composeServerGit(this.build, this.app.git_ssh_known_hosts, this.ctx, (credentials) => this.githubToken(credentials));
       content = await readComposeFile((commands, throwError) => this.instant(commands, throwError), {
         uuid,
-        repositoryUrl,
+        ...git,
         branch,
         commit: this.build.git_commit_sha,
         baseDirectory: this.build.base_directory ?? "",

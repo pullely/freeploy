@@ -604,7 +604,9 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
       return typeof created?.value === "string" ? created.value : generateEnvValue(command, { bytes: (count) => crypto.getRandomValues(new Uint8Array(count)), now: () => Date.parse(GOLDEN_NOW) / 1000 }, signingKey);
     },
     // DP-136: the folder a Docker Compose file is read in, as the emitter's counted random strings named it.
-    newUuid: () => /^rm -rf \/tmp\/(\S+)/m.exec((run ? goldenRun(run.id).processes : []).map((p) => p.script).find((script) => /^rm -rf \/tmp\//.test(script)) ?? "")?.[1] ?? "tmp",
+    // DP-138: a deploy key's read that fails at ls-remote names it only in its SSH setup on the server.
+    newUuid: () =>
+      (run ? goldenRun(run.id).processes : []).map((p) => /^rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
   };
 }

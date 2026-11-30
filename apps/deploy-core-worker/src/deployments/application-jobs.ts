@@ -1,6 +1,7 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Actions/Application/StopApplication.php (handle: the rows it reads and
 // the update), app/Jobs/DeleteResourceJob.php (handle for an application, cancelActiveDeployments,
-// deleteLocalResource), app/Livewire/Project/Application/Heading.php (stop, checkStatus, manualCheckStatus) and
+// deleteLocalResource), app/Livewire/Project/Application/Heading.php (stop, checkStatus, manualCheckStatus),
+// app/Actions/Application/LoadComposeFile.php (handle), app/Models/Application.php (loadComposeFile, getGitRemoteStatus) and
 // bootstrap/helpers/remoteProcess.php (instant_remote_process) (Apache-2.0), modified.
 //
 // The application's queued jobs that are no deployment (DP-134): StopApplication::dispatch() and DeleteResourceJob for
@@ -30,13 +31,14 @@ import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, s
 import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
-import { loadServerConnection } from "./sql.js";
+import { loadPrivateGitSource, loadServerConnection } from "./sql.js";
+import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { findDeploymentBuild } from "@saas/db/deploy";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { loadApplicationComposeFile } from "../applications/compose-parser.js";
 import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
-import { buildUnavailableReason, composeParserContextOf, composeRepositoryUrl } from "./engine.js";
+import { buildUnavailableReason, composeParserContextOf, composeServerGit } from "./engine.js";
 import { readComposeFile } from "./compose-buildpack.js";
 
 /** An application job's Workflow parameters. */
@@ -102,24 +104,31 @@ export async function runApplicationJob(steps: DeploymentSteps, deps: Deployment
   return runDelete(steps, deps, params);
 }
 
+const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
+
 /**
  * DP-136: LoadComposeFile::handle() — Application::loadComposeFile(): the Compose file read from the repository on the
  * server, stored and parsed. A queued job: its error is the job's, as Coolify's failed job is not shown to the user.
+ * DP-138: a private repository's GitHub App (its key decrypted, then an installation token asked of GitHub) or deploy
+ * key is read in this step, used in its commands and kept nowhere: the step answers only the error.
  */
 async function loadCompose(deps: DeploymentJobDeps, params: ApplicationJobParams): Promise<ApplicationJobResult> {
   const { orgId } = params;
   const loaded = await inOrg(deps, orgId, async (tx) => {
     const application = await findDeploymentApplicationById(tx, params.applicationId);
     const build = application ? await findDeploymentBuild(tx, application.id) : null;
-    return application && build ? { application, build } : null;
+    if (!application || !build) return null;
+    const reason = buildUnavailableReason(application, build, false);
+    return { application, build, reason, privateSource: reason === null ? await loadPrivateGitSource(tx, orgId, deps.secret, build) : null };
   });
   if (!loaded) return { error: null };
-  const { application, build } = loaded;
-  const reason = buildUnavailableReason(application, build, false);
-  if (reason !== null) return { error: reason };
+  const { application, build, reason, privateSource } = loaded;
+  if (reason !== null || privateSource === null) return { error: reason };
   const remote = await remoteOf(deps, orgId, application);
   try {
-    const content = await readComposeFile(remote, { uuid: newPublicId(), repositoryUrl: composeRepositoryUrl(build), branch: application.git_branch, commit: build.git_commit_sha, baseDirectory: build.base_directory ?? "", dockerComposeLocation: build.docker_compose_location ?? "/docker-compose.yaml", isShallowCloneEnabled: Boolean(build.is_git_shallow_clone_enabled), isSubmodulesEnabled: Boolean(build.is_git_submodules_enabled) });
+    const github = deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) };
+    const git = await composeServerGit(build, application.git_ssh_known_hosts, privateSource, (credentials) => github.tokens.token(credentials));
+    const content = await readComposeFile(remote, { uuid: newPublicId(), ...git, branch: application.git_branch, commit: build.git_commit_sha, baseDirectory: build.base_directory ?? "", dockerComposeLocation: build.docker_compose_location ?? "/docker-compose.yaml", isShallowCloneEnabled: Boolean(build.is_git_shallow_clone_enabled), isSubmodulesEnabled: Boolean(build.is_git_submodules_enabled) });
     await inOrg(deps, orgId, async (tx) => {
       const ciphers = { variables: columnCipher(tx, orgId, deps.secret, "environment_variables.value"), content: columnCipher(tx, orgId, deps.secret, "local_file_volumes.content") };
       const rows = await loadApplicationComposeRows(tx, application.id, ciphers);
