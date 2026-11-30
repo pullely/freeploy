@@ -15,8 +15,8 @@
 //   PATCH  /applications/{uuid}             General::submit, the fields of a Docker image application
 //   POST   /applications/{uuid}/labels/reset  General::resetDefaultLabels (application-labels.ts, as are the label
 //                                           and HTTP Basic Authentication fields of the GET and the PATCH)
-//   POST   /applications/{uuid}/deploy      Heading::deploy    501: needs the SSH executor
-//   POST   /applications/{uuid}/restart     Heading::restart   501
+//   POST   /applications/{uuid}/deploy      Heading::deploy    501 without SSH_SESSION; with it, handlers/deployments.ts
+//   POST   /applications/{uuid}/restart     Heading::restart   501 without SSH_SESSION; with it, handlers/deployments.ts
 //   POST   /applications/{uuid}/stop        Heading::stop      501
 //   GET, PATCH /applications/{uuid}/{domains,advanced,healthcheck,resource-limits}   application-settings.ts
 //   POST   /applications { type: "dockerfile" | "public" | "dockercompose" }, POST /applications/git/{check,scan}   application-create.ts

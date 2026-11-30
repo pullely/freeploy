@@ -10,9 +10,11 @@
 // deployment, starting a service or a database — answers 501 in Coolify's envelope before anything is stored, as the
 // console's Deploy and Cancel do without the SSH executor (DP-70's convention). The deployments in progress and one
 // deployment (DP-78) carry the deployment's application as Eloquent loads it — and, for one deployment, its environment,
-// project and team (Application::team(): the team is the org as membership-worker shows it).
+// project and team (Application::team(): the team is the org as membership-worker shows it). DP-131: where the SSH
+// executor and the deployment Workflow are bound (stage), deploying an application by uuid queues its deployment
+// (deploy_resource) and hands it to its Workflow (application-deploy.ts).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { APPLICATION_MORPH_CLASS, DATABASE_ENGINES, DATABASE_TABLES, SERVICE_MORPH_CLASS, findTagByName, type ApiRow, type ApiTable } from "@saas/db/deploy";
+import { APPLICATION_MORPH_CLASS, DATABASE_ENGINES, DATABASE_TABLES, SERVICE_MORPH_CLASS, findTagByName, type ApiRow, type ApiTable, type DeployDeploymentRow } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, coolifyTeam, obj, put, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { APPLICATION_SERVICE_MESSAGES } from "../applications/service.js";
 import { DATABASE_SERVICE_MESSAGES } from "../databases/service.js";
@@ -22,7 +24,9 @@ import { inCoolifyOrder } from "./columns.js";
 import { message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
 import { ENVIRONMENT, PROJECT, rowValue, toModel, type ModelShape } from "./models.js";
 import { applicationRelation } from "./applications.js";
-import { readApiBody } from "./request.js";
+import { readApiBody, requestBoolean } from "./request.js";
+import { canDeployApplications, queueFromApi, refusedAnswer, startQueued, type Queued } from "./application-deploy.js";
+import { DeploymentError, type QueueOutcome } from "../deployments/service.js";
 import { validateRules } from "./rules.js";
 
 /** ApplicationDeploymentQueue: logs and the configuration hidden; the datetime casts. */
@@ -204,7 +208,7 @@ async function deploy(c: ApiV1Context): Promise<CoolifyAnswer> {
   if (dockerTag && pr === 0) return message("docker_tag requires pull_request_id.", 400);
   if (dockerTag && phpTruthy(tags)) return message("You can only use tag or docker_tag, not both.", 400);
   if (phpTruthy(tags)) return byTags(c, phpString(tags));
-  if (phpTruthy(uuids)) return byUuids(c, phpString(uuids), pr, dockerTag);
+  if (phpTruthy(uuids)) return byUuids(c, phpString(uuids), pr, dockerTag, requestBoolean(input, "force"), cancelPrevious);
   return message("You must provide uuid or tag.", 400);
 }
 
@@ -231,15 +235,55 @@ function wouldRun(resource: Resource): CoolifyAnswer {
   return unavailable(DATABASE_SERVICE_MESSAGES.startUnavailable);
 }
 
-/** by_uuids(): each resource found; what Coolify answers without deploying is answered as it is, anything else 501. */
-async function byUuids(c: ApiV1Context, list: string, pr: number, dockerTag: string | null): Promise<CoolifyAnswer> {
+/**
+ * by_uuids(): each resource found; what Coolify answers without deploying is answered as it is. An application's
+ * deployment (no pull request) is queued where the SSH executor and the deployment Workflow are bound (DP-131),
+ * unless another resource of the request would run on its server (a service, a database) or previous deployments
+ * are to be cancelled: those, and everything without the bindings, answer 501 before anything is stored.
+ */
+async function byUuids(c: ApiV1Context, list: string, pr: number, dockerTag: string | null, force: boolean, cancelPrevious: string): Promise<CoolifyAnswer> {
   const uuids = list.split(",").filter((u) => phpTruthy(u));
   if (uuids.length === 0) return message("No UUIDs provided.", 400);
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queued = await c.sql(c.env, c.orgId, async (tx): Promise<Queued> => {
+    const none = (answer: CoolifyAnswer): Queued => ({ answer, started: [] });
+    // Freeploy's: an application's deployment is queued only when nothing else of the request would 501.
+    let queueing = canDeployApplications(c.env) && pr === 0 && cancelPrevious === "none";
+    if (queueing) {
+      for (const uuid of uuids) {
+        const kind = (await resourceByUuid(tx, uuid))?.kind;
+        if (kind !== undefined && kind !== "application") queueing = false;
+      }
+    }
     const deployments: PhpObject[] = [];
+    const queuedStarts: DeployDeploymentRow[] = [];
     for (const uuid of uuids) {
       const resource = await resourceByUuid(tx, uuid);
       if (!resource) continue;
+      if (queueing && resource.kind === "application") {
+        // deploy_resource()
+        if (!(await c.allows(true))) {
+          deployments.push(obj({ message: "Unauthorized to deploy this application.", resource_uuid: uuid }));
+          continue;
+        }
+        if (dockerTag !== null && rowValue(resource.row, "build_pack") !== "dockerimage") {
+          deployments.push(obj({ message: "docker_tag can only be used with Docker Image applications.", resource_uuid: uuid }));
+          continue;
+        }
+        let outcome: QueueOutcome | null;
+        try {
+          outcome = await queueFromApi(tx, c, String(rowValue(resource.row, "uuid")), { forceRebuild: force });
+        } catch (e) {
+          if (!(e instanceof DeploymentError)) throw e;
+          // A full queue ends the request (429, Retry-After); Freeploy's refusals (501, 422) too, before the rest.
+          return { answer: refusedAnswer(e), started: queuedStarts };
+        }
+        if (!outcome) continue;
+        if (outcome.status === "queued" && outcome.dispatch) queuedStarts.push(outcome.dispatch);
+        const text = outcome.status === "skipped" ? outcome.message : `Application ${String(rowValue(resource.row, "name"))} deployment queued.`;
+        // Freeploy's: a skipped deployment names the deployment already queued (Coolify's names a new uuid nothing uses).
+        deployments.push(obj({ message: text, resource_uuid: uuid, deployment_uuid: outcome.deploymentUuid }));
+        continue;
+      }
       if (pr !== 0) {
         if (resource.kind === "application" && rowValue(resource.row, "build_pack") === "dockerimage") {
           if (!(await c.allows(true))) {
@@ -247,7 +291,7 @@ async function byUuids(c: ApiV1Context, list: string, pr: number, dockerTag: str
             continue;
           }
           // Coolify opens or updates the preview, then queues its deployment.
-          return wouldRun(resource);
+          return none(wouldRun(resource));
         }
         const preview = resource.kind === "application" ? (await tx.execute("SELECT 1 FROM deploy.application_previews WHERE application_id = $1 AND pull_request_id = $2 LIMIT 1", [rowValue(resource.row, "id"), pr])).rows.length > 0 : false;
         if (!preview) {
@@ -265,11 +309,12 @@ async function byUuids(c: ApiV1Context, list: string, pr: number, dockerTag: str
         deployments.push(obj({ message: "docker_tag can only be used with Docker Image applications.", resource_uuid: uuid }));
         continue;
       }
-      return wouldRun(resource);
+      return none(wouldRun(resource));
     }
-    if (deployments.length) return coolifyJson(serializeApiResponse(obj({ deployments: deployments as PhpValue })));
-    return message("No resources found.", 404);
+    if (deployments.length) return { answer: coolifyJson(serializeApiResponse(obj({ deployments: deployments as PhpValue }))), started: queuedStarts };
+    return none(message("No resources found.", 404));
   });
+  return startQueued(c, queued);
 }
 
 /** by_tags(): each tag of the org, its applications and services; a tag with none of them is reported, anything else 501. */

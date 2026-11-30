@@ -7,8 +7,9 @@ export interface Env {
   /** One SshSession (Container-backed Durable Object) per server; stage first (DP4). */
   SSH_SESSION?: DurableObjectNamespace<import("./ssh-session.js").SshSession>;
   /**
-   * The Workflow that runs a deployment (deployments/workflow.ts). Not bound yet: it waits, with SSH_SESSION,
-   * for the SSH executor (WAITING.md W3).
+   * The Workflow that runs a deployment (deployments/workflow.ts, DP-131): one instance per deployment that starts.
+   * Bound on stage with SSH_SESSION; without both, Deploy answers 501 in the API (the console's Deploy needs
+   * SSH_SESSION, and fails the deployment it queued when this is missing).
    */
   DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } }): Promise<unknown> };
   /**

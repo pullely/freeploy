@@ -45,6 +45,20 @@ export function toPgParams(params: readonly unknown[] | undefined): never[] {
   return (params ?? []).map((p) => (Array.isArray(p) ? toPgArrayLiteral(p) : p)) as never[];
 }
 
+/**
+ * The json/jsonb serializer postgres.js uses for a parameter Postgres describes as json or jsonb (a `$n::json`
+ * cast, or a json column's INSERT/UPDATE value). postgres.js's own serializer is JSON.stringify(x), so the JSON
+ * text every caller passes (JSON.stringify(value), the convention here, which PGlite stores as it is) reached
+ * Postgres encoded twice: a JSON string holding the text (json_typeof 'string'), read back as a string, so a
+ * server's proxy read as {} (DP-131). JSON text goes as it is; any other value is encoded once.
+ */
+export const serializeJsonParam = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x));
+
+/** postgres.js's `types` option: json and jsonb parameters through serializeJsonParam, parsed as postgres.js parses them. */
+export const PG_JSON_TYPES = {
+  json: { to: 114, from: [114, 3802], serialize: serializeJsonParam, parse: (x: string): unknown => JSON.parse(x) },
+} as const;
+
 // NOTE: Per-request client. A module-scoped reuse pool was attempted (task 0134)
 // but the Cloudflare Workers runtime rejects reusing a postgres client/socket
 // opened in one request from another ("Cannot perform I/O on behalf of a
@@ -62,6 +76,7 @@ export function createSqlExecutor(
         max: 5,
         fetch_types: false,
         prepare: true,
+        types: PG_JSON_TYPES as never,
       }));
 
   const sql = factory(binding.connectionString);

@@ -1,0 +1,436 @@
+// DP-131: an application deployed end to end, as a user on stage does it — created through the API (a Docker image,
+// and a public Git repository with a Dockerfile), deployed through the API's start, /deploy and the instant deploy, and
+// through the console's Deploy; the deployment queued and handed to the deployment Workflow (DEPLOYMENT_WORKFLOW), whose
+// steps (runDeploymentJob, the Workflow's body) run over a fake SSH executor (the SshSession's /exec) that plays a
+// server with Docker; then the deployment's status, its log (the console's logs endpoint and the API's deployment) and
+// the compose file written on the server, with the Traefik labels of the generated sslip.io domain. Without the
+// bindings (prod) the API's deploys answer 501 as before and nothing is stored.
+import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
+import { deploymentServiceContext, handleDeployments, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
+import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type DeploymentWorkflowParams } from "@deploy-core-worker/deployments/job";
+import type { Env } from "@deploy-core-worker/env";
+import type { ExecutorFetch } from "@deploy-core-worker/executor";
+import { aggregateFromStrings, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
+import { apiRows, withOrg } from "@saas/db/deploy";
+import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
+import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
+import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+
+const base64Decode = (b64: string): string => Buffer.from(b64, "base64").toString("utf8");
+
+const ORG = ORG_UUID[1]!;
+const ORG_PUBLIC = "org_" + "0".repeat(31) + "a";
+const PROJECT = "p1alphaprojectuuid000001";
+const SERVER = "s1parityserveruuid000001";
+const SERVER_IP = "203.0.113.10";
+const KEY_A = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const actor = { subjectId: `usr_${"1".padStart(32, "0")}`, subjectType: "user" };
+
+// ── the fake server ─────────────────────────────────────────────────────────
+
+interface Answer {
+  out?: string;
+  err?: string;
+  exit?: number;
+}
+
+/** A server with Docker 27 and the coolify network, whose containers start and run; what it was asked is recorded. */
+interface FakeServer {
+  scripts: string[];
+  /** Content each command wrote with `tee` (the base64 stdin the session executor sends), by the file it wrote. */
+  files: Map<string, string>;
+  /** Containers started by `docker compose up`, by name. */
+  running: Set<string>;
+  /** A command that fails: a substring of the script and its answer. */
+  failing?: { match: string; answer: Answer };
+}
+
+function answerOf(server: FakeServer, script: string): Answer {
+  if (server.failing && script.includes(server.failing.match)) return server.failing.answer;
+  // Content for a command's stdin: `echo '<base64>' | base64 -d | <command>`.
+  const stdin = /^echo '([A-Za-z0-9+/=]*)' \| base64 -d \| (.*)$/s.exec(script);
+  if (stdin) {
+    const tee = /tee (\S+)/.exec(stdin[2]!);
+    if (tee) server.files.set(tee[1]!, base64Decode(stdin[1]!));
+    return {};
+  }
+  if (script === "docker version --format '{{.Server.Version}}'") return { out: "27.3.1" };
+  if (script.startsWith("docker buildx version")) return { out: "available" };
+  if (script === "echo $HOME") return { out: "/root" };
+  if (script.startsWith("test -f /root/.docker/config.json")) return { out: "OK" };
+  if (script.startsWith("for f in /etc/ssl/certs/ca-certificates.crt")) return { out: "/etc/ssl/certs/ca-certificates.crt" };
+  if (script.includes("git ls-remote")) return { out: `${COMMIT}\trefs/heads/master` };
+  // `docker compose … up`: the containers of the compose file the deployment wrote start.
+  if (/docker compose --project-name \S+ [^\n]* up /.test(script)) {
+    for (const [file, content] of server.files) {
+      if (file.startsWith("/artifacts/") && file.endsWith("/docker-compose.yaml")) for (const m of content.matchAll(/container_name: (\S+)/g)) server.running.add(m[1]!);
+    }
+    return {};
+  }
+  // The States of the application's containers (the status after a deployment).
+  if (script.startsWith("ids=$(docker ps -aq --filter 'label=coolify.applicationUuid=")) {
+    return { out: [...server.running].map(() => JSON.stringify({ Status: "running", Running: true })).join("\n") };
+  }
+  if (/^docker exec \S+ bash -c 'cat \/artifacts\/\S+\/Dockerfile'$/.test(script)) return { out: "FROM golang:1-alpine AS builder\nCOPY . .\nRUN go build -o /whoami\nFROM scratch\nCOPY --from=builder /whoami /whoami\nEXPOSE 80\nENTRYPOINT [\"/whoami\"]" };
+  // The application's containers by its labels, as docker ps prints them.
+  if (script.startsWith("docker ps -a --filter 'label=coolify.applicationUuid=")) {
+    return { out: [...server.running].map((name) => JSON.stringify({ Names: name, Status: "Up 2 seconds", State: "running", Labels: "coolify.managed=true" })).join("\n") };
+  }
+  if (/docker inspect --format=?'\{\{json \.State\.Health\.Status\}\}'/.test(script)) return { out: '"healthy"' };
+  if (/docker inspect --format=?'\{\{json \.State\.Status\}\}'/.test(script) || script.includes("{{.State.Status}}")) return { out: '"running"' };
+  return {};
+}
+
+/** apps/ssh-executor's POST /exec over the fake server. */
+function fakeExecutor(server: FakeServer): ExecutorFetch {
+  return async (path, init) => {
+    expect(path).toBe("/exec");
+    const commands = (JSON.parse(init.body) as { commands: string[] }).commands;
+    const script = commands.join("\n");
+    server.scripts.push(script);
+    const answer = answerOf(server, script);
+    const events: unknown[] = [{ t: "hostkey", key: KEY_A }];
+    for (const line of (answer.out ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "out", line });
+    for (const line of (answer.err ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "err", line });
+    events.push({ t: "exit", code: answer.exit ?? 0 });
+    return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  };
+}
+
+const newServer = (failing?: FakeServer["failing"]): FakeServer => ({ scripts: [], files: new Map(), running: new Set(), ...(failing ? { failing } : {}) });
+
+// ── the worker, over the fixture's database ─────────────────────────────────
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+const answering = (body: unknown) => ({ fetch: async () => json(body) }) as unknown as Fetcher;
+
+/** A fake DEPLOYMENT_WORKFLOW: the instances it is asked to create. */
+function workflowBinding() {
+  const created: Array<{ id: string; params: DeploymentWorkflowParams }> = [];
+  return { created, binding: { create: async (o: { id: string; params: DeploymentWorkflowParams }) => void created.push(o) } as NonNullable<Env["DEPLOYMENT_WORKFLOW"]> };
+}
+
+function envOf(bound: boolean, workflow = workflowBinding()): { env: Env; workflow: ReturnType<typeof workflowBinding> } {
+  const env = {
+    ENVIRONMENT: "test",
+    DEPLOY_ENCRYPTION_KEY: TEST_KEK,
+    DEPLOY_CONSOLE_URL: "http://localhost",
+    PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive,
+    MEMBERSHIP_WORKER: answering({ data: { memberships: [] } }),
+    POLICY_WORKER: answering({ data: { decision: "allow", allow: true } }),
+    // The handlers only look at the binding's presence; the Workflow's steps get the executor below.
+    ...(bound ? { SSH_SESSION: {} as NonNullable<Env["SSH_SESSION"]>, DEPLOYMENT_WORKFLOW: workflow.binding } : {}),
+  } as Env;
+  return { env, workflow };
+}
+
+function apiOf(db: TransactionalSqlExecutor, env: Env) {
+  const runners: Partial<ApiV1Runners> = {
+    sql: (_e, _o, fn) => withOrg(db, ORG, fn),
+    rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
+    allows: async () => true,
+    org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),
+  };
+  return async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const headers = new Headers({ [API_V1_HEADERS.org]: ORG_PUBLIC, [API_V1_HEADERS.user]: actor.subjectId, [API_V1_HEADERS.abilities]: "root", [API_V1_HEADERS.canReadSensitive]: "1" });
+    if (body !== undefined) headers.set("content-type", "application/json");
+    const req = new Request(`https://deploy-core.internal/v1/internal/api-v1/${ORG_PUBLIC}${path}`, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await handleApiV1(req, env, "req_1", actor, ORG, ORG_PUBLIC, path.split("?")[0]!, runners);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+}
+
+/** The console's deployment routes (/applications/{uuid}/deploy, …/deployments/…) over the same database. */
+function consoleOf(db: TransactionalSqlExecutor, env: Env) {
+  const deps: DeploymentDeps = {
+    run: (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(deploymentServiceContext(tx, orgId, e))),
+    dispatch: async (e, orgId, deployment) => {
+      await e.DEPLOYMENT_WORKFLOW!.create({ id: deployment.deployment_uuid, params: { orgId, deploymentUuid: deployment.deployment_uuid } });
+    },
+  };
+  return async (method: string, path: string, body?: unknown): Promise<{ status: number; body: { data?: Record<string, unknown>; error?: { message: string } } }> => {
+    const [pathname, query = ""] = path.split("?");
+    const res = await handleDeployments(env, "req_1", actor, ORG, pathname!.split("/").filter(Boolean), new Request(`https://x/${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }), deps);
+    void query;
+    return { status: res.status, body: (await res.json()) as never };
+  };
+}
+
+/** The Workflow's steps run at once; their names and sleeps recorded. */
+function stepsOf() {
+  const names: string[] = [];
+  const sleeps: number[] = [];
+  const steps: DeploymentSteps = {
+    do: async (name, fn) => {
+      names.push(name);
+      return fn();
+    },
+    sleep: async (_name, seconds) => void sleeps.push(seconds),
+  };
+  return { steps, names, sleeps };
+}
+
+/** Runs the Workflow instance the request created, over the fake server. */
+async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, params: DeploymentWorkflowParams, dispatched: DeploymentWorkflowParams[] = []) {
+  const s = stepsOf();
+  const result = await runDeploymentJob(
+    s.steps,
+    {
+      db: () => ({ ...db, dispose: async () => undefined }),
+      executorFetch: (serverUuid) => {
+        expect(serverUuid).toBe(SERVER);
+        return fakeExecutor(server);
+      },
+      secret: TEST_KEK,
+      dispatch: async (p) => void dispatched.push(p),
+      github: { http: { fetch: async () => new Response("{}", { status: 404 }) }, tokens: undefined as never },
+    },
+    params,
+  );
+  return { result, ...s };
+}
+
+const rows = async (db: TransactionalSqlExecutor, sql: string, params: unknown[] = []) => withOrg(db, ORG, async (tx: SqlExecutor) => (await tx.execute(sql, params)).rows as Array<Record<string, unknown>>);
+
+/** The fixture's server, validated, with its proxy running (DP-129). */
+async function validatedServer(db: TransactionalSqlExecutor) {
+  await rows(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, force_disabled = false WHERE server_id = 1");
+  await rows(db, "UPDATE deploy.servers SET proxy = $1::json WHERE id = 1", [JSON.stringify({ type: "TRAEFIK", status: "running", redirect_enabled: true })]);
+  // The fixture's deployments were inserted with their ids: new ones follow them.
+  await db.execute("RESET ROLE");
+  await db.execute("SELECT setval(pg_get_serial_sequence('deploy.application_deployment_queues', 'id'), (SELECT max(id) FROM deploy.application_deployment_queues))");
+}
+
+let fixture: FixtureDatabase;
+beforeAll(async () => {
+  fixture = await fixtureDatabase();
+}, 120_000);
+afterAll(async () => fixture?.pg.close());
+
+const DOCKER_IMAGE_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "whoami", docker_registry_image_name: "traefik/whoami", docker_registry_image_tag: "latest", ports_exposes: "80" };
+const DOCKERFILE_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "whoami-src", git_repository: "https://github.com/traefik/whoami", git_branch: "master", build_pack: "dockerfile", ports_exposes: "80" };
+
+/** The compose file the deployment wrote on the server (/data/coolify/applications/{uuid}/docker-compose.yaml). */
+const composeOf = (server: FakeServer, uuid: string) => server.files.get(`/data/coolify/applications/${uuid}/docker-compose.yaml`) ?? "";
+
+describe("a Docker image application deployed through the API and the deployment Workflow", () => {
+  it("is created with a generated sslip.io domain, queued by /start, and runs behind Traefik", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const created = await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP);
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect(created.body.domains).toBe(`http://${uuid}.${SERVER_IP}.sslip.io`);
+
+      const started = await api("POST", `/applications/${uuid}/start`);
+      expect(started.status).toBe(200);
+      expect(started.body).toEqual({ message: "Deployment request queued.", deployment_uuid: expect.any(String) });
+      const deploymentUuid = started.body.deployment_uuid as string;
+      expect(workflow.created).toEqual([{ id: deploymentUuid, params: { orgId: ORG, deploymentUuid } }]);
+      expect(await rows(db, "SELECT status, is_api, commit FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "in_progress", is_api: true, commit: "HEAD" }]);
+
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      expect(run.names[0]).toBe("start 0");
+      // The image is pulled and started with compose, on the server's coolify network.
+      expect(server.scripts.some((s) => s.includes("docker compose") && s.includes(" pull"))).toBe(true);
+      expect(server.running.size).toBe(1);
+      const compose = composeOf(server, uuid);
+      expect(compose).toContain("image: 'traefik/whoami:latest'");
+      expect(compose).toContain("traefik.enable=true");
+      expect(compose).toContain(`Host(\`${uuid}.${SERVER_IP}.sslip.io\`) && PathPrefix(\`/\`)`);
+      expect(compose).toContain("loadbalancer.server.port=80");
+      expect(compose).toMatch(/networks:\n\s+coolify:/);
+
+      // The deployment and the application as the console and the API read them.
+      const [deployment] = await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid]);
+      expect(deployment).toEqual({ status: "finished" });
+      expect((await rows(db, "SELECT status FROM deploy.applications WHERE uuid = $1", [uuid]))[0]!.status).toBe("running:unknown");
+      const shown = await api("GET", `/deployments/${deploymentUuid}`);
+      expect(shown.status).toBe(200);
+      expect(shown.body).toMatchObject({ deployment_uuid: deploymentUuid, status: "finished" });
+      const consoleCall = consoleOf(db, env);
+      const logs = await consoleCall("GET", `${uuid}/deployments/${deploymentUuid}/logs`);
+      expect(logs.status).toBe(200);
+      const text = (logs.body.data as { logs: string }).logs;
+      expect(text).toContain("Starting deployment of traefik/whoami:latest to parity-server.");
+      expect(text).toContain("Pulling latest images from the registry.");
+      expect(text).toContain("New container started.");
+    });
+  });
+
+  it("is deployed by /deploy?uuid= and by the instant deploy of its creation", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const created = await api("POST", "/applications/dockerimage", { ...DOCKER_IMAGE_APP, instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect(workflow.created).toHaveLength(1);
+      const first = workflow.created[0]!.params.deploymentUuid;
+      expect(await rows(db, "SELECT status, is_api FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [first])).toEqual([{ status: "in_progress", is_api: true }]);
+
+      // While it runs, another deploy of the same commit is skipped (Coolify's message), naming the running one.
+      const again = await api("POST", `/deploy?uuid=${uuid}`);
+      expect(again.status).toBe(200);
+      expect(again.body).toEqual({ deployments: [{ message: "Deployment already queued for this commit.", resource_uuid: uuid, deployment_uuid: first }] });
+
+      await runWorkflow(db, newServer(), workflow.created[0]!.params);
+      const deployed = await api("POST", `/deploy?uuid=${uuid}&force=true`);
+      expect(deployed.status).toBe(200);
+      const second = (deployed.body.deployments as Array<Record<string, string>>)[0]!;
+      expect(second).toEqual({ message: "Application whoami deployment queued.", resource_uuid: uuid, deployment_uuid: expect.any(String) });
+      expect(workflow.created.map((w) => w.id)).toEqual([first, second.deployment_uuid]);
+      expect(await rows(db, "SELECT force_rebuild FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [second.deployment_uuid])).toEqual([{ force_rebuild: true }]);
+    });
+  });
+
+  it("a command that fails fails the deployment, with Coolify's log, and starts what was queued behind it", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const uuid = (await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP)).body.uuid as string;
+      const deploymentUuid = (await api("POST", `/applications/${uuid}/start`)).body.deployment_uuid as string;
+      // A second deployment waits behind the first (one deployment of an application at a time).
+      const queuedUuid = (await api("POST", `/applications/${uuid}/start`, { force: true })).body.deployment_uuid as string;
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [queuedUuid])).toEqual([{ status: "queued" }]);
+      const dispatched: DeploymentWorkflowParams[] = [];
+      const server = newServer({ match: "pull", answer: { err: "Error response from daemon: pull access denied for traefik/whoami", exit: 1 } });
+      const run = await runWorkflow(db, server, workflow.created[0]!.params, dispatched);
+      expect(run.result.thrown).not.toBeNull();
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "failed" }]);
+      const logs = (await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}/logs`)).body.data as { logs: string };
+      expect(logs.logs).toContain("pull access denied");
+      expect(logs.logs).toContain("Deployment failed");
+      expect(dispatched).toEqual([{ orgId: ORG, deploymentUuid: queuedUuid }]);
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [queuedUuid])).toEqual([{ status: "in_progress" }]);
+    });
+  });
+
+  it("a step that cannot run at all fails the deployment as Coolify fails a stopped worker's", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const uuid = (await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP)).body.uuid as string;
+      const deploymentUuid = (await api("POST", `/applications/${uuid}/start`)).body.deployment_uuid as string;
+      // The database cannot be reached for the second step (a dropped connection): the step throws.
+      let opened = 0;
+      const dbOf = () => {
+        if (++opened === 2) throw new Error("the database could not be reached");
+        return { ...db, dispose: async () => undefined };
+      };
+      const s = stepsOf();
+      await expect(runDeploymentJob(s.steps, { db: dbOf, executorFetch: () => fakeExecutor(newServer()), secret: TEST_KEK, dispatch: async () => undefined }, workflow.created[0]!.params)).rejects.toThrow("the database could not be reached");
+      expect(s.names[s.names.length - 1]).toBe("fail unattended");
+      expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "failed" }]);
+      const logs = (await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}/logs?all=1`)).body.data as { logs: string };
+      expect(logs.logs).toContain(UNATTENDED_FAILURE_LINES[1]);
+    });
+  });
+});
+
+describe("a public Git repository with a Dockerfile deployed through the console's Deploy and the Workflow", () => {
+  it("is cloned, built with docker build on the server, and started behind Traefik", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const created = await api("POST", "/applications/public", DOCKERFILE_APP);
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      expect(created.body.domains).toBe(`http://${uuid}.${SERVER_IP}.sslip.io`);
+
+      const queued = await consoleOf(db, env)("POST", `${uuid}/deploy`, {});
+      expect(queued.status).toBe(201);
+      const deploymentUuid = queued.body.data!.deploymentUuid as string;
+      expect(workflow.created.map((w) => w.id)).toEqual([deploymentUuid]);
+
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      const all = server.scripts.join("\n");
+      // check_git_if_build_needed, clone_repository, build_image, then the compose file and its start.
+      expect(all).toMatch(/git ls-remote -- \S*https:\/\/github.com\/traefik\/whoami\S* \S*refs\/heads\/master/);
+      expect(all).toContain("git clone");
+      expect(all).toContain("docker build");
+      expect(all).toContain(`${uuid}:${COMMIT}`);
+      expect(server.running.size).toBe(1);
+      const compose = composeOf(server, uuid);
+      expect(compose).toContain(`image: '${uuid}:${COMMIT}'`);
+      expect(compose).toContain(`Host(\`${uuid}.${SERVER_IP}.sslip.io\`) && PathPrefix(\`/\`)`);
+      expect(await rows(db, "SELECT status, commit FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished", commit: COMMIT }]);
+      const shown = await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}`);
+      expect(shown.body.data).toMatchObject({ deployment: expect.objectContaining({ status: "finished" }) });
+      const logs = ((await consoleOf(db, env)("GET", `${uuid}/deployments/${deploymentUuid}/logs`)).body.data as { logs: string }).logs;
+      expect(logs).toContain("Building docker image started.");
+      expect(logs).toContain("Building docker image completed.");
+    });
+  });
+
+  it("is deployed by the API's /start too", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const api = apiOf(db, env);
+      const uuid = (await api("POST", "/applications/public", DOCKERFILE_APP)).body.uuid as string;
+      const started = await api("POST", `/applications/${uuid}/start`);
+      expect(started.body).toEqual({ message: "Deployment request queued.", deployment_uuid: expect.any(String) });
+      const run = await runWorkflow(db, newServer(), workflow.created[0]!.params);
+      expect(run.result).toEqual({ thrown: null });
+      expect((await api("GET", `/deployments/${started.body.deployment_uuid as string}`)).body).toMatchObject({ status: "finished" });
+    });
+  });
+});
+
+describe("without SSH_SESSION and DEPLOYMENT_WORKFLOW (prod)", () => {
+  it("the API's deploys answer 501 as before and store nothing", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env } = envOf(false);
+      const api = apiOf(db, env);
+      const before = await rows(db, "SELECT count(*)::int AS n FROM deploy.applications");
+      const instant = await api("POST", "/applications/dockerimage", { ...DOCKER_IMAGE_APP, instant_deploy: true });
+      expect(instant.status).toBe(501);
+      expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.applications")).toEqual(before);
+      const uuid = (await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP)).body.uuid as string;
+      for (const [method, path] of [["POST", `/applications/${uuid}/start`], ["POST", `/applications/${uuid}/restart`], ["POST", `/deploy?uuid=${uuid}`]] as const) {
+        const r = await api(method, path);
+        expect([path, r.status]).toEqual([path, 501]);
+      }
+      expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.application_deployment_queues WHERE application_name = 'whoami'")).toEqual([{ n: 0 }]);
+    });
+  });
+
+  it("with SSH_SESSION but no Workflow, the API still answers 501", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env } = envOf(false);
+      const api = apiOf(db, { ...env, SSH_SESSION: {} as NonNullable<Env["SSH_SESSION"]> });
+      const uuid = (await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP)).body.uuid as string;
+      expect((await api("POST", `/applications/${uuid}/start`)).status).toBe(501);
+    });
+  });
+});
+
+describe("the status a deployment leaves (ContainerStatusAggregator)", () => {
+  it("is each container's state and health, aggregated as Coolify aggregates them", () => {
+    expect(containerStatus({ Status: "running", Health: { Status: "healthy" } })).toBe("running:healthy");
+    expect(containerStatus({ Status: "running" })).toBe("running:unknown");
+    expect(containerStatus({ Status: "exited", Health: { Status: "unhealthy" } })).toBe("exited");
+    expect(aggregateFromStrings([])).toBe("exited");
+    expect(aggregateFromStrings(["running:healthy"])).toBe("running:healthy");
+    expect(aggregateFromStrings(["running:healthy", "running:unhealthy"])).toBe("running:unhealthy");
+    expect(aggregateFromStrings(["running:unknown", "exited"])).toBe("degraded:unhealthy");
+    expect(aggregateFromStrings(["restarting:unknown"])).toBe("degraded:unhealthy");
+    expect(aggregateFromStrings(["created:unknown"])).toBe("starting:unknown");
+    expect(applicationStatusFrom('{"Status":"running","Health":{"Status":"starting"}}\nnot json\n')).toBe("running:starting");
+    expect(applicationStatusFrom("")).toBe("exited");
+  });
+});

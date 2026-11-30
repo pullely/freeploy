@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-131
+  title: "Deploy an application on stage: bind the deployment Workflow, the API's deploys, and json values stored twice"
+spec:
+  goal: With env.SSH_SESSION and env.DEPLOYMENT_WORKFLOW bound (stage), a user creates a Docker image application or a public Git repository with a Dockerfile on a validated server (API or console) and deploys it — the console's Deploy, the API's POST /applications/{uuid}/start and /restart, POST /deploy?uuid= and instant_deploy on create, queued as Coolify's queue_application_deployment queues them (is_api, no_questions_asked) and handed to the ApplicationDeploymentWorkflow after the commit — and the Workflow (runDeploymentJob in deployments/job.ts, one step per engine step, the waits as sleeps, fail_unattended_deployment when a step cannot run) clones, builds, writes the compose file with the Traefik labels of the generated sslip.io domain, starts it with docker compose, finishes the deployment, sets the application's status from its containers (ContainerStatusAggregator) and starts what was queued behind it; the status and the log are read through the existing endpoints. The Postgres client sends JSON text as it is for json and jsonb parameters (postgres.js encoded it a second time, so a server's proxy read as {} on stage), and migration 760 repairs the deploy values stored that way. Without the bindings (prod) the API's deploys answer 501 as before and nothing is stored.
+  affects:
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/deployments/**
+    - apps/deploy-core-worker/src/handlers/deployments.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/api-v1/application-deploy.ts
+    - apps/deploy-core-worker/src/api-v1/application-create.ts
+    - apps/deploy-core-worker/src/api-v1/applications.ts
+    - apps/deploy-core-worker/src/api-v1/deployments.ts
+    - packages/db/src/hyperdrive/**
+    - packages/db/src/manifest.ts
+    - packages/db/src/migrations/760_deploy_json_double_encoded/**
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - tests/db/src/deploy-json-double-encoded.test.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts passes — on the API fixture's rows, a Docker image application (API create with its sslip.io domain, /start, /deploy?uuid= with a skipped and a forced deploy, instant_deploy) and a public Dockerfile repository (console Deploy, API /start) run through the Workflow's steps over a fake SSH executor to "finished", with the compose file's Traefik labels, the application "running:unknown", the log through the console's logs endpoint and the API's deployment; a failing pull fails the deployment with its log and starts the queued one; a step that cannot run fails it as an unattended deployment; without the bindings the 501s are unchanged and nothing is stored
+    - tests/db/src/deploy-json-double-encoded.test.ts passes — the json serializer and migration 760 (every org's values repaired, a second run without change)
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, a server created on stage shows the Traefik proxy (type and status) on its proxy page and "running" after Validate server; a Docker image application (traefik/whoami) and a Dockerfile repository deployed to it answer on their http://{uuid}.{ip}.sslip.io domain through Traefik, their deployments "finished" with their logs; prod still answers the 501s
+  gates: []

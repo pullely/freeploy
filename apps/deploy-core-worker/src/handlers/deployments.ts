@@ -105,29 +105,61 @@ function sqlStore(tx: SqlExecutor, orgId: string, secret: string | undefined): D
   };
 }
 
+/** The deployment queue of one org over a transaction of it (the handler's and the API's). */
+export function deploymentServiceContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION">): DeploymentServiceContext {
+  return {
+    store: sqlStore(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
+    executor: async (application) => {
+      if (!env.SSH_SESSION || application.server_id === null) return null;
+      const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, application.server_id);
+      return connection ? sessionExecutor(sessionFetch(env.SSH_SESSION, connection.serverUuid), connection.conn, 30) : null;
+    },
+    now: () => new Date(),
+  };
+}
+
+/** Starts the Workflow of a deployment that was started (ApplicationDeploymentJob::dispatch()). */
+export async function dispatchDeploymentWorkflow(env: Env, orgId: string, deployment: Pick<DeployDeploymentRow, "deployment_uuid">): Promise<void> {
+  if (!env.DEPLOYMENT_WORKFLOW) throw new Error(DEPLOYMENT_HANDLER_MESSAGES.noWorkflow);
+  await env.DEPLOYMENT_WORKFLOW.create({ id: deployment.deployment_uuid, params: { orgId, deploymentUuid: deployment.deployment_uuid } });
+}
+
+/**
+ * ApplicationDeploymentJob::dispatch(): start the job; a deployment whose job cannot be created or queued
+ * fails at once, and what it blocked starts instead. Answers why this deployment could not start, or null.
+ */
+export async function startDeployment(env: Env, orgId: string, deployment: DeployDeploymentRow, deps: DeploymentDeps): Promise<string | null> {
+  let reason: string | null = null;
+  const waiting = [deployment];
+  // Each failure moves one deployment from in progress to failed, so this ends.
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const current = next;
+    try {
+      const refused = await deps.run(env, orgId, async (c) => {
+        const application = await c.store.findApplicationById(current.application_id);
+        return application ? undispatchableReason(application, current) : null;
+      });
+      if (refused !== null) throw new Error(refused);
+      await deps.dispatch(env, orgId, current);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (current === deployment) reason = message;
+      waiting.push(...(await deps.run(env, orgId, (c) => failUndispatchableDeployment(c, current, message))));
+    }
+  }
+  return reason;
+}
+
 export const sqlDeploymentDeps: DeploymentDeps = {
   async run(env, orgId, fn) {
     const db = createSqlExecutor(env.PLATFORM_DB!);
     try {
-      return await withOrg(db, orgId, (tx) =>
-        fn({
-          store: sqlStore(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
-          executor: async (application) => {
-            if (!env.SSH_SESSION || application.server_id === null) return null;
-            const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, application.server_id);
-            return connection ? sessionExecutor(sessionFetch(env.SSH_SESSION, connection.serverUuid), connection.conn, 30) : null;
-          },
-          now: () => new Date(),
-        }),
-      );
+      return await withOrg(db, orgId, (tx) => fn(deploymentServiceContext(tx, orgId, env)));
     } finally {
       await db.dispose();
     }
   },
-  async dispatch(env, orgId, deployment) {
-    if (!env.DEPLOYMENT_WORKFLOW) throw new Error(DEPLOYMENT_HANDLER_MESSAGES.noWorkflow);
-    await env.DEPLOYMENT_WORKFLOW.create({ id: deployment.deployment_uuid, params: { orgId, deploymentUuid: deployment.deployment_uuid } });
-  },
+  dispatch: dispatchDeploymentWorkflow,
 };
 
 /** The routes of this handler, among what follows /applications. Deploy and Restart only with the SSH executor. */
@@ -167,30 +199,8 @@ export async function handleDeployments(env: Env, requestId: string, actor: Acto
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
 
-  /**
-   * ApplicationDeploymentJob::dispatch(): start the job; a deployment whose job cannot be created or queued
-   * fails at once, and what it blocked starts instead. Answers why this deployment could not start, or null.
-   */
-  async function start(deployment: DeployDeploymentRow): Promise<string | null> {
-    let reason: string | null = null;
-    const waiting = [deployment];
-    // Each failure moves one deployment from in progress to failed, so this ends.
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const current = next;
-      try {
-        const refused = await deps.run(env, orgId, async (c) => {
-          const application = await c.store.findApplicationById(current.application_id);
-          return application ? undispatchableReason(application, current) : null;
-        });
-        if (refused !== null) throw new Error(refused);
-        await deps.dispatch(env, orgId, current);
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        if (current === deployment) reason = message;
-        waiting.push(...(await deps.run(env, orgId, (c) => failUndispatchableDeployment(c, current, message))));
-      }
-    }
-    return reason;
+  function start(deployment: DeployDeploymentRow): Promise<string | null> {
+    return startDeployment(env, orgId, deployment, deps);
   }
 
   async function queue(kind: "deploy" | "restart"): Promise<Response> {
