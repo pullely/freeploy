@@ -47,9 +47,18 @@ function answerOf(server: FakeServer, script: string): { out?: string; err?: str
     const lines = server.containers.map((c) => JSON.stringify({ ID: c.id, Names: c.name, State: c.state, Labels: `coolify.managed=true,coolify.pullRequestId=${c.pullRequestId}` }));
     return { out: [...lines, ...lines].join("\n") };
   }
-  // The States of the application's containers (no preview's).
-  if (script.startsWith("ids=$(docker ps -aq --filter 'label=coolify.applicationUuid=")) {
-    return { out: server.containers.filter((c) => c.pullRequestId === 0).map((c) => JSON.stringify({ Status: c.state, Running: c.state === "running", Health: { Status: "healthy" } })).join("\n") };
+  // DP-137: GetContainersStatus — the application's containers by owner, inspected, after the server's count.
+  const owned = /^container_ids=\$\(\{ docker ps -a --filter 'label=coolify\.applicationUuid=([^']+)'/.exec(script);
+  if (owned) {
+    const inspected = server.containers.map((c) =>
+      JSON.stringify({
+        Name: `/${c.name}`,
+        State: { Status: c.state, Running: c.state === "running", Health: { Status: "healthy" } },
+        Labels: { "coolify.managed": "true", "coolify.applicationUuid": owned[1], "coolify.pullRequestId": String(c.pullRequestId), "com.docker.compose.service": c.pullRequestId === 0 ? owned[1] : `${owned[1]}-pr-${c.pullRequestId}` },
+        RestartCount: 0,
+      }),
+    );
+    return { out: [`server_containers=${server.containers.length + 3}`, ...inspected].join("\n") };
   }
   const stop = /^docker stop --time=\d+ '([^']+)'/.exec(script);
   if (stop) {
@@ -409,6 +418,28 @@ describe("deleting an application that runs (DeleteResourceJob)", () => {
       expect(all).toContain(`docker network rm ${app.uuid}`);
       expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.applications WHERE id = $1", [app.id])).toEqual([{ n: 0 }]);
       expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.local_persistent_volumes WHERE resource_id = $1", [app.id])).toEqual([{ n: 0 }]);
+    });
+  });
+
+  it("DP-137: the API's delete of a Docker Compose application stops and removes every service's container, then its network", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const app = await runningApplication(db, env);
+      await rows(db, "UPDATE deploy.applications SET build_pack = 'dockercompose' WHERE id = $1", [app.id]);
+      const deleted = await apiOf(db, env)("DELETE", `/applications/${app.uuid}`);
+      expect(deleted).toEqual({ status: 200, body: { message: "Application deletion request queued." } });
+      // The four services of coolify-examples' internal/compose, named as the Compose parser names them.
+      const server: FakeServer = { scripts: [], containers: ["api.test", "another-api", "db", "database-prod"].map((service, i) => ({ id: `c${i}`, name: `${service}-${app.uuid}-20261130T123328`, pullRequestId: 0, state: "running" as const })) };
+      const result = await runApplicationJob(stepsOf().steps, jobDeps(db, server), workflow.created[0]!.params as ApplicationJobParams);
+      expect(result).toEqual({ error: null });
+      expect(server.containers).toEqual([]);
+      const stops = server.scripts.filter((s) => s.startsWith("docker stop"));
+      expect(stops).toEqual(["api.test", "another-api", "db", "database-prod"].map((service) => `docker stop --time=30 '${service}-${app.uuid}-20261130T123328'\ndocker rm -f '${service}-${app.uuid}-20261130T123328'`));
+      // StopApplication removes a Compose application's network, and so does the delete's deleteConnectedNetworks().
+      expect(server.scripts.filter((s) => s === `docker network rm ${app.uuid}`)).toHaveLength(2);
+      expect(server.scripts.indexOf(`docker network rm ${app.uuid}`)).toBeGreaterThan(server.scripts.indexOf(stops.at(-1)!));
+      expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.applications WHERE id = $1", [app.id])).toEqual([{ n: 0 }]);
     });
   });
 

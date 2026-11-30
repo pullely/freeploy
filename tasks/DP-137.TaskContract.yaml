@@ -1,0 +1,34 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-137
+  title: "Deployment log in batches, a Compose application's status, and SSH connections kept open"
+spec:
+  goal: Three things found deploying coollabsio/coolify-examples' internal/compose on stage. (1) The deployment log is written in batches — every line of a command's output had been its own addLogEntry() transaction (BEGIN, the org's role and id, the read under the row's lock, the write, COMMIT; about two seconds over Hyperdrive), awaited in order, so a deployment took as long as its lines (a Compose deployment 16 minutes, a Dockerfile one 10). deployments/log-buffer.ts buffers the entries of a deployment step in their order and writes them with packages/db appendDeploymentLogs() (one read and one write, the stored log the same as one by one, hints included) when 50 wait, 2 seconds after the first of them, together with the cancellation check's read of the status, before any other write of the deployment, and when the step ends. (2) After a deployment and in the Heading's status check, an application's containers are found as Coolify's GetContainersStatus finds them (containersOwnedBy() — the uuid label, or the Compose project or name of a container from before it; previews and one-off containers left out) and aggregated as it aggregates an application's (aggregateForCompose() — by Compose service, the services with exclude_from_hc or `restart — no` left out, restarting kept), with container_present and the exited state of an application whose containers are gone. (3) apps/ssh-executor keeps each server's SSH connection open between batches, as Coolify's multiplexing does, so a command no longer pays a TCP and SSH handshake. Deleting a Compose application stops and removes every service's container and its network (as before; now covered by a test).
+  affects:
+    - apps/deploy-core-worker/src/deployments/log-buffer.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/containers-status.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/ssh-executor/main.go
+    - apps/ssh-executor/pool.go
+    - apps/ssh-executor/main_test.go
+    - apps/ssh-executor/README.md
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - tests/deploy-core-worker/src/application-stop.test.ts
+    - tests/db/src/deploy-deployments.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts passes — a Compose deployment whose `docker compose up` prints 200 lines stores every line once and in order with orders 1…n, in at most 20 writes of the log for the whole deployment (215 entries, 46 commands); 200 lines through the session executor are 4 writes of 50, the cancellation check writes what waits with its read, a timer writes what waits after it, and a status is written after the lines before it; the application is left running:unknown with container_present
+    - the same file's GetContainersStatus cases pass — four Compose services found by their owner and aggregated by service, an excluded service, a one-off container, a service that exited (degraded:unhealthy), only excluded services (running:healthy:excluded), restarting kept, a container from before the uuid label by its Compose project or name, a preview's or another application's container not counted, exited without a container and nothing when the server answered no container at all
+    - tests/deploy-core-worker/src/application-stop.test.ts passes — the API's delete of a Docker Compose application stops and removes the containers of its four services (api.test, another-api, db, database-prod) and then removes its network; the Heading's status check reads the new script
+    - go test -race ./... passes in apps/ssh-executor — three batches and an upload share one connection, a connection the server dropped is dialled again, a batch that timed out does not leave its connection, a pinned host key is its own connection
+    - tests/db/src/deploy-deployments.test.ts passes — the same entries appended in one batch store the same log as one by one; appendDeploymentLogs() and the application's new columns also ran against the local Postgres 16 with the migrations applied
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, the same Compose deployment takes a few minutes instead of 16, its log lines are stamped as they arrive (no longer about two seconds apart), the application's status after it is the aggregate of its four services, and its delete leaves no container (allowing the 30-second stop grace period of a container that ignores SIGTERM)
+  gates: []

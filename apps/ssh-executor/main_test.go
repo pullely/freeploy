@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -24,6 +26,10 @@ import (
 type testServer struct {
 	addr    string
 	hostKey ssh.PublicKey
+	// accepted counts the TCP connections the server accepted; conns are they.
+	accepted *atomic.Int32
+	mu       *sync.Mutex
+	conns    *[]net.Conn
 }
 
 func newKey(t *testing.T) (ssh.Signer, string) {
@@ -60,16 +66,21 @@ func startServer(t *testing.T, clientKey ssh.PublicKey) *testServer {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	s := &testServer{addr: ln.Addr().String(), hostKey: hostSigner.PublicKey(), accepted: &atomic.Int32{}, mu: &sync.Mutex{}, conns: &[]net.Conn{}}
 	go func() {
 		for {
 			nc, err := ln.Accept()
 			if err != nil {
 				return
 			}
+			s.accepted.Add(1)
+			s.mu.Lock()
+			*s.conns = append(*s.conns, nc)
+			s.mu.Unlock()
 			go serve(nc, cfg)
 		}
 	}()
-	return &testServer{addr: ln.Addr().String(), hostKey: hostSigner.PublicKey()}
+	return s
 }
 
 func serve(nc net.Conn, cfg *ssh.ServerConfig) {
@@ -212,5 +223,58 @@ func TestBatchInputAndShellCommand(t *testing.T) {
 	}
 	if shellQuote("it's") != `'it'\''s'` {
 		t.Fatal("quote")
+	}
+}
+
+// DP-137: batches to one server share its connection, as Coolify's multiplexed ssh does; one that went away is
+// dialled again, and a timeout does not leave its connection to the next batch.
+func TestBatchesShareTheConnection(t *testing.T) {
+	signer, key := newKey(t)
+	s := startServer(t, signer.PublicKey())
+	c := conn(t, s, key, "")
+	for i := 0; i < 3; i++ {
+		evts := collect(t, execRequest{Conn: c, Commands: []string{"echo " + strconv.Itoa(i)}})
+		if got := lines(evts, "out"); strings.Join(got, ",") != strconv.Itoa(i) || exitCode(evts) != 0 {
+			t.Fatalf("batch %d: %+v", i, evts)
+		}
+		if evts[0].T != "hostkey" {
+			t.Fatalf("a reused connection still reports the host key: %+v", evts[0])
+		}
+	}
+	if code, _, err := runUpload(context.Background(), uploadRequest{Conn: c, Path: filepath.Join(t.TempDir(), "f"), ContentBase64: "aGk="}); err != nil || code != 0 {
+		t.Fatalf("upload: %d %v", code, err)
+	}
+	if n := s.accepted.Load(); n != 1 {
+		t.Fatalf("connections = %d, want 1", n)
+	}
+	// The server drops the connection: the next batch dials again.
+	s.mu.Lock()
+	for _, nc := range *s.conns {
+		nc.Close()
+	}
+	s.mu.Unlock()
+	if code := exitCode(collect(t, execRequest{Conn: c, Commands: []string{"true"}})); code != 0 {
+		t.Fatalf("after the connection went away: exit %d", code)
+	}
+	if n := s.accepted.Load(); n != 2 {
+		t.Fatalf("connections = %d, want 2", n)
+	}
+	// A batch that timed out closes its connection.
+	if code := exitCode(collect(t, execRequest{Conn: c, Commands: []string{"sleep 5"}, Timeout: 1})); code != 124 {
+		t.Fatalf("timeout exit = %d", code)
+	}
+	if code := exitCode(collect(t, execRequest{Conn: c, Commands: []string{"true"}})); code != 0 {
+		t.Fatalf("after a timeout: exit %d", code)
+	}
+	if n := s.accepted.Load(); n != 3 {
+		t.Fatalf("connections = %d, want 3", n)
+	}
+	// Another pinned key is another connection.
+	pinned := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.hostKey)))
+	if code := exitCode(collect(t, execRequest{Conn: conn(t, s, key, pinned), Commands: []string{"true"}})); code != 0 {
+		t.Fatalf("pinned: exit %d", code)
+	}
+	if n := s.accepted.Load(); n != 4 {
+		t.Fatalf("connections = %d, want 4", n)
 	}
 }

@@ -11,7 +11,10 @@ import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type 
 import { runApplicationJob, type ApplicationJobParams } from "@deploy-core-worker/deployments/application-jobs";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
-import { aggregateFromStrings, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
+import { aggregateFromStrings, applicationContainersScript, applicationStatusChanges, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
+import { bufferedDeploymentStore } from "@deploy-core-worker/deployments/log-buffer";
+import { sessionExecutor } from "@deploy-core-worker/deployments/session-executor";
+import type { DeploymentStore } from "@deploy-core-worker/deployments/engine";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -45,6 +48,10 @@ interface FakeServer {
   running: Set<string>;
   /** A command that fails: a substring of the script and its answer. */
   failing?: { match: string; answer: Answer };
+  /** DP-137: a container's State other than running, by name. */
+  states?: Map<string, { Status: string; Running?: boolean; Health?: { Status: string } }>;
+  /** DP-137: lines `docker compose … up -d` prints, as a real pull and start does. */
+  upOutput?: string[];
 }
 
 function answerOf(server: FakeServer, script: string): Answer {
@@ -69,7 +76,7 @@ function answerOf(server: FakeServer, script: string): Answer {
     for (const [file, content] of server.files) {
       if (file.startsWith("/artifacts/") && file.endsWith("/docker-compose.yaml")) for (const m of content.matchAll(/container_name: (\S+)/g)) server.running.add(m[1]!);
     }
-    return {};
+    return server.upOutput ? { out: server.upOutput.join("\n") } : {};
   }
   // `docker compose … up`: the containers of the compose file the deployment wrote start.
   if (/docker compose --project-name \S+ [^\n]* up /.test(script)) {
@@ -78,9 +85,20 @@ function answerOf(server: FakeServer, script: string): Answer {
     }
     return {};
   }
-  // The States of the application's containers (the status after a deployment).
-  if (script.startsWith("ids=$(docker ps -aq --filter 'label=coolify.applicationUuid=")) {
-    return { out: [...server.running].map(() => JSON.stringify({ Status: "running", Running: true })).join("\n") };
+  // GetContainersStatus (DP-137): the application's containers by owner, inspected, after the server's count; a
+  // Compose service's container is named <service>-<uuid>-<time>, an application's own <uuid>-<time>.
+  const owned = /^container_ids=\$\(\{ docker ps -a --filter 'label=coolify\.applicationUuid=([^']+)'/.exec(script);
+  if (owned) {
+    const uuid = owned[1]!;
+    const inspected = [...server.running].map((name) =>
+      JSON.stringify({
+        Name: `/${name}`,
+        State: server.states?.get(name) ?? { Status: "running", Running: true },
+        Labels: { "coolify.applicationUuid": uuid, "coolify.pullRequestId": "0", "com.docker.compose.service": name.startsWith(uuid) ? uuid : name.slice(0, name.indexOf(`-${uuid}`)) },
+        RestartCount: 0,
+      }),
+    );
+    return { out: [`server_containers=${server.running.size + 1}`, ...inspected].join("\n") };
   }
   if (/^docker exec \S+ bash -c 'cat \/artifacts\/\S+\/Dockerfile'$/.test(script)) return { out: "FROM golang:1-alpine AS builder\nCOPY . .\nRUN go build -o /whoami\nFROM scratch\nCOPY --from=builder /whoami /whoami\nEXPOSE 80\nENTRYPOINT [\"/whoami\"]" };
   // The application's containers by its labels, as docker ps prints them.
@@ -185,12 +203,19 @@ function stepsOf() {
 }
 
 /** Runs the Workflow instance the request created, over the fake server. */
-async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, params: DeploymentWorkflowParams, dispatched: DeploymentWorkflowParams[] = []) {
+async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, params: DeploymentWorkflowParams, dispatched: DeploymentWorkflowParams[] = [], writes?: { log: number }) {
   const s = stepsOf();
+  // DP-137: the writes of the deployment's log, counted.
+  const counting = (tx: SqlExecutor): SqlExecutor => ({
+    execute: (text, values) => {
+      if (writes && text.startsWith("UPDATE deploy.application_deployment_queues SET logs")) writes.log++;
+      return tx.execute(text, values);
+    },
+  });
   const result = await runDeploymentJob(
     s.steps,
     {
-      db: () => ({ ...db, dispose: async () => undefined }),
+      db: () => ({ execute: (text, values) => counting(db).execute(text, values), transaction: (fn) => db.transaction((tx) => fn(counting(tx))), dispose: async () => undefined }) as TransactionalSqlExecutor & { dispose(): Promise<void> },
       executorFetch: (serverUuid) => {
         expect(serverUuid).toBe(SERVER);
         return fakeExecutor(server);
@@ -526,6 +551,114 @@ describe("without SSH_SESSION and DEPLOYMENT_WORKFLOW (prod)", () => {
       const uuid = (await api("POST", "/applications/dockerimage", DOCKER_IMAGE_APP)).body.uuid as string;
       expect((await api("POST", `/applications/${uuid}/start`)).status).toBe(501);
     });
+  });
+});
+
+describe("a Docker Compose deployment's log and status (DP-137)", () => {
+  const COMPOSE_APP = { project_uuid: PROJECT, environment_name: "production", server_uuid: SERVER, name: "compose-demo", git_repository: "https://github.com/coollabsio/coolify-examples", git_branch: "main", build_pack: "dockercompose", docker_compose_location: "/docker-compose.yaml" };
+
+  it("writes 200 lines of `docker compose up` output in a few writes, in order, and leaves the status of all its services", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, workflow } = envOf(true);
+      const created = await apiOf(db, env)("POST", "/applications/public", { ...COMPOSE_APP, instant_deploy: true });
+      const uuid = created.body.uuid as string;
+      const deploymentUuid = workflow.created[0]!.id;
+      const server = newServer();
+      // A pull's progress: 200 lines, as Docker prints them.
+      server.upOutput = Array.from({ length: 200 }, (_, i) => `${(i % 20).toString(16).padStart(12, "0")} Extracting ${i}B`);
+      const writes = { log: 0 };
+      const run = await runWorkflow(db, server, workflow.created[0]!.params as DeploymentWorkflowParams, [], writes);
+      expect(run.result).toEqual({ thrown: null });
+
+      const [row] = await rows(db, "SELECT logs FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid]);
+      const entries = JSON.parse(String(row!.logs)) as Array<{ output: string; order: number; hidden: boolean; command: string | null }>;
+      // Every line, once and in its order; the orders 1…n.
+      const pulled = entries.filter((e) => / Extracting \d+B$/.test(e.output));
+      expect(pulled.map((e) => e.output)).toEqual(server.upOutput);
+      expect(entries.map((e) => e.order)).toEqual(entries.map((_, i) => i + 1));
+      // The `up` output is shown, after the hidden [CMD] entry of its command.
+      expect(pulled.every((e) => e.hidden === false)).toBe(true);
+      const first = entries.indexOf(pulled[0]!);
+      expect(entries[first - 1]).toMatchObject({ hidden: true, output: expect.stringMatching(/^\[CMD\]: .* up -d/) });
+      // One write a line before (DP-137: about two seconds each on stage); now a write per batch of 50, per command at
+      // its cancellation check, and the step's last.
+      expect(entries.length).toBeGreaterThan(210);
+      // (215 entries over 46 commands and 7 steps: 16 writes.)
+      expect(writes.log).toBeLessThanOrEqual(20);
+
+      // GetContainersStatus: both services, found by their owner, aggregated per Compose service.
+      expect(await rows(db, "SELECT status, container_present FROM deploy.applications WHERE uuid = $1", [uuid])).toEqual([{ status: "running:unknown", container_present: true }]);
+      expect(server.scripts.some((s) => s.startsWith(`container_ids=$({ docker ps -a --filter 'label=coolify.applicationUuid=${uuid}' --format '{{.ID}}'; docker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=${uuid}'`))).toBe(true);
+    });
+  });
+
+  it("a 200-line batch is written in a bounded number of writes, and a timer writes what waits", async () => {
+    const sink = { writes: [] as number[], appendLogs: async (_id: string | number, entries: unknown[]) => void sink.writes.push(entries.length), appendLogsAndReadStatus: async (_id: string | number, entries: unknown[]) => (sink.writes.push(entries.length), "in_progress") };
+    const calls: string[] = [];
+    const base = { status: async () => "in_progress", appendLog: async () => void calls.push("appendLog"), setStatus: async () => void calls.push(`setStatus after ${sink.writes.reduce((a, b) => a + b, 0)}`) } as unknown as DeploymentStore;
+    const timers: Array<() => void> = [];
+    const store = bufferedDeploymentStore(base, sink, { schedule: (fn) => (timers.push(fn), () => undefined) });
+    const entry = (n: number) => ({ command: "docker pull", output: `line ${n}`, type: "stdout", timestamp: "t", hidden: true, batch: 1 });
+    // The executor's 200 lines, through the session executor as the engine gets them.
+    const lines = Array.from({ length: 200 }, (_, i) => ({ t: "out", line: `line ${i}` }));
+    const fetcher: ExecutorFetch = async () => new Response([...lines, { t: "exit", code: 0 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+    let n = 0;
+    await sessionExecutor(fetcher, { host: "h", port: 22, user: "root", privateKey: "k", hostKey: "" }).run({ script: "docker pull x" }, () => store.appendLog(1, entry(n++), null));
+    expect(sink.writes).toEqual([50, 50, 50, 50]);
+    await store.appendLog(1, entry(n++), null);
+    expect(sink.writes).toHaveLength(4);
+    // The cancellation check writes what waits with its read; a timer writes what waits after it.
+    expect(await store.status(1)).toBe("in_progress");
+    expect(sink.writes).toEqual([50, 50, 50, 50, 1]);
+    await store.appendLog(1, entry(n++), null);
+    timers.at(-1)!();
+    await store.flush();
+    expect(sink.writes).toEqual([50, 50, 50, 50, 1, 1]);
+    // Any other write comes after the lines before it.
+    await store.appendLog(1, entry(n++), null);
+    await store.setStatus(1, "finished");
+    expect(calls).toEqual(["setStatus after 203"]);
+  });
+});
+
+describe("GetContainersStatus of an application (DP-137)", () => {
+  const UUID = "lu27zx8ayha3anp1ziftyxge";
+  const container = (service: string, state: Record<string, unknown>, labels: Record<string, string> = {}) =>
+    JSON.stringify({ Name: `/${service}-${UUID}-20261130T123328`, State: state, Labels: { "coolify.applicationUuid": UUID, "coolify.pullRequestId": "0", "com.docker.compose.service": service, ...labels }, RestartCount: 0 });
+  const RUNNING = { Status: "running", Running: true };
+  const COMPOSE = ["services:", "  api.test:", "    build: .", "  database-prod:", "    image: postgres:14-alpine", "  db:", "    image: nginx", "  migrate:", "    image: nginx", "    restart: 'no'", "  another-api:", "    image: nginx", "    exclude_from_hc: true"].join("\n");
+  const app = { uuid: UUID, status: "exited:unhealthy", docker_compose_raw: COMPOSE };
+
+  it("finds the containers of every service by their owner and aggregates them by service, the excluded left out", () => {
+    expect(applicationContainersScript(UUID)).toBe(
+      `container_ids=$({ docker ps -a --filter 'label=coolify.applicationUuid=${UUID}' --format '{{.ID}}'; docker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=${UUID}' --format '{{.ID}}'; docker ps -a --filter 'label=coolify.applicationId' --filter 'name=${UUID}' --format '{{.ID}}'; } | sort -u); echo "server_containers=$(docker ps -aq | wc -l)"; if [ -n "$container_ids" ]; then docker inspect --format '{"Name":{{json .Name}},"State":{{json .State}},"Labels":{{json .Config.Labels}},"RestartCount":{{json .RestartCount}}}' $container_ids; fi`,
+    );
+    const four = ["server_containers=       5", container("api.test", RUNNING), container("database-prod", RUNNING), container("db", RUNNING), container("another-api", RUNNING)].join("\n");
+    expect(applicationStatusChanges(four, app)).toEqual({ container_present: true, status: "running:unknown" });
+    // An excluded service that exited, and a one-off container, do not count; a service that exited does.
+    const excluded = [four, container("migrate", { Status: "exited" }), container("db", { Status: "exited" }, { "com.docker.compose.oneoff": "True" })].join("\n");
+    expect(applicationStatusChanges(excluded, app)).toEqual({ container_present: true, status: "running:unknown" });
+    expect(applicationStatusChanges([four, container("db", { Status: "exited" })].join("\n"), app)).toEqual({ container_present: true, status: "degraded:unhealthy" });
+    // Only excluded services: their status, marked.
+    expect(applicationStatusChanges(["server_containers=1", container("another-api", { ...RUNNING, Health: { Status: "healthy" } })].join("\n"), app)).toEqual({ container_present: true, status: "running:healthy:excluded" });
+    // A restarting service stays restarting (preserveRestarting).
+    expect(applicationStatusChanges(["server_containers=1", container("db", { Status: "restarting" })].join("\n"), app)).toEqual({ container_present: true, status: "restarting:unknown" });
+  });
+
+  it("owns a container from before the uuid label by its Compose project or name; not a preview's or another's", () => {
+    const legacy = (labels: Record<string, string>) => JSON.stringify({ Name: "/x", State: RUNNING, Labels: { "coolify.applicationId": "7", "com.docker.compose.service": "web", ...labels } });
+    expect(applicationStatusChanges(["server_containers=1", legacy({ "com.docker.compose.project": UUID })].join("\n"), app)).toEqual({ container_present: true, status: "running:unknown" });
+    expect(applicationStatusChanges(["server_containers=1", legacy({ "com.docker.compose.service": `${UUID}-104512123456` })].join("\n"), app)?.status).toBe("running:unknown");
+    expect(applicationStatusChanges(["server_containers=3", container("web", RUNNING, { "coolify.pullRequestId": "2" }), container("web", RUNNING, { "coolify.applicationUuid": "another" })].join("\n"), app)).toEqual({ container_present: false, restart_limit_reached: false });
+  });
+
+  it("without a container: exited; nothing when the server answered no container at all", () => {
+    const running = { ...app, status: "running:unknown" };
+    expect(applicationStatusChanges("server_containers=4", running)).toEqual({ status: "exited", container_present: false, restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
+    expect(applicationStatusChanges("server_containers=0", running)).toBeNull();
+    const now = new Date("2026-11-30T12:00:00Z");
+    expect(applicationStatusChanges("server_containers=4", { ...running, restart_count: 2, last_restart_at: "2026-11-30 11:59:50" }, now)).toEqual({ status: "degraded:unhealthy" });
   });
 });
 

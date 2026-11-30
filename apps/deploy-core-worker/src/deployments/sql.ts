@@ -9,6 +9,7 @@ import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive"
 import {
   withOrg,
   appendDeploymentLog,
+  appendDeploymentLogs,
   deploymentStatus,
   findDeploymentApplicationById,
   findDeploymentBuild,
@@ -55,6 +56,7 @@ import { newPublicId } from "../helpers/names.js";
 import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore } from "./engine.js";
 import type { RuntimeVariable } from "./runtime-env.js";
 import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
+import type { DeploymentLogSink } from "./log-buffer.js";
 
 /**
  * The application's production variables as a deployment reads them: decrypted, with their shared variable
@@ -164,13 +166,22 @@ async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: stri
 }
 
 /** The deployment's writes, each in a transaction of its own in the org. */
-export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, secret?: string): DeploymentStore {
+export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, secret?: string): DeploymentStore & DeploymentLogSink {
   const run = <T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> => withOrg(db, orgId, fn);
   return {
     status: (id) => run((tx) => deploymentStatus(tx, id)),
     appendLog: async (id, entry, hint) => {
       await run((tx) => appendDeploymentLog(tx, id, entry, hint));
     },
+    // DP-137: a batch of entries in one transaction (log-buffer.ts); with the cancellation check's read of the status.
+    appendLogs: async (id, entries) => {
+      await run((tx) => appendDeploymentLogs(tx, id, entries));
+    },
+    appendLogsAndReadStatus: (id, entries) =>
+      run(async (tx) => {
+        await appendDeploymentLogs(tx, id, entries);
+        return deploymentStatus(tx, id);
+      }),
     markInProgress: (id, worker) => run((tx) => markDeploymentInProgress(tx, id, worker)),
     markDeployStarted: (id) => run((tx) => markDeployStarted(tx, id)),
     setStatus: async (id, status) => {

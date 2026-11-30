@@ -24,6 +24,7 @@ import {
   updateDeploymentStatus,
   deploymentStatus,
   appendDeploymentLog,
+  appendDeploymentLogs,
   decodeDeploymentLogs,
   findDeploymentByUuid,
   findDeploymentForJob,
@@ -323,6 +324,19 @@ describe("what the job writes", () => {
     ]);
     expect(decodeDeploymentLogs(stored!.logs)!.map((e) => e.order)).toEqual([1, 2, 3, 4]);
     expect(await withOrg(ex, A, (tx) => appendDeploymentLog(tx, 999999, entry("x")))).toBe(false);
+
+    // DP-137: the same entries in one batch (one read, one write) store the same log.
+    const b = queued(await enqueue(A, fx.a!.app1, { commit: "batched" })).deployment;
+    const batch = [
+      { entry: entry("first"), hint: null },
+      { entry: entry("token <REDACTED>", { command: "docker pull x", hidden: true, batch: 4 }), hint },
+      { entry: entry("again <REDACTED>", { type: "stderr" }), hint },
+    ];
+    expect(await withOrg(ex, A, (tx) => appendDeploymentLogs(tx, b.id, batch))).toBe(true);
+    const batched = await withOrg(ex, A, (tx) => findDeploymentByUuid(tx, fx.a!.app1, b.deployment_uuid));
+    expect(JSON.parse(batched!.logs!)).toEqual(JSON.parse(stored!.logs!));
+    expect(await withOrg(ex, A, (tx) => appendDeploymentLogs(tx, b.id, []))).toBe(true);
+    expect(await withOrg(ex, A, (tx) => appendDeploymentLogs(tx, 999999, batch))).toBe(false);
   });
 
   it("a stored log that cannot be decoded is kept: the entry is dropped", async () => {

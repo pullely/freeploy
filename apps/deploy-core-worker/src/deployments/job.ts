@@ -12,9 +12,10 @@ import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, st
 import type { ExecutorFetch } from "../executor.js";
 import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { buildSecretsHashKey } from "./build.js";
-import { applicationContainerStatesScript, applicationStatusFrom } from "./containers-status.js";
+import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
 import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentEffect, type DeploymentExecutor, type EngineDeps, type EngineState } from "./engine.js";
 import { buildLogEntry } from "./logs.js";
+import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js";
 import { sessionExecutor } from "./session-executor.js";
 import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
 
@@ -43,6 +44,8 @@ export interface DeploymentJobDeps {
   dispatch(params: DeploymentWorkflowParams): Promise<void>;
   github?: { http: SourceHttp; tokens: InstallationTokens };
   now?: () => Date;
+  /** DP-137: how the log's entries are batched (log-buffer.ts's defaults otherwise). */
+  logBatch?: LogBufferOptions;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
@@ -110,7 +113,9 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
     const executor: DeploymentExecutor = connection
       ? sessionExecutor(deps.executorFetch(connection.serverUuid), connection.conn)
       : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The server has no private key.\n" }) };
-    const store = sqlDeploymentStore(db, orgId, deps.secret);
+    // DP-137: the log's entries are written in batches, all of them before the step ends.
+    const sql = sqlDeploymentStore(db, orgId, deps.secret);
+    const store = bufferedDeploymentStore(sql, sql, deps.logBatch);
     const engine: EngineDeps = {
       executor,
       store,
@@ -120,8 +125,10 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       effect: async (e) => {
         // GetContainersStatus, for the deployed application (containers-status.ts).
         if (e.type === "job" && e.job === "GetContainersStatus") {
-          const result = await executor.run({ script: applicationContainerStatesScript(ctx.application.uuid) });
-          if (result.exitCode === 0) await store.updateApplication(ctx.application.id, { status: applicationStatusFrom(result.stdout) });
+          // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
+          const result = await executor.run({ script: applicationContainersScript(ctx.application.uuid) });
+          const changes = result.exitCode === 0 ? applicationStatusChanges(result.stdout, ctx.application, now()) : null;
+          if (changes) await store.updateApplication(ctx.application.id, changes);
           return;
         }
         await effect(deps, orgId, e);
@@ -130,7 +137,11 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       // DP-72: a GitHub App application asks GitHub for an installation token (and its repository id) at deploy time.
       github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) },
     };
-    return await runStep(engine, ctx, state ?? initialState(ctx, now()));
+    try {
+      return await runStep(engine, ctx, state ?? initialState(ctx, now()));
+    } finally {
+      await store.flush();
+    }
   } finally {
     await db.dispose();
   }

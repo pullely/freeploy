@@ -212,7 +212,7 @@ export interface DeploymentStore {
   markDeployStarted(deploymentId: string | number): Promise<void>;
   setStatus(deploymentId: string | number, status: "finished" | "failed"): Promise<void>;
   setFinishedAt(deploymentId: string | number): Promise<void>;
-  updateApplication(applicationId: string | number, changes: { status?: string; restart_count?: number; last_restart_at?: null; last_restart_type?: null; restart_limit_reached?: boolean; custom_labels?: string }): Promise<void>;
+  updateApplication(applicationId: string | number, changes: { status?: string; restart_count?: number; last_restart_at?: null; last_restart_type?: null; restart_limit_reached?: boolean; container_present?: boolean; custom_labels?: string }): Promise<void>;
   rememberDockerVersion(serverId: string | number, version: string | null): Promise<void>;
   /** queue_next_deployment(): start what can run now; the uuids of the deployments it started. */
   startNextQueued(applicationId: string | number, serverId: string | number | null): Promise<string[]>;
