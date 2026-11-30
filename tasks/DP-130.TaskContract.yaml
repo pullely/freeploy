@@ -9,6 +9,7 @@ spec:
     - "packages/db/src/hyperdrive/executor.ts"
     - "packages/db/src/hyperdrive/index.ts"
     - "tests/db/src/executor.test.ts"
+    - "apps/deploy-core-worker/component.yaml"
     - "tasks/DP-130.TaskContract.yaml"
   doneWhen:
     - "A JS array parameter is sent as a quoted, escaped Postgres array literal; other parameters are unchanged"
