@@ -85,6 +85,7 @@ import type { ServiceStore } from "../services/store.js";
 import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
 import { canDeployApplications, queueFromApi, refusedAnswer, startQueued } from "./application-deploy.js";
 import { DeploymentError } from "../deployments/service.js";
+import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
 
 /** A refused instant deploy: its answer, thrown so the application's transaction rolls back. */
 class InstantDeployRefused extends Error {
@@ -721,6 +722,8 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
 
   // DP-131: the instant deploy's deployment, handed to its Workflow once the application is committed.
   const started: DeployDeploymentRow[] = [];
+  // DP-136: a Compose application's file, loaded by an application job of the Workflow once it is committed.
+  const loadCompose: Array<{ uuid: string; applicationId: string }> = [];
   let answer: CoolifyAnswer;
   try {
     answer = await c.sql(c.env, c.orgId, async (tx) => createInTransaction(tx));
@@ -729,6 +732,7 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
     if (e instanceof InstantDeployRefused) return e.answer;
     throw e;
   }
+  for (const job of loadCompose) await dispatchApplicationJob(c.env, job.uuid, { orgId: c.orgId, job: "load-compose", applicationId: job.applicationId, dockerCleanup: false });
   return startQueued(c, { answer, started });
 
   async function createInTransaction(tx: SqlExecutor): Promise<CoolifyAnswer> {
@@ -926,7 +930,8 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
     }
     // Freeploy's: what Coolify queues on the server is refused before anything is stored.
     if (truthy(instantDeploy) && !canDeployApplications(c.env)) return unavailable(APPLICATION_CREATE_MESSAGES.deployUnavailable);
-    if (git && attrs.build_pack === "dockercompose") return unavailable(APPLICATION_CREATE_MESSAGES.composeUnavailable);
+    // DP-136: LoadComposeFile reads the Compose file on the server: where the SSH executor and the Workflow are bound.
+    if (git && attrs.build_pack === "dockercompose" && !canRunApplicationJobs(c.env)) return unavailable(APPLICATION_CREATE_MESSAGES.composeUnavailable);
 
     // $application->save(): the creating hook (the webhook secrets, compose_parsing_version), the saving hook, the created hook.
     const uuid = newPublicId();
@@ -987,6 +992,9 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
         if (e instanceof DeploymentError) throw new InstantDeployRefused(refusedAnswer(e));
         throw e;
       }
+    } else if (attrs.build_pack === "dockercompose") {
+      // LoadComposeFile::dispatch($application), once the application is committed (DP-136).
+      loadCompose.push({ uuid, applicationId: String(id) });
     }
     const domains = (await rows("applications", "t.id = $1", [id]))[0];
     return coolifyJson(serializeApiResponse(obj({ uuid, domains: (domains ? rowValue(domains, "fqdn") : null) as PhpValue })), 201);

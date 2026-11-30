@@ -679,6 +679,8 @@ export interface DeployDeploymentApplicationRow extends SqlRow {
   server_docker_version: string | null;
   server_timezone: string | null;
   server_generate_exact_labels: boolean | null;
+  /** DP-136: server_settings.wildcard_domain, which the Compose parser makes domains below. */
+  server_wildcard_domain?: string | null;
   server_traefik_certificate_resolver: string | null;
   server_is_traffic_analytics_enabled: boolean | null;
   is_logdrain_newrelic_enabled: boolean | null;
@@ -726,7 +728,7 @@ const SELECT_DEPLOYMENT_APPLICATION = `SELECT ${[...DEPLOYMENT_APPLICATION_COLUM
        ss.is_swarm_manager AS server_is_swarm_manager, ss.is_swarm_worker AS server_is_swarm_worker,
        ss.is_reachable AS server_is_reachable, ss.is_usable AS server_is_usable, ss.force_disabled AS server_force_disabled,
        ss.docker_version AS server_docker_version, ss.server_timezone AS server_timezone,
-       ss.generate_exact_labels AS server_generate_exact_labels,
+       ss.generate_exact_labels AS server_generate_exact_labels, ss.wildcard_domain AS server_wildcard_domain,
        ss.traefik_certificate_resolver AS server_traefik_certificate_resolver,
        ss.is_traffic_analytics_enabled AS server_is_traffic_analytics_enabled
   FROM deploy.applications a

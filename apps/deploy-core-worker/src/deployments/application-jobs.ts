@@ -31,12 +31,19 @@ import { applicationContainerStatesScript, applicationStatusFrom } from "./conta
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
 import { loadServerConnection } from "./sql.js";
+import { findDeploymentBuild } from "@saas/db/deploy";
+import { columnCipher } from "../handlers/cloud-tokens.js";
+import { newPublicId } from "../helpers/names.js";
+import { loadApplicationComposeFile } from "../applications/compose-parser.js";
+import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
+import { buildUnavailableReason, composeParserContextOf, composeRepositoryUrl } from "./engine.js";
+import { readComposeFile } from "./compose-buildpack.js";
 
 /** An application job's Workflow parameters. */
 export interface ApplicationJobParams {
   /** The org's uuid. */
   orgId: string;
-  job: "stop" | "delete";
+  job: "stop" | "delete" | "load-compose";
   /** The application's id (the row is soft-deleted while DeleteResourceJob runs, so its uuid no longer finds it). */
   applicationId: string;
   /** StopApplication's $dockerCleanup. */
@@ -90,8 +97,46 @@ async function inOrg<T>(deps: DeploymentJobDeps, orgId: string, fn: (tx: SqlExec
 
 /** Runs one application job to its end, each part a step of the Workflow. */
 export async function runApplicationJob(steps: DeploymentSteps, deps: DeploymentJobDeps, params: ApplicationJobParams): Promise<ApplicationJobResult> {
+  if (params.job === "load-compose") return JSON.parse(await steps.do("load compose file", async () => JSON.stringify(await loadCompose(deps, params)))) as ApplicationJobResult;
   if (params.job === "stop") return JSON.parse(await steps.do("stop", async () => JSON.stringify(await stop(deps, params)))) as ApplicationJobResult;
   return runDelete(steps, deps, params);
+}
+
+/**
+ * DP-136: LoadComposeFile::handle() — Application::loadComposeFile(): the Compose file read from the repository on the
+ * server, stored and parsed. A queued job: its error is the job's, as Coolify's failed job is not shown to the user.
+ */
+async function loadCompose(deps: DeploymentJobDeps, params: ApplicationJobParams): Promise<ApplicationJobResult> {
+  const { orgId } = params;
+  const loaded = await inOrg(deps, orgId, async (tx) => {
+    const application = await findDeploymentApplicationById(tx, params.applicationId);
+    const build = application ? await findDeploymentBuild(tx, application.id) : null;
+    return application && build ? { application, build } : null;
+  });
+  if (!loaded) return { error: null };
+  const { application, build } = loaded;
+  const reason = buildUnavailableReason(application, build, false);
+  if (reason !== null) return { error: reason };
+  const remote = await remoteOf(deps, orgId, application);
+  try {
+    const content = await readComposeFile(remote, { uuid: newPublicId(), repositoryUrl: composeRepositoryUrl(build), branch: application.git_branch, commit: build.git_commit_sha, baseDirectory: build.base_directory ?? "", dockerComposeLocation: build.docker_compose_location ?? "/docker-compose.yaml", isShallowCloneEnabled: Boolean(build.is_git_shallow_clone_enabled), isSubmodulesEnabled: Boolean(build.is_git_submodules_enabled) });
+    await inOrg(deps, orgId, async (tx) => {
+      const ciphers = { variables: columnCipher(tx, orgId, deps.secret, "environment_variables.value"), content: columnCipher(tx, orgId, deps.secret, "local_file_volumes.content") };
+      const rows = await loadApplicationComposeRows(tx, application.id, ciphers);
+      if (!rows) return;
+      let failure: unknown = null;
+      try {
+        loadApplicationComposeFile(rows.store, composeParserContextOf(application, deps.now?.() ?? new Date()), content);
+      } catch (e) {
+        failure = e;
+      }
+      await writeApplicationComposeRows(tx, orgId, rows, ciphers);
+      if (failure !== null) throw failure;
+    });
+    return { error: null };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** StopApplication::handle(): the containers stopped and removed, then the application's status. */

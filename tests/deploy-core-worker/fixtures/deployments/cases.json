@@ -15739,6 +15739,257 @@
         }
       ],
       "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "dockercompose.first",
+      "about": "a Docker Compose application from a public repository: one built service and one image, deployed for the first time",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.images",
+      "about": "a Compose application of images only: a domain declared with SERVICE_FQDN_, a generated password, a named volume",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.running",
+      "about": "a Compose application that runs: its old containers are stopped and removed before the new ones start",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"whoami-app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"traefik/whoami:v1.10\"}\n"
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.args",
+      "about": "build-time variables: ARG lines added to a service Dockerfile, an inline Dockerfile skipped, env files of the repository",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.build-fails",
+      "about": "the build of a service fails: the deployment fails with the error of docker compose",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        },
+        {
+          "match": "build --pull",
+          "errorOutput": "failed to solve: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.missing",
+      "about": "the Compose file is not in the repository",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "errorOutput": "No such file\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.unsafe",
+      "about": "a Compose file that Coolify refuses to load: a service name with a shell metacharacter",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  \"web;id\":\n    image: nginx\n"
+        }
+      ]
+    },
+    {
+      "id": "dockercompose.no-repository",
+      "about": "the server cannot read the repository",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "git ls-remote -- 'https",
+          "errorOutput": "remote: Repository not found.\nfatal: repository 'https://github.com/coollabsio/coolify-examples/' not found\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ]
     }
   ],
   "functions": [

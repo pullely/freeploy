@@ -7,7 +7,7 @@
 // order, and leave the same log and the same statuses. Nothing is deployed anywhere: until the SSH executor is
 // deployed (WAITING.md W3) this replay and the PHP goldens are the only proof the engine has.
 import { goldenRun, runCases, type GoldenLog, type GoldenRun, type RunCase } from "./deployment-goldens";
-import { compactLogs, contextOf, depsOf, newWorld, replayExecutor, type World } from "./deployment-fixtures";
+import { compactLogs, contextOf, depsOf, newWorld, replayExecutor, withoutFingerprint, type World } from "./deployment-fixtures";
 import { DEPLOYMENT_STEPS, initialState, runDeployment, runStep, thrownText, type DeploymentEffect, type EngineState } from "@deploy-core-worker/deployments/engine";
 import { buildSecretsHashKey, hmacSha256Hex } from "@deploy-core-worker/deployments/build";
 
@@ -70,7 +70,8 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
     // Every process Coolify started, and no other: the executor refuses a different one on the way.
     expect(world.mismatch).toBeNull();
     expect(world.processes.map((p) => p.script)).toEqual(golden.processes.map((p) => p.script));
-    expect(world.processes.map((p) => p.input ?? null)).toEqual(golden.processes.map((p) => p.input ?? null));
+    // A Docker Compose file's build fingerprint is Freeploy's own (DP-136): its value is left out.
+    expect(world.processes.map((p) => withoutFingerprint(p.input ?? null))).toEqual(golden.processes.map((p) => withoutFingerprint(p.input ?? null)));
     // The log, entry by entry.
     expect(compactLogs(world.deployment.logs)).toEqual(expectedLogs(golden.deployment!.logs ?? []));
     // The deployment row.
@@ -92,9 +93,15 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
       custom_healthcheck_found: golden.build.custom_healthcheck_found,
     });
     expect(world.build.gitSshKnownHosts).toBe(golden.build.git_ssh_known_hosts);
-    // Each variable the job created; its preview copy is the model's created hook, which the SQL store repeats.
-    expect(world.build.createdVariables).toEqual(golden.build.createdVariables.filter((variable) => !variable.is_preview));
-    expect(golden.build.createdVariables.filter((variable) => variable.is_preview)).toEqual(world.build.createdVariables.map((variable) => ({ ...variable, is_preview: true })));
+    if (world.compose) {
+      // DP-136: the variables the Compose parser created, production and preview, in the order Coolify created them.
+      const made = world.compose.rows().environmentVariables.slice(run.variables.length * 2);
+      expect(made.map((variable) => ({ key: variable.key, value: variable.value, is_preview: variable.is_preview }))).toEqual(golden.build.createdVariables);
+    } else {
+      // Each variable the job created; its preview copy is the model's created hook, which the SQL store repeats.
+      expect(world.build.createdVariables).toEqual(golden.build.createdVariables.filter((variable) => !variable.is_preview));
+      expect(golden.build.createdVariables.filter((variable) => variable.is_preview)).toEqual(world.build.createdVariables.map((variable) => ({ ...variable, is_preview: true })));
+    }
     // Sleeps, notifications, the jobs it hands on, and how the job ends.
     expect(world.sleeps).toEqual(golden.sleeps);
     expect(notifications(world.effects)).toEqual(golden.notifications);
@@ -127,7 +134,7 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
 
 describe("a build, one step at a time", () => {
   // DP-72: the private repositories (ghapp, deploykey) too.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey"].includes(packOf(run)));
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
@@ -144,7 +151,7 @@ describe("a build, one step at a time", () => {
       if (state.wait) world.sleeps.push(...(state.wait.ticks ? Array<number>(state.wait.seconds).fill(1) : [state.wait.seconds]));
     }
     expect(world.mismatch).toBeNull();
-    expect(world.processes).toEqual(golden.processes.map((p) => ({ script: p.script, ...(p.input === undefined ? {} : { input: p.input }) })));
+    expect(world.processes.map((p) => ({ ...p, ...(p.input === undefined ? {} : { input: withoutFingerprint(p.input) }) }))).toEqual(golden.processes.map((p) => ({ script: p.script, ...(p.input === undefined ? {} : { input: withoutFingerprint(p.input) }) })));
     expect(compactLogs(world.deployment.logs)).toEqual(expectedLogs(golden.deployment!.logs ?? []));
     expect(world.sleeps).toEqual(golden.sleeps);
     expect(world.deployment.status).toBe(golden.deployment!.status);
@@ -315,18 +322,20 @@ describe("the engine, where no golden run reaches", () => {
   });
 
   it.each([
-    ["a Docker Compose application", (run: RunCase) => void (run.application.build_pack = "dockercompose"), "Deploying a Docker Compose application is not available yet."],
-    ["another build pack", (run: RunCase) => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet."],
-    ["a non-root server", (run: RunCase) => void (run.server.user = "deploy"), "Deploying to a server with a non-root user (deploy) is not available yet."],
-    ["a file storage with content", (run: RunCase) => void run.fileStorages.push({ fs_path: "/data/x/app.conf", mount_path: "/etc/app.conf", content: "a=b" }), "Deploying an application with file storages is not available yet: their content is not written to the server."],
-  ])("refuses %s before anything runs on the server", async (_what, change, message) => {
+    // DP-136: a Docker Compose application from a public repository is deployed (the dockercompose.* golden runs). Its
+    // failed() leaves the containers to Compose: nothing runs at all.
+    ["a Docker Compose application from a private repository", (run: RunCase): void => void (run.application.build_pack = "dockercompose"), "Deploying a Docker Compose application from a private repository is not available yet: only public repositories can be deployed.", 0],
+    ["another build pack", (run: RunCase): void => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet.", 1],
+    ["a non-root server", (run: RunCase): void => void (run.server.user = "deploy"), "Deploying to a server with a non-root user (deploy) is not available yet.", 1],
+    ["a file storage with content", (run: RunCase): void => void run.fileStorages.push({ fs_path: "/data/x/app.conf", mount_path: "/etc/app.conf", content: "a=b" }), "Deploying an application with file storages is not available yet: their content is not written to the server.", 1],
+  ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);
     const world = newWorld(run);
     // failed() removes the container the deployment would have started; nothing else runs.
     const removal = goldenRun("run.server-not-functional").processes;
     const state = await runDeployment(depsOf(world, replayExecutor(world, removal)), contextOf(run));
-    expect(world.processes).toHaveLength(1);
+    expect(world.processes).toHaveLength(processes);
     expect(world.deployment.status).toBe("failed");
     expect(thrownText(state)).toBe(`App\\Exceptions\\DeploymentException: ${message}`);
     expect(compactLogs(world.deployment.logs).map((e) => e.output)).toContain(`Deployment failed: ${message}`);

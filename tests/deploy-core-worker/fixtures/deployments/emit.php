@@ -146,6 +146,17 @@ function run(array $case): array
     Carbon::setTestNow(Carbon::parse(NOW, 'UTC'));
     // The batch number of a log entry counts execute_remote_command() calls of the worker process: from zero here.
     ApplicationDeploymentJob::$batch_counter = 0;
+    // DP-136: a Compose run reads its file in a folder named by new_public_id() (Str::random): counted, so the file is the same every time.
+    if (str_starts_with($case['id'], 'dockercompose.')) {
+        $randomCount = 0;
+        Illuminate\Support\Str::createRandomStringsUsing(function (int $length) use (&$randomCount): string {
+            $randomCount++;
+
+            return substr('rnd'.str_pad((string) $randomCount, 40, '0', STR_PAD_LEFT), -$length);
+        });
+    } else {
+        Illuminate\Support\Str::createRandomStringsNormally();
+    }
     Queue::fake()->except([ApplicationDeploymentJob::class]);
     Notification::fake();
     Sleep::fake();
