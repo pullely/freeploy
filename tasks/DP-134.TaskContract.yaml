@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-134
+  title: "Stop, restart and delete an application that runs, and its status from its containers"
+spec:
+  goal: With env.SSH_SESSION and env.DEPLOYMENT_WORKFLOW bound (stage), an application that runs is stopped from the console's Heading (POST …/applications/{uuid}/stop, docker_cleanup) and the API's POST /api/v1/applications/{uuid}/stop as Coolify's StopApplication — queued ("Application stopping request queued.") and run as an application job of the deployment Workflow (deployments/application-jobs.ts, applications/stop.ts) that stops each of its containers within its stop grace period and removes it, then sets the application exited with container_present false and its restart counters reset; restart stays the deployment Workflow's restart_only deployment (DP-131); the Heading's status check (POST …/applications/{uuid}/check-status) reads the application's containers over SSH and sets its status as ContainerStatusAggregator does; and deleting an application with something on its server (the Danger Zone, DELETE /api/v1/applications/{uuid}) soft-deletes it and runs DeleteResourceJob — its active deployments cancelled, StopApplication with the previews' containers, its configuration directory, its unshared volumes and its network removed per Danger's options — then removes its rows. Without the bindings (prod) every one of them answers 501 as before.
+  affects:
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/applications/stop.ts
+    - apps/deploy-core-worker/src/applications/danger.ts
+    - apps/deploy-core-worker/src/applications/resources.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/handlers/application-resources.ts
+    - apps/deploy-core-worker/src/api-v1/applications.ts
+    - packages/db/src/deploy/application-delete.ts
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/application-stop.test.ts
+    - tests/db/src/deploy-deployments.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/application-stop.test.ts passes — StopApplication's commands as Coolify runs them (docker ps by owner, each container once, the pull request filter, docker stop with the grace period and the Docker version's flag, docker rm -f, a Compose application's networks, Swarm's stack rm, a server that is not functional, a container that fails); on the API fixture's rows, the API's and the console's stop queue the Workflow's application job, whose step stops the containers and leaves the application exited, a failing stop leaves its status; the API's restart queues a restart_only deployment; the status check sets the status from the containers; the Danger Zone's and the API's delete soft-delete, cancel the active deployment with Coolify's log line, clean the server and remove the rows also when the server cannot be reached
+    - tests/db/src/deploy-deployments.test.ts passes — the stop's update with container_present, the cancelled deployments, the volumes to delete, the soft delete and the trashed read, each confined to its org; the same SQL run against a real Postgres with the migrations applied
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, a deployed application is stopped from the console and from the API (its container gone, its status exited), restarted (its deployment finished and its domain answering again), and deleted (its container, directory and network gone from the server, the application gone from its environment); prod still answers the 501s
+  gates: []

@@ -9,9 +9,12 @@
 // queues DeleteResourceJob, which stops and removes the containers, deletes
 // the configuration files, the volumes and the networks on the server, and
 // only then removes the rows. Here, an application nothing was ever deployed
-// of has nothing on any server: its rows are removed at once. Any other
-// application answers 501 until the SSH executor exists — removing only its
-// rows would leave its containers running with nothing managing them.
+// of has nothing on any server: its rows are removed at once. Any other is
+// soft-deleted and handed to DeleteResourceJob (DP-134: an instance of the
+// deployment Workflow, deployments/application-jobs.ts) where the SSH executor
+// and that Workflow are bound (`queueDelete`); without them it answers 501 —
+// removing only its rows would leave its containers running with nothing
+// managing them.
 import { SettingsError } from "./settings.js";
 import { applicationResource, loadApplication, needsExecutor, type ApplicationResourcesContext, type ResourceFrame, type ResourcesContext } from "./resources.js";
 
@@ -73,7 +76,12 @@ export interface ApplicationDeleted {
 export async function deleteApplicationNow(ctx: ApplicationResourcesContext, uuid: string, options: DeleteOptions): Promise<ApplicationDeleted | null> {
   const l = await loadApplication(ctx, uuid, true);
   if (!l) return null;
-  if (!(await applicationResource(ctx, l).nothingOnServer())) throw new SettingsError(DANGER_MESSAGES.deleteUnavailable, 501);
-  await ctx.store.deleteApplication(l.row.id);
+  if (await applicationResource(ctx, l).nothingOnServer()) {
+    await ctx.store.deleteApplication(l.row.id);
+  } else {
+    if (!ctx.queueDelete) throw new SettingsError(DANGER_MESSAGES.deleteUnavailable, 501);
+    // $this->resource->delete(); DeleteResourceJob::dispatch(...)
+    await ctx.queueDelete({ id: l.row.id, uuid }, options);
+  }
   return { deleted: true, projectUuid: l.application.project.uuid, environmentUuid: l.application.environment.uuid, options };
 }

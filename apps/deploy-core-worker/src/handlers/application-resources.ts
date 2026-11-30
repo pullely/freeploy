@@ -76,6 +76,7 @@ import {
   replicateEnvironmentVariable,
   applicationHasDeployments,
   deleteApplication,
+  softDeleteApplication,
   APPLICATION_MORPH_CLASS,
 } from "@saas/db/deploy";
 import { errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
@@ -87,7 +88,8 @@ import { applicationResources, rowId, type ApplicationResourcesContext, type App
 import { addStorage, deleteFile, deleteVolume, showStorages, updateFile, updateVolume } from "../applications/storages.js";
 import { addTag, addTags, removeTag, showTags } from "../applications/tags.js";
 import { cloneApplicationTo, moveApplicationTo, showResourceOperations } from "../applications/resource-operations.js";
-import { deleteApplicationNow, deleteOptions, showDanger } from "../applications/danger.js";
+import { deleteApplicationNow, deleteOptions, showDanger, type DeleteOptions } from "../applications/danger.js";
+import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -152,7 +154,7 @@ function sqlStore(tx: SqlExecutor, orgId: string): ApplicationResourcesStore {
 }
 
 /** One org's application resources context over a transaction confined to that org (also /api/v1's, DP-71). */
-export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined): ApplicationResourcesContext {
+export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined, jobs?: Pick<Env, "SSH_SESSION" | "DEPLOYMENT_WORKFLOW">): ApplicationResourcesContext {
   return {
     store: sqlStore(tx, orgId),
     // The value is bound to "local_file_volumes.content".
@@ -160,13 +162,23 @@ export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secr
     generateLabels: async (uuid) => {
       await resetDefaultLabels(labelSqlContext(tx, orgId, secret), uuid);
     },
+    // DP-134: Danger::delete()'s soft delete and DeleteResourceJob, where the SSH executor and the Workflow are bound.
+    ...(jobs && canRunApplicationJobs(jobs)
+      ? {
+          queueDelete: async (application: { id: string | number; uuid: string }, options: DeleteOptions) => {
+            await softDeleteApplication(tx, application.id);
+            const onServer = { delete_volumes: options.delete_volumes, delete_connected_networks: options.delete_connected_networks, delete_configurations: options.delete_configurations, docker_cleanup: options.docker_cleanup };
+            await dispatchApplicationJob(jobs, application.uuid, { orgId, job: "delete", applicationId: String(application.id), dockerCleanup: options.docker_cleanup, delete: onServer });
+          },
+        }
+      : {}),
   };
 }
 
 export const runApplicationResourcesInOrg: ApplicationResourcesRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn(applicationResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY)));
+    return await withOrg(db, orgId, (tx) => fn(applicationResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env)));
   } finally {
     await db.dispose();
   }

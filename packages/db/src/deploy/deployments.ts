@@ -744,10 +744,13 @@ export async function findDeploymentApplicationByUuid(tx: SqlExecutor, uuid: str
   return r.rows[0] ?? null;
 }
 
-/** Application::find($deployment->application_id): the application a job deploys. */
-export async function findDeploymentApplicationById(tx: SqlExecutor, id: string | number): Promise<DeployDeploymentApplicationRow | null> {
+/**
+ * Application::find($deployment->application_id): the application a job deploys. `withTrashed`: also a
+ * soft-deleted one, as DeleteResourceJob holds the model it was given (DP-134).
+ */
+export async function findDeploymentApplicationById(tx: SqlExecutor, id: string | number, withTrashed = false): Promise<DeployDeploymentApplicationRow | null> {
   if (!/^\d+$/.test(String(id))) return null;
-  const r = await tx.execute<DeployDeploymentApplicationRow>(`${SELECT_DEPLOYMENT_APPLICATION} WHERE a.id = $1 AND a.deleted_at IS NULL`, [id]);
+  const r = await tx.execute<DeployDeploymentApplicationRow>(`${SELECT_DEPLOYMENT_APPLICATION} WHERE a.id = $1${withTrashed ? "" : " AND a.deleted_at IS NULL"}`, [id]);
   return r.rows[0] ?? null;
 }
 
@@ -796,11 +799,13 @@ export interface ApplicationDeploymentState {
   last_restart_at?: null;
   last_restart_type?: null;
   restart_limit_reached?: boolean;
+  /** StopApplication: whether the stopped containers were kept (DP-134). */
+  container_present?: boolean;
 }
 
 /** $application->update([...]); a changed status also stamps last_online_at, as the saving hook does. */
 export async function updateApplicationDeploymentState(tx: SqlExecutor, id: string | number, changes: ApplicationDeploymentState): Promise<boolean> {
-  const columns = (["status", "restart_count", "last_restart_at", "last_restart_type", "restart_limit_reached"] as const).filter((c) => changes[c] !== undefined);
+  const columns = (["status", "restart_count", "last_restart_at", "last_restart_type", "restart_limit_reached", "container_present"] as const).filter((c) => changes[c] !== undefined);
   if (columns.length === 0) return true;
   // The status is named twice in the statement, so its parameter is typed.
   const sets = columns.map((c, i) => `"${c}" = $${i + 2}${c === "status" ? "::varchar" : ""}`);

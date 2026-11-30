@@ -101,6 +101,12 @@ export interface ApplicationResourcesContext {
    * clone whose domain was generated again.
    */
   generateLabels?: (uuid: string) => Promise<void>;
+  /**
+   * Danger::delete() for an application with something on its server (DP-134): the soft delete and
+   * DeleteResourceJob::dispatch() with Danger's options. Only where the SSH executor and the deployment Workflow
+   * are bound.
+   */
+  queueDelete?: (application: { id: Id; uuid: string }, options: import("./danger.js").DeleteOptions) => Promise<void>;
 }
 
 export interface LoadedApplication {
