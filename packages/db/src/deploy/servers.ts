@@ -1,7 +1,7 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Models/Server.php (booted hooks, ownedByCurrentTeam,
 // sshEndpointInUse, buildServers), app/Models/ServerSetting.php (forgetSshHostKey) and
-// app/Livewire/Server/{Index,Show,Delete,PrivateKey/Show}.php and New/ByIp.php, and app/Models/Team.php
-// (usesSwarm) (Apache-2.0), modified.
+// app/Livewire/Server/{Index,Show,Delete,PrivateKey/Show}.php and New/ByIp.php, app/Models/Team.php
+// (usesSwarm), and app/Helpers/SshMultiplexingHelper.php (learnHostKey's pin) (Apache-2.0), modified.
 //
 // deploy.servers and deploy.server_settings queries. Every function takes the
 // transaction of withOrg(): row-level security confines each query to that
@@ -288,4 +288,118 @@ export interface DeployServerPrivateKeyRow extends SqlRow {
 export async function listServerPrivateKeys(tx: SqlExecutor): Promise<DeployServerPrivateKeyRow[]> {
   const r = await tx.execute<DeployServerPrivateKeyRow>(`SELECT id, uuid, name, description, is_git_related, private_key FROM deploy.private_keys ORDER BY id`);
   return r.rows;
+}
+
+/** What a connection check and a validation read of a server (DP-126): its address, key, settings and host keys. */
+export interface DeployServerSshStateRow extends SqlRow {
+  id: string | number;
+  uuid: string;
+  name: string;
+  ip: string;
+  port: number;
+  user: string;
+  /** The server's private key, encrypted ("private_keys.private_key"); null when the key is gone. */
+  private_key: string | null;
+  proxy: unknown;
+  server_metadata: unknown;
+  is_reachable: boolean | null;
+  is_usable: boolean | null;
+  force_disabled: boolean | null;
+  is_swarm_manager: boolean | null;
+  is_swarm_worker: boolean | null;
+  is_build_server: boolean | null;
+  server_role: string | null;
+  ssh_host_key: string | null;
+  ssh_host_key_pending: string | null;
+  is_ssh_host_key_check_disabled: boolean | null;
+  is_ssh_host_key_check_enforced: boolean | null;
+  docker_version: string | null;
+}
+
+/** Server::find($id) with its settings, as validateConnection() and the validation steps read them. */
+export async function findServerSshState(tx: SqlExecutor, serverId: string | number): Promise<DeployServerSshStateRow | null> {
+  const r = await tx.execute<DeployServerSshStateRow>(
+    `SELECT s.id, s.uuid, s.name, s.ip, s.port, s."user", k.private_key, s.proxy, s.server_metadata,
+            ss.is_reachable, ss.is_usable, ss.force_disabled, ss.is_swarm_manager, ss.is_swarm_worker, ss.is_build_server, ss.server_role,
+            ss.ssh_host_key, ss.ssh_host_key_pending, ss.is_ssh_host_key_check_disabled, ss.is_ssh_host_key_check_enforced, ss.docker_version
+       FROM deploy.servers s
+       LEFT JOIN deploy.private_keys k ON k.id = s.private_key_id
+       LEFT JOIN deploy.server_settings ss ON ss.server_id = s.id
+      WHERE s.id = $1 AND s.deleted_at IS NULL`,
+    [serverId],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** The settings a connection check and a validation save ($this->settings->… = …; save()). */
+export interface ServerSshSettingsChanges {
+  is_reachable?: boolean;
+  is_usable?: boolean;
+  force_disabled?: boolean;
+  /** rememberDockerVersion(): the version, and docker_version_checked_at now. */
+  docker_version?: string | null;
+  /** rememberComposeVersion(): the version, and compose_version_checked_at now. */
+  compose_version?: string | null;
+}
+
+export async function updateServerSshSettings(tx: SqlExecutor, serverId: string | number, changes: ServerSshSettingsChanges): Promise<void> {
+  const sets: string[] = [];
+  const params: unknown[] = [serverId];
+  for (const column of ["is_reachable", "is_usable", "force_disabled", "docker_version", "compose_version"] as const) {
+    if (!(column in changes)) continue;
+    params.push(changes[column] ?? null);
+    sets.push(`${column} = $${params.length}`);
+    if (column === "docker_version" || column === "compose_version") sets.push(`${column}_checked_at = ${NOW}`);
+  }
+  if (!sets.length) return;
+  await tx.execute(`UPDATE deploy.server_settings SET ${sets.join(", ")}, updated_at = ${NOW} WHERE server_id = $1`, params);
+}
+
+/**
+ * SshMultiplexingHelper::learnHostKey()'s pin: the key the server sent, trusted on first use. Only a server
+ * without a pinned key is written (whereNull('ssh_host_key')); false when another request pinned one first.
+ */
+export async function pinServerSshHostKey(tx: SqlExecutor, serverId: string | number, key: string, source: "tofu" | "upgrade"): Promise<boolean> {
+  const r = await tx.execute(
+    `UPDATE deploy.server_settings SET ssh_host_key = $2, ssh_host_key_source = $3, ssh_host_key_trusted_at = ${NOW}, ssh_host_key_pending = NULL, updated_at = ${NOW}
+      WHERE server_id = $1 AND ssh_host_key IS NULL RETURNING id`,
+    [serverId, key, source],
+  );
+  return r.rows.length > 0;
+}
+
+/** Server::recordHostKeyMismatch(): the key the server sends now, saved as pending for an admin to compare and trust. */
+export async function setServerSshHostKeyPending(tx: SqlExecutor, serverId: string | number, key: string): Promise<void> {
+  await tx.execute(`UPDATE deploy.server_settings SET ssh_host_key_pending = $2, updated_at = ${NOW} WHERE server_id = $1`, [serverId, key]);
+}
+
+/** $server->update(['validation_logs' => …, 'is_validating' => …]): the columns given. */
+export async function updateServerValidation(tx: SqlExecutor, serverId: string | number, changes: { validation_logs?: string | null; is_validating?: boolean }): Promise<void> {
+  const sets: string[] = [];
+  const params: unknown[] = [serverId];
+  for (const column of ["validation_logs", "is_validating"] as const) {
+    if (!(column in changes)) continue;
+    params.push(changes[column] ?? null);
+    sets.push(`${column} = $${params.length}`);
+  }
+  if (!sets.length) return;
+  await tx.execute(`UPDATE deploy.servers SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = $1`, params);
+}
+
+/**
+ * gatherServerMetadata()'s save: the details merged into the saved server_metadata (which also holds the transfer
+ * and migration state), the row locked for the merge.
+ */
+export async function mergeServerMetadata(tx: SqlExecutor, serverId: string | number, metadata: Record<string, unknown>): Promise<void> {
+  const r = await tx.execute<{ server_metadata: unknown }>(`SELECT server_metadata FROM deploy.servers WHERE id = $1 FOR UPDATE`, [serverId]);
+  let saved: unknown = r.rows[0]?.server_metadata ?? null;
+  if (typeof saved === "string") {
+    try {
+      saved = JSON.parse(saved) as unknown;
+    } catch {
+      saved = null;
+    }
+  }
+  const base = saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {};
+  await tx.execute(`UPDATE deploy.servers SET server_metadata = $2::json, updated_at = ${NOW} WHERE id = $1`, [serverId, JSON.stringify({ ...base, ...metadata })]);
 }

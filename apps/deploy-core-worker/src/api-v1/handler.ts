@@ -87,6 +87,7 @@ import { fingerprintSha256, formatPrivateKey, publicKeyOpenSSH, validationError 
 import { generateRandomName, newPublicId } from "../helpers/names.js";
 import { isTransferredAway, effectiveServerRole } from "../servers/service.js";
 import { SERVER_SERVICE_MESSAGES } from "../servers/service.js";
+import { validateServerInOrg } from "../servers/connection-sql.js";
 import {
   booleanRule,
   descriptionRules,
@@ -720,8 +721,15 @@ export async function handleApiV1(request: Request, env: Env, requestId: string,
     if (requestBoolean(body.all, "install") && !abilities.includes("root") && !abilities.includes("deploy")) {
       return message("Missing required permissions: deploy. Installing the server runs commands on it and starts the proxy, so it needs a token with the deploy permission.", 403);
     }
-    // ValidateServer / ValidateAndInstallServerJob run over SSH: Freeploy's convention, 501 until the executor exists.
-    return message(SERVER_SERVICE_MESSAGES.validateUnavailable, 501);
+    // ValidateServer / ValidateAndInstallServerJob run over SSH: Freeploy's convention, 501 without the executor.
+    if (!env.SSH_SESSION) return message(SERVER_SERVICE_MESSAGES.validateUnavailable, 501);
+    // DP-126: they run now (Coolify queues them); the outcome is the server's validation_logs. Where the job would
+    // install the prerequisites or Docker, which is not ported, the answer says so.
+    const install = requestBoolean(body.all, "install");
+    const serverId = rowValue(found.row, "id") as string | number;
+    const outcome = await (r.sql ?? runSql)(env, orgId, (tx) => validateServerInOrg(tx, orgId, env, serverId, install ? "job" : "action", install));
+    if (outcome && !outcome.ok && outcome.status === 501) return message(outcome.error, 501);
+    return message(install ? "Validation and installation started." : "Validation started.", 201);
   }
 }
 

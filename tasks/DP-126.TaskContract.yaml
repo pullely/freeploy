@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-126
+  title: "Check connection, Validate server and Refresh server details over the SSH executor, when deploy-core-worker has the SSH_SESSION binding"
+spec:
+  goal: With env.SSH_SESSION bound (stage), deploy-core-worker runs Coolify's server connection check and validation over apps/ssh-executor instead of answering 501. Check connection (PrivateKey/Show::checkConnection → Server::validateConnection) runs `ls /` once, pins the host key on first use (tofu, or upgrade for a usable server; none when checking is off), records a changed key as pending (recordHostKeyMismatch), sets settings.is_reachable and applies the re-enable / force-disable logic. Validate server (Show::validateServer → ValidateAndInstall; the API's ValidateServer and ValidateAndInstallServerJob) runs the connection, validateOS, the prerequisites, validateDockerEngine / validateDockerCompose, validateDockerEngineVersion (or validateDockerSwarm), remembers the Docker and Compose versions, sets is_usable, saves Coolify's messages in validation_logs and collects the server details (gatherServerMetadata). Refresh server details (Show::refreshServerMetadata) runs gatherServerMetadata. Changing a server's private key checks the connection with the new key and brings the old key back when it fails. instant_validate on POST /api/v1/servers and PATCH /api/v1/servers/{uuid}, and POST /api/v1/servers/{uuid}/validate, run the validation and answer Coolify's 201. Installing the prerequisites or Docker and starting the proxy are not ported; the install step answers 501 with its own message. Without the binding (prod) every route answers the 501 it answered before.
+  affects:
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/api-v1/handler.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - apps/deploy-core-worker/src/api-v1/servers-update.ts
+    - packages/db/src/deploy/servers.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-web/src/pages/ServerShow.tsx
+    - apps/deploy-web/src/pages/ServerPrivateKey.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - tests/deploy-core-worker/src/server-connection.test.ts passes against the API fixture's rows (PGlite at the head schema) with a fake ExecutorFetch behind a fake SSH_SESSION binding, covering a reachable and an unreachable server, a host key pinned on first use, a changed host key saved as pending, an unsupported OS, missing prerequisites, Docker missing, Docker too old, a validation that sets is_reachable and is_usable, a refused new private key rolled back, and the API's validate and instant_validate
+    - the same suite and tests/deploy-core-worker/src/servers.test.ts show every existing 501 unchanged without SSH_SESSION
+    - pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web, and tools/parity/inventory.ts --check reports no drift
+    - after the merge deploys stage, Check connection and Validate server on a reachable test server answer "Server is reachable." and "Server validated.", and prod still answers the 501s
+  gates: []

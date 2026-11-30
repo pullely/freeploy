@@ -74,3 +74,20 @@ export function sentinelBadge(status: SentinelStatus): { label: string; type: "n
   if (status === "in_sync") return { label: "In sync", type: "success" };
   return { label: "Out of sync", type: "warning" };
 }
+
+/**
+ * A message of the validation or the connection check as a toast's plain text (DP-126): Coolify's copy carries HTML
+ * (<br>, a documentation link, escaped server output), which a toast shows as text.
+ */
+export function plainMessage(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}

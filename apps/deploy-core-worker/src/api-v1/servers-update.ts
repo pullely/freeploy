@@ -14,8 +14,9 @@
 // changeProxy()'s columns.
 //
 // Where Coolify then runs work on the server Freeploy answers 501 in Coolify's envelope after Coolify's checks and before
-// anything is stored: instant_validate (ValidateServer, queued; Coolify saves and answers 201), and a proxy type change that
-// starts the new proxy (proxySet(): a functional server) or restarts Sentinel for traffic analytics.
+// anything is stored: a proxy type change that starts the new proxy (proxySet(): a functional server) or restarts Sentinel
+// for traffic analytics, and instant_validate (ValidateServer, queued; Coolify saves and answers 201) without the SSH
+// executor. With it (env.SSH_SESSION, DP-126), ValidateServer runs after the save, before the answer.
 //
 // Not ported: Server::throttleValidation() (Coolify Cloud's limit on validations; no validation runs here), the audit log
 // line (`api.server.updated`).
@@ -27,6 +28,7 @@ import { SERVER_USERNAME_PATTERN, timezones } from "../servers/validation.js";
 import { validateCronExpressionStrict } from "../helpers/cron.js";
 import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
 import { rowValue } from "./models.js";
+import { validateServerInOrg } from "../servers/connection-sql.js";
 import { addError, descriptionRules, extraFields, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
 import { legacyRoleConflict, notRegex, primaryResources, PROXY_TYPES, SERVER_NAME_CONTROL_CHARACTERS, SERVER_ROLES } from "./servers.js";
@@ -236,7 +238,8 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
     if (proxyTypeChanged && !hasDeployAbility(c)) return message(SERVER_UPDATE_MESSAGES.proxyTypeNeedsDeploy, 403);
 
     // What Coolify runs on the server after saving: refused before anything is stored.
-    if (truthy(all.instant_validate)) return unavailable(SERVER_UPDATE_MESSAGES.validateUnavailable);
+    const validateNow = truthy(all.instant_validate);
+    if (validateNow && !c.env.SSH_SESSION) return unavailable(SERVER_UPDATE_MESSAGES.validateUnavailable);
     if (proxyTypeChanged) {
       const buildAfter = role === null ? isBuildServer(f) : role === "build";
       // proxySet(): a type that is not NONE, on a functional server that is not a Swarm worker or a build server.
@@ -275,6 +278,8 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
       Object.assign(proxy, { type: requestedProxy!.toUpperCase(), status: "exited", last_saved_proxy_configuration: null, last_saved_settings: null, last_applied_settings: null, certificates_restart_required: false });
       await tx.execute(`UPDATE deploy.servers SET proxy = $2::json, detected_traefik_version = NULL, traefik_outdated_info = NULL, updated_at = ${NOW} WHERE id = $1`, [serverId, JSON.stringify(proxy)]);
     }
+    // DP-126: ValidateServer runs now, on what was just saved (Coolify queues it); its outcome is the server's validation_logs.
+    if (validateNow) await validateServerInOrg(tx, c.orgId, c.env, serverId as string | number, "action", false);
     return coolifyJson(obj({ uuid: String(rowValue(server, "uuid")) }), 201);
   });
 }

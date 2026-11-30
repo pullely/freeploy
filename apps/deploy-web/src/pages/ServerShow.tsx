@@ -15,6 +15,7 @@ import { takeNotice } from "../lib/flash";
 import { Reicon } from "../components/Reicon";
 import { Button, DangerCallout, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { limit, SERVER_ROLE_OPTIONS, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
+import { plainMessage } from "../lib/server-pages";
 
 /** The fields the form saves (the unsaved bar's targets). */
 interface General {
@@ -123,9 +124,15 @@ function ServerShowContent() {
     setServer((s) => (s ? { ...s, serverRole: (r.data.serverRole as ServerInfo["serverRole"]) ?? s.serverRole } : s));
   }
 
+  /** ValidateAndInstall's chain, over the SSH executor (DP-126): its toasts, then the page again (validation logs, status). */
   async function validateServer() {
-    const r = await postJson(`${base}/validate`, {});
-    if (!r.ok) notify.error(summarize(r.error.messages));
+    const r = await postJson<{ message?: string; info?: string }>(`${base}/validate`, {});
+    if (!r.ok) notify.error(plainMessage(summarize(r.error.messages)));
+    else {
+      if (r.data.message) notify.success(r.data.message);
+      if (r.data.info) toast(r.data.info, { type: "info" });
+    }
+    if (r.ok || r.error.status !== 501) await load();
   }
 
   if (!server || !form) return null;

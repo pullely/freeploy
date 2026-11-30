@@ -4,9 +4,10 @@
 // created hook with its predefined shared variables, defaultStandaloneDockerAttributes)
 // (Apache-2.0), modified.
 //
-// What the server Livewire components do without SSH, as plain operations on
-// one org's servers. Everything that needs a connection to the server
-// (validation, connection checks, server details) answers "not available yet".
+// What the server Livewire components do, as plain operations on one org's
+// servers. What needs a connection to the server (validation, connection
+// checks, server details) runs in servers/connection.ts when the worker has
+// the SSH executor (DP-126), and answers "not available yet" without it.
 import type {
   DeployPrivateKeyWithSecretRow,
   DeployServerListRow,
@@ -22,6 +23,8 @@ import type { KeyCipher } from "../private-keys/service.js";
 import { PRIVATE_KEY_MESSAGES } from "../private-keys/service.js";
 import { normalizeServerIp } from "./ip.js";
 import { SERVER_MESSAGES, timezones, type CreateServerInput, type ServerRole, type UpdateServerInput } from "./validation.js";
+import { checkConnection, refreshMetadata, switchPrivateKey, validateServer as validateOverSsh } from "./connection.js";
+import type { ServerSshAccess } from "./connection-sql.js";
 
 export interface ServerStore {
   list(): Promise<DeployServerListRow[]>;
@@ -44,7 +47,15 @@ export interface ServerContext {
   cipher: KeyCipher;
   /** Encrypts the value column of shared variables ("shared_environment_variables.value"). */
   variables: KeyCipher;
+  /** What runs on a server (DP-126): only when the worker has the SSH executor (env.SSH_SESSION). */
+  ssh?: ServerSshAccess;
 }
+
+/**
+ * What a step on the server answers: Coolify's dispatch('success') (with an info toast), or its
+ * dispatch('error') as a ServerError. Returned, not thrown, so that what the step saved is kept.
+ */
+export type ServerSshAnswer = { message: string; info?: string | null } | ServerError;
 
 /**
  * The server-wide shared variables the created hook adds to every server.
@@ -327,34 +338,53 @@ export async function serverPrivateKeys(ctx: ServerContext, uuid: string): Promi
   return { server: serverShow(server), privateKeys: items };
 }
 
+/** A step's { ok, … } as a ServerSshAnswer. */
+const answerOf = (r: { ok: true; message: string; info?: string | null } | { ok: false; error: string; status?: number }): ServerSshAnswer =>
+  r.ok ? { message: r.message, info: r.info ?? null } : new ServerError(r.error, null, r.status ?? 422);
+
 /**
- * PrivateKey/Show::setPrivateKey(). Coolify then checks the connection with the
- * new key and rolls back when it fails; that check needs the SSH executor, so
- * the key is stored unchecked, as a new server's key is.
+ * PrivateKey/Show::setPrivateKey(). With the SSH executor, Coolify's check of the
+ * connection with the new key follows, and the old key comes back when it fails;
+ * without it the key is stored unchecked, as a new server's key is. Null when the
+ * server is not the org's.
  */
-export async function setServerPrivateKey(ctx: ServerContext, uuid: string, privateKeyUuid: unknown): Promise<boolean> {
+export async function setServerPrivateKey(ctx: ServerContext, uuid: string, privateKeyUuid: unknown): Promise<ServerSshAnswer | null> {
   const server = await ctx.store.findByUuid(uuid);
-  if (!server) return false;
+  if (!server) return null;
   const key = typeof privateKeyUuid === "string" && privateKeyUuid !== "" ? await ctx.store.findPrivateKey(privateKeyUuid) : null;
   if (!key) throw new ServerError(SERVER_SERVICE_MESSAGES.keyNotAllowed);
   if (isTransferredAway(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.keyOfTransferred);
-  return ctx.store.setPrivateKey(server.id, key.id);
+  const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
+  if (ssh) return answerOf(await switchPrivateKey(ssh, server.private_key_id, key.id));
+  if (!(await ctx.store.setPrivateKey(server.id, key.id))) return null;
+  return { message: SERVER_SERVICE_MESSAGES.keyUpdated };
 }
 
-/** Show::refreshServerMetadata(): without a validated connection there is nothing to fetch. */
-export async function refreshServerMetadata(ctx: ServerContext, uuid: string): Promise<boolean> {
+/**
+ * Show::refreshServerMetadata(): without a validated connection there is nothing
+ * to fetch; without the SSH executor, nothing fetches it.
+ */
+export async function refreshServerMetadata(ctx: ServerContext, uuid: string): Promise<ServerSshAnswer | null> {
   const server = await ctx.store.findByUuid(uuid);
-  if (!server) return false;
+  if (!server) return null;
   if (!isFunctional(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.validateFirst);
-  throw new ServerError(SERVER_SERVICE_MESSAGES.detailsUnavailable, null, 501);
+  const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
+  if (!ssh) throw new ServerError(SERVER_SERVICE_MESSAGES.detailsUnavailable, null, 501);
+  return answerOf(await refreshMetadata(ssh));
 }
 
-/** Show::validateServer() and PrivateKey/Show::checkConnection(): both need SSH. */
-export async function unavailableOnServer(ctx: ServerContext, uuid: string, action: "validate" | "check-connection"): Promise<boolean> {
+/**
+ * Show::validateServer() → ValidateAndInstall (`install`: the modal's, true unless
+ * the body says false), and PrivateKey/Show::checkConnection(). Without the SSH
+ * executor both answer 501. Null when the server is not the org's.
+ */
+export async function runOnServer(ctx: ServerContext, uuid: string, action: "validate" | "check-connection", install = true): Promise<ServerSshAnswer | null> {
   const server = await ctx.store.findByUuid(uuid);
-  if (!server) return false;
+  if (!server) return null;
   if (action === "validate" && isTransferredAway(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.cannotRevalidate);
-  throw new ServerError(action === "validate" ? SERVER_SERVICE_MESSAGES.validateUnavailable : SERVER_SERVICE_MESSAGES.checkConnectionUnavailable, null, 501);
+  const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
+  if (!ssh) throw new ServerError(action === "validate" ? SERVER_SERVICE_MESSAGES.validateUnavailable : SERVER_SERVICE_MESSAGES.checkConnectionUnavailable, null, 501);
+  return answerOf(action === "validate" ? await validateOverSsh(ssh, "page", install) : await checkConnection(ssh));
 }
 
 /**

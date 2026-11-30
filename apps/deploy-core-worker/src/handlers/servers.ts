@@ -14,11 +14,12 @@
 //   PATCH  /servers/{uuid}                   Show::submit { name, description, ip, user, port, connectionTimeout,
 //                                            serverTimezone, wildcardDomain, publicIpv4, publicIpv6 }
 //   PATCH  /servers/{uuid}/role              Show::requestServerRoleChange / confirmServerRoleChange { serverRole, confirmed }
-//   POST   /servers/{uuid}/validate          Show::validateServer — needs the ssh-executor, not available yet
+//   POST   /servers/{uuid}/validate          Show::validateServer → ValidateAndInstall { install } — over the ssh-executor
+//                                            (env.SSH_SESSION, DP-126); 501 without it
 //   POST   /servers/{uuid}/refresh-metadata  Show::refreshServerMetadata
 //   GET    /servers/{uuid}/private-key       PrivateKey/Show
 //   PATCH  /servers/{uuid}/private-key       PrivateKey/Show::setPrivateKey { private_key_uuid }
-//   POST   /servers/{uuid}/check-connection  PrivateKey/Show::checkConnection — not available yet
+//   POST   /servers/{uuid}/check-connection  PrivateKey/Show::checkConnection — over the ssh-executor; 501 without it
 //   …      /servers/{uuid}/cloud-provider-token[/validate]
 //                                            the Cloud Token page (DP-45): handleServerCloudToken in cloud-tokens.ts
 //   …      /servers/{uuid}/ca-certificate[/regenerate]
@@ -86,11 +87,13 @@ import {
   ServerError,
   setServerPrivateKey,
   showServer,
-  unavailableOnServer,
+  runOnServer,
   updateServer,
   type ServerContext,
+  type ServerSshAnswer,
   type ServerStore,
 } from "../servers/service.js";
+import { serverSshOf } from "../servers/connection-sql.js";
 
 const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -128,11 +131,13 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 }
 
 /** The server service's context over one org's transaction (also /api/v1's, DP-78). */
-export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY">): ServerContext {
+export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION">): ServerContext {
+  const ssh = serverSshOf(tx, orgId, env);
   return {
     store: sqlStore(tx, orgId),
     cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
     variables: columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, "shared_environment_variables.value"),
+    ...(ssh ? { ssh } : {}),
   };
 }
 
@@ -219,7 +224,7 @@ export async function handleServers(
     if (method === "GET") op = { write: false, run: async () => privateKeys(first!) };
     else if (method === "PATCH") op = { write: true, run: async () => setPrivateKey(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && (second === "validate" || second === "check-connection")) {
-    if (method === "POST") op = { write: true, run: async () => unavailable(first!, second) };
+    if (method === "POST") op = { write: true, run: async () => onServer(first!, second) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "refresh-metadata") {
     if (method === "POST") op = { write: true, run: async () => refresh(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "destinations") {
@@ -295,21 +300,26 @@ export async function handleServers(
     return successResponse({ ...data, canUpdate: canWrite }, requestId);
   }
 
+  /** A step on the server: its success toast, or its error (what it saved is kept: the answer is not thrown). */
+  function answered(answer: ServerSshAnswer | null): Response {
+    if (!answer) return notFound();
+    if (answer instanceof ServerError) return failure(answer, requestId);
+    return successResponse(answer.info ? { message: answer.message, info: answer.info } : { message: answer.message }, requestId);
+  }
+
   async function setPrivateKey(uuid: string): Promise<Response> {
     const body = await readJson(request);
-    const done = await runner(env, orgId, (c) => setServerPrivateKey(c, uuid, body.private_key_uuid));
-    if (!done) return notFound();
-    return successResponse({ message: SERVER_SERVICE_MESSAGES.keyUpdated }, requestId);
+    return answered(await runner(env, orgId, (c) => setServerPrivateKey(c, uuid, body.private_key_uuid)));
   }
 
   async function refresh(uuid: string): Promise<Response> {
-    const found = await runner(env, orgId, (c) => refreshServerMetadata(c, uuid));
-    return found ? successResponse({}, requestId) : notFound();
+    return answered(await runner(env, orgId, (c) => refreshServerMetadata(c, uuid)));
   }
 
-  async function unavailable(uuid: string, action: "validate" | "check-connection"): Promise<Response> {
-    const found = await runner(env, orgId, (c) => unavailableOnServer(c, uuid, action));
-    return found ? successResponse({}, requestId) : notFound();
+  async function onServer(uuid: string, action: "validate" | "check-connection"): Promise<Response> {
+    // validateServer($install = true): the modal installs unless asked not to.
+    const install = action === "validate" ? (await readJson(request)).install !== false : true;
+    return answered(await runner(env, orgId, (c) => runOnServer(c, uuid, action, install)));
   }
 
   async function settings(uuid: string, s: SettingsSection, action: string | null): Promise<Response> {
