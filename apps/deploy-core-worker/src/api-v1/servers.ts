@@ -13,7 +13,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { DATABASE_ENGINES, DATABASE_TABLES, otherBuildServerExists, trustServerSshHostKey, type ApiRow, type ApiTable } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { serverContext } from "../handlers/servers.js";
-import { validateServerInOrg } from "../servers/connection-sql.js";
+import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
 import { createServer, deleteServer, isTransferredAway, ServerError } from "../servers/service.js";
 import { normalizeServerIp, serverIpError } from "../servers/ip.js";
 import { SERVER_USERNAME_PATTERN } from "../servers/validation.js";
@@ -22,7 +22,7 @@ import { databaseStatus } from "../databases/service.js";
 import { generateRandomName } from "../helpers/names.js";
 import { applicationStatus } from "./applications.js";
 import { serviceStatusOf } from "./services.js";
-import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
+import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { rowValue, toModel } from "./models.js";
 import { addError, descriptionRules, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
@@ -364,6 +364,11 @@ async function createServerApi(c: ApiV1Context): Promise<CoolifyAnswer> {
     // ValidateServer::dispatch() runs over SSH: without the executor, refused before anything is stored.
     const validateNow = phpTruthy(all.instant_validate) && requestBool(all.instant_validate);
     if (validateNow && !c.env.SSH_SESSION) return unavailable(SERVERS_API_MESSAGES.validateUnavailable);
+    // Server::throttleValidation($teamId, $request->ip) before the server is created (DP-127).
+    if (validateNow) {
+      const retryAfter = await throttleValidationInOrg(tx, c.env, String(all.ip));
+      if (retryAfter !== null) return throttledAnswer(retryAfter);
+    }
     try {
       const server = await createServer(ctx, {
         privateKeyUuid: String(all.private_key_uuid),

@@ -25,6 +25,8 @@ import { normalizeServerIp } from "./ip.js";
 import { SERVER_MESSAGES, timezones, type CreateServerInput, type ServerRole, type UpdateServerInput } from "./validation.js";
 import { checkConnection, refreshMetadata, switchPrivateKey, validateServer as validateOverSsh } from "./connection.js";
 import type { ServerSshAccess } from "./connection-sql.js";
+import type { ServerSsh } from "./connection.js";
+import { ValidationThrottled } from "./validation-limit.js";
 
 export interface ServerStore {
   list(): Promise<DeployServerListRow[]>;
@@ -343,6 +345,20 @@ const answerOf = (r: { ok: true; message: string; info?: string | null } | { ok:
   r.ok ? { message: r.message, info: r.info ?? null } : new ServerError(r.error, null, r.status ?? 422);
 
 /**
+ * Server::throttleValidation($team_id, $ip) before a step that connects (DP-127): the 429 with Coolify's message when
+ * a limit is reached (handleError() shows it), else null and one attempt counted.
+ */
+async function throttled(ssh: ServerSsh, ip: string): Promise<ServerError | null> {
+  try {
+    await ssh.limiter?.throttle(ip);
+    return null;
+  } catch (e) {
+    if (e instanceof ValidationThrottled) return new ServerError(e.message, null, 429);
+    throw e;
+  }
+}
+
+/**
  * PrivateKey/Show::setPrivateKey(). With the SSH executor, Coolify's check of the
  * connection with the new key follows, and the old key comes back when it fails;
  * without it the key is stored unchecked, as a new server's key is. Null when the
@@ -355,7 +371,7 @@ export async function setServerPrivateKey(ctx: ServerContext, uuid: string, priv
   if (!key) throw new ServerError(SERVER_SERVICE_MESSAGES.keyNotAllowed);
   if (isTransferredAway(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.keyOfTransferred);
   const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
-  if (ssh) return answerOf(await switchPrivateKey(ssh, server.private_key_id, key.id));
+  if (ssh) return (await throttled(ssh, server.ip)) ?? answerOf(await switchPrivateKey(ssh, server.private_key_id, key.id));
   if (!(await ctx.store.setPrivateKey(server.id, key.id))) return null;
   return { message: SERVER_SERVICE_MESSAGES.keyUpdated };
 }
@@ -370,7 +386,7 @@ export async function refreshServerMetadata(ctx: ServerContext, uuid: string): P
   if (!isFunctional(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.validateFirst);
   const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
   if (!ssh) throw new ServerError(SERVER_SERVICE_MESSAGES.detailsUnavailable, null, 501);
-  return answerOf(await refreshMetadata(ssh));
+  return (await throttled(ssh, server.ip)) ?? answerOf(await refreshMetadata(ssh));
 }
 
 /**
@@ -384,7 +400,7 @@ export async function runOnServer(ctx: ServerContext, uuid: string, action: "val
   if (action === "validate" && isTransferredAway(server)) throw new ServerError(SERVER_SERVICE_MESSAGES.cannotRevalidate);
   const ssh = ctx.ssh ? await ctx.ssh(server.id) : null;
   if (!ssh) throw new ServerError(action === "validate" ? SERVER_SERVICE_MESSAGES.validateUnavailable : SERVER_SERVICE_MESSAGES.checkConnectionUnavailable, null, 501);
-  return answerOf(action === "validate" ? await validateOverSsh(ssh, "page", install) : await checkConnection(ssh));
+  return (await throttled(ssh, server.ip)) ?? answerOf(action === "validate" ? await validateOverSsh(ssh, "page", install) : await checkConnection(ssh));
 }
 
 /**

@@ -735,3 +735,5 @@ export * from "./image-scan-pages.js";
 // DP-116: the image scanning settings — the instance-wide policy (the nil UUID's row, migration 740), a team's row and
 // its team-wide ignores, the orgs that hold scans, a server's host scan.
 export * from "./image-scan-settings.js";
+// DP-127: the SSH validation rate limit's counters (migration 750).
+export * from "./server-validation-limits.js";

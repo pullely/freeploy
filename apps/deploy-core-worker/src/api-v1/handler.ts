@@ -87,7 +87,8 @@ import { fingerprintSha256, formatPrivateKey, publicKeyOpenSSH, validationError 
 import { generateRandomName, newPublicId } from "../helpers/names.js";
 import { isTransferredAway, effectiveServerRole } from "../servers/service.js";
 import { SERVER_SERVICE_MESSAGES } from "../servers/service.js";
-import { validateServerInOrg } from "../servers/connection-sql.js";
+import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
+import { throttledAnswer } from "./context.js";
 import {
   booleanRule,
   descriptionRules,
@@ -727,7 +728,12 @@ export async function handleApiV1(request: Request, env: Env, requestId: string,
     // install the prerequisites or Docker, which is not ported, the answer says so.
     const install = requestBoolean(body.all, "install");
     const serverId = rowValue(found.row, "id") as string | number;
-    const outcome = await (r.sql ?? runSql)(env, orgId, (tx) => validateServerInOrg(tx, orgId, env, serverId, install ? "job" : "action", install));
+    // Server::throttleValidation() first (DP-127): a limit reached answers 429, and nothing runs.
+    const outcome = await (r.sql ?? runSql)(env, orgId, async (tx) => {
+      const retryAfter = await throttleValidationInOrg(tx, env, rowValue(found.row, "ip") as string | null);
+      return retryAfter !== null ? { throttled: retryAfter } : validateServerInOrg(tx, orgId, env, serverId, install ? "job" : "action", install);
+    });
+    if (outcome && "throttled" in outcome) return throttledAnswer(outcome.throttled);
     if (outcome && !outcome.ok && outcome.status === 501) return message(outcome.error, 501);
     return message(install ? "Validation and installation started." : "Validation started.", 201);
   }

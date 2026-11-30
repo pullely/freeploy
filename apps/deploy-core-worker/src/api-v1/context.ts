@@ -8,6 +8,7 @@ import { POLICY_DENIALS, coolifyJson, obj, type CoolifyAnswer, type CoolifyTeamF
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import type { S3StorageNetwork } from "../s3-storages/service.js";
 import type { ProviderNetwork } from "./cloud-providers.js";
+import { validationThrottledMessage } from "../servers/validation-limit.js";
 
 /** Runs fn in one transaction confined to the org (withOrg); replaceable for tests. */
 export type SqlRunner = <T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>) => Promise<T>;
@@ -50,6 +51,12 @@ export function decryptColumn(tx: SqlExecutor, c: Pick<ApiV1Context, "orgId" | "
 }
 
 export const message = (text: string, status: number, extra: Record<string, PhpValue> = {}): CoolifyAnswer => coolifyJson(obj({ message: text, ...extra }), status);
+
+/**
+ * Server::throttleValidation()'s ThrottleRequestsException as Laravel renders it (DP-127): 429, its message and
+ * Retry-After.
+ */
+export const throttledAnswer = (seconds: number): CoolifyAnswer => coolifyJson(obj({ message: validationThrottledMessage(seconds) }), 429, { "retry-after": String(seconds) });
 
 /** A Freeploy answer in Coolify's envelope for what needs the SSH executor (DP-70's convention). */
 export const unavailable = (text: string): CoolifyAnswer => message(text, 501);

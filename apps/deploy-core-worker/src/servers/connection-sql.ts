@@ -8,6 +8,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import type { ExecutorFetch } from "../executor.js";
 import { validateServer, type ServerSsh, type ValidationOutcome } from "./connection.js";
+import { sqlValidationLimiter, ValidationThrottled } from "./validation-limit.js";
 
 /** One server's ServerSsh by its id; null when the server is not the org's. */
 export type ServerSshAccess = (serverId: string | number) => Promise<ServerSsh | null>;
@@ -18,6 +19,7 @@ export function sqlServerSsh(tx: SqlExecutor, orgId: string, secret: string | un
     if (!first) return null;
     return {
       fetcher: fetcherOf(first.uuid),
+      limiter: sqlValidationLimiter(tx),
       store: {
         load: async () => {
           const row = await findServerSshState(tx, serverId);
@@ -57,5 +59,21 @@ export async function validateServerInOrg(tx: SqlExecutor, orgId: string, env: P
     return await validateServer(ssh, flow, install);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), status: 422 };
+  }
+}
+
+/**
+ * Server::throttleValidation($teamId, $ip) where no server's steps run yet (the API's validate, instant_validate on
+ * create and update, DP-127): the seconds of Retry-After when a limit is reached, else null (one attempt counted).
+ * Nothing is counted without the SSH executor: nothing connects then.
+ */
+export async function throttleValidationInOrg(tx: SqlExecutor, env: Pick<Env, "SSH_SESSION">, ip: string | null | undefined): Promise<number | null> {
+  if (!env.SSH_SESSION) return null;
+  try {
+    await sqlValidationLimiter(tx).throttle(ip);
+    return null;
+  } catch (e) {
+    if (e instanceof ValidationThrottled) return e.seconds;
+    throw e;
   }
 }
