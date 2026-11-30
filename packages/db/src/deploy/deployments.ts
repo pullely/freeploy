@@ -370,19 +370,36 @@ export function decodeDeploymentLogs(logs: string | null): DeploymentLogEntry[] 
   }
 }
 
+/** One addLogEntry() call: the entry, and the hint after it (added unless the log already has one with that output). */
+export interface PendingDeploymentLogEntry {
+  entry: NewDeploymentLogEntry;
+  hint: NewDeploymentLogEntry | null;
+}
+
 /**
  * addLogEntry(), its transaction: the stored log is read under the row's lock, the entry gets the next order
  * and is appended, and — when given — the hint entry follows it unless the log already has one with that
  * output. A stored log that cannot be decoded is kept as it is and the entry is dropped (false).
  */
 export async function appendDeploymentLog(tx: SqlExecutor, id: string | number, entry: NewDeploymentLogEntry, hint: NewDeploymentLogEntry | null = null): Promise<boolean> {
+  return appendDeploymentLogs(tx, id, [{ entry, hint }]);
+}
+
+/**
+ * Several addLogEntry() calls, in their order, in one read and one write (DP-137): each entry gets the next order and
+ * its hint follows it as appendDeploymentLog() adds them one by one — the stored log ends the same. A deployment's
+ * output reaches the log in batches, so the database is not written once a line.
+ */
+export async function appendDeploymentLogs(tx: SqlExecutor, id: string | number, entries: readonly PendingDeploymentLogEntry[]): Promise<boolean> {
+  if (entries.length === 0) return true;
   const stored = await tx.execute<{ logs: string | null }>("SELECT logs FROM deploy.application_deployment_queues WHERE id = $1 FOR UPDATE", [id]);
   if (stored.rows.length === 0) return false;
   const logs = decodeDeploymentLogs(stored.rows[0]!.logs);
   if (logs === null) return false;
-  const order = logs.length + 1;
-  logs.push({ ...entry, order });
-  if (hint && !logs.some((existing) => existing.output === hint.output)) logs.push({ ...hint, order: order + 1 });
+  for (const { entry, hint } of entries) {
+    logs.push({ ...entry, order: logs.length + 1 });
+    if (hint && !logs.some((existing) => existing.output === hint.output)) logs.push({ ...hint, order: logs.length + 1 });
+  }
   // Only the logs column: no updated_at, as Coolify's query update leaves it.
   await tx.execute("UPDATE deploy.application_deployment_queues SET logs = $2 WHERE id = $1", [id, JSON.stringify(logs)]);
   return true;
@@ -626,6 +643,10 @@ export interface DeployDeploymentApplicationRow extends SqlRow {
   /** JSON columns: the driver may hand back the parsed value or its text. */
   noindex_domains: unknown;
   domain_port_overrides: unknown;
+  /** DP-137: what GetContainersStatus reads — the Compose file's excluded services, and the crash loop's grace period. */
+  docker_compose_raw?: string | null;
+  restart_count?: number | null;
+  last_restart_at?: string | Date | null;
   // application_settings (null when the row is missing)
   is_static: boolean | null;
   is_force_https_enabled: boolean | null;
@@ -703,6 +724,7 @@ const DEPLOYMENT_APPLICATION_COLUMNS = [
   "compose_parsing_version", "git_ssh_known_hosts", "redirect", "is_http_basic_auth_enabled", "http_basic_auth_username",
   "http_basic_auth_password", "http_basic_auth_hash_algorithm", "http_basic_auth_bcrypt_cost", "http_basic_auth_argon2id_memory_cost",
   "http_basic_auth_argon2id_time_cost", "noindex_domains", "domain_port_overrides", "environment_id", "destination_id", "destination_type",
+  "docker_compose_raw", "restart_count", "last_restart_at",
 ].map((c) => `a."${c}"`);
 
 const DEPLOYMENT_SETTINGS_COLUMNS = [

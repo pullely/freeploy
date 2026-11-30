@@ -27,7 +27,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { instantRemoteProcess } from "../executor.js";
 import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, stopApplication, type DeleteOnServer, type InstantRemote } from "../applications/stop.js";
-import { applicationContainerStatesScript, applicationStatusFrom } from "./containers-status.js";
+import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
 import { loadServerConnection } from "./sql.js";
@@ -215,11 +215,12 @@ export async function checkApplicationStatus(deps: Pick<DeploymentJobDeps, "db" 
   if (!serverIsFunctional(application)) return { error: SERVER_NOT_FUNCTIONAL };
   let output: string | null;
   try {
-    output = await (await remoteOf(full, orgId, application))([applicationContainerStatesScript(application.uuid)]);
+    // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
+    output = await (await remoteOf(full, orgId, application))([applicationContainersScript(application.uuid)]);
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
-  const status = applicationStatusFrom(output ?? "");
-  await inOrg(full, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, { status }));
-  return { status };
+  const changes = applicationStatusChanges(output ?? "", application);
+  if (changes) await inOrg(full, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, changes));
+  return { status: changes?.status ?? application.status };
 }

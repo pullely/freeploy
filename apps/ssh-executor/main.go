@@ -2,7 +2,8 @@
 // bootstrap/helpers/remoteProcess.php (Apache-2.0), modified: the SSH execution
 // Coolify does with the `ssh` binary, as a small Go service for a Cloudflare
 // Container. It is reachable only from the SshSession Durable Object in
-// deploy-core-worker; it holds no state and never logs a key or a command.
+// deploy-core-worker; it keeps no request, only open connections (pool.go: Coolify's
+// multiplexing), and never logs a key or a command.
 //
 //	GET  /health
 //	POST /exec    { conn, commands[], timeout }        NDJSON: hostkey, out, err, exit | error
@@ -136,13 +137,8 @@ func dial(ctx context.Context, c Conn) (*ssh.Client, string, error) {
 		}
 		return nil, seen, err
 	}
-	client := ssh.NewClient(conn, chans, reqs)
-	interval := c.ServerInterval
-	if interval <= 0 {
-		interval = defaultServerInterval
-	}
-	go keepAlive(ctx, client, time.Duration(interval)*time.Second)
-	return client, seen, nil
+	// Its keepalive (ServerAliveInterval) runs as long as the pool keeps it (pool.go).
+	return ssh.NewClient(conn, chans, reqs), seen, nil
 }
 
 // keepAlive is ServerAliveInterval: a request every interval until the context ends.
@@ -175,7 +171,8 @@ func runExec(ctx context.Context, req execRequest, emit func(Event)) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
 
-	client, seen, err := dial(ctx, req.Conn)
+	// DP-137: a session on the server's kept connection (pool.go), as Coolify's multiplexed ssh opens one.
+	sess, seen, release, broken, err := pool.session(ctx, req.Conn)
 	if seen != "" {
 		emit(Event{T: "hostkey", Key: seen})
 	}
@@ -184,14 +181,7 @@ func runExec(ctx context.Context, req execRequest, emit func(Event)) {
 		emit(Event{T: "error", Code: &code, Message: err.Error()})
 		return
 	}
-	defer client.Close()
-	sess, err := client.NewSession()
-	if err != nil {
-		code := 255
-		emit(Event{T: "error", Code: &code, Message: err.Error()})
-		return
-	}
-	defer sess.Close()
+	defer release()
 	sess.Stdin = strings.NewReader(BatchInput(req.Commands))
 	stdout, _ := sess.StdoutPipe()
 	stderr, _ := sess.StderrPipe()
@@ -227,6 +217,8 @@ func runExec(ctx context.Context, req execRequest, emit func(Event)) {
 	select {
 	case <-ctx.Done():
 		_ = sess.Signal(ssh.SIGKILL)
+		// As `timeout` kills ssh: the connection the batch ran on is closed, not kept.
+		broken()
 		code := 124 // timeout(1)'s exit status, as `timeout {n} ssh` reports it
 		send(Event{T: "exit", Code: &code})
 	case err := <-done:
@@ -259,16 +251,11 @@ func runUpload(ctx context.Context, req uploadRequest) (int, string, error) {
 	if err != nil {
 		return 0, "", fmt.Errorf("contentBase64 is not base64: %w", err)
 	}
-	client, seen, err := dial(ctx, req.Conn)
+	sess, seen, release, _, err := pool.session(ctx, req.Conn)
 	if err != nil {
 		return 255, seen, err
 	}
-	defer client.Close()
-	sess, err := client.NewSession()
-	if err != nil {
-		return 255, seen, err
-	}
-	defer sess.Close()
+	defer release()
 	sess.Stdin = bytes.NewReader(content)
 	var stderr bytes.Buffer
 	sess.Stderr = &stderr
