@@ -717,6 +717,8 @@ export {
   deleteServiceVariables,
   deleteServicePartFiles,
   serviceHasRun,
+  setServicePartStatus,
+  resetServiceApplicationsRestartLimit,
   deleteService,
   deleteServicePart,
   listDomainOwners,

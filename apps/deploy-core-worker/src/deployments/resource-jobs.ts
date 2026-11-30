@@ -1,0 +1,468 @@
+// Derived from coollabsio/coolify@91b7e3e:app/Actions/Database/{StartDatabase,RestartDatabase,StopDatabase,
+// StartDatabaseProxy,StopDatabaseProxy}.php (dispatch), app/Actions/Service/{StartService,RestartService,StopService,
+// DeleteService}.php, app/Jobs/DeleteResourceJob.php (handle for a database and a service, deleteLocalResource) and
+// app/Models/Service.php (saveComposeConfigs) (Apache-2.0), modified.
+//
+// DP-140: the queued jobs of standalone databases and services — StartDatabase / RestartDatabase / StopDatabase /
+// StartDatabaseProxy / StopDatabaseProxy, StartService / RestartService / StopService, and DeleteResourceJob for both —
+// as instances of the deployment Workflow (DEPLOYMENT_WORKFLOW, workflow.ts), told apart from a deployment and from an
+// application job (DP-134) by `resource`. Coolify queues them; here a Workflow runs them, so that an image pull or a
+// `docker compose up` that takes minutes never runs inside a request. Where the Workflow and SSH_SESSION are bound
+// (stage, prod), /api/v1 queues them; where they are not, the routes keep their 501.
+//
+// A database's operations are the console's (databases/operations.ts over the start engine), each of the engine's steps
+// one step of the Workflow; a service's commands are services/start.ts's. Each read and each write is its own
+// transaction, never one held open while a command runs on the server. No step answers a secret: the .env file and
+// the compose file are built and written within the step that sends them.
+import { deleteDatabase, findDatabaseByUuid, findSharedVariableForReference, resetServiceApplicationsRestartLimit, setServicePartStatus, withOrg, type DeployServiceConfigurationRow, type SharedVariableRefScope } from "@saas/db/deploy";
+import type { SqlExecutor } from "@saas/db/hyperdrive";
+import type { Env } from "../env.js";
+import { serviceResourcesContext } from "../handlers/service-configuration.js";
+import { columnCipher } from "../handlers/cloud-tokens.js";
+import { withoutEdgeLineBreaks } from "../environment-variables/env-format.js";
+import { resolveRealValue, SHARED_VARIABLE_TYPES, sharedVariableReferences, type ResolvedSharedVariable, type SharedVariableType } from "../environment-variables/references.js";
+import { redactSensitiveText } from "../helpers/remote-process.js";
+import { newPublicId } from "../helpers/names.js";
+import { ensureContentFilesOnServer, contentFileEchoCommands, instantRemote, type ContentFile } from "../databases/content-files.js";
+import {
+  deleteDatabaseOnServer,
+  performDatabaseAction,
+  queuedDatabaseStart,
+  runQueuedDatabaseStartStep,
+  startDatabaseProxy,
+  stopDatabaseProxy,
+  type DatabaseServerAccess,
+  type QueuedDatabaseStart,
+} from "../databases/operations.js";
+import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type OrgRun } from "../databases/start-sql.js";
+import { serviceParserContext, serviceServerIsFunctional, serviceStatus } from "../services/configuration.js";
+import { escapeshellarg } from "./php.js";
+import { parseService } from "../services/parser.js";
+import { loadServiceRows, writeServiceRows } from "../services/rows.js";
+import {
+  SERVICE_START_MESSAGES,
+  removeServiceContainersCommand,
+  serviceConfigFiles,
+  serviceContainerNames,
+  serviceContainersInspectCommand,
+  serviceNetworkCommands,
+  servicePartStatuses,
+  serviceProjectMountsCommand,
+  serviceStartCommands,
+  serviceWorkdir,
+  stopServiceContainersCommands,
+  type ServiceStartInput,
+  type ServiceStartVariable,
+} from "../services/start.js";
+import type { DeploymentExecutor } from "./engine.js";
+import type { DeploymentJobDeps, DeploymentSteps } from "./job.js";
+import { sessionExecutor } from "./session-executor.js";
+import { loadServerConnection } from "./sql.js";
+
+/** DeleteResourceJob's options (the API's query: delete_volumes, delete_connected_networks, delete_configurations, docker_cleanup). */
+export interface ResourceDeleteOptions {
+  deleteVolumes: boolean;
+  deleteConnectedNetworks: boolean;
+  deleteConfigurations: boolean;
+  dockerCleanup: boolean;
+}
+
+export interface DatabaseJobParams {
+  /** The org's uuid. */
+  orgId: string;
+  resource: "database";
+  job: "start" | "restart" | "stop" | "delete" | "proxy-start" | "proxy-stop";
+  /** The database's uuid. */
+  uuid: string;
+  /** StopDatabase's $dockerCleanup. */
+  dockerCleanup: boolean;
+  delete?: ResourceDeleteOptions;
+}
+
+export interface ServiceJobParams {
+  orgId: string;
+  resource: "service";
+  job: "start" | "restart" | "stop" | "delete";
+  /** The service's uuid. */
+  uuid: string;
+  /** StartService's $pullLatestImages (the API's start: true; an instant deploy: false; restart: `latest`). */
+  pullLatestImages: boolean;
+  dockerCleanup: boolean;
+  delete?: ResourceDeleteOptions;
+}
+
+/** A queued job of a database or a service. */
+export type ResourceJobParams = DatabaseJobParams | ServiceJobParams;
+
+/** Whether a Workflow instance's parameters are a resource job's. */
+export const isResourceJob = (params: object): params is ResourceJobParams => "resource" in params && "job" in params;
+
+/** What a resource job answers: why it did not do what was asked, if it did not, and what it ended with. */
+export interface ResourceJobResult {
+  error: string | null;
+  status?: string | null;
+}
+
+/** What a resource job reaches: a deployment's, and the engine's sleep (replaceable in tests). */
+export type ResourceJobDeps = DeploymentJobDeps & { sleep?: (seconds: number) => Promise<void> };
+
+/** Coolify's constants.ssh.command_timeout: seconds a command batch on a server may run. */
+const SSH_COMMAND_TIMEOUT = 3600;
+/** A start's log kept between two steps: its last entries (a Workflow step's answer is bounded). */
+const KEPT_LOG_ENTRIES = 200;
+
+/** Freeploy's: the SSH executor and the deployment Workflow are bound (stage, prod). */
+export const canRunResourceJobs = (env: Pick<Env, "SSH_SESSION" | "DEPLOYMENT_WORKFLOW">): boolean => Boolean(env.SSH_SESSION && env.DEPLOYMENT_WORKFLOW);
+
+/** The id of the Workflow instance of a resource job. */
+export function resourceJobInstanceId(params: Pick<ResourceJobParams, "resource" | "job" | "uuid">, now: Date = new Date()): string {
+  return `${params.resource}-${params.job}-${params.uuid}-${now.getTime().toString(36)}`;
+}
+
+/** StartDatabase::dispatch(), StopService::dispatch(), DeleteResourceJob::dispatch(), …: an instance of the deployment Workflow. */
+export async function dispatchResourceJob(env: Pick<Env, "DEPLOYMENT_WORKFLOW">, params: ResourceJobParams): Promise<void> {
+  if (!env.DEPLOYMENT_WORKFLOW) throw new Error("the deployment Workflow is not bound to this Worker.");
+  await env.DEPLOYMENT_WORKFLOW.create({ id: resourceJobInstanceId(params), params });
+}
+
+/** Runs one resource job to its end, each part a step of the Workflow. */
+export async function runResourceJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: ResourceJobParams): Promise<ResourceJobResult> {
+  return params.resource === "database" ? runDatabaseJob(steps, deps, params) : runServiceJob(steps, deps, params);
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+async function inOrg<T>(deps: ResourceJobDeps, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+  const db = deps.db();
+  try {
+    return await withOrg(db, orgId, fn);
+  } finally {
+    await db.dispose();
+  }
+}
+
+// ── databases ───────────────────────────────────────────────────────────────
+
+/** One database's rows and server over one connection to the database, each read and write its own transaction; null when it is gone. */
+async function withDatabaseAccess<T>(deps: ResourceJobDeps, orgId: string, uuid: string, fn: (access: DatabaseServerAccess) => Promise<T>): Promise<T | null> {
+  const db = deps.db();
+  try {
+    const run: OrgRun = (work) => withOrg(db, orgId, work);
+    const loaded = await run((tx) => loadDatabaseOperationContext(tx, orgId, deps.secret, uuid));
+    if (!loaded) return null;
+    const serverId = loaded.target.serverId;
+    const connection = serverId === null ? null : await run((tx) => loadServerConnection(tx, orgId, deps.secret, serverId));
+    const access: DatabaseServerAccess = {
+      context: () => run(async (tx) => (await loadDatabaseOperationContext(tx, orgId, deps.secret, uuid))?.ctx ?? loaded.ctx),
+      store: sqlDatabaseOperationStore(run, orgId, deps.secret, loaded.target),
+      executor: connection ? sessionExecutor(deps.executorFetch(connection.serverUuid), connection.conn, SSH_COMMAND_TIMEOUT) : null,
+      ...(deps.now ? { now: deps.now } : {}),
+      ...(deps.sleep ? { sleep: deps.sleep } : {}),
+    };
+    return await fn(access);
+  } finally {
+    await db.dispose();
+  }
+}
+
+/** The state kept between two steps, its log cut to its last entries. */
+function kept(progress: QueuedDatabaseStart): QueuedDatabaseStart {
+  const activity = progress.state.activity;
+  if (!activity || activity.log.length <= KEPT_LOG_ENTRIES) return progress;
+  return { ...progress, state: { ...progress.state, activity: { ...activity, log: activity.log.slice(-KEPT_LOG_ENTRIES) } } };
+}
+
+async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: DatabaseJobParams): Promise<ResourceJobResult> {
+  const { orgId, uuid } = params;
+  if (params.job === "start" || params.job === "restart") {
+    // StartDatabase / RestartDatabase: RestartDatabase's checks, the start's steps, then StartDatabaseProxy — one step each.
+    let progress = queuedDatabaseStart(params.job);
+    for (let n = 1; !progress.done && n <= 12; n++) {
+      const before = progress;
+      progress = JSON.parse(
+        await steps.do(`database ${params.job} ${n}`, async () => JSON.stringify(kept((await withDatabaseAccess(deps, orgId, uuid, (access) => runQueuedDatabaseStartStep(access, before))) ?? { ...before, done: true }))),
+      ) as QueuedDatabaseStart;
+    }
+    const { state } = progress;
+    const error = state.refused ?? state.activity?.error ?? (state.thrown ? state.thrown.message : null) ?? progress.proxy?.error ?? null;
+    return { error, status: state.status };
+  }
+  if (params.job === "stop") {
+    return JSON.parse(
+      await steps.do("database stop", async () => {
+        const answer = await withDatabaseAccess(deps, orgId, uuid, (access) => performDatabaseAction(access, "stop", params.dockerCleanup));
+        return JSON.stringify({ error: answer?.refused ?? null, status: answer?.status ?? null });
+      }),
+    ) as ResourceJobResult;
+  }
+  if (params.job === "proxy-start" || params.job === "proxy-stop") {
+    return JSON.parse(
+      await steps.do(`database ${params.job}`, async () => {
+        try {
+          const done = await withDatabaseAccess(deps, orgId, uuid, async (access) => (params.job === "proxy-start" ? (await startDatabaseProxy(access)).disabled : (await stopDatabaseProxy(access), null)));
+          return JSON.stringify({ error: done ?? null });
+        } catch (e) {
+          return JSON.stringify({ error: message(e) });
+        }
+      }),
+    ) as ResourceJobResult;
+  }
+  // DeleteResourceJob: the server's part, then deleteLocalResource() whatever happened there.
+  const options = params.delete ?? { deleteVolumes: true, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: params.dockerCleanup };
+  const cleaned = JSON.parse(
+    await steps.do("database cleanup on server", async () => {
+      const outcome = await withDatabaseAccess(deps, orgId, uuid, (access) => deleteDatabaseOnServer(access, options));
+      return JSON.stringify(outcome ?? { error: null });
+    }),
+  ) as ResourceJobResult;
+  await steps.do("database delete rows", async () =>
+    JSON.stringify(
+      await inOrg(deps, orgId, async (tx) => {
+        const found = await findDatabaseByUuid(tx, uuid);
+        return found ? deleteDatabase(tx, found.engine, found.id) : false;
+      }),
+    ),
+  );
+  return cleaned;
+}
+
+// ── services ────────────────────────────────────────────────────────────────
+
+interface ServiceServer {
+  executor: DeploymentExecutor;
+  user: string;
+}
+
+/** The SSH executor of the service's server, or why there is none. */
+async function serviceServer(deps: ResourceJobDeps, tx: SqlExecutor, orgId: string, row: DeployServiceConfigurationRow): Promise<ServiceServer | string> {
+  if (!serviceServerIsFunctional(row)) return SERVICE_START_MESSAGES.serverNotFunctional;
+  const connection = await loadServerConnection(tx, orgId, deps.secret, row.server_id!);
+  if (!connection) return SERVICE_START_MESSAGES.noPrivateKey;
+  return { executor: sessionExecutor(deps.executorFetch(connection.serverUuid), connection.conn, SSH_COMMAND_TIMEOUT), user: connection.conn.user };
+}
+
+/** The service's variables as its .env file reads them: decrypted, with their shared variable references filled in. */
+async function serviceVariables(tx: SqlExecutor, orgId: string, secret: string | undefined, row: DeployServiceConfigurationRow, rows: Array<{ id: number; key: string; value: string | null; is_literal: boolean; is_multiline: boolean; preserve_compose_null: boolean; is_shown_once?: boolean }>): Promise<ServiceStartVariable[]> {
+  const sharedCipher = columnCipher(tx, orgId, secret, "shared_environment_variables.value");
+  const scopes: Record<SharedVariableType, SharedVariableRefScope | null> = {
+    team: { type: "team" },
+    project: { type: "project", id: row.project_id },
+    environment: { type: "environment", id: row.environment_id },
+    server: row.server_id === null ? null : { type: "server", id: row.server_id },
+  };
+  const shared = new Map<string, ResolvedSharedVariable | null>();
+  const out: ServiceStartVariable[] = [];
+  for (const variable of rows) {
+    const value = variable.value ? withoutEdgeLineBreaks(variable.value) : null;
+    for (const reference of sharedVariableReferences(value)) {
+      const name = `${reference.type}.${reference.key}`;
+      if (shared.has(name)) continue;
+      const scope = (SHARED_VARIABLE_TYPES as readonly string[]).includes(reference.type) ? scopes[reference.type as SharedVariableType] : null;
+      const sharedRow = scope ? await findSharedVariableForReference(tx, scope, reference.key) : null;
+      shared.set(name, sharedRow ? { value: await sharedCipher.decrypt(sharedRow.value), isShownOnce: sharedRow.is_shown_once } : null);
+    }
+    out.push({
+      id: variable.id,
+      key: variable.key,
+      value,
+      realValue: resolveRealValue(value, { find: (type, key) => shared.get(`${type}.${key}`) ?? null }),
+      is_literal: variable.is_literal,
+      is_multiline: variable.is_multiline,
+      is_runtime: true,
+      is_buildtime: false,
+      is_shown_once: variable.is_shown_once === true,
+      referencesLockedSharedVariable: false,
+      preserve_compose_null: variable.preserve_compose_null,
+    });
+  }
+  return out;
+}
+
+/** What a start sends: the service parsed again and its rows written (StartService's $service->parse()). */
+interface PreparedStart {
+  input: ServiceStartInput;
+  files: ContentFile[];
+  server: ServiceServer;
+  secrets: string[];
+}
+
+async function prepareServiceStart(deps: ResourceJobDeps, tx: SqlExecutor, params: ServiceJobParams): Promise<PreparedStart | string | null> {
+  const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+  const store = ctx.configuration.store;
+  const found = await store.find(params.uuid);
+  if (!found) return null;
+  const server = await serviceServer(deps, tx, params.orgId, found);
+  if (typeof server === "string") return server;
+  if (server.user !== "root") return SERVICE_START_MESSAGES.nonRootServer;
+  const loaded = await loadServiceRows(store, found, ctx.configuration.ciphers);
+  parseService(loaded.store, serviceParserContext(found));
+  await writeServiceRows(store, loaded, ctx.configuration.ciphers);
+  // $service->applications()->get()->each->resetRestartLimit()
+  await resetServiceApplicationsRestartLimit(tx, found.id);
+  const row = (await store.find(params.uuid))!;
+  const memory = loaded.store;
+  const variables = await serviceVariables(tx, params.orgId, deps.secret, row, memory.environmentVariables());
+  const input: ServiceStartInput = {
+    uuid: row.uuid,
+    docker_compose: row.docker_compose,
+    docker_compose_raw: row.docker_compose_raw,
+    connect_to_docker_network: row.connect_to_docker_network,
+    destinationNetwork: row.destination_network ?? "",
+    partNames: [...memory.applications(), ...memory.databases()].map((part) => part.name),
+    storageNames: memory.persistentVolumes().map((volume) => volume.name),
+    variables,
+    dockerVersion: row.server_docker_version ?? null,
+  };
+  const files: ContentFile[] = memory
+    .fileVolumes()
+    .filter((file) => file.fs_path !== null)
+    .map((file) => ({ fs_path: file.fs_path!, mount_path: file.mount_path, content: file.content, is_directory: file.is_directory, is_host_file: file.is_host_file, is_based_on_git: false, chown: null, chmod: null }));
+  const secrets = variables.flatMap((v) => [v.value, v.realValue]).filter((v): v is string => typeof v === "string" && v.length >= 4);
+  return { input, files, server, secrets };
+}
+
+/** The tail of what a failed command printed, without the service's values. */
+const failureText = (stderr: string, secrets: string[], exitCode: number): string => redactSensitiveText(stderr.trim().slice(-2000), secrets) || `Command failed with exit code ${exitCode}.`;
+
+/** StartService::handle(): the files, then the command batch (remote_process). */
+async function startService(deps: ResourceJobDeps, params: ServiceJobParams, stopBeforeStart: boolean): Promise<ResourceJobResult> {
+  let prepared: PreparedStart | string | null;
+  try {
+    prepared = await inOrg(deps, params.orgId, (tx) => prepareServiceStart(deps, tx, params));
+  } catch (e) {
+    return { error: message(e) };
+  }
+  if (prepared === null) return { error: null };
+  if (typeof prepared === "string") return { error: prepared };
+  const { input, files, server, secrets } = prepared;
+  const executor = server.executor;
+  try {
+    // saveComposeConfigs()
+    for (const step of serviceConfigFiles(input, newPublicId())) {
+      const result = await executor.run(step);
+      if (result.exitCode !== 0) return { error: failureText(result.stderr, secrets, result.exitCode) };
+    }
+    const ensured = await ensureContentFilesOnServer(executor, files, serviceWorkdir(input.uuid));
+    const projectMounts = stopBeforeStart && !params.pullLatestImages ? "" : ((await instantRemote(executor, [serviceProjectMountsCommand(input.uuid)], false)) ?? "");
+    const commands = serviceStartCommands(input, { pullLatestImages: params.pullLatestImages, stopBeforeStart, contentFileEchoes: contentFileEchoCommands(ensured.log), projectMounts });
+    const result = await executor.run({ script: commands.join("\n") });
+    return { error: result.exitCode === 0 ? null : failureText(result.stderr, secrets, result.exitCode) };
+  } catch (e) {
+    return { error: redactSensitiveText(message(e), secrets) };
+  }
+}
+
+/** GetContainersStatus for the service: each part's status from its container. Answers whether a health check is still starting. */
+async function refreshServiceStatus(deps: ResourceJobDeps, params: ServiceJobParams): Promise<{ status: string | null; starting: boolean }> {
+  const read = await inOrg(deps, params.orgId, async (tx) => {
+    const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+    const row = await ctx.configuration.store.find(params.uuid);
+    if (!row) return null;
+    const server = await serviceServer(deps, tx, params.orgId, row);
+    const parts = [...(await ctx.configuration.store.parts("application", row.id)).map((p) => ({ kind: "application" as const, p })), ...(await ctx.configuration.store.parts("database", row.id)).map((p) => ({ kind: "database" as const, p }))];
+    return { row, server, parts };
+  });
+  if (!read || typeof read.server === "string") return { status: null, starting: false };
+  const names = read.parts.map(({ p }) => p.name);
+  const output = names.length ? ((await instantRemote(read.server.executor, [serviceContainersInspectCommand(serviceContainerNames({ uuid: read.row.uuid, partNames: names }))], false)) ?? "") : "";
+  const statuses = servicePartStatuses(output, read.row.uuid, names);
+  let starting = false;
+  await inOrg(deps, params.orgId, async (tx) => {
+    for (const { kind, p } of read.parts) {
+      const found = statuses.get(p.name)!;
+      if (found.healthStarting) starting = true;
+      if (found.status !== p.status || found.seen) await setServicePartStatus(tx, kind, read.row.id, p.id, found.status, found.seen);
+    }
+  });
+  return { status: serviceStatus(read.parts.map(({ p }) => ({ ...p, status: statuses.get(p.name)!.status }))), starting };
+}
+
+/** StopService::handle($service, $deleteConnectedNetworks, $dockerCleanup) */
+async function stopService(deps: ResourceJobDeps, params: ServiceJobParams, deleteConnectedNetworks: boolean): Promise<ResourceJobResult> {
+  try {
+    const read = await inOrg(deps, params.orgId, async (tx) => {
+      const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+      const row = await ctx.configuration.store.find(params.uuid);
+      if (!row) return null;
+      const parts = [...(await ctx.configuration.store.parts("application", row.id)).map((p) => ({ kind: "application" as const, p })), ...(await ctx.configuration.store.parts("database", row.id)).map((p) => ({ kind: "database" as const, p }))];
+      return { row, parts, server: await serviceServer(deps, tx, params.orgId, row) };
+    });
+    if (!read) return { error: null };
+    if (typeof read.server === "string") return { error: read.server };
+    const containers = serviceContainerNames({ uuid: read.row.uuid, partNames: read.parts.map(({ p }) => p.name) });
+    if (containers.length) await instantRemote(read.server.executor, stopServiceContainersCommands(containers, read.row.server_docker_version ?? null), false);
+    await inOrg(deps, params.orgId, async (tx) => {
+      for (const { kind, p } of read.parts) await setServicePartStatus(tx, kind, read.row.id, p.id, "exited", false);
+      await resetServiceApplicationsRestartLimit(tx, read.row.id);
+    });
+    if (deleteConnectedNetworks) for (const commands of serviceNetworkCommands(read.row.uuid)) await instantRemote(read.server.executor, commands, false);
+    return { error: null, status: "exited" };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/** DeleteService::cleanupRemote() */
+async function cleanupServiceOnServer(deps: ResourceJobDeps, params: ServiceJobParams, options: ResourceDeleteOptions): Promise<ResourceJobResult> {
+  try {
+    const read = await inOrg(deps, params.orgId, async (tx) => {
+      const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+      const row = await ctx.configuration.store.find(params.uuid);
+      if (!row) return null;
+      return { row, volumes: await ctx.configuration.store.volumes(row.id), server: await serviceServer(deps, tx, params.orgId, row) };
+    });
+    if (!read) return { error: null };
+    if (typeof read.server === "string") return { error: read.server === SERVICE_START_MESSAGES.serverNotFunctional ? "Server is not functional." : read.server };
+    const executor = read.server.executor;
+    await instantRemote(executor, [removeServiceContainersCommand(read.row.uuid)]);
+    const failed: string[] = [];
+    if (options.deleteVolumes) {
+      for (const volume of read.volumes) {
+        try {
+          await instantRemote(executor, [`docker volume rm -f ${escapeshellarg(volume.name)}`]);
+        } catch (e) {
+          failed.push(`${volume.name} (${message(e)})`);
+        }
+      }
+    }
+    if (options.deleteConnectedNetworks) for (const commands of serviceNetworkCommands(read.row.uuid)) await instantRemote(executor, commands, false);
+    // The configuration directory holds the .env file with plaintext secrets: removed also when a volume was not.
+    const workdir = serviceWorkdir(read.row.uuid);
+    if (options.deleteConfigurations && workdir.endsWith(read.row.uuid)) await instantRemote(executor, [`rm -rf ${workdir}`], false);
+    return { error: failed.length ? `Could not remove these volumes: ${failed.join(", ")}` : null };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+async function runServiceJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: ServiceJobParams): Promise<ResourceJobResult> {
+  const json = async (name: string, fn: () => Promise<ResourceJobResult>): Promise<ResourceJobResult> => JSON.parse(await steps.do(name, async () => JSON.stringify(await fn()))) as ResourceJobResult;
+  if (params.job === "start" || params.job === "restart") {
+    // RestartService: StartService with stopBeforeStart.
+    const started = await json(`service ${params.job}`, () => startService(deps, params, params.job === "restart"));
+    // ServiceStartFinished: the parts' statuses from their containers, again while a health check is starting.
+    let status: string | null = null;
+    for (let n = 1; n <= 6; n++) {
+      const read = JSON.parse(await steps.do(`service status ${n}`, async () => JSON.stringify(await refreshServiceStatus(deps, params)))) as { status: string | null; starting: boolean };
+      status = read.status;
+      if (!read.starting) break;
+      await steps.sleep(`service status wait ${n}`, 5);
+    }
+    return { error: started.error, status };
+  }
+  if (params.job === "stop") return json("service stop", () => stopService(deps, params, false));
+  // DeleteResourceJob: StopService, DeleteService::cleanupRemote(), then deleteLocal() whatever happened on the server.
+  const options = params.delete ?? { deleteVolumes: true, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: params.dockerCleanup };
+  const stopped = await json("service stop", () => stopService(deps, params, options.deleteConnectedNetworks));
+  const cleaned = await json("service cleanup on server", () => cleanupServiceOnServer(deps, params, options));
+  await steps.do("service delete rows", async () =>
+    JSON.stringify(
+      await inOrg(deps, params.orgId, async (tx) => {
+        const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+        const row = await ctx.configuration.store.find(params.uuid);
+        return row ? ctx.deleteService(row.id) : false;
+      }),
+    ),
+  );
+  return { error: stopped.error ?? cleaned.error };
+}

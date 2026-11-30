@@ -1,0 +1,46 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-140
+  title: "/api/v1 databases and services over the SSH executor"
+spec:
+  goal: >-
+    With env.SSH_SESSION and env.DEPLOYMENT_WORKFLOW bound (stage, prod), every /api/v1 database and service action that
+    Coolify's DatabasesController and ServicesController queue runs on the server through the deployment Workflow
+    instead of answering 501. Databases — create with instant_deploy for postgresql, mysql, mariadb, mongodb, redis,
+    keydb, dragonfly and clickhouse (StartDatabase), POST /databases/{uuid}/start, /restart and /stop (StartDatabase,
+    RestartDatabase, StopDatabase with docker_cleanup), PATCH /databases/{uuid} with instant_deploy (RestartDatabase) or
+    a change of is_public (StartDatabaseProxy, StopDatabaseProxy), and DELETE /databases/{uuid} (DeleteResourceJob: the
+    container stopped and removed, the configuration directory and, per delete_volumes, the volumes removed, then the
+    rows) — run the console's start engine (databases/operations.ts, databases/start-engine.ts), each of its steps a
+    step of the Workflow, and leave the status the container shows. Services — create with instant_deploy (a one-click
+    type such as uptime-kuma, or docker_compose_raw), PATCH with instant_deploy, POST /services/{uuid}/start (pulling
+    first), /restart (latest; the stop only once every image is on the server), /stop and DELETE /services/{uuid}
+    (DeleteService::cleanupRemote) — run StartService, RestartService, StopService and DeleteResourceJob as Coolify
+    does (services/start.ts: the service parsed again, docker-compose.yml and .env written over stdin, the content
+    files, the network, docker compose up, the proxy network), then each part's status from its container. The jobs are
+    dispatched after the request's transaction commits; no step answers a secret. Without the bindings every route
+    answers its 501 as before.
+  affects:
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/databases/operations.ts
+    - apps/deploy-core-worker/src/databases/start-engine.ts
+    - apps/deploy-core-worker/src/services/start.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/api-v1/applications.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - apps/deploy-core-worker/src/api-v1/services.ts
+    - packages/db/src/deploy/service-configuration.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/resource-jobs.test.ts
+    - tests/deploy-core-worker/src/service-configuration.test.ts
+    - tests/db/src/deploy-service-configuration.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/resource-jobs.test.ts passes: on the API fixture's rows, each engine's create with instant_deploy, start, restart, stop, PATCH with instant_deploy and is_public, and DELETE of a database queue the Workflow's resource jobs with Coolify's answers, whose steps over a fake /exec start the container (the status running:healthy afterwards), refuse on a server that is not functional, stop it, and remove its directory, volumes and rows; a one-click service and a docker_compose_raw service with instant_deploy, start, restart, stop and DELETE are queued and their steps write the files on stdin, run docker compose, set the parts' statuses and remove containers, volumes, network, directory and rows; the .env order and the start batch match StartService; without the bindings every route keeps its 501"
+    - "tests/db/src/deploy-service-configuration.test.ts passes: a part's status and last_online_at, the applications' restart limit reset, each confined to the service and its org; the same SQL run against a real Postgres with the migrations applied"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a PostgreSQL database created through the API with instant_deploy runs on the server (its status running:healthy), is stopped, started again and deleted (its container, directory and volumes gone); an uptime-kuma service created with instant_deploy answers on its domain and is deleted with its containers, volumes, network and directory"
+  gates: []
