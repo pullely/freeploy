@@ -435,7 +435,15 @@ export {
   type DeployDatabaseLimitsRow,
   type DatabaseLimitChanges,
 } from "./resource-operations.js";
-export { applicationHasDeployments, deleteApplication } from "./application-delete.js";
+export {
+  applicationHasDeployments,
+  deleteApplication,
+  softDeleteApplication,
+  cancelActiveApplicationDeployments,
+  listApplicationVolumesForDeletion,
+  type CancelledDeploymentRow,
+  type ApplicationVolumeForDeletion,
+} from "./application-delete.js";
 // DP-58: an application's Git Source, Servers, Webhooks, Scheduled Tasks and Rollback pages.
 export {
   findApplicationSource,

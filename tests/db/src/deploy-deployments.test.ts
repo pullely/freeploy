@@ -38,6 +38,9 @@ import {
   rememberServerDockerVersion,
   setApplicationDebugEnabled,
   findServerSshConnection,
+  softDeleteApplication,
+  cancelActiveApplicationDeployments,
+  listApplicationVolumesForDeletion,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
   type EnqueueResult,
   type NewDeployment,
@@ -567,5 +570,37 @@ describe("row-level security", () => {
 
   it("refuses a deployment stored for another org", async () => {
     await expect(withOrg(ex, B, (tx) => enqueueDeployment(tx, deployment(A, fx.a!.app1)))).rejects.toThrow();
+  });
+});
+
+describe("stopping and deleting an application that runs (DP-134)", () => {
+  it("the stop's update, the cancelled deployments, the volumes, the soft delete — confined to the org", async () => {
+    const app = fx.b!.app2;
+    expect(await withOrg(ex, B, (tx) => updateApplicationDeploymentState(tx, app, { status: "exited", container_present: false, restart_count: 0 }))).toBe(true);
+    expect(await withOrg(ex, B, (tx) => findDeploymentApplicationById(tx, app))).toMatchObject({ status: "exited" });
+    expect((await asPlatformAdmin(ex, (tx) => tx.execute("SELECT container_present FROM deploy.applications WHERE id = $1", [app]))).rows).toEqual([{ container_present: false }]);
+
+    const running = queued(await enqueue(B, app, { deploymentUuid: "depstop00000000000000001" })).deployment;
+    const waiting = await enqueue(B, app, { deploymentUuid: "depstop00000000000000002", forceRebuild: true });
+    expect(waiting.status).toBe("queued");
+    // Another org cancels nothing of it.
+    expect(await withOrg(ex, A, (tx) => cancelActiveApplicationDeployments(tx, app))).toEqual([]);
+    const cancelled = await withOrg(ex, B, (tx) => cancelActiveApplicationDeployments(tx, app));
+    expect(cancelled.map((d) => d.deployment_uuid).sort()).toEqual(["depstop00000000000000001", "depstop00000000000000002"]);
+    expect((await raw("deployment_uuid LIKE 'depstop%'")).map((r) => [r.status, r.finished_at !== null])).toEqual([["cancelled-by-user", true], ["cancelled-by-user", true]]);
+    expect(running.id).toBe(cancelled.find((d) => d.deployment_uuid === "depstop00000000000000001")!.id);
+
+    await asPlatformAdmin(ex, (tx) =>
+      tx.execute("INSERT INTO deploy.local_persistent_volumes (uuid, name, mount_path, resource_type, resource_id, standalone_sqlite_id, org_id) VALUES ('volstop1', 'vol-own', '/a', 'App\\Models\\Application', $1, NULL, $2), ('volstop2', 'vol-sqlite', '/b', 'App\\Models\\Application', $1, 7, $2)", [app, B]),
+    );
+    expect(await withOrg(ex, B, (tx) => listApplicationVolumesForDeletion(tx, app))).toEqual([{ name: "vol-own", shared: false }, { name: "vol-sqlite", shared: true }]);
+    expect(await withOrg(ex, A, (tx) => listApplicationVolumesForDeletion(tx, app))).toEqual([]);
+
+    expect(await withOrg(ex, A, (tx) => softDeleteApplication(tx, app))).toBe(false);
+    expect(await withOrg(ex, B, (tx) => softDeleteApplication(tx, app))).toBe(true);
+    expect(await withOrg(ex, B, (tx) => softDeleteApplication(tx, app))).toBe(false);
+    expect(await withOrg(ex, B, (tx) => findDeploymentApplicationById(tx, app))).toBeNull();
+    expect(await withOrg(ex, B, (tx) => findDeploymentApplicationById(tx, app, true))).toMatchObject({ uuid: "app2b" });
+    expect(await withOrg(ex, A, (tx) => findDeploymentApplicationById(tx, app, true))).toBeNull();
   });
 });

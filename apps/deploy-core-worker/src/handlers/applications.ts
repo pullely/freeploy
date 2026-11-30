@@ -1,5 +1,6 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Livewire/Project/New/{Select,DockerImage}.php,
-// app/Livewire/Project/Resource/{Index,Create}.php, app/Livewire/Project/Application/{Configuration,General,Heading}.php,
+// app/Livewire/Project/Resource/{Index,Create}.php, app/Livewire/Project/Application/{Configuration,General,Heading}.php
+// (Heading::stop and manualCheckStatus: DP-134),
 // app/Policies/ApplicationPolicy.php and app/Http/Controllers/Api/ApplicationsController.php
 // (create_dockerimage_application) (Apache-2.0), modified.
 //
@@ -17,7 +18,10 @@
 //                                           and HTTP Basic Authentication fields of the GET and the PATCH)
 //   POST   /applications/{uuid}/deploy      Heading::deploy    501 without SSH_SESSION; with it, handlers/deployments.ts
 //   POST   /applications/{uuid}/restart     Heading::restart   501 without SSH_SESSION; with it, handlers/deployments.ts
-//   POST   /applications/{uuid}/stop        Heading::stop      501
+//   POST   /applications/{uuid}/stop        Heading::stop { docker_cleanup? }: StopApplication queued (DP-134) where SSH_SESSION
+//                                           and DEPLOYMENT_WORKFLOW are bound (deployments/application-jobs.ts); 501 without
+//   POST   /applications/{uuid}/check-status  Heading::manualCheckStatus: the status from the containers, at once
+//                                           (DP-134); 501 without SSH_SESSION
 //   GET, PATCH /applications/{uuid}/{domains,advanced,healthcheck,resource-limits}   application-settings.ts
 //   POST   /applications { type: "dockerfile" | "public" | "dockercompose" }, POST /applications/git/{check,scan}   application-create.ts
 //   GET and PATCH /applications/{uuid} also carry the fields of the build packs (`build`)                       applications/build.ts
@@ -100,6 +104,8 @@ import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.j
 import { serviceListResources } from "../services/resources.js";
 import { destroyCanvasLink, environmentCanvas, storeCanvasLink, updateCanvasLink, updateCanvasPositions, type CanvasAnswer } from "../applications/canvas.js";
 import { readApiBody } from "../api-v1/request.js";
+import { canRunApplicationJobs, checkApplicationStatus, dispatchApplicationJob, STOP_QUEUED_MESSAGE } from "../deployments/application-jobs.js";
+import { sessionFetch } from "../deployments/session-executor.js";
 import {
   ApplicationError,
   createDockerImageApplication,
@@ -114,7 +120,12 @@ import {
 } from "../applications/service.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
-const ACTIONS: readonly string[] = ["deploy", "restart", "stop"];
+const ACTIONS: readonly string[] = ["deploy", "restart", "stop", "check-status"];
+
+export const APPLICATION_HANDLER_MESSAGES = {
+  /** Freeploy's: Heading::checkStatus() reads the containers on the server. */
+  checkStatusUnavailable: "Checking the application's status needs the SSH executor, which is not available yet.",
+} as const;
 
 /** The pages of a project's environment that this handler serves. */
 export const ENVIRONMENT_RESOURCE_PAGES: readonly string[] = ["new", "resources", "canvas"];
@@ -247,7 +258,7 @@ export async function handleApplications(
     if (method === "POST") op = { write: true, run: async () => handleGitAction(env, orgId, requestId, second!, await readJson(request), runner, github) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && ACTIONS.includes(second!)) {
     // @can('deploy', $application)
-    if (method === "POST") op = { write: true, run: () => action(first!, second as ApplicationAction) };
+    if (method === "POST") op = { write: true, run: () => (second === "check-status" ? checkStatus(first!) : action(first!, second as ApplicationAction)) };
   } else if (segments.length === 3 && UUID_RE.test(first!) && second === "labels" && segments[2] === "reset") {
     if (method === "POST") op = { write: true, run: () => labelsReset(first!) };
   } else {
@@ -337,8 +348,33 @@ export async function handleApplications(
   }
 
   async function action(uuid: string, name: ApplicationAction): Promise<Response> {
+    if (name === "stop" && canRunApplicationJobs(env)) {
+      // Heading::stop(): StopApplication::dispatch($this->application, false, $this->docker_cleanup).
+      const body = await bodyOnce();
+      const queued = await runner(env, orgId, async (c) => {
+        const application = await c.store.findByUuid(uuid);
+        if (!application) return false;
+        await dispatchApplicationJob(env, uuid, { orgId, job: "stop", applicationId: String(application.id), dockerCleanup: body.docker_cleanup !== false });
+        return true;
+      });
+      return queued ? successResponse({ message: STOP_QUEUED_MESSAGE }, requestId) : notFound();
+    }
     await runner(env, orgId, (c) => unavailableAction(c, uuid, name));
     return notFound();
+  }
+
+  /** Heading::manualCheckStatus() (DP-134): checkApplicationStatus(), over the server's SshSession. */
+  async function checkStatus(uuid: string): Promise<Response> {
+    const sessions = env.SSH_SESSION;
+    if (!sessions) {
+      const found = await runner(env, orgId, (c) => c.store.findByUuid(uuid));
+      return found ? errorResponse("unsupported", APPLICATION_HANDLER_MESSAGES.checkStatusUnavailable, 501, requestId) : notFound();
+    }
+    const db = env.PLATFORM_DB!;
+    const checked = await checkApplicationStatus({ db: () => createSqlExecutor(db), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY }, orgId, uuid);
+    if (!checked) return notFound();
+    if ("error" in checked) return errorResponse("validation_failed", checked.error, 422, requestId);
+    return successResponse(checked, requestId);
   }
 
   return authorized(env, requestId, actor, orgId, op);

@@ -10,7 +10,9 @@
 // saved by the Environment Variables page's createVariable() and saveVariable() (the model's hooks: the preview
 // copy, the lock, the NUL check). Starting, stopping, restarting and the container logs run on the server:
 // they answer 501 in Coolify's envelope until the SSH executor exists (DP-70's convention). DP-131: starting and
-// restarting are queued where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound (application-deploy.ts).
+// restarting are queued where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound (application-deploy.ts). DP-134: so are
+// stopping (StopApplication) and the server side of a delete (DeleteResourceJob), as instances of the same Workflow
+// (deployments/application-jobs.ts).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { APPLICATION_MORPH_CLASS, type ApiRow, type DeployEnvironmentVariableResourceRow, type DeployEnvironmentVariableRow, type EnvironmentVariableResourceType } from "@saas/db/deploy";
 import { coolifyJson, obj, put, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
@@ -30,6 +32,7 @@ import { LARAVEL } from "../servers/settings-validation.js";
 import { COOLIFY_API } from "@saas/contracts/coolify-api";
 import { decryptColumn, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { actionQueue, canDeployApplications, startQueued, type Queued } from "./application-deploy.js";
+import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
 import { inCoolifyOrder } from "./columns.js";
 import {
   APPLICATION,
@@ -323,7 +326,8 @@ async function logs(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
 
 /**
  * action_deploy, action_restart, action_stop: the deploy ability is policy-worker's write. Deploy and restart are
- * queued where the SSH executor and the deployment Workflow are bound (DP-131); stop, and both without them, 501.
+ * queued where the SSH executor and the deployment Workflow are bound (DP-131), and so is stop (DP-134:
+ * StopApplication::dispatch($application, false, $request->boolean('docker_cleanup', true))); without them, 501.
  */
 async function action(c: ApiV1Context, uuid: string, which: "start" | "restart" | "stop"): Promise<CoolifyAnswer> {
   const queued = await c.sql(c.env, c.orgId, async (tx): Promise<Queued> => {
@@ -332,6 +336,12 @@ async function action(c: ApiV1Context, uuid: string, which: "start" | "restart" 
     const no = await denied(c, true);
     if (no) return none(no);
     if (which !== "stop" && canDeployApplications(c.env)) return actionQueue(tx, c, uuid, which);
+    if (which === "stop" && canRunApplicationJobs(c.env)) {
+      const row = (await applicationRow(rowsOf(tx), uuid))!;
+      const dockerCleanup = await requestBoolean(c, "docker_cleanup", true);
+      await dispatchApplicationJob(c.env, uuid, { orgId: c.orgId, job: "stop", applicationId: String(rowValue(row, "id")), dockerCleanup });
+      return none(message("Application stopping request queued.", 200));
+    }
     const text = { start: APPLICATION_SERVICE_MESSAGES.deployUnavailable, restart: APPLICATION_SERVICE_MESSAGES.restartUnavailable, stop: APPLICATION_SERVICE_MESSAGES.stopUnavailable }[which];
     return none(unavailable(text));
   });
@@ -340,8 +350,9 @@ async function action(c: ApiV1Context, uuid: string, which: "start" | "restart" 
 
 /**
  * delete_by_uuid: the Danger Zone's delete with Coolify's query fields. Coolify soft-deletes the row and queues
- * DeleteResourceJob; Freeploy removes the rows of an application that has nothing on a server at once and
- * answers 501 for any other (deleteApplicationNow()).
+ * DeleteResourceJob; Freeploy removes the rows of an application that has nothing on a server at once, does as
+ * Coolify does for any other where the SSH executor and the deployment Workflow are bound (DP-134), and answers
+ * 501 without them (deleteApplicationNow()).
  */
 async function deleteApplication(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
@@ -349,13 +360,31 @@ async function deleteApplication(c: ApiV1Context, uuid: string): Promise<Coolify
     const no = await denied(c, true);
     if (no) return no;
     try {
-      await deleteApplicationNow(applicationResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY), uuid, deleteOptions(c.url.searchParams));
+      await deleteApplicationNow(applicationResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, c.env), uuid, deleteOptions(c.url.searchParams));
     } catch (e) {
       if (e instanceof SettingsError) return unavailable(e.message);
       throw e;
     }
     return message("Application deletion request queued.", 200);
   });
+}
+
+/** $request->boolean($key, $default): the query string or the JSON body. */
+async function requestBoolean(c: ApiV1Context, key: string, fallback: boolean): Promise<boolean> {
+  let value: unknown = c.url.searchParams.get(key) ?? undefined;
+  if (value === undefined) {
+    try {
+      const text = await c.request.clone().text();
+      const body: unknown = text.trim() === "" ? null : JSON.parse(text);
+      if (body && typeof body === "object" && !Array.isArray(body)) value = (body as Record<string, unknown>)[key];
+    } catch {
+      // A body that is not JSON carries no input.
+    }
+  }
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  return typeof value === "string" && ["1", "true", "on", "yes"].includes(value.trim().toLowerCase());
 }
 
 // ── environment variables ───────────────────────────────────────────────────

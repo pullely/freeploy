@@ -9,9 +9,10 @@ export interface Env {
   /**
    * The Workflow that runs a deployment (deployments/workflow.ts, DP-131): one instance per deployment that starts.
    * Bound on stage and prod with SSH_SESSION; without both, Deploy answers 501 in the API (the console's Deploy needs
-   * SSH_SESSION, and fails the deployment it queued when this is missing).
+   * SSH_SESSION, and fails the deployment it queued when this is missing). DP-134: it also runs an application's stop
+   * and the server side of its delete (an "application job", deployments/application-jobs.ts).
    */
-  DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } }): Promise<unknown> };
+  DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } | import("./deployments/application-jobs.js").ApplicationJobParams }): Promise<unknown> };
   /**
    * The Workflow that installs the prerequisites and Docker Engine during a validation (servers/install-workflow.ts,
    * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage and prod with SSH_SESSION;
