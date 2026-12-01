@@ -50,6 +50,8 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       },
       // DP-142: DeploymentSuccess and DeploymentFailed to the org's channels.
       notify: async (orgId: string, input: Parameters<typeof buildNotification>[1]) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), input))),
+      // DP-144: what a pull request comment links to.
+      consoleUrl: freeployContext(env).baseUrl,
     };
     const params = event.payload;
     if (isResourceJob(params)) return runResourceJob(steps, deps, params);

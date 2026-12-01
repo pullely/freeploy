@@ -13,12 +13,16 @@ import type { DeploymentSteps, DeploymentWorkflowParams } from "@deploy-core-wor
 import { gitImportCommand } from "@deploy-core-worker/deployments/build";
 import { previewImageTag } from "@deploy-core-worker/deployments/engine";
 import { previewCustomLabels } from "@deploy-core-worker/deployments/compose";
+import { sendPullRequestComment } from "@deploy-core-worker/sources/pr-comments";
+import { pullRequestCommentBody } from "@deploy-core-worker/sources/pr-updates";
+import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import { apiRows, findDeploymentApplicationById, withOrg, type DeployDeploymentRow } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+import { sourceCases } from "./source-goldens";
 
 const ORG = ORG_UUID[1]!;
 const ORG_PUBLIC = "org_" + "0".repeat(31) + "a";
@@ -342,5 +346,67 @@ describe("pieces of a preview deployment (DP-143)", () => {
     expect(previewStatusFrom(["server_containers=3", line("0", "running"), line("7", "running")].join("\n"), "app", 7)).toBe("running:healthy");
     expect(previewStatusFrom(["server_containers=3", line("0", "running")].join("\n"), "app", 7)).toBe("exited");
     expect(previewStatusFrom("server_containers=0", "app", 7)).toBeNull();
+  });
+});
+
+// ── DP-144: the pull request comment ────────────────────────────────────────
+
+describe("ApplicationPullRequestUpdateJob, sent through a GitHub App (DP-144)", () => {
+  const APP_KEY = String((sourceCases.functions.find((f) => f.id === "jwt.pkcs1")!.args as { privateKey: string }).privateKey);
+  const credentials = { name: "freeploy-test", organization: "acme", api_url: "https://api.github.com", html_url: "https://github.com", app_id: 4242, installation_id: 777, is_public: false, privateKey: APP_KEY };
+  const application = { name: "web", uuid: "app1", project_uuid: "prj1", environment_uuid: "env1", build_pack: "dockerfile", git_repository: "acme/web" };
+  const preview = (comment: string | null) => ({ pull_request_id: 7, fqdn: "https://7.web.example.com", docker_compose_domains: null, pull_request_issue_comment_id: comment });
+
+  function github(answers: Record<string, { status?: number; body: unknown }>) {
+    const sent: Array<{ method: string; url: string; body?: unknown; auth?: string }> = [];
+    const http: SourceHttp = {
+      sleep: async () => undefined,
+      fetch: async (url, init) => {
+        sent.push({ method: init.method, url, ...(init.body ? { body: JSON.parse(init.body) as unknown } : {}), ...(init.headers.Authorization ? { auth: init.headers.Authorization } : {}) });
+        if (url.endsWith("/access_tokens")) return new Response(JSON.stringify({ token: "ghs_test" }), { status: 201 });
+        const a = answers[`${init.method} ${url}`] ?? { status: 404, body: { message: "Not Found" } };
+        return new Response(a.body === null ? null : JSON.stringify(a.body), { status: a.status ?? 200 });
+      },
+    };
+    const saved: string[] = [];
+    const deps = { github: { http, tokens: new InstallationTokens(http) }, baseUrl: "https://stage.freeploy.io", now: () => new Date("2026-11-20T10:11:12Z"), saveCommentId: async (id: string) => void saved.push(id) };
+    return { sent: () => sent.filter((s) => !s.url.endsWith("/access_tokens")), all: sent, saved, deps };
+  }
+  const body = (status: "in_progress" | "finished" | "error") =>
+    pullRequestCommentBody({ status, applicationName: "web", applicationUuid: "app1", projectUuid: "prj1", environmentUuid: "env1", deploymentUuid: "dep1", buildPack: "dockerfile", previewFqdn: "https://7.web.example.com", previewDockerComposeDomains: null, baseUrl: "https://stage.freeploy.io", now: "2026-11-20 10:11:12" });
+
+  it("creates the comment with Coolify's body and saves its id; then updates it", async () => {
+    const g = github({ "POST https://api.github.com/repos/acme/web/issues/7/comments": { status: 201, body: { id: 991 } }, "PATCH https://api.github.com/repos/acme/web/issues/comments/991": { body: { id: 991 } } });
+    expect(await sendPullRequestComment(g.deps, application, preview(null), credentials, "in_progress", "dep1")).toBe("created");
+    expect(g.saved).toEqual(["991"]);
+    expect(await sendPullRequestComment(g.deps, application, preview("991"), credentials, "finished", "dep1")).toBe("updated");
+    expect(g.sent()).toEqual([
+      { method: "POST", url: "https://api.github.com/repos/acme/web/issues/7/comments", body: { body: body("in_progress") }, auth: "Bearer ghs_test" },
+      { method: "PATCH", url: "https://api.github.com/repos/acme/web/issues/comments/991", body: { body: body("finished") }, auth: "Bearer ghs_test" },
+    ]);
+    expect(body("finished")).toContain("is ready. 🟢\n\n[Open Preview](https://7.web.example.com) | [Open Build Logs](https://stage.freeploy.io/project/prj1/environment/env1/application/app1/deployment/dep1)");
+  });
+
+  it("creates the comment again when GitHub no longer has it; deletes it when the pull request is closed", async () => {
+    const g = github({ "POST https://api.github.com/repos/acme/web/issues/7/comments": { status: 201, body: { id: 992 } }, "DELETE https://api.github.com/repos/acme/web/issues/comments/992": { status: 204, body: null } });
+    expect(await sendPullRequestComment(g.deps, application, preview("991"), credentials, "error", "dep1")).toBe("created");
+    expect(g.saved).toEqual(["992"]);
+    expect(await sendPullRequestComment(g.deps, application, preview("992"), credentials, "closed", null)).toBe("deleted");
+    expect(g.sent().map((s) => `${s.method} ${s.url}`)).toEqual([
+      "PATCH https://api.github.com/repos/acme/web/issues/comments/991",
+      "POST https://api.github.com/repos/acme/web/issues/7/comments",
+      "DELETE https://api.github.com/repos/acme/web/issues/comments/992",
+    ]);
+  });
+
+  it("sends nothing for a public repository or without a GitHub App, nor a delete without a comment; a failure is the job's own", async () => {
+    const g = github({});
+    expect(await sendPullRequestComment(g.deps, application, preview(null), null, "finished", "dep1")).toBe("none");
+    expect(await sendPullRequestComment(g.deps, application, preview(null), { ...credentials, is_public: true }, "finished", "dep1")).toBe("none");
+    expect(await sendPullRequestComment(g.deps, application, preview(null), credentials, "closed", null)).toBe("none");
+    expect(g.all).toEqual([]);
+    // GitHub refuses the comment: nothing saved, nothing thrown.
+    expect(await sendPullRequestComment(g.deps, application, preview(null), credentials, "finished", "dep1")).toBe("failed");
+    expect(g.saved).toEqual([]);
   });
 });

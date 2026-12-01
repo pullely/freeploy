@@ -10,14 +10,20 @@
 // secret). The signature is checked as Coolify checks it — HMAC-SHA256 of the raw body, compared in constant
 // time — before anything of the delivery is acted on, and the answers are Coolify's answers.
 //
-// Deploying is the one thing that cannot happen: a push to a deployable application would be queued with
-// queue_application_deployment(), which needs the SSH executor (WAITING.md W3). Every Freeploy server is
-// unreachable until that executor validates it, so Coolify's own answer — "Server is not functional." — is
-// what a delivery gets today; a server that is marked functional gets Freeploy's "not available yet" in place
-// of "Deployment queued.", and nothing is queued. A pull request is handed to ProcessGithubPullRequestWebhook
-// (run in-line here, after the answer is made, as Coolify's queue runs it after its answer): its preview row
-// is created as Coolify creates it, and its deployment is not queued.
-import type { DeployApplicationPreviewRow, DeployGithubAppRow, DeployWebhookApplicationRow, NewSkippedDeployment, WebhookTarget } from "@saas/db/deploy";
+// A pull request is handed to ProcessGithubPullRequestWebhook (run in-line here, after the answer is made, as Coolify's
+// queue runs it after its answer): its preview row is created as Coolify creates it.
+//
+// DP-144: where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound (the deps carry `startDeployment`, the org context
+// `queueDeployment`), a push to a deployable application is queued with queue_application_deployment() (is_webhook, the
+// pushed commit) and answered "Deployment queued."; an opened, synchronized or reopened pull request queues its preview's
+// deployment (the pull request, its head commit, git_type github); a closed one deletes the preview's pull request comment
+// and runs CleanupPreviewDeployment (a Workflow instance, deployments/preview-jobs.ts). The deployments that start are
+// handed to their Workflow after the transaction. Without the bindings a push still answers Freeploy's "not available
+// yet" in place of "Deployment queued.", and a pull request's deployment is not queued.
+import type { DeployApplicationPreviewRow, DeployDeploymentRow, DeployGithubAppRow, DeployWebhookApplicationRow, NewSkippedDeployment, WebhookTarget } from "@saas/db/deploy";
+import type { QueueOutcome } from "../deployments/service.js";
+import type { PreviewJobParams } from "../deployments/preview-jobs.js";
+import { sendPullRequestComment } from "./pr-comments.js";
 import {
   dataGet,
   InvalidWebhookPayload,
@@ -74,6 +80,15 @@ export interface WebhookOrgContext {
   insertSkippedDeployment(deployment: Omit<NewSkippedDeployment, "orgId">): Promise<void>;
   /** GithubAppPermissionJob, best effort. */
   syncPermissions(app: DeployGithubAppRow): Promise<void>;
+  /** DP-144: queue_application_deployment() in this transaction, where deployments can run; throws DeploymentError. */
+  queueDeployment?(applicationUuid: string, options: WebhookQueueOptions): Promise<QueueOutcome | null>;
+}
+
+/** What a webhook queues a deployment with (DP-144). */
+export interface WebhookQueueOptions {
+  commit: string | null;
+  pullRequestId?: number;
+  gitType?: string | null;
 }
 
 export interface WebhookDeps {
@@ -85,6 +100,10 @@ export interface WebhookDeps {
   http: SourceHttp;
   tokens: InstallationTokens;
   now: () => Date;
+  /** DP-144: ApplicationDeploymentJob::dispatch() of a deployment the delivery started, after its transaction. */
+  startDeployment?(orgId: string, deployment: DeployDeploymentRow): Promise<void>;
+  /** DP-144: CleanupPreviewDeployment::run() of a closed pull request's preview. */
+  cleanupPreview?(orgId: string, applicationUuid: string, params: PreviewJobParams): Promise<void>;
 }
 
 export const WEBHOOK_MESSAGES = {
@@ -183,28 +202,45 @@ export { generatedPreviewDomain };
  * the preview row goes when nothing of it can be on the server (no deployment of the pull request was ever
  * queued), as DeleteResourceJob would find nothing to stop; otherwise stopping it needs the SSH executor.
  */
-export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: WebhookDeps, job: PullRequestJob): Promise<void> {
+export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: WebhookDeps, job: PullRequestJob): Promise<DeployDeploymentRow | null> {
   const { application, pr } = job;
   const githubApp = job.githubApp ? await ctx.credentials(job.githubApp) : null;
   if (pr.action === "closed" || pr.action === "close") {
     const found = await ctx.findPreview(application.id, pr.pullRequestId);
-    if (!found) return;
-    // ApplicationPullRequestUpdateJob(CLOSED) deletes the comment Coolify posted; Freeploy never posted one.
-    if (!serverIsFunctional(application)) return;
+    if (!found) return null;
+    if (deps.cleanupPreview) {
+      // DP-144: ApplicationPullRequestUpdateJob::dispatchSync(CLOSED) — the comment deleted —, then CleanupPreviewDeployment.
+      try {
+        await sendPullRequestComment(
+          { github: { http: deps.http, tokens: deps.tokens }, baseUrl: "", now: deps.now, saveCommentId: async () => undefined },
+          { name: application.name, uuid: application.uuid, project_uuid: application.project_uuid, environment_uuid: application.environment_uuid, build_pack: application.build_pack, git_repository: application.git_repository ?? "" },
+          { pull_request_id: found.pull_request_id, fqdn: found.fqdn, docker_compose_domains: found.docker_compose_domains, pull_request_issue_comment_id: found.pull_request_issue_comment_id },
+          githubApp ?? (await sourceCredentials(ctx, application)),
+          "closed",
+          null,
+        );
+      } finally {
+        await deps.cleanupPreview(ctx.orgId, application.uuid, { orgId: ctx.orgId, job: "cleanup-preview", applicationId: String(application.id), pullRequestId: pr.pullRequestId, previewId: String(found.id), closed: true });
+      }
+      return null;
+    }
+    // Without the executor: nothing happens on a server that is not functional; on a functional one the preview row goes
+    // when nothing of it can be on the server (no deployment of the pull request was ever queued).
+    if (!serverIsFunctional(application)) return null;
     if (!(await ctx.previewHasDeployments(application.id, pr.pullRequestId))) await ctx.deletePreview(found.id);
-    return;
+    return null;
   }
-  if (!["opened", "synchronize", "reopened"].includes(pr.action)) return;
-  if (!application.is_preview_deployments_enabled) return;
+  if (!["opened", "synchronize", "reopened"].includes(pr.action)) return null;
+  if (!application.is_preview_deployments_enabled) return null;
   const [owner = "", repo = ""] = job.fullName.split("/");
   const headCommitMessage = await githubCommitMessage(deps.http, deps.tokens, githubApp, owner, repo, pr.commitSha);
   if (shouldSkipDeployAny([pr.pullRequestTitle, headCommitMessage])) {
     await recordSkippedDeployment(ctx, deps, job, "Skipped the preview deployment: the pull request title or the head commit message contains a skip marker ([skip ci] or [skip cd]).");
-    return;
+    return null;
   }
   if (pr.isForkPullRequest && !application.is_pr_deployments_public_enabled) {
     await recordSkippedDeployment(ctx, deps, job, "Skipped the preview deployment: the pull request comes from a fork and public PR deployments are disabled.");
-    return;
+    return null;
   }
   let changedFiles: string[] | null = [];
   if (pr.action === "synchronize" && pr.beforeSha && pr.afterSha) changedFiles = await githubCommitRangeFiles(deps.http, deps.tokens, githubApp, owner, repo, pr.beforeSha, pr.afterSha);
@@ -219,7 +255,7 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
           .join(", ")}`,
         `Changed files (${changedFiles.length}): ${changedFiles.slice(0, 50).join(", ")}${changedFiles.length > 50 ? ", ..." : ""}`,
       ]);
-      return;
+      return null;
     }
   }
   let preview = await ctx.findPreview(application.id, pr.pullRequestId);
@@ -242,8 +278,39 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
     }
   }
   if (Boolean(preview.is_same_repository) !== !pr.isForkPullRequest) await ctx.updatePreview(preview.id, { is_same_repository: !pr.isForkPullRequest });
-  // queue_application_deployment(pull_request_id: …, git_type: 'github'): needs the SSH executor.
+  // DP-144: queue_application_deployment(pull_request_id, commit: the head, is_webhook, git_type: 'github'), where it can run.
+  if (!ctx.queueDeployment) return null;
+  const outcome = await ctx.queueDeployment(application.uuid, { commit: pr.commitSha, pullRequestId: pr.pullRequestId, gitType: "github" });
+  return outcome && outcome.status === "queued" ? outcome.dispatch : null;
 }
+
+/** $application->source of a manual webhook's application: its GitHub App's credentials, or null (public or none). */
+async function sourceCredentials(ctx: WebhookOrgContext, application: DeployWebhookApplicationRow): Promise<GithubAppCredentials | null> {
+  if (application.source_type !== "App\\Models\\GithubApp" || application.source_id === null || String(application.source_id) === "0") return null;
+  const app = await ctx.githubApp(application.source_id);
+  return app && !app.is_public ? ctx.credentials(app) : null;
+}
+
+/** queue_application_deployment() of a push (DP-144): the outcome, a full queue, or Freeploy's refusal. */
+type PushQueued = { kind: "queued" | "skipped"; status: string; message: string; deploymentUuid: string; dispatch: DeployDeploymentRow | null } | { kind: "full"; message: string } | { kind: "refused"; message: string };
+
+async function queuePush(ctx: WebhookOrgContext, application: DeployWebhookApplicationRow, commit: string | null): Promise<PushQueued> {
+  try {
+    const outcome = await ctx.queueDeployment!(application.uuid, { commit: commit ?? "HEAD" });
+    if (!outcome) return { kind: "refused", message: "Application not found." };
+    if (outcome.status === "skipped") return { kind: "skipped", status: "skipped", message: outcome.message, deploymentUuid: outcome.deploymentUuid, dispatch: null };
+    return { kind: "queued", status: "queued", message: outcome.message, deploymentUuid: outcome.deploymentUuid, dispatch: outcome.dispatch };
+  } catch (e) {
+    const status = (e as { status?: unknown }).status;
+    const message = e instanceof Error ? e.message : String(e);
+    if (status === 409) return { kind: "full", message };
+    if (typeof status === "number") return { kind: "refused", message };
+    throw e;
+  }
+}
+
+/** response($message, 429)->header('Retry-After', 60) */
+const queueFull = (message: string): WebhookAnswer => ({ status: 429, body: message, headers: { "Retry-After": "60" } });
 
 // ── The receivers ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -352,6 +419,19 @@ export async function githubManualWebhook(deps: WebhookDeps, delivery: WebhookDe
           });
         } else if (skip) {
           payloads.push({ application: app.name, status: "skipped", message: "All commits contain [skip cd] or [skip ci]. Skipping deployment.", application_uuid: app.uuid, application_name: app.name });
+        } else if (deps.startDeployment) {
+          // DP-144: queue_application_deployment(commit, is_webhook), where it can run.
+          const queued = await deps.inOrg(orgId, (ctx) => (ctx.queueDeployment ? queuePush(ctx, app, commit) : Promise.resolve<PushQueued>({ kind: "refused", message: WEBHOOK_MESSAGES.deployUnavailable })));
+          if (queued.kind === "full") return { answer: queueFull(queued.message), after };
+          if (queued.kind === "skipped") payloads.push({ application: app.name, status: "skipped", message: queued.message });
+          else if (queued.kind === "refused") payloads.push({ application: app.name, status: "failed", message: queued.message, application_uuid: app.uuid, application_name: app.name });
+          else {
+            if (queued.dispatch) {
+              const started = queued.dispatch;
+              after.push(() => deps.startDeployment!(orgId, started));
+            }
+            payloads.push({ application: app.name, status: "success", message: "Deployment queued.", application_uuid: app.uuid, application_name: app.name, deployment_uuid: queued.deploymentUuid });
+          }
         } else {
           void commit;
           payloads.push(pushUnavailable(app, true));
@@ -363,7 +443,10 @@ export async function githubManualWebhook(deps: WebhookDeps, delivery: WebhookDe
           continue;
         }
         const job: PullRequestJob = { application: app, githubApp: null, pr: pr!, fullName: name };
-        after.push(() => deps.inOrg(orgId, (ctx) => processGithubPullRequest(ctx, deps, job)));
+        after.push(async () => {
+          const started = await deps.inOrg(orgId, (ctx) => processGithubPullRequest(ctx, deps, job));
+          if (started) await deps.startDeployment?.(orgId, started);
+        });
         payloads.push({ application: app.name, status: "queued", message: "PR webhook received, processing queued." });
       }
     }
@@ -480,6 +563,18 @@ export async function githubAppWebhook(deps: WebhookDeps, delivery: WebhookDeliv
             });
           } else if (skip) {
             payloads.push({ application: application.name, status: "skipped", message: "All commits contain [skip cd] or [skip ci]. Skipping deployment.", application_uuid: application.uuid, application_name: application.name });
+          } else if (deps.startDeployment && ctx.queueDeployment) {
+            // DP-144: queue_application_deployment(commit, is_webhook), where it can run.
+            const queued = await queuePush(ctx, application, commit);
+            if (queued.kind === "full") return { answer: queueFull(queued.message), after };
+            if (queued.kind === "refused") payloads.push({ status: "failed", message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: null });
+            else {
+              if (queued.dispatch) {
+                const started = queued.dispatch;
+                after.push(() => deps.startDeployment!(target.org_id, started));
+              }
+              payloads.push({ status: queued.status, message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: queued.deploymentUuid });
+            }
           } else {
             void commit;
             payloads.push(pushUnavailable(application, false));
@@ -491,7 +586,10 @@ export async function githubAppWebhook(deps: WebhookDeps, delivery: WebhookDeliv
             continue;
           }
           const job: PullRequestJob = { application, githubApp: app, pr: pr!, fullName: fullName! };
-          after.push(() => deps.inOrg(target.org_id, (c) => processGithubPullRequest(c, deps, job)));
+          after.push(async () => {
+            const started = await deps.inOrg(target.org_id, (c) => processGithubPullRequest(c, deps, job));
+            if (started) await deps.startDeployment?.(target.org_id, started);
+          });
           payloads.push({ application: application.name, status: "queued", message: "PR webhook received, processing queued." });
         }
       }

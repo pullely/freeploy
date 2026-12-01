@@ -8,7 +8,11 @@
 // deploying needs the SSH executor, and no deployment row is stored. Coolify queues the cleanup of a closed pull
 // request's preview (DeleteResourceJob); Freeploy removes the row at once when no deployment of the pull
 // request was ever queued, and keeps it otherwise (stopping its containers needs the SSH executor).
-import type { DeployApplicationPreviewRow, DeployGithubAppRow, DeployWebhookApplicationRow } from "@saas/db/deploy";
+// DP-144: every case is replayed a second time with the SSH executor and the deployment Workflow, where the answers
+// are Coolify's own ("Deployment queued." with its deployment), the deployments queued are Coolify's (the push's
+// commit; a pull request's number, head commit and git type) and started, and a closed pull request's cleanup queued.
+import type { DeployApplicationPreviewRow, DeployDeploymentRow, DeployGithubAppRow, DeployWebhookApplicationRow } from "@saas/db/deploy";
+import type { PreviewJobParams } from "@deploy-core-worker/deployments/preview-jobs";
 import { githubAppWebhook, githubManualWebhook, WEBHOOK_MESSAGES, type WebhookDeps, type WebhookOrgContext } from "@deploy-core-worker/sources/github-webhook";
 import { manualWebhookRepositoryMatches } from "@deploy-core-worker/sources/webhook-payload";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
@@ -24,6 +28,10 @@ interface World {
   skipped: Array<Record<string, unknown>>;
   preexisting: Array<{ application_id: number; pull_request_id: number; status: string }>;
   requests: Array<{ method: string; url: string; body?: unknown }>;
+  /** DP-144, with the executor: the deployments queued, the Workflows started, the previews' cleanups. */
+  queued: Array<{ application: string; commit: string | null; pullRequestId: number; gitType: string | null }>;
+  started: string[];
+  cleanups: PreviewJobParams[];
 }
 
 function fakeHttp(answers: GithubAnswer[], requests: World["requests"]): SourceHttp {
@@ -41,7 +49,7 @@ function fakeHttp(answers: GithubAnswer[], requests: World["requests"]): SourceH
 }
 
 /** The rows of a case as Freeploy stores them (one org), with Coolify's defaults for what the case leaves out. */
-function world(c: WebhookCase): World {
+function world(c: WebhookCase, bound = false): World {
   const requests: World["requests"] = [];
   const http = fakeHttp(c.github ?? [], requests);
   const s = c.setup;
@@ -148,7 +156,20 @@ function world(c: WebhookCase): World {
     },
     inOrg: async (_orgId, fn) => fn(ctx),
   };
-  return { deps, applications, previews, skipped, preexisting, requests };
+  const queued: World["queued"] = [];
+  const started: string[] = [];
+  const cleanups: PreviewJobParams[] = [];
+  if (bound) {
+    // DP-144: queue_application_deployment() as the queue admits a deployment on an empty queue, and the Workflows.
+    ctx.queueDeployment = async (uuid, options) => {
+      const n = queued.push({ application: uuid, commit: options.commit, pullRequestId: options.pullRequestId ?? 0, gitType: options.gitType ?? null });
+      const deploymentUuid = `dpl${String(n).padStart(21, "0")}`;
+      return { status: "queued", message: "Deployment queued.", deploymentUuid, redirect: "", dispatch: { deployment_uuid: deploymentUuid } as DeployDeploymentRow };
+    };
+    deps.startDeployment = async (_orgId, deployment) => void started.push(deployment.deployment_uuid);
+    deps.cleanupPreview = async (_orgId, _uuid, params) => void cleanups.push(params);
+  }
+  return { deps, applications, previews, skipped, preexisting, requests, queued, started, cleanups };
 }
 
 /** Coolify's answer with the one mapping: a queued deployment is Freeploy's "not available yet". */
@@ -228,6 +249,58 @@ describe("the GitHub webhooks, replayed against Coolify's controllers", () => {
     const asked = (list: Array<{ method: string; url: string }>) => list.filter((r) => !r.url.endsWith("/access_tokens")).map((r) => `${r.method} ${r.url}`);
     expect(asked(w.requests)).toEqual(asked(golden.requests));
     expect(w.requests.some((r) => r.url.endsWith("/access_tokens"))).toBe(golden.requests.some((r) => r.url.endsWith("/access_tokens")));
+  });
+});
+
+/** Each deployment_uuid of an answer, numbered in the order it appears, as the golden numbers Coolify's. */
+function numberedDeployments(body: unknown): unknown {
+  const seen = new Map<string, string>();
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v !== null && typeof v === "object") {
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => {
+          if (k === "deployment_uuid" && typeof x === "string") {
+            if (!seen.has(x)) seen.set(x, x.startsWith("<uuid:") ? x : `<uuid:${seen.size + 1}>`);
+            return [k, seen.get(x)];
+          }
+          return [k, walk(x)];
+        }),
+      );
+    }
+    return v;
+  };
+  return walk(body);
+}
+
+describe("the GitHub webhooks with the SSH executor and the deployment Workflow (DP-144), replayed against Coolify's controllers", () => {
+  // Every case again, where deployments can run: the answers are Coolify's own, "Deployment queued." included.
+  it.each(sourceCases.webhooks.map((c) => [c.id, c] as const))("%s", async (id, c) => {
+    const golden = sourceGoldens.webhooks[id]!;
+    const w = world(c, true);
+    const delivery = { headers: new Headers(c.headers), raw: c.body };
+    const handled = c.path.endsWith("/manual") ? await githubManualWebhook(w.deps, delivery) : await githubAppWebhook(w.deps, delivery);
+    for (const job of handled.after) await job();
+    const response = webhookResponse(handled.answer);
+    expect(response.status).toBe(golden.status);
+    expect(response.headers.get("content-type")).toBe(golden.contentType);
+    const body = await response.text();
+    if (golden.body.startsWith("[")) expect(numberedDeployments(JSON.parse(body))).toEqual(JSON.parse(golden.body));
+    else expect(body).toBe(golden.body);
+
+    // The deployments Coolify queued, with their pull request, commit and git type; each one started.
+    const queued = golden.deployments.filter((d) => d.is_webhook === true && d.status !== "skipped");
+    expect(w.queued.map((q) => ({ application: q.application, pull_request_id: q.pullRequestId, commit: q.commit, git_type: q.gitType }))).toEqual(
+      queued.map((d) => ({ application: `app${String(Number(d.application) + 1).padStart(22, "0")}`, pull_request_id: d.pull_request_id, commit: d.commit, git_type: d.git_type })),
+    );
+    const jobCount = (name: string) => golden.jobs.find(([job]) => job === name)?.[1] ?? 0;
+    expect(w.started).toHaveLength(jobCount("App\\Jobs\\ApplicationDeploymentJob"));
+    // A closed pull request's preview: DeleteResourceJob (here the cleanup's Workflow instance); its row stays until then.
+    expect(w.cleanups).toHaveLength(jobCount("App\\Jobs\\DeleteResourceJob"));
+    for (const cleanup of w.cleanups) expect(cleanup).toMatchObject({ job: "cleanup-preview", closed: true, pullRequestId: expect.any(Number) });
+    expect(w.previews.map((p) => ({ application: Number(p.application_id) - 1, pull_request_id: p.pull_request_id }))).toEqual(golden.previews.map((p) => ({ application: p.application, pull_request_id: p.pull_request_id })));
+    const asked = (list: Array<{ method: string; url: string }>) => list.filter((r) => !r.url.endsWith("/access_tokens")).map((r) => `${r.method} ${r.url}`);
+    expect(asked(w.requests)).toEqual(asked(golden.requests));
   });
 });
 

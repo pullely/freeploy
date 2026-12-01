@@ -1,0 +1,40 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-144
+  title: "Webhook-driven deployments and previews, and the pull request comment of a GitHub App's preview"
+spec:
+  goal: >-
+    Coolify's GitHub webhooks deploy where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound. A push to a deployable
+    application (Github::normal for a GitHub App, Github::manual for a repository's own webhook) is queued with
+    queue_application_deployment(is_webhook, the pushed commit) and answered as Coolify answers ("Deployment queued."
+    with its deployment; a full queue 429 with Retry-After). A pull request that is opened, synchronized or reopened
+    (ProcessGithubPullRequestWebhook) queues its preview's deployment (the pull request, its head commit, git_type github)
+    after the preview row and its domain; one that is closed deletes the preview's pull request comment and runs
+    CleanupPreviewDeployment (DP-143's cleanup Workflow instance). The deployments a delivery started are handed to their
+    Workflow after its transaction. A preview deployment of an application whose source is a GitHub App posts Coolify's
+    pull request comment through the App's installation token (ApplicationPullRequestUpdateJob: "in progress", "ready"
+    with the preview's link, "failed"), updates it (created again when GitHub no longer has it) and keeps its id on the
+    preview; a public repository gets none. The token is asked for in the step that sends the comment and never stored.
+    Without the bindings the receivers answer as before.
+  affects:
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - apps/deploy-core-worker/src/sources/pr-comments.ts
+    - apps/deploy-core-worker/src/sources/pr-updates.ts
+    - apps/deploy-core-worker/src/handlers/git-webhooks.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - tests/deploy-core-worker/src/sources-webhooks.test.ts
+    - tests/deploy-core-worker/src/preview-deployments.test.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/sources-webhooks.test.ts passes: every delivery of fixtures/sources (Coolify's Github::manual and Github::normal with the jobs they queue) is replayed a second time with the SSH executor and the Workflow, and Freeploy's answer is Coolify's byte for byte (\"Deployment queued.\" with its deployment), the deployments queued are Coolify's (the push's commit; the pull request's number, head commit and git type) and each is started, and a closed pull request queues the preview's cleanup; without them the first replay is unchanged"
+    - "tests/deploy-core-worker/src/preview-deployments.test.ts passes: the pull request comment is created with Coolify's body and its id saved, updated, created again when GitHub answers Not Found, deleted when the pull request is closed, never sent for a public repository, and a GitHub failure fails nothing"
+    - "tests/deploy-core-worker/src/deployments-workflow.test.ts passes: a GitHub App's pull request preview queued through /api/v1 runs through the Workflow over the fake SSH executor: refs/pull/7/head read, pull/7/head:pr-7-coolify fetched, `<uuid>-pr-7` started under 7.app.example.com, the comment posted \"in progress\" and updated \"ready\" with its id kept, and the installation token nowhere in the stored deployment, the Workflow's parameters or a step's answer"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, with a GitHub App installed on a repository the tester owns and previews enabled on its application: opening a pull request deploys `<uuid>-pr-<id>`, the pull request gets the comment \"is in progress\" then \"is ready\" with the preview's link, a new commit redeploys it, and closing the pull request deletes the comment and removes the preview's container; a push to the branch deploys the application"
+  gates: []

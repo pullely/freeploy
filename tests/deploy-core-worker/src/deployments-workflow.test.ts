@@ -556,13 +556,22 @@ describe("an application from a private repository, through the API and the Work
     "insert into deploy.github_apps (id, uuid, name, organization, api_url, html_url, custom_user, custom_port, app_id, installation_id, client_id, is_system_wide, is_public, private_key_id, org_id, created_at, updated_at) values (3, 'j3parityrsaapp0000000003', 'RSA App', 'parity-org', 'https://api.github.com', 'https://github.com', 'git', 22, 1003, 2003, 'Iv1.parity3', false, false, 4, deploy.current_org(), '2025-12-03 00:00:00', '2025-12-03 00:00:00')";
   const TOKEN = "ghs_SecretInstallationToken0123456789";
   /** GitHub: the installation token and the repository; every request recorded. */
-  function github(asked: string[] = []): SourceHttp & { fetch: typeof globalThis.fetch } {
+  function github(asked: string[] = [], comments: Array<{ method: string; body: { body: string } }> = []): SourceHttp & { fetch: typeof globalThis.fetch } {
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const method = (init?.method ?? "GET").toUpperCase();
       asked.push(`${method} ${url}`);
       if (method === "POST" && url === "https://api.github.com/app/installations/2003/access_tokens") return new Response(JSON.stringify({ token: TOKEN, expires_at: "2099-01-01T00:00:00Z" }), { status: 201, headers: { "content-type": "application/json" } });
       if (url === "https://api.github.com/repos/acme/private") return new Response(JSON.stringify({ id: 4242, full_name: "acme/private", private: true }), { headers: { "content-type": "application/json" } });
+      // DP-144: the pull request comment of a preview, created and then updated.
+      if (method === "POST" && url === "https://api.github.com/repos/acme/private/issues/7/comments") {
+        comments.push({ method, body: JSON.parse(String(init?.body)) as { body: string } });
+        return new Response(JSON.stringify({ id: 555 }), { status: 201, headers: { "content-type": "application/json" } });
+      }
+      if (method === "PATCH" && url === "https://api.github.com/repos/acme/private/issues/comments/555") {
+        comments.push({ method, body: JSON.parse(String(init?.body)) as { body: string } });
+        return new Response(JSON.stringify({ id: 555 }), { headers: { "content-type": "application/json" } });
+      }
       return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }) as typeof globalThis.fetch;
     return { fetch, sleep: async () => undefined };
@@ -635,6 +644,45 @@ describe("an application from a private repository, through the API and the Work
       expect(all).toMatch(/ clone [^\n]*'\\''https:\/\/x-access-token:ghs_\w+@github\.com\/acme\/private\.git'\\''/);
       expect(server.running.size).toBe(1);
       expect(await rows(db, "SELECT status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished" }]);
+      expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), null);
+      expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), null);
+      for (const answer of run.answers) expectNoSecret("a step's answer", answer, null);
+    });
+  });
+
+  it("DP-143/144: a GitHub App's pull request deployed as a preview: its head fetched, its container `-pr-7`, its comment created and updated", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      const { env, workflow } = envOf(true);
+      const asked: string[] = [];
+      const comments: Array<{ method: string; body: { body: string } }> = [];
+      const http = github(asked, comments);
+      const uuid = (await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, domains: "https://app.example.com" })).body.uuid as string;
+      const opened = await apiOf(db, env, http.fetch)("POST", `/applications/${uuid}/previews`, { pull_request_id: 7, pull_request_html_url: "https://github.com/acme/private/pull/7", git_type: "github" });
+      expect(opened.status).toBe(201);
+      expect(opened.body.message).toBe("Preview deployment queued.");
+      const deploymentUuid = opened.body.deployment_uuid as string;
+      expect(workflow.created.map((w) => w.id)).toEqual([deploymentUuid]);
+      const server = newServer();
+      const run = await runWorkflow(db, server, workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      const all = server.scripts.join("\n");
+      expect(all).toContain("refs/pull/7/head");
+      expect(all).toContain("git fetch origin '\\''pull/7/head:pr-7-coolify'\\''");
+      expect([...server.running]).toEqual([`${uuid}-pr-7`]);
+      const compose = server.files.get(`/data/coolify/applications/${uuid}-pr-7/docker-compose-pr-7.yaml`) ?? "";
+      expect(compose).toContain("Host(`7.app.example.com`)");
+      expect(compose).toContain("coolify.pullRequestId=7");
+      // ApplicationPullRequestUpdateJob: "in progress" created, "ready" updated, the comment's id kept on the preview.
+      expect(comments.map((c) => [c.method, c.body.body.split("\n")[0]])).toEqual([
+        ["POST", "The preview deployment for **private-app** is in progress. 🟡"],
+        ["PATCH", "The preview deployment for **private-app** is ready. 🟢"],
+      ]);
+      expect(comments[1]!.body.body).toContain("[Open Preview](https://7.app.example.com) | ");
+      expect(await rows(db, "SELECT fqdn, pull_request_issue_comment_id FROM deploy.application_previews WHERE pull_request_id = 7 AND application_id = (SELECT id FROM deploy.applications WHERE uuid = $1)", [uuid])).toEqual([{ fqdn: "https://7.app.example.com", pull_request_issue_comment_id: "555" }]);
+      expect(await rows(db, "SELECT status, pull_request_id FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid])).toEqual([{ status: "finished", pull_request_id: 7 }]);
+      // The installation token: in the clone and the comments' requests only, never stored.
       expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), null);
       expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), null);
       for (const answer of run.answers) expectNoSecret("a step's answer", answer, null);
