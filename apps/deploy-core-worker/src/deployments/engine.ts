@@ -225,6 +225,8 @@ export interface DeploymentPreview {
   url_template: string | null;
   /** application_settings.is_pr_deployments_public_enabled */
   public_enabled: boolean;
+  /** DP-144: the pull request comment the preview's updates edit. */
+  pull_request_issue_comment_id?: string | null;
 }
 
 /** ConfigurationDiff::legacy() */
@@ -280,7 +282,7 @@ export interface DeploymentStore {
   /**
    * DP-143: the preview's save of generate_preview_fqdn(), and resetRestartLimit() after a preview deployment finished.
    */
-  updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string }): Promise<void>;
+  updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string; pull_request_issue_comment_id?: string }): Promise<void>;
 }
 
 /** What Coolify hands to other jobs, notifications and broadcasts: Freeploy's side of each comes later. */

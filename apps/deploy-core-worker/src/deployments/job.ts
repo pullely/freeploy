@@ -20,6 +20,7 @@ import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js"
 import { sessionExecutor } from "./session-executor.js";
 import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
 import type { NotificationInput } from "../notifications/payloads.js";
+import { sendPullRequestComment } from "../sources/pr-comments.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -50,6 +51,8 @@ export interface DeploymentJobDeps {
   logBatch?: LogBufferOptions;
   /** DP-142: Team::notify() for the org (notifyOrg); without it a deployment notifies no one. */
   notify?: (orgId: string, notification: NotificationInput) => Promise<void>;
+  /** DP-144: base_url() — the console, which a pull request comment links to. */
+  consoleUrl?: string;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
@@ -140,6 +143,27 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
           }
           const changes = result.exitCode === 0 ? applicationStatusChanges(result.stdout, ctx.application, now()) : null;
           if (changes) await store.updateApplication(ctx.application.id, changes);
+          return;
+        }
+        // DP-144: ApplicationPullRequestUpdateJob — the pull request comment of a GitHub App's preview.
+        if (e.type === "job" && e.job === "ApplicationPullRequestUpdateJob") {
+          const preview = ctx.preview;
+          if (!preview) return;
+          await sendPullRequestComment(
+            {
+              github: engine.github!,
+              baseUrl: (deps.consoleUrl ?? "").replace(/\/+$/, ""),
+              now,
+              saveCommentId: async (id) => {
+                await store.updatePreview?.(preview.id, { pull_request_issue_comment_id: id });
+              },
+            },
+            { name: ctx.application.name, uuid: ctx.application.uuid, project_uuid: ctx.application.project_uuid, environment_uuid: ctx.application.environment_uuid, build_pack: ctx.application.build_pack, git_repository: ctx.build.git_repository },
+            { pull_request_id: preview.pull_request_id, fqdn: preview.fqdn, docker_compose_domains: null, pull_request_issue_comment_id: preview.pull_request_issue_comment_id ?? null },
+            ctx.githubApp?.credentials ?? null,
+            e.status,
+            e.deploymentUuid,
+          );
           return;
         }
         // DP-142: $this->application->environment->project->team?->notify(new DeploymentSuccess | DeploymentFailed(...))

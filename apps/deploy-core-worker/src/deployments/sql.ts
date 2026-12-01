@@ -150,6 +150,7 @@ async function loadDeploymentPreview(tx: SqlExecutor, orgId: string, secret: str
           keeps_production_values: Boolean(row.keeps_production_values),
           url_template: settings?.preview_url_template ?? null,
           public_enabled: settings?.is_pr_deployments_public_enabled ?? false,
+          pull_request_issue_comment_id: row.pull_request_issue_comment_id,
         }
       : null,
     previewVariables: await loadDeploymentVariables(tx, orgId, secret, application, true),

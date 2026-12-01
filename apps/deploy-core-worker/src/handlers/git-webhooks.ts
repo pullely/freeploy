@@ -9,6 +9,9 @@
 //   POST /v1/internal/webhooks/source/{gitlab,gitea}/events[/manual], /bitbucket/events/manual
 //                                                            501: not ported (DP-72 cut them; see the status note)
 //
+// DP-144: where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, a GitHub delivery queues deployments (a push, a pull
+// request's preview) and a closed pull request's cleanup; see sources/github-webhook.ts.
+//
 // No actor: the signature is the authentication. A delivery names no org, so the App or the applications it is
 // for are found across orgs with asPlatformAdmin() — which answers only org ids and row ids — and everything
 // after that, the secret included, is read inside that org's withOrg().
@@ -33,7 +36,11 @@ import {
 } from "@saas/db/deploy";
 import { errorResponse } from "../http.js";
 import { columnCipher } from "./cloud-tokens.js";
-import { githubAppWebhook, githubManualWebhook, type WebhookAnswer, type WebhookDeps, type WebhookOrgContext } from "../sources/github-webhook.js";
+import { githubAppWebhook, githubManualWebhook, type WebhookAnswer, type WebhookDeps, type WebhookOrgContext, type WebhookQueueOptions } from "../sources/github-webhook.js";
+import { queueDeployment } from "../deployments/service.js";
+import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
+import { dispatchPreviewJob, type PreviewJobParams } from "../deployments/preview-jobs.js";
+import type { DeployDeploymentRow } from "@saas/db/deploy";
 import { InstallationTokens } from "../sources/github.js";
 import { checkGithubAppPermissions, credentialsOf, type SourceContext } from "../sources/service.js";
 import { sourceFetch, sqlSourceStore } from "./sources.js";
@@ -78,8 +85,18 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
     syncPermissions: async (app) => {
       await checkGithubAppPermissions(sourceCtx(), app.uuid);
     },
+    // DP-144: queue_application_deployment(is_webhook: true), where deployments can run.
+    ...(canRunWebhookDeployments(env)
+      ? {
+          queueDeployment: (uuid: string, options: WebhookQueueOptions) =>
+            queueDeployment(deploymentServiceContext(tx, orgId, env), uuid, { commit: options.commit, pullRequestId: options.pullRequestId ?? 0, gitType: options.gitType ?? null, isWebhook: true }),
+        }
+      : {}),
   };
 }
+
+/** DP-144: a webhook queues deployments where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound. */
+const canRunWebhookDeployments = (env: Env): boolean => Boolean(env.SSH_SESSION && env.DEPLOYMENT_WORKFLOW);
 
 /** The webhook dependencies over the platform database. */
 export function sqlWebhookDeps(env: Env): WebhookDeps {
@@ -112,6 +129,13 @@ export function sqlWebhookDeps(env: Env): WebhookDeps {
         await db.dispose();
       }
     },
+    // DP-144: the deployments a delivery started, and a closed pull request's cleanup, as Workflow instances.
+    ...(canRunWebhookDeployments(env)
+      ? {
+          startDeployment: async (orgId: string, deployment: DeployDeploymentRow) => void (await startDeployment(env, orgId, deployment, sqlDeploymentDeps)),
+          cleanupPreview: (_orgId: string, uuid: string, params: PreviewJobParams) => dispatchPreviewJob(env, uuid, params),
+        }
+      : {}),
   };
   return deps;
 }

@@ -4,12 +4,10 @@
 //
 // What Coolify tells GitHub about a deployment of a GitHub App's repository: the pull request comment of a
 // preview (ApplicationPullRequestUpdateJob) and the GitHub Deployment with its statuses (SyncGithubDeploymentJob)
-// — as pure request builders: the endpoint, the method and the JSON each sends. **Nothing sends them yet.**
-// Both are dispatched when a deployment changes state (queued, in progress, finished, failed, cancelled), and
-// no Freeploy deployment can run before the SSH executor exists (WAITING.md W3); the one place they would be
-// sent today without a deployment — deleting the comment of a closed pull request — has no comment to delete,
-// because none was ever posted. They are held to Coolify's own requests by the goldens of
-// tests/deploy-core-worker/fixtures/sources.
+// — as pure request builders: the endpoint, the method and the JSON each sends. They are held to Coolify's own
+// requests by the goldens of tests/deploy-core-worker/fixtures/sources. DP-144: the pull request comment is sent
+// (pr-comments.ts) when a preview deployment starts, finishes or fails, and deleted when its pull request is closed;
+// the GitHub Deployments (SyncGithubDeploymentJob) are not sent yet.
 import { sshGitUrlToHttps } from "../applications/git.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 
