@@ -7,7 +7,8 @@
 // A stored service's configuration: the frame of its pages (Heading and the configuration sidebar), the General
 // page (StackForm, with "Edit Compose file"), each application's and database's own settings (Index, which
 // Coolify opens in a dialog from the service's resource card), and what needs a server — start, stop, restart,
-// deploy, a part's restart — answering 501 as Freeploy has no SSH executor. A save loads the service's rows,
+// deploy, a part's restart — answering 501 without the SSH executor (DP-141: Heading's actions are resource jobs of
+// the deployment Workflow where it and SSH_SESSION are bound). A save loads the service's rows,
 // changes them in memory with the same code the parser tests hold to Coolify's PHP (stack-form.ts, parser.ts),
 // and writes back what changed (rows.ts), all in the org's transaction.
 import type { DeployServiceConfigurationRow, DeployServicePartFullRow, ServicePartKind } from "@saas/db/deploy";
@@ -426,11 +427,66 @@ export async function saveServiceLabelEscape(ctx: ServiceConfigurationContext, u
 export const SERVICE_ACTIONS = ["start", "force-deploy", "stop", "restart", "pull-restart"] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 
-/** Heading's actions: each runs on the server. Null when the service is not the org's. */
-export async function runServiceAction(ctx: ServiceConfigurationContext, uuid: string, action: ServiceAction): Promise<null> {
+/** DP-141: a job of the deployment Workflow the console queues for the service (resource-jobs.ts's ServiceJobParams, less the org and the uuid). */
+export interface QueuedServiceJob {
+  job: "start" | "restart" | "stop" | "delete";
+  pullLatestImages: boolean;
+  dockerCleanup: boolean;
+  delete?: { deleteVolumes: boolean; deleteConnectedNetworks: boolean; deleteConfigurations: boolean; dockerCleanup: boolean };
+}
+
+/** Takes a job to hand to the deployment Workflow once the request's transaction has committed. */
+export type ServiceJobQueue = (job: QueuedServiceJob) => void;
+
+/** Heading's toasts (heading.blade.php's script) and ServicesController's answer where Heading has no toast. */
+export const SERVICE_ACTION_MESSAGES = {
+  /** stopEvent, restartEvent */
+  gracefullyStopping: "Gracefully stopping service.<br/><br/>It could take a while depending on the service.",
+  /** pullAndRestartEvent */
+  pullingAndRestarting: "Pulling new images and restarting service.",
+  /** start(), forceDeploy(): Coolify opens the activity monitor; here ServicesController's answer. */
+  startQueued: "Service starting request queued.",
+} as const;
+
+export interface ServiceActionQueued {
+  queued: true;
+  /** The toast: Livewire's dispatch('info', …). */
+  message: string;
+}
+
+/**
+ * Heading's actions (DP-141). Where the SSH executor and the deployment Workflow are bound (`queue`):
+ *   start         start():               StartService::run($service, pullLatestImages: true)
+ *   force-deploy  forceDeploy():         StartService::run($service, pullLatestImages: true, stopBeforeStart: true)
+ *   restart       restart():             StartService::run($service, stopBeforeStart: true)
+ *   pull-restart  pullAndRestartEvent(): StartService::run($service, pullLatestImages: true, stopBeforeStart: true)
+ *   stop          stop():                StopService::dispatch($service, false, $this->docker_cleanup)
+ * each a resource job of the Workflow (its restart is StartService with stopBeforeStart). Without them, 501.
+ * Null when the service is not the org's.
+ */
+export async function runServiceAction(ctx: ServiceConfigurationContext, uuid: string, action: ServiceAction, queue?: ServiceJobQueue, dockerCleanup = true): Promise<ServiceActionQueued | null> {
   if (!(await ctx.store.find(uuid))) return null;
-  const message = action === "stop" ? SERVICE_CONFIGURATION_MESSAGES.stop : action === "restart" || action === "pull-restart" ? SERVICE_CONFIGURATION_MESSAGES.restart : SERVICE_CONFIGURATION_MESSAGES.start;
-  throw new ServiceConfigurationError(message, 501);
+  if (!queue) {
+    const message = action === "stop" ? SERVICE_CONFIGURATION_MESSAGES.stop : action === "restart" || action === "pull-restart" ? SERVICE_CONFIGURATION_MESSAGES.restart : SERVICE_CONFIGURATION_MESSAGES.start;
+    throw new ServiceConfigurationError(message, 501);
+  }
+  switch (action) {
+    case "start":
+      queue({ job: "start", pullLatestImages: true, dockerCleanup: true });
+      return { queued: true, message: SERVICE_ACTION_MESSAGES.startQueued };
+    case "force-deploy":
+      queue({ job: "restart", pullLatestImages: true, dockerCleanup: true });
+      return { queued: true, message: SERVICE_ACTION_MESSAGES.startQueued };
+    case "restart":
+      queue({ job: "restart", pullLatestImages: false, dockerCleanup: true });
+      return { queued: true, message: SERVICE_ACTION_MESSAGES.gracefullyStopping };
+    case "pull-restart":
+      queue({ job: "restart", pullLatestImages: true, dockerCleanup: true });
+      return { queued: true, message: SERVICE_ACTION_MESSAGES.pullingAndRestarting };
+    case "stop":
+      queue({ job: "stop", pullLatestImages: false, dockerCleanup });
+      return { queued: true, message: SERVICE_ACTION_MESSAGES.gracefullyStopping };
+  }
 }
 
 // ---------------------------------------------------------------- an application's or database's settings

@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-141
+  title: "The console's service Start, Stop, Restart and Delete over the deployment Workflow"
+spec:
+  goal: >-
+    With env.SSH_SESSION and env.DEPLOYMENT_WORKFLOW bound (stage, prod), the console's service actions — Heading's
+    start() (StartService with pullLatestImages), forceDeploy() and pullAndRestartEvent() (pull, stop before start),
+    restart() (stop before start), stop() with its docker_cleanup checkbox — and the Danger Zone's delete of a service
+    that ran (DeleteResourceJob with Danger's delete_volumes, delete_connected_networks, delete_configurations and
+    docker_cleanup) are queued as DP-140's resource jobs of the deployment Workflow once the request's transaction has
+    committed, instead of answering 501, with Coolify's toasts ("Gracefully stopping service.<br/><br/>It could take a
+    while depending on the service.", "Pulling new images and restarting service.", and ServicesController's "Service
+    starting request queued." where Coolify opens the activity monitor). apps/deploy-web's service heading sends Stop's
+    checkbox, shows the toast and reads the service's status every 3 seconds until the job has settled it. Without the
+    bindings every action keeps its 501, and a service that never ran is still deleted at once.
+  affects:
+    - apps/deploy-core-worker/src/services/configuration.ts
+    - apps/deploy-core-worker/src/services/resources.ts
+    - apps/deploy-core-worker/src/handlers/service-configuration.ts
+    - apps/deploy-web/src/pages/ServiceChrome.tsx
+    - apps/deploy-web/src/lib/service-actions.ts
+    - apps/deploy-web/test/service-actions.test.ts
+    - tests/deploy-core-worker/src/service-configuration.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/service-configuration.test.ts passes: with the bindings, each of start, force-deploy, restart, pull-restart and stop creates one deployment Workflow instance with the service's resource job parameters and answers Coolify's toast; Stop passes docker_cleanup; a reader or another org's service queues nothing (404); the delete of a service that ran queues DeleteResourceJob with Danger's options and keeps the rows for the job, one that never ran is deleted at once; without the bindings every action answers its 501"
+    - "apps/deploy-web's test/service-actions.test.ts passes: the heading's reads settle on exited after a stop and on running or degraded after any other action, never while starting"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a service started from its console page runs (running:healthy in the heading without a reload), Restart and Pull latest and restart bring it back, Stop leaves it exited, and Delete removes its containers, volumes, network, directory and rows"
+  gates: []
