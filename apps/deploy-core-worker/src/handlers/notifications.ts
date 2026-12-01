@@ -128,8 +128,9 @@ const limiter = new TestEmailLimiter();
 /**
  * notify(org, notification): Team::notify() for an org — its enabled channels and event toggles, the
  * ported payloads, the jobs' retries and failure counting. Each database step is its own short
- * transaction, so no transaction is held while a channel answers. Nothing calls it yet: deployments,
- * backups and server checks will once the executor runs them (WAITING W3); only "Send test" sends today.
+ * transaction, so no transaction is held while a channel answers. DP-142: a deployment that finishes or
+ * fails (deployments/workflow.ts) and the scheduled status check (servers/status-check.ts: StatusChanged,
+ * Unreachable, Reachable) call it; backups do not yet.
  */
 export async function notifyOrg(
   env: Env,

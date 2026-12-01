@@ -6,18 +6,20 @@
 // a variable's value, the Basic Authentication password, the server's key — is ever part of what the Workflow
 // stores. The state between two steps is the engine's plain EngineState. The waits of a deployment (the
 // healthcheck's start period and interval, the proxy drain) are the Workflow's sleeps, so a deployment that waits
-// costs nothing. deployments/workflow.ts is the Workflow (DEPLOYMENT_WORKFLOW) around it.
+// costs nothing. deployments/workflow.ts is the Workflow (DEPLOYMENT_WORKFLOW) around it. DP-142: a deployment that
+// finishes or fails tells the org's channels (DeploymentSuccess, DeploymentFailed) through `notify`.
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, startNextQueuedDeployments, withOrg } from "@saas/db/deploy";
 import type { ExecutorFetch } from "../executor.js";
 import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { buildSecretsHashKey } from "./build.js";
 import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
-import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentEffect, type DeploymentExecutor, type EngineDeps, type EngineState } from "./engine.js";
+import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentContext, type DeploymentEffect, type DeploymentExecutor, type EngineDeps, type EngineState } from "./engine.js";
 import { buildLogEntry } from "./logs.js";
 import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js";
 import { sessionExecutor } from "./session-executor.js";
 import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
+import type { NotificationInput } from "../notifications/payloads.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -46,6 +48,8 @@ export interface DeploymentJobDeps {
   now?: () => Date;
   /** DP-137: how the log's entries are batched (log-buffer.ts's defaults otherwise). */
   logBatch?: LogBufferOptions;
+  /** DP-142: Team::notify() for the org (notifyOrg); without it a deployment notifies no one. */
+  notify?: (orgId: string, notification: NotificationInput) => Promise<void>;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
@@ -131,6 +135,11 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
           if (changes) await store.updateApplication(ctx.application.id, changes);
           return;
         }
+        // DP-142: $this->application->environment->project->team?->notify(new DeploymentSuccess | DeploymentFailed(...))
+        if (e.type === "notify") {
+          await deps.notify?.(orgId, deploymentNotification(ctx, e.notification));
+          return;
+        }
         await effect(deps, orgId, e);
       },
       config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: await buildSecretsHashKey(deps.secret, orgId) },
@@ -147,9 +156,25 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
   }
 }
 
+/** DeploymentSuccess / DeploymentFailed of the deployment, as ApplicationDeploymentJob builds them. */
+export function deploymentNotification(ctx: DeploymentContext, notification: "DeploymentSuccess" | "DeploymentFailed"): NotificationInput {
+  const a = ctx.application;
+  const pr = Number(ctx.deployment.pull_request_id) || 0;
+  return {
+    class: notification,
+    input: {
+      application: { uuid: a.uuid, name: a.name, fqdn: a.fqdn, git_branch: a.git_branch, environment: { uuid: a.environment_uuid, name: a.environment_name, project: { uuid: a.project_uuid, name: a.project_name } } },
+      deployment_uuid: ctx.deployment.deployment_uuid,
+      preview: pr > 0 ? { pull_request_id: pr, fqdn: null } : null,
+      deployment: null,
+    },
+  };
+}
+
 /**
- * What a deployment hands on. A deployment that the queue started gets its own instance. Notifications, the
- * server-wide container status check, the delayed cleanups and the broadcasts have no receiver yet (DP6, DP11).
+ * What a deployment hands on. A deployment that the queue started gets its own instance. The delayed cleanups and
+ * the broadcasts have no receiver yet (DP11); notifications are sent by deploymentStep() (DP-142), and the
+ * server-wide container status check runs on its own schedule (servers/monitoring.ts).
  */
 async function effect(deps: DeploymentJobDeps, orgId: string, e: DeploymentEffect): Promise<void> {
   if (e.type === "dispatch") await deps.dispatch({ orgId, deploymentUuid: e.deploymentUuid });

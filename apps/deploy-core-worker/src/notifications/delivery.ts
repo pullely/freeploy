@@ -12,8 +12,9 @@
 //     $tries and $backoff); a configuration error (an invalid token, a deleted webhook) counts a delivery
 //     failure and is not retried; other 4xx are only logged. After 3 failures in a row the channel is turned
 //     off and the org's other channels get a GeneralNotification. A test notification never counts.
-// Not ported: the throttles of ThrottledNotification and the email rate limit of Reachable/Unreachable
-// (NotificationThrottle, isEmailRateLimited) — nothing sends those notifications yet; the email to the
+// Not ported here: the throttles of ThrottledNotification (DP-142: the status check claims StatusChanged's and
+// Unreachable's NotificationThrottle rows itself, servers/status-check.ts) and the email rate limit of
+// Reachable/Unreachable (isEmailRateLimited — email is not sent yet); the email to the
 // team admins and the root team's internal notification when a channel is turned off (no instance email,
 // WAITING W5; no root team); the audit log line.
 import type { PayloadContext } from "./messages.js";
@@ -292,8 +293,8 @@ export interface NotifyDeps extends DeliveryDeps {
 
 /**
  * Team::notify(): the notification to every enabled channel of the org. Email is skipped: its body is not
- * ported (only the test email is sent, by the email page). Wired to nothing that fires yet — deployments,
- * backups and server checks call it once the executor runs them.
+ * ported (only the test email is sent, by the email page). DP-142: deployments and the scheduled status
+ * check call it (through notifyOrg); backups do not yet.
  */
 export async function notify(deps: NotifyDeps, n: Notification): Promise<DeliveryOutcome[]> {
   const settings = await deps.loadSettings();

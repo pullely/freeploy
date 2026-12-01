@@ -1,0 +1,47 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-142
+  title: "The scheduled status check of every server, and the notifications it and deployments send"
+spec:
+  goal: >-
+    Coolify's ServerManagerJob, ServerConnectionCheckJob, ServerCheckJob with GetContainersStatus and
+    NotifyResourceStoppedJob, ported enough that a crashed application, database or service part is noticed and its
+    team told. A cron trigger of deploy-core-worker (every 2 minutes, stage and prod) lists the servers to check as the
+    platform operator — only their id, uuid, org and failed-check count — and starts one "check" instance of the
+    server's Workflow (SERVER_INSTALL_WORKFLOW) per server, at most 10 creates at a time, an instance id per server and
+    cycle, and Coolify's backoff for a server that keeps failing. Each check runs one SSH batch on its server (Docker's
+    answer, then every container's State, labels and RestartCount) and writes only in that server's org (withOrg):
+    reachability (unreachable_count; after 2 failed checks not reachable nor usable, its resources marked exited,
+    Unreachable once through NotificationThrottle; Reachable when it answers again), each resource's status from its
+    containers as GetContainersStatus aggregates it, restart_count and last_restart_at (RestartCountTracker), and for a
+    resource that was up and is exited now a confirmation after 120 seconds (a Workflow sleep) before StatusChanged,
+    throttled to once in 15 minutes. A deployment that finishes or fails sends DeploymentSuccess or DeploymentFailed.
+    Every notification goes through notifyOrg, so each channel's event toggles decide. Without SSH_SESSION and the
+    Workflow (local, dev) the cron does nothing.
+  affects:
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/deploy-core-worker/src/servers/monitoring.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/deployments/containers-status.ts
+    - apps/deploy-core-worker/src/handlers/notifications.ts
+    - apps/deploy-core-worker/src/notifications/delivery.ts
+    - packages/db/src/deploy/monitoring.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/server-monitoring.test.ts
+    - tests/db/src/deploy-monitoring.test.ts
+    - tests/platform-limits/src/account-budget.test.ts
+    - tests/platform-limits/src/cloudflare-account-limits.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/server-monitoring.test.ts passes: over the API fixture's database and a fake SSH executor, a database container that is gone leaves the database exited and sends StatusChanged once after the confirmation, not at the following checks; a container back before the confirmation sends nothing and is running again; an application with a deployment in progress is not reported; a second crash within 15 minutes is throttled; an unreachable server is not functional after two failed checks, its resources exited, Unreachable sent once and Reachable when it answers; without a channel for server_unreachable nothing is claimed; an executor error changes nothing; another org's check reads nothing; through notifyOrg a Discord channel gets StatusChanged only with status_change on; the dispatch starts one instance per server in its org, at most 10 at a time, none twice in a cycle, and backs off a failing server"
+    - "tests/db/src/deploy-monitoring.test.ts passes: the cron's servers as the platform operator, a server's resources, their status writes, the reachability columns, markResourcesAsExited and the notification throttles, each confined to the org; the same SQL run against a real Postgres with the migrations applied"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker, tests/db and tests/platform-limits; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a `docker kill` of a running database or application container on a Hetzner server shows the resource exited within about 2 minutes and sends one StatusChanged to a configured Discord or webhook channel about 2 minutes later; `docker start` brings it back to running without a notification; a stopped server's team gets Unreachable once and Reachable when it is back"
+  gates: []

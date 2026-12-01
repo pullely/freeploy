@@ -1,0 +1,449 @@
+// Derived from coollabsio/coolify@91b7e3e:app/Jobs/{ServerConnectionCheckJob,ServerCheckJob,NotifyResourceStoppedJob}.php,
+// app/Actions/Docker/GetContainersStatus.php, app/Services/RestartCountTracker.php, app/Models/Server.php
+// (getContainers, isReachableChanged, sendReachableNotification, sendUnreachableNotification, markResourcesAsExited),
+// app/Listeners/ServerReachabilityChangedListener (isReachableChanged) and bootstrap/helpers/docker.php
+// (containerOwnerUuid, resolveContainerOwner, resolveServiceContainerOwner, isContainerOfType) (Apache-2.0), modified.
+//
+// DP-142: the scheduled status check of one server — Coolify's ServerConnectionCheckJob, ServerCheckJob with
+// GetContainersStatus, and NotifyResourceStoppedJob, as one instance of the server's Workflow ("check", started by the
+// cron, servers/monitoring.ts). One SSH batch reads the server: whether Docker answers, then every container's name,
+// State, labels and RestartCount. Then, in the server's org only (withOrg):
+//
+//   - reachability: a batch that cannot connect counts a failed check (unreachable_count); at UNREACHABLE_THRESHOLD
+//     the server is not reachable nor usable, its resources are marked exited, and its team gets Unreachable once
+//     (the NotificationThrottle row); a server that answers again is reachable, its count back to 0, and gets
+//     Reachable when Unreachable was sent. An error of Freeploy's own (the executor's container, the database) says
+//     nothing about the server and changes nothing.
+//   - statuses: each application (not a preview, not one on several servers), standalone database and service part
+//     on the server gets the status its containers give (ContainerStatusAggregator, containers-status.ts), its
+//     restart count tracked (RestartCountTracker), or exited when it has no container — unless the server has no
+//     container at all (the query may have failed).
+//   - a resource that was up and is exited now is checked again after CONFIRMATION_DELAY_SECONDS (a Workflow sleep):
+//     still exited, not deploying and not stopped by its restart limit, its team gets StatusChanged — at most once in
+//     STATUS_CHANGED_THROTTLE_MINUTES. A stop that Freeploy runs sets the status itself, so it is no change here.
+//
+// Each read and each write is its own transaction; no step answers a secret.
+import {
+  claimNotificationThrottle,
+  findMonitoredResource,
+  findMonitoredServer,
+  incrementServerUnreachableCount,
+  listServerMonitoredResources,
+  markServerResourcesExited,
+  notificationThrottleSent,
+  releaseNotificationThrottle,
+  setServerReachability,
+  updateMonitoredResource,
+  withOrg,
+  type MonitoredResourceChanges,
+  type MonitoredResourceRow,
+  type MonitoredServerRow,
+} from "@saas/db/deploy";
+import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
+import { execBatch, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { aggregateForCompose, containerStatus, ownsContainer } from "../deployments/containers-status.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import { buildNotification } from "../notifications/payloads.js";
+import type { PayloadContext } from "../notifications/messages.js";
+import type { Channel, Notification, ResourceData } from "../notifications/notification.js";
+
+/** ServerConnectionCheckJob::UNREACHABLE_THRESHOLD: failed checks in a row before the server is unreachable. */
+export const UNREACHABLE_THRESHOLD = 2;
+/** NotifyResourceStoppedJob::CONFIRMATION_DELAY_SECONDS */
+export const CONFIRMATION_DELAY_SECONDS = 120;
+/** StatusChanged::throttleIntervalMinutes() */
+export const STATUS_CHANGED_THROTTLE_MINUTES = 15;
+/** ServerCheckJob::$timeout: seconds the batch may run. */
+export const CHECK_TIMEOUT_SECONDS = 60;
+
+const SERVER_MORPH_CLASS = "App\\Models\\Server";
+const UNREACHABLE_NOTIFICATION = "App\\Notifications\\Server\\Unreachable";
+const STATUS_CHANGED_NOTIFICATION = "App\\Notifications\\Application\\StatusChanged";
+
+// ── the server's containers ─────────────────────────────────────────────────
+
+/** What a container's inspect is read for. */
+const CONTAINER_FORMAT = '{"Name":{{json .Name}},"State":{{json .State}},"Labels":{{json .Config.Labels}},"RestartCount":{{json .RestartCount}}}';
+const DOCKER_UNAVAILABLE = "docker_unavailable";
+const SERVER_CONTAINERS = "server_containers=";
+
+/**
+ * ServerConnectionCheckJob::checkDockerAvailability() and Server::getContainers(): whether Docker answers, then every
+ * container of the server inspected once (a container removed meanwhile is left out).
+ */
+export function serverContainersScript(): string {
+  return [
+    `if ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then echo ${DOCKER_UNAVAILABLE}; exit 0; fi`,
+    `ids=$(docker ps -aq)`,
+    `echo "${SERVER_CONTAINERS}$(printf '%s\\n' "$ids" | grep -c .)"`,
+    `if [ -n "$ids" ]; then docker inspect --format '${CONTAINER_FORMAT}' $ids 2>/dev/null || true; fi`,
+  ].join("\n");
+}
+
+type Labels = Record<string, unknown>;
+type State = Parameters<typeof containerStatus>[0];
+
+export interface ServerContainer {
+  name: string;
+  state: State;
+  labels: Labels;
+  restartCount: number;
+}
+
+export type ServerContainers = { dockerAvailable: false } | { dockerAvailable: true; containers: ServerContainer[] };
+
+/** The batch's output as containers. */
+export function parseServerContainers(stdout: string): ServerContainers {
+  const containers: ServerContainer[] = [];
+  for (const line of stdout.split("\n")) {
+    const text = line.trim();
+    if (text === DOCKER_UNAVAILABLE) return { dockerAvailable: false };
+    if (text === "" || text.startsWith(SERVER_CONTAINERS)) continue;
+    try {
+      const c = JSON.parse(text) as { Name?: unknown; State?: State | null; Labels?: Labels | null; RestartCount?: unknown };
+      if (c && typeof c === "object") containers.push({ name: String(c.Name ?? "").replace(/^\//, ""), state: c.State ?? {}, labels: c.Labels ?? {}, restartCount: Number(c.RestartCount ?? 0) || 0 });
+    } catch {
+      // A line that is not a container's is none.
+    }
+  }
+  return { dockerAvailable: true, containers };
+}
+
+// ── GetContainersStatus ─────────────────────────────────────────────────────
+
+/** Laravel's filled() of a label's value. */
+const filled = (value: unknown): boolean => value !== null && value !== undefined && String(value).trim() !== "";
+const truthy = (value: unknown): boolean => ["1", "true", "on", "yes"].includes(String(value ?? "").toLowerCase());
+
+/** isContainerOfType() */
+const isContainerOfType = (labels: Labels, type: "application" | "service"): boolean => filled(labels[`coolify.${type}Uuid`]) || filled(labels[`coolify.${type}Id`]);
+
+/** containerOwnerUuid() */
+function containerOwnerUuid(labels: Labels, type: "application" | "service"): string | null {
+  if (filled(labels[`coolify.${type}Uuid`])) return String(labels[`coolify.${type}Uuid`]);
+  if (!(`coolify.${type}Id` in labels)) return null;
+  const legacy = labels["com.docker.compose.project"] ?? labels["com.docker.stack.namespace"];
+  return filled(legacy) ? String(legacy) : null;
+}
+
+/** NotifyResourceStoppedJob::isExited() */
+export const isExited = (status: string | null | undefined): boolean => String(status ?? "").startsWith("exited");
+/** NotifyResourceStoppedJob::upResourceIds(): a status that is filled and not exited. */
+const isUp = (status: string | null | undefined): boolean => filled(status) && !isExited(status);
+
+/** RestartCountTracker::evaluate() without a confirmed new generation: the count when it went up. */
+export function trackRestartCount(previous: number, observed: number): MonitoredResourceChanges | null {
+  if (observed <= previous) return null;
+  const crash = observed > 0;
+  return { restart_count: observed, last_restart_at: crash ? "now" : null, last_restart_type: crash ? "crash" : null };
+}
+
+/** A timestamp column as Laravel stores it (UTC, without a zone). */
+function utcTime(value: string): number {
+  return new Date(/[zZ]$|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(" ", "T")}Z`).getTime();
+}
+
+export interface StatusUpdate {
+  resource: MonitoredResourceRow;
+  changes: MonitoredResourceChanges;
+}
+
+/** What one read of the server changes: the rows' updates, and the resources that were up and are exited now. */
+export interface StatusChanges {
+  updates: StatusUpdate[];
+  stopped: MonitoredResourceRow[];
+}
+
+/**
+ * GetContainersStatus::handle() over the server's containers and its resources (the applications on several servers
+ * and the previews left out). Pure: the caller writes the updates.
+ */
+export function containersStatusChanges(containers: readonly ServerContainer[], resources: readonly MonitoredResourceRow[], now: Date = new Date()): StatusChanges {
+  const updates: StatusUpdate[] = [];
+  const applications = resources.filter((r) => r.kind === "application" && !r.additional_servers);
+  const databases = resources.filter((r) => r.kind === "database");
+  const parts = resources.filter((r) => r.kind === "service_application" || r.kind === "service_database");
+  const servicesByUuid = new Map<string, MonitoredResourceRow[]>();
+  for (const p of parts) servicesByUuid.set(p.service_uuid!, [...(servicesByUuid.get(p.service_uuid!) ?? []), p]);
+
+  const appStatuses = new Map<string, Map<string, string>>();
+  const appRestarts = new Map<string, number>();
+  const partStatuses = new Map<string, Map<string, string>>();
+  const partRestarts = new Map<string, number>();
+  const foundDatabases = new Set<string>();
+  const foundParts = new Set<string>();
+  const change = (resource: MonitoredResourceRow, changes: MonitoredResourceChanges) => updates.push({ resource, changes });
+
+  for (const container of containers) {
+    const labels = container.labels;
+    if (truthy(labels["com.docker.compose.oneoff"])) continue;
+    const status = containerStatus(container.state ?? {});
+    if (isContainerOfType(labels, "application")) {
+      const pullRequestId = String(labels["coolify.pullRequestId"] ?? "");
+      // A preview's container: previews are not checked yet.
+      if (pullRequestId !== "" && pullRequestId !== "0") continue;
+      const application = applications.find((a) => ownsContainer(a.uuid, labels));
+      if (!application) continue;
+      const name = labels["com.docker.compose.service"];
+      const statuses = appStatuses.get(application.id) ?? new Map<string, string>();
+      appStatuses.set(application.id, statuses);
+      if (filled(name)) statuses.set(String(name), status);
+      appRestarts.set(application.id, Math.max(appRestarts.get(application.id) ?? 0, container.restartCount));
+      continue;
+    }
+    if (isContainerOfType(labels, "service")) {
+      const serviceUuid = containerOwnerUuid(labels, "service");
+      const candidates = serviceUuid ? servicesByUuid.get(serviceUuid) : undefined;
+      if (!candidates) continue;
+      const subType = String(labels["coolify.service.subType"] ?? "");
+      const kind = subType === "database" ? "service_database" : "service_application";
+      const ofKind = candidates.filter((p) => p.kind === kind);
+      const subUuid = labels["coolify.service.subUuid"];
+      const legacySubId = labels["coolify.service.subId"];
+      const part = filled(subUuid)
+        ? ofKind.find((p) => p.uuid === String(subUuid))
+        : (ofKind.find((p) => p.name === String(labels["com.docker.compose.service"] ?? "")) ?? (/^\d+$/.test(String(legacySubId ?? "")) ? ofKind.find((p) => p.id === String(legacySubId)) : undefined));
+      if (!part) continue;
+      const key = `${part.kind}:${part.id}`;
+      foundParts.add(key);
+      const name = labels["com.docker.compose.service"];
+      const statuses = partStatuses.get(key) ?? new Map<string, string>();
+      partStatuses.set(key, statuses);
+      if (filled(name)) statuses.set(String(name), status);
+      partRestarts.set(key, Math.max(partRestarts.get(key) ?? 0, container.restartCount));
+      continue;
+    }
+    // A database: its Compose service is its uuid.
+    if (String(labels["coolify.type"] ?? "") === "service") continue;
+    const uuid = labels["com.docker.compose.service"] ?? labels["coolify.databaseUuid"];
+    const database = filled(uuid) ? databases.find((d) => d.uuid === String(uuid)) : undefined;
+    if (!database) continue;
+    foundDatabases.add(database.id);
+    const changes: MonitoredResourceChanges = database.status !== status ? { status } : { seen: true };
+    if (container.restartCount > (database.restart_count ?? 0)) Object.assign(changes, { restart_count: container.restartCount, last_restart_at: "now" });
+    change(database, changes);
+  }
+
+  const noContainers = containers.length === 0;
+  // The service parts without a container.
+  for (const part of parts) {
+    if (foundParts.has(`${part.kind}:${part.id}`) || isExited(part.status) || noContainers) continue;
+    if (part.kind === "service_database") change(part, { status: "exited" });
+    // stoppedAfterRestartLimit(): a part its restart limit stopped keeps its count.
+    else if (!part.restart_limit_reached) change(part, { status: "exited", restart_count: 0, restart_limit_reached: false, last_restart_at: null, last_restart_type: null });
+  }
+  // The applications without a container.
+  for (const application of applications) {
+    if (appStatuses.has(application.id) || noContainers) continue;
+    if (isExited(application.status)) {
+      change(application, { container_present: false, restart_limit_reached: false });
+      continue;
+    }
+    const recentlyRestarted = (application.restart_count ?? 0) > 0 && application.last_restart_at !== null && utcTime(application.last_restart_at) > now.getTime() - 30_000;
+    if (recentlyRestarted) change(application, { status: "degraded:unhealthy" });
+    else change(application, { status: "exited", container_present: false, restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
+  }
+  // The databases without a container.
+  for (const database of databases) {
+    if (foundDatabases.has(database.id) || isExited(database.status) || noContainers) continue;
+    change(database, { status: "exited", restart_count: 0, last_restart_at: null });
+  }
+  // Each application's containers, aggregated by Compose service, after its restart count.
+  for (const [id, statuses] of appStatuses) {
+    const application = applications.find((a) => a.id === id)!;
+    const changes: MonitoredResourceChanges = { container_present: true, ...(trackRestartCount(application.restart_count ?? 0, appRestarts.get(id) ?? 0) ?? {}) };
+    const aggregated = aggregateForCompose(statuses, application.docker_compose_raw);
+    if (aggregated !== application.status) changes.status = aggregated;
+    else changes.seen = true;
+    change(application, changes);
+  }
+  // Each service part's containers, aggregated as its service's Compose file says.
+  for (const [key, statuses] of partStatuses) {
+    const part = parts.find((p) => `${p.kind}:${p.id}` === key)!;
+    const changes: MonitoredResourceChanges = part.kind === "service_application" ? { ...(trackRestartCount(part.restart_count ?? 0, partRestarts.get(key) ?? 0) ?? {}) } : {};
+    const aggregated = aggregateForCompose(statuses, part.docker_compose_raw);
+    if (aggregated !== part.status) changes.status = aggregated;
+    else changes.seen = true;
+    change(part, changes);
+  }
+
+  // NotifyResourceStoppedJob::dispatchForStopped(): up before, exited now.
+  const after = new Map<MonitoredResourceRow, string>();
+  for (const u of updates) if (u.changes.status !== undefined) after.set(u.resource, u.changes.status);
+  const stopped = resources.filter((r) => isUp(r.status) && after.has(r) && isExited(after.get(r)));
+  return { updates, stopped };
+}
+
+// ── notifications ───────────────────────────────────────────────────────────
+
+/** StatusChanged's $resource as the payloads read it. */
+export function resourceData(r: MonitoredResourceRow): ResourceData {
+  const environment = r.environment_uuid ? { uuid: r.environment_uuid, name: r.environment_name, project: r.project_uuid ? { uuid: r.project_uuid, name: r.project_name } : null } : null;
+  const common = { uuid: r.uuid, name: r.name, fqdn: r.fqdn, restart_count: r.restart_count ?? 0, max_restart_count: r.max_restart_count };
+  if (r.kind === "service_application" || r.kind === "service_database") return { ...common, type: r.kind, service: { uuid: r.service_uuid!, environment } };
+  return { ...common, type: r.kind, environment };
+}
+
+const serverData = (s: MonitoredServerRow) => ({ uuid: s.uuid, name: s.name });
+
+// ── the job ─────────────────────────────────────────────────────────────────
+
+export interface ServerCheckParams {
+  kind: "check";
+  /** The org's uuid. */
+  orgId: string;
+  serverId: string;
+}
+
+/** The Workflow's steps: each runs once and keeps its JSON answer. */
+export interface ServerCheckSteps {
+  do(name: string, fn: () => Promise<string>): Promise<string>;
+  sleep(name: string, seconds: number): Promise<void>;
+}
+
+export interface ServerCheckDeps {
+  db(): TransactionalSqlExecutor & { dispose(): Promise<void> };
+  executorFetch(serverUuid: string): ExecutorFetch;
+  secret: string | undefined;
+  ctx: PayloadContext;
+  /** Team::notify() for the org (notifyOrg): its channels and their toggles decide who gets it. */
+  notify(orgId: string, notification: Notification): Promise<void>;
+  /** getEnabledChannels($event) of the org. */
+  enabledChannels(orgId: string, event: string): Promise<Channel[]>;
+  now?: () => Date;
+}
+
+/** What one step answers: never a secret. */
+export interface ServerCheckResult {
+  reachable: boolean | null;
+  updated: number;
+  /** Resources that were up and are exited, waiting for the confirmation. */
+  stopped: Array<{ kind: MonitoredResourceRow["kind"]; id: string }>;
+  notified: string[];
+}
+
+async function inOrg<T>(deps: ServerCheckDeps, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+  const db = deps.db();
+  try {
+    return await withOrg(db, orgId, fn);
+  } finally {
+    await db.dispose();
+  }
+}
+
+type Read = { kind: "connection-failed" } | { kind: "answered"; containers: ServerContainers } | { kind: "error" };
+
+/** The one batch of a check. An error of the executor itself is no answer of the server's. */
+async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn): Promise<Read> {
+  try {
+    const r = await execBatch(fetcher, conn, [serverContainersScript()], CHECK_TIMEOUT_SECONDS);
+    if (r.error !== null || r.exitCode === 255) return { kind: "connection-failed" };
+    if (r.exitCode !== 0) return { kind: "answered", containers: { dockerAvailable: false } };
+    return { kind: "answered", containers: parseServerContainers(r.stdout.join("\n")) };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+/** Writes a read's status changes; answers them. */
+async function syncStatuses(deps: ServerCheckDeps, orgId: string, server: MonitoredServerRow, containers: readonly ServerContainer[]): Promise<StatusChanges> {
+  return inOrg(deps, orgId, async (tx) => {
+    const resources = await listServerMonitoredResources(tx, server.id);
+    const changes = containersStatusChanges(containers, resources, deps.now?.() ?? new Date());
+    for (const u of changes.updates) await updateMonitoredResource(tx, u.resource.kind, u.resource.table, u.resource.id, u.changes);
+    return changes;
+  });
+}
+
+const serverNotifiable = (server: MonitoredServerRow) => ({ type: SERVER_MORPH_CLASS, id: server.id });
+
+/**
+ * ServerConnectionCheckJob, then ServerCheckJob with GetContainersStatus: one read of the server. Answers what it
+ * changed and the resources that stopped.
+ */
+export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<ServerCheckParams, "orgId" | "serverId">): Promise<ServerCheckResult> {
+  const { orgId } = params;
+  const result: ServerCheckResult = { reachable: null, updated: 0, stopped: [], notified: [] };
+  const loaded = await inOrg(deps, orgId, async (tx) => {
+    const server = await findMonitoredServer(tx, params.serverId);
+    if (!server || server.force_disabled) return null;
+    const connection = await loadServerConnection(tx, orgId, deps.secret, server.id);
+    const notified = await notificationThrottleSent(tx, serverNotifiable(server), UNREACHABLE_NOTIFICATION);
+    return { server, connection, notified };
+  });
+  if (!loaded || !loaded.connection) return result;
+  const { server, connection, notified } = loaded;
+  const read = await readServer(deps.executorFetch(connection.serverUuid), { ...connection.conn, connectTimeout: 10 });
+  if (read.kind === "error") return result;
+
+  if (read.kind === "connection-failed") {
+    result.reachable = false;
+    const count = await inOrg(deps, orgId, (tx) => incrementServerUnreachableCount(tx, server.id));
+    if (count < UNREACHABLE_THRESHOLD) return result;
+    await inOrg(deps, orgId, async (tx) => {
+      await setServerReachability(tx, server.id, false, false);
+      // ServerCheckJob: a server that is not reachable has its resources marked exited.
+      await markServerResourcesExited(tx, server.id);
+    });
+    // isReachableChanged() → sendUnreachableNotification(): once, and only to a team with a channel for it.
+    if (!notified && (await deps.enabledChannels(orgId, "server_unreachable")).length > 0) {
+      const claimed = await inOrg(deps, orgId, (tx) => claimNotificationThrottle(tx, orgId, serverNotifiable(server), UNREACHABLE_NOTIFICATION));
+      if (claimed) {
+        try {
+          await deps.notify(orgId, buildNotification(deps.ctx, { class: "Unreachable", input: { server: serverData(server) } }));
+          result.notified.push("Unreachable");
+        } catch (e) {
+          await inOrg(deps, orgId, (tx) => releaseNotificationThrottle(tx, serverNotifiable(server), UNREACHABLE_NOTIFICATION));
+          throw e;
+        }
+      }
+    }
+    return result;
+  }
+
+  result.reachable = true;
+  const usable = read.containers.dockerAvailable;
+  await inOrg(deps, orgId, (tx) => setServerReachability(tx, server.id, true, usable));
+  // isReachableChanged() → sendReachableNotification(): when Unreachable was sent.
+  if (notified && (await inOrg(deps, orgId, (tx) => releaseNotificationThrottle(tx, serverNotifiable(server), UNREACHABLE_NOTIFICATION)))) {
+    await deps.notify(orgId, buildNotification(deps.ctx, { class: "Reachable", input: { server: serverData(server) } }));
+    result.notified.push("Reachable");
+  }
+  // ServerCheckJob: a functional server's containers; build servers and Swarm workers have none to sync.
+  if (!read.containers.dockerAvailable || server.is_build_server || server.is_swarm_worker) return result;
+  const changes = await syncStatuses(deps, orgId, server, read.containers.containers);
+  result.updated = changes.updates.filter((u) => u.changes.status !== undefined).length;
+  result.stopped = changes.stopped.map((r) => ({ kind: r.kind, id: r.id }));
+  return result;
+}
+
+/**
+ * NotifyResourceStoppedJob::handle() after its delay: the server read again (the next check, run now), then each
+ * resource that stopped and is still exited — not deploying, not stopped by its restart limit — gets StatusChanged,
+ * at most once in STATUS_CHANGED_THROTTLE_MINUTES.
+ */
+export async function confirmStopped(deps: ServerCheckDeps, params: Pick<ServerCheckParams, "orgId" | "serverId">, stopped: ServerCheckResult["stopped"]): Promise<string[]> {
+  const { orgId } = params;
+  const again = await checkServerOnce(deps, params);
+  if (again.reachable !== true) return again.notified;
+  const sent: string[] = [...again.notified];
+  for (const ref of stopped) {
+    const resource = await inOrg(deps, orgId, (tx) => findMonitoredResource(tx, params.serverId, ref.kind, ref.id));
+    if (!resource || !isExited(resource.status) || resource.restart_limit_reached || resource.deploying) continue;
+    // StatusChanged is a ThrottledNotification: its subject is the resource.
+    const claimed = await inOrg(deps, orgId, (tx) => claimNotificationThrottle(tx, orgId, { type: resource.morph_class, id: resource.id }, STATUS_CHANGED_NOTIFICATION, STATUS_CHANGED_THROTTLE_MINUTES));
+    if (!claimed) continue;
+    await deps.notify(orgId, buildNotification(deps.ctx, { class: "StatusChanged", input: { resource: resourceData(resource) } }));
+    sent.push(`StatusChanged:${resource.uuid}`);
+  }
+  return sent;
+}
+
+/** One "check" instance of the server's Workflow: the check, then — when something stopped — the delay and its confirmation. */
+export async function runServerCheckJob(steps: ServerCheckSteps, deps: ServerCheckDeps, params: ServerCheckParams): Promise<ServerCheckResult> {
+  const first = JSON.parse(await steps.do("check", async () => JSON.stringify(await checkServerOnce(deps, params)))) as ServerCheckResult;
+  if (first.stopped.length === 0) return first;
+  await steps.sleep("confirmation delay", CONFIRMATION_DELAY_SECONDS);
+  const notified = JSON.parse(await steps.do("confirm stopped", async () => JSON.stringify(await confirmStopped(deps, params, first.stopped)))) as string[];
+  return { ...first, notified: [...first.notified, ...notified] };
+}

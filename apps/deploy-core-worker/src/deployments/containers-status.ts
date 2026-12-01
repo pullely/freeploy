@@ -8,7 +8,8 @@
 // which reads every container of the server and sets each resource's status from its containers. Freeploy has no such
 // job yet: after a deployment the Workflow reads the containers of the deployed application only (not a preview's) and
 // sets its status as the aggregator does — "running:healthy", "running:unknown", "exited", … — so the application shows
-// what runs. The server's other resources, and the status kept up to date afterwards, wait for the status job (DP6).
+// what runs. DP-142: the server's other resources, and the status kept up to date afterwards, are the scheduled status
+// check's (servers/status-check.ts).
 //
 // DP-137: the containers are found as GetContainersStatus finds them (containersOwnedBy(): the uuid label, or the
 // Compose project or name of a container from before it) and aggregated as it aggregates an application's — by Compose

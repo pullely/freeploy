@@ -36,6 +36,14 @@ const FREE_PLAN = {
  */
 const RESERVED_CRON_SLOTS = 2;
 
+/**
+ * DP-142: the account is on Workers Paid since W3 (Cloudflare Containers need it, WAITING.md), whose limit is 250 cron
+ * triggers per account. deploy-core-worker's scheduled status check spends two (stage, where the executor is verified
+ * against real servers first, and prod), past the free plan's 5 — so the crons are priced against the paid plan's
+ * limit, with the reserved slots kept.
+ */
+const PAID_PLAN_CRON_TRIGGERS = 250;
+
 interface WranglerConfig {
   triggers?: { crons?: string[] };
   env?: Record<string, { triggers?: { crons?: string[] } }>;
@@ -149,7 +157,7 @@ describe("the deployed set is discoverable", () => {
   });
 });
 
-describe("cron triggers (free plan: 5 per account)", () => {
+describe("cron triggers (Workers Paid: 250 per account)", () => {
   const charged = DEPLOYED.flatMap(({ component, environment }) => {
     const config = wranglerFor(component);
     if (!config) return [];
@@ -162,6 +170,8 @@ describe("cron triggers (free plan: 5 per account)", () => {
     // Itemised rather than counted, so a failure names which jobs are
     // competing for the account's slots.
     expect(charged).toEqual([
+      "deploy-core-worker · prod: */2 * * * *",
+      "deploy-core-worker · stage: */2 * * * *",
       "integrations-worker · prod: * * * * *",
       "metering-worker · prod: 5 * * * *",
       "webhooks-worker · prod: * * * * *",
@@ -169,7 +179,7 @@ describe("cron triggers (free plan: 5 per account)", () => {
   });
 
   it("stays inside the account limit, with the reserved slots intact", () => {
-    expect(charged.length).toBeLessThanOrEqual(FREE_PLAN.cronTriggers - RESERVED_CRON_SLOTS);
+    expect(charged.length).toBeLessThanOrEqual(PAID_PLAN_CRON_TRIGGERS - RESERVED_CRON_SLOTS);
   });
 });
 
