@@ -7,14 +7,15 @@
 // (generate_log_drain_configuration, generate_fluentd_configuration, formatHostForUrl, generateApplicationContainerName)
 // (Apache-2.0), modified.
 //
-// The docker-compose file of one container of a Docker image application — not a preview, not on Swarm —
+// The docker-compose file of one container of an application — not on Swarm —
 // as a pure function of plain row data. Byte-equal to what Coolify's own PHP wrote for every run of
 // tests/deploy-core-worker/fixtures/deployments (Symfony's Yaml::dump($compose, 10), ported in yaml.ts).
 //
 // Not here, because a Docker image deployment never reaches it: the Dockerfile HEALTHCHECK lookup
-// (parseHealthcheckFromDockerfile), the Swarm `deploy` block, preview deployments (labels, volume suffixes).
+// (parseHealthcheckFromDockerfile), the Swarm `deploy` block. DP-143: a preview's file (its labels, its volumes'
+// `-pr-<id>` suffixes, no host ports and no custom Docker options).
 import { isValidHealthCheckHost, parseGpuOptions, DEFAULT_STOP_GRACE_PERIOD_SECONDS, MAX_STOP_GRACE_PERIOD_SECONDS, MIN_STOP_GRACE_PERIOD_SECONDS } from "../applications/settings-validation.js";
-import { parseContainerLabels, encodeLabels } from "../labels/custom-labels.js";
+import { decodeBase64EncodedLabels, parseContainerLabels, encodeLabels } from "../labels/custom-labels.js";
 import { defaultLabels, escapeDollarSign, traefikHostRulesWithoutIpv6Brackets } from "../labels/labels.js";
 import { isIpv6, normalizeIpAddress } from "../servers/ip.js";
 import { convertDockerRunToCompose, unsupportedDockerRunOptions } from "./docker-run-options.js";
@@ -90,6 +91,8 @@ export interface ComposePersistentStorage {
   name: string;
   mount_path: string;
   host_path: string | null;
+  /** DP-143: a preview's volume gets the `-pr-<id>` suffix (the column's default: true). */
+  is_preview_suffix_enabled?: boolean | null;
 }
 
 export interface ComposeFileStorage {
@@ -115,6 +118,11 @@ export interface ComposeInput {
   fileStorages: ComposeFileStorage[];
   /** generateLabelsApplication($application, null): asked only when there are no stored labels to use. */
   generateLabels: () => string[];
+  /**
+   * DP-143: a preview deployment — its pull request and its labels: generateLabelsApplication($application, $preview)
+   * with Application::previewCustomLabels().
+   */
+  preview?: { pullRequestId: number; labels: (customLabels: string | null) => string[] } | null;
 }
 
 export interface ComposeLogEntry {
@@ -132,6 +140,23 @@ export interface ComposeResult {
   fullHealthcheckUrl: string | null;
   /** The value generate_compose_file() saves to applications.custom_labels; undefined when it saves nothing. */
   customLabels: string | undefined;
+}
+
+/**
+ * Application::previewCustomLabels(): the custom labels a preview keeps — those that route nothing (no traefik.*,
+ * caddy* or coolify.* key), each trimmed.
+ */
+export function previewCustomLabels(customLabels: string | null): string[] {
+  if (customLabels === null || phpTrim(customLabels) === "") return [];
+  const labels = decodeBase64EncodedLabels(customLabels) ?? customLabels;
+  return labels
+    .split(/\r\n|\n|\r/)
+    .map((label) => phpTrim(label))
+    .filter((label) => {
+      const at = label.indexOf("=");
+      const key = phpTrim(at === -1 ? label : label.slice(0, at)).toLowerCase();
+      return key !== "" && !key.startsWith("traefik.") && !key.startsWith("caddy") && !key.startsWith("coolify.");
+    });
 }
 
 /** A failure Coolify does not survive: the deployment stops. */
@@ -411,21 +436,27 @@ export function generateComposeFile(input: ComposeInput): ComposeResult {
   // The labels: the stored ones without their coolify.* lines (saved back that way), or the generated ones.
   let customLabels: string | undefined;
   let labels: string[];
+  const preview = input.preview ?? null;
+  const pullRequestId = preview?.pullRequestId ?? 0;
   if (truthy(application.custom_labels)) {
     const parsed = parseContainerLabels(application.custom_labels, input.generateLabels);
     labels = (parsed.labels ?? "").split(/\r\n|\n|\r/).filter((label) => !label.startsWith("coolify."));
     customLabels = encodeLabels(labels.join("\n"));
   } else if (settings.is_container_label_readonly_enabled !== false) {
-    labels = input.generateLabels();
+    labels = preview ? [] : input.generateLabels();
+  } else if (preview) {
+    labels = [];
   } else {
     // Coolify passes an undefined $labels on and stops with a PHP TypeError here.
     throw new ComposeError("The application has no container labels, and its labels are not generated. Reset the labels on the General page, then deploy again.");
   }
   // useDestinationNetworkInCaddyLabels(): on a destination whose network has another name, Caddy joins that one.
+  // A preview's labels are its own domains' and the custom labels that route nothing.
+  if (preview) labels = preview.labels(customLabels ?? application.custom_labels);
   if (network !== input.primaryNetwork) labels = labels.map((label) => (label === `caddy_ingress_network=${input.primaryNetwork}` ? `caddy_ingress_network=${network}` : label));
   labels = traefikHostRulesWithoutIpv6Brackets(labels);
   if (settings.is_container_label_escape_enabled !== false) labels = labels.map(escapeDollarSign);
-  labels = [...labels, ...defaultLabels({ uuid: application.uuid, name: application.uuid, projectName: input.projectName, resourceName: application.name, environment: input.environmentName, pullRequestId: 0 })];
+  labels = [...labels, ...defaultLabels({ uuid: application.uuid, name: application.uuid, projectName: input.projectName, resourceName: application.name, environment: input.environmentName, pullRequestId })];
 
   const service = new Map<string, YamlValue>([
     ["image", input.productionImageName],
@@ -471,11 +502,14 @@ export function generateComposeFile(input: ComposeInput): ComposeResult {
     service.set("deploy", new Map<string, YamlValue>([["resources", new Map<string, YamlValue>([["reservations", new Map<string, YamlValue>([["devices", [gpuDeviceReservation(settings)]]])]])]]));
     if (parseGpuOptions(settings.gpu_options) === null) logs.push({ message: "GPU options are not a valid key=value list or YAML mapping. They are ignored.", type: "stdout" });
   }
+  // A preview maps no ports to the host.
   const portMappings = explodeList(application.ports_mappings);
-  if (portMappings.length > 0) service.set("ports", portMappings);
+  if (portMappings.length > 0 && pullRequestId === 0) service.set("ports", portMappings);
 
-  // generate_local_persistent_volumes(): "<host path or volume name>:<mount path>", then the file storages.
-  const volumes: string[] = input.persistentStorages.map((storage) => `${storage.host_path !== "" && storage.host_path !== null ? storage.host_path : storage.name}:${storage.mount_path}`);
+  // generate_local_persistent_volumes(): "<host path or volume name>:<mount path>", then the file storages. A preview's
+  // volumes and host paths get the `-pr-<id>` suffix, unless the storage turned it off.
+  const suffixed = (storage: ComposePersistentStorage, name: string): string => (pullRequestId !== 0 && storage.is_preview_suffix_enabled !== false ? `${name}-pr-${pullRequestId}` : name);
+  const volumes: string[] = input.persistentStorages.map((storage) => `${suffixed(storage, storage.host_path !== "" && storage.host_path !== null ? storage.host_path : storage.name)}:${storage.mount_path}`);
   volumes.push(...input.fileStorages.map((storage) => `${storage.fs_path}:${storage.mount_path ?? ""}`));
   if (volumes.length > 0) service.set("volumes", volumes);
 
@@ -485,7 +519,13 @@ export function generateComposeFile(input: ComposeInput): ComposeResult {
   compose.set("networks", new Map<string, YamlValue>([[network, new Map<string, YamlValue>([["external", true], ["name", network], ["attachable", true]])]]));
   // generate_local_persistent_volumes_only_volume_names(): the named volumes, not the host paths.
   const named = input.persistentStorages.filter((storage) => !truthy(storage.host_path));
-  if (named.length > 0) compose.set("volumes", new Map<string, YamlValue>(named.map((storage) => [storage.name, new Map<string, YamlValue>([["name", storage.name], ["external", false]])])));
+  if (named.length > 0) compose.set("volumes", new Map<string, YamlValue>(named.map((storage) => [suffixed(storage, storage.name), new Map<string, YamlValue>([["name", suffixed(storage, storage.name)], ["external", false]])])));
+
+  // A preview takes no custom Docker options, and its service keeps the container's name.
+  if (pullRequestId !== 0) {
+    services.set(containerName, service);
+    return { yaml: yamlDump(compose, 10), compose, logs, fullHealthcheckUrl, customLabels };
+  }
 
   let custom = convertDockerRunToCompose(application.custom_docker_run_options);
   if (settings.is_gpu_enabled) {

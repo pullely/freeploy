@@ -1,0 +1,69 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-143
+  title: "Preview deployments of a pull request: the engine, and deploying, stopping and deleting a preview by hand"
+spec:
+  goal: >-
+    Coolify's preview deployments, ported for a Docker image, a Dockerfile, a Nixpacks and a static site application.
+    The deployment engine follows deploy_pull_request() and the preview branches of ApplicationDeploymentJob for a
+    deployment with a pull_request_id: the job's constructor (generate_preview_fqdn(keepExistingDomains), the pull
+    request's "in progress" update handed on as an effect), the preview's container `<uuid>-pr-<id>`, its image tag
+    (previewImageTag(), or a Docker image preview's tag), its folder and Compose file on the server
+    (`<uuid>-pr-<id>/docker-compose-pr-<id>.yaml`) and Compose project, the clone of the pull request's head
+    (`refs/pull/<id>/head` read with ls-remote; `git fetch origin pull/<id>/head:pr-<id>-coolify` after the clone for a
+    GitHub source, and for a deploy key or a repository without a source when the git type is GitHub or Gitea), the
+    preview variables (without the production values a public preview must not get, the production runtime fallback,
+    the warnings), COOLIFY_URL/FQDN/BRANCH of the preview, the labels of the preview's domains (generateLabelsApplication
+    with the preview, previewCustomLabels()), the volumes' `-pr-<id>` suffix, no host ports and no custom Docker options,
+    no rolling update, the preview's restart counters, and the pull request's "ready" and "failed" updates. Every run is
+    held to the processes, log, statuses and effects of Coolify's own PHP (47 `preview.*` cases emitted by
+    fixtures/deployments/emit.php). Where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, the console's Previews page
+    (Deploy, Redeploy, Redeploy without cache, Deploy preview / add_and_deploy, the manual Docker image preview, Stop,
+    Delete) and /api/v1 (store() with instant_deploy, delete_preview_by_pull_request_id) queue a preview's deployment as
+    queue_application_deployment() does and hand it to its Workflow, stop its containers on the server, and remove it
+    from the server as a Workflow instance (CleanupPreviewDeployment / DeleteResourceJob for the preview: its
+    deployments cancelled, helper containers and containers removed, its folder and volumes removed, its rows deleted).
+    The scheduled status check (DP-142) and a deployment's GetContainersStatus now set a preview's status. Without the
+    bindings the 501s are unchanged.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/build.ts
+    - apps/deploy-core-worker/src/deployments/compose.ts
+    - apps/deploy-core-worker/src/deployments/runtime-env.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/deployments/preview-jobs.ts
+    - apps/deploy-core-worker/src/deployments/containers-status.ts
+    - apps/deploy-core-worker/src/applications/stop.ts
+    - apps/deploy-core-worker/src/handlers/application-previews.ts
+    - apps/deploy-core-worker/src/api-v1/previews.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/sources/preview-domain.ts
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-web/src/pages/ApplicationPreviews.tsx
+    - packages/db/src/deploy/application-delete.ts
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/git-sources.ts
+    - packages/db/src/deploy/monitoring.ts
+    - packages/db/src/deploy/preview-pages.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployment-goldens.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-compose.test.ts
+    - tests/deploy-core-worker/src/preview-deployments.test.ts
+    - tests/deploy-core-worker/src/server-monitoring.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts passes: every `preview.*` golden run of fixtures/deployments (Coolify's PHP, emit.php with an ApplicationPreview and preview variables) is replayed by the engine with the same processes and standard input, log, statuses, sleeps, jobs, preview domains and pull request updates, in one run and one step at a time"
+    - "tests/deploy-core-worker/src/preview-deployments.test.ts passes: with the bindings the console's Deploy, Redeploy without cache, add_and_deploy and a Docker image preview queue a deployment with the pull request, its git type and tag and start its Workflow; Stop and Delete run and queue their parts; /api/v1's store() queues and starts one (a second while it runs is skipped), instant_deploy false only stores, and a delete queues the cleanup; the cleanup over a fake SSH executor cancels the pull request's deployments, removes its helper containers, containers, folder and volumes and deletes its rows; without the bindings Deploy and Stop answer 501 and nothing is queued"
+    - "tests/deploy-core-worker/src/server-monitoring.test.ts passes: a preview's status is its pull request's container's, exited without one, and never a stopped notification"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker, tests/db and apps/deploy-web; packages/contracts and packages/db build; the new SQL runs against a real Postgres with the migrations applied; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a preview of a public repository's open pull request deployed from the console's Previews page (or POST /api/v1/applications/{uuid}/previews) runs as `<uuid>-pr-<id>` on its server and answers on its preview domain; Stop removes its container, Delete removes it from the server and from the page"
+  gates: []

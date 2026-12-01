@@ -79,10 +79,10 @@ function parseContainers(output: string | null): Container[] {
 
 /**
  * getCurrentApplicationContainerStatus($server, $application, 0) — or, with `includePullrequests`, every container of
- * the application and of its previews: containersOwnedBy() (each container once, by its ID), then the filter of the
- * pull request label.
+ * the application and of its previews; with a `pullRequestId` (DP-143), only that preview's: containersOwnedBy() (each
+ * container once, by its ID), then the filter of the pull request label.
  */
-export async function currentApplicationContainers(remote: InstantRemote, uuid: string, includePullrequests: boolean): Promise<Container[]> {
+export async function currentApplicationContainers(remote: InstantRemote, uuid: string, includePullrequests: boolean, pullRequestId: number | null = null): Promise<Container[]> {
   const output = await remote(dockerPsByOwnerCommands("application", uuid));
   const seen = new Set<unknown>();
   const owned = parseContainers(output).filter((c) => Object.keys(c).length > 0 && !seen.has(c.ID) && seen.add(c.ID));
@@ -92,6 +92,7 @@ export async function currentApplicationContainers(remote: InstantRemote, uuid: 
     const value = /coolify\.pullRequestId=(\d+)/.exec(labels)?.[1] ?? null;
     // pullRequestId=0 or a missing label is the base deployment.
     const isBaseDeploy = !hasPrLabel || Number(value ?? 0) === 0;
+    if (pullRequestId !== null && pullRequestId !== 0) return !isBaseDeploy && (includePullrequests || Number(value) === pullRequestId);
     return isBaseDeploy || includePullrequests;
   });
 }

@@ -90,6 +90,19 @@ export async function cancelActiveApplicationDeployments(tx: SqlExecutor, applic
   return r.rows;
 }
 
+/**
+ * DP-143: CleanupPreviewDeployment and DeleteResourceJob for a preview — the active deployments of one pull request,
+ * cancelled ($deployment->update(['status' => 'cancelled-by-user'])).
+ */
+export async function cancelActivePullRequestDeployments(tx: SqlExecutor, applicationId: string | number, pullRequestId: number): Promise<CancelledDeploymentRow[]> {
+  const r = await tx.execute<CancelledDeploymentRow>(
+    `UPDATE deploy.application_deployment_queues SET status = 'cancelled-by-user', updated_at = ${NOW}
+      WHERE application_id = $1 AND pull_request_id = $2 AND status IN ('queued', 'in_progress') RETURNING id, deployment_uuid, server_id`,
+    [String(applicationId), pullRequestId],
+  );
+  return r.rows;
+}
+
 /** A volume of the application, as Application::deleteVolumes() reads it. */
 export interface ApplicationVolumeForDeletion extends SqlRow {
   name: string;

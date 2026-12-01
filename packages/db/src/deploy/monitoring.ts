@@ -90,7 +90,7 @@ export async function setServerReachability(tx: SqlExecutor, serverId: Id, reach
 
 /** A resource on the server, with what GetContainersStatus and the notifications read of it. */
 export interface MonitoredResourceRow extends SqlRow {
-  kind: "application" | "database" | "service_application" | "service_database";
+  kind: "application" | "database" | "service_application" | "service_database" | "preview";
   /** The table in the deploy schema. */
   table: string;
   /** getMorphClass() */
@@ -118,6 +118,9 @@ export interface MonitoredResourceRow extends SqlRow {
   deploying: boolean;
   /** Applications on more than one server: ComplexStatusCheck's, not this check's. */
   additional_servers: boolean;
+  /** DP-143: a preview's application and pull request. */
+  application_id?: string | null;
+  pull_request_id?: number | null;
 }
 
 const ENVIRONMENT = `LEFT JOIN deploy.environments e ON e.id = t.environment_id LEFT JOIN deploy.projects p ON p.id = e.project_id`;
@@ -171,6 +174,18 @@ export async function listServerMonitoredResources(tx: SqlExecutor, serverId: Id
     );
     out.push(...parts.rows);
   }
+  // DP-143: Server::previews(): the previews of the server's applications.
+  const previews = await tx.execute<MonitoredResourceRow>(
+    `SELECT 'preview' AS kind, 'application_previews' AS "table", $4::text AS morph_class, x.id::text AS id, x.uuid, t.name, x.status, x.fqdn,
+            x.restart_count, x.max_restart_count, x.restart_limit_reached, x.last_restart_at::text AS last_restart_at, NULL::text AS docker_compose_raw, t.git_branch,
+            NULL::text AS service_id, NULL::text AS service_uuid, e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name,
+            false AS deploying, false AS additional_servers, t.id::text AS application_id, x.pull_request_id
+       FROM deploy.application_previews x JOIN deploy.applications t ON t.id = x.application_id AND t.deleted_at IS NULL ${ENVIRONMENT}
+      WHERE x.deleted_at IS NULL AND ${ON_SERVER}
+      ORDER BY x.id`,
+    [serverId, ...DESTINATIONS, "App\\Models\\ApplicationPreview"],
+  );
+  out.push(...previews.rows);
   return out;
 }
 
@@ -192,9 +207,10 @@ const COLUMNS: Record<MonitoredResourceRow["kind"], readonly (keyof MonitoredRes
   database: ["restart_count", "last_restart_at"],
   service_application: ["restart_count", "last_restart_at", "last_restart_type", "restart_limit_reached"],
   service_database: [],
+  preview: [],
 };
 
-const TABLES = new Set(["applications", "service_applications", "service_databases", ...MONITORED_DATABASE_ENGINES.map((e) => DATABASE_TABLES[e].table)]);
+const TABLES = new Set(["applications", "service_applications", "service_databases", "application_previews", ...MONITORED_DATABASE_ENGINES.map((e) => DATABASE_TABLES[e].table)]);
 
 /** $resource->update([...]) of the check, on one row of the server's org. */
 export async function updateMonitoredResource(tx: SqlExecutor, kind: MonitoredResourceRow["kind"], table: string, id: Id, changes: MonitoredResourceChanges): Promise<boolean> {
@@ -221,6 +237,7 @@ export async function updateMonitoredResource(tx: SqlExecutor, kind: MonitoredRe
 /** Server::markResourcesAsExited(): every application, database and service part on the server. */
 export async function markServerResourcesExited(tx: SqlExecutor, serverId: Id): Promise<void> {
   for (const row of await listServerMonitoredResources(tx, serverId)) {
+    if (row.kind === "preview") continue;
     if (row.status !== "exited") await updateMonitoredResource(tx, row.kind, row.table, row.id, { status: "exited" });
   }
 }

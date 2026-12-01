@@ -131,14 +131,25 @@ export async function queueDeployment(
   ctx: DeploymentServiceContext,
   applicationUuid: string,
   /** isApi and noQuestionsAsked: queue_application_deployment's $is_api and $no_questions_asked (the API's deploys, DP-131). */
-  options: { forceRebuild?: boolean; restartOnly?: boolean; isApi?: boolean; noQuestionsAsked?: boolean },
+  options: {
+    forceRebuild?: boolean;
+    restartOnly?: boolean;
+    isApi?: boolean;
+    noQuestionsAsked?: boolean;
+    /** DP-143: a preview deployment — its pull request, git type and (a Docker image preview's) tag; a webhook's commit. */
+    pullRequestId?: number;
+    gitType?: string | null;
+    dockerRegistryImageTag?: string | null;
+    commit?: string | null;
+    isWebhook?: boolean;
+  },
 ): Promise<QueueOutcome | null> {
   const application = await ctx.store.findApplication(applicationUuid);
   if (!application) return null;
   // Freeploy's: what the engine cannot deploy yet (engine.ts says what) is refused before anything is queued.
   const build = await ctx.store.findBuild(application.id);
   if (!build) return null;
-  const unavailable = buildUnavailableReason(application, build, options.restartOnly ?? false);
+  const unavailable = buildUnavailableReason(application, build, options.restartOnly ?? false) ?? ((options.pullRequestId ?? 0) !== 0 ? previewUnavailableReason(application) : null);
   if (unavailable !== null) throw new DeploymentError(unavailable, 501);
   if (application.server_id === null || application.destination_id === null) throw new DeploymentError(DEPLOYMENT_MESSAGES.noServer, 422);
   if (!options.restartOnly && (application.server_is_swarm_manager || application.server_is_swarm_worker) && (application.docker_registry_image_name ?? "") === "") {
@@ -155,15 +166,31 @@ export async function queueDeployment(
     deploymentUuid,
     deploymentUrl: redirect,
     // $commit ?: ($application->git_commit_sha ?: 'HEAD'): a Docker image application has no commit of its own.
-    commit: application.build_pack === "dockerimage" || build.git_commit_sha === "" || build.git_commit_sha === "0" ? "HEAD" : build.git_commit_sha,
+    commit:
+      options.commit !== undefined && options.commit !== null && options.commit !== "" && options.commit !== "0"
+        ? options.commit
+        : application.build_pack === "dockerimage" || build.git_commit_sha === "" || build.git_commit_sha === "0"
+          ? "HEAD"
+          : build.git_commit_sha,
     forceRebuild: options.forceRebuild ?? false,
     restartOnly: options.restartOnly ?? false,
     isApi: options.isApi ?? false,
     noQuestionsAsked: options.noQuestionsAsked ?? false,
+    pullRequestId: options.pullRequestId ?? 0,
+    gitType: options.gitType ?? null,
+    dockerRegistryImageTag: options.dockerRegistryImageTag ?? null,
+    isWebhook: options.isWebhook ?? false,
   });
   if (result.status === "queue_full") throw new DeploymentError(DEPLOYMENT_MESSAGES.queueFull, 409, DEPLOYMENT_MESSAGES.queueFullTitle);
   if (result.status === "skipped") return { status: "skipped", title: DEPLOYMENT_MESSAGES.skippedTitle, message: DEPLOYMENT_MESSAGES.skipped, deploymentUuid: result.deploymentUuid };
   return { status: "queued", message: DEPLOYMENT_MESSAGES.queued, deploymentUuid, redirect, dispatch: result.started ? result.deployment : null };
+}
+
+/** DP-143: what the engine cannot deploy as a preview yet (its start says the same). */
+export function previewUnavailableReason(application: Pick<Application, "build_pack" | "has_dockerfile">): string | null {
+  if (application.build_pack === "dockercompose") return "Preview deployments of a Docker Compose application are not available yet.";
+  if (application.build_pack !== "dockerimage" && application.has_dockerfile) return "Preview deployments of an application with a pasted Dockerfile are not available yet.";
+  return null;
 }
 
 async function secretsOf(ctx: DeploymentServiceContext, application: Application): Promise<LogRedactionSecrets> {

@@ -35,7 +35,8 @@ function composeInput(run: RunCase): ComposeInput {
  * Nixpacks needs — so they are compared where the job runs: deployments-engine.test.ts replays every one of
  * them and compares the same two files, byte for byte, as the standard input and the command the job wrote.
  */
-const imageRuns = runCases.filter((run) => run.application.build_pack === "dockerimage");
+// A preview's (DP-143) depends on its preview as the job found it: deployments-engine.test.ts compares it.
+const imageRuns = runCases.filter((run) => run.application.build_pack === "dockerimage" && !run.preview);
 
 /** The runs in which Coolify wrote a compose file, with the text it wrote. */
 const composed = imageRuns.flatMap((run) => {

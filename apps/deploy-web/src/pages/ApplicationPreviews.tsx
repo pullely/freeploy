@@ -5,9 +5,9 @@
 // /project/{uuid}/environment/{env_uuid}/application/{app_uuid}/preview-deployments
 // (project.application.preview-deployments, DP-99): the preview settings, GitHub's open pull requests (Configure,
 // Deploy preview), the preview URL template, the manual Docker image preview, and each preview with its links,
-// actions, domains and Docker tag. Deploying, redeploying and stopping a preview run on the server and say the SSH
-// executor is not available yet. Not here: a Docker Compose application's per-service preview domains, and adding or
-// editing a preview's domain by hand.
+// actions, domains and Docker tag. DP-143: deploying and redeploying a preview opens its deployment's page, as
+// Coolify's redirect does (where the server cannot be reached the API says so). Not here: a Docker Compose
+// application's per-service preview domains, and adding or editing a preview's domain by hand.
 import { useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
 import { postJson, summarize } from "../lib/api";
@@ -96,6 +96,11 @@ function PreviewsContent() {
     return r.data;
   }
   const refreshWith = (d: Partial<PreviewsData> | null) => d && setData({ ...data!, ...d });
+  /** deploy(): redirect()->route('project.application.deployment.show') of the queued deployment. */
+  async function deploy(path: string, body: unknown) {
+    const d = await send<{ redirect?: string }>(path, body);
+    if (d?.redirect) window.location.assign(d.redirect);
+  }
 
   async function loadPrs() {
     setLoadingPrs(true);
@@ -132,6 +137,9 @@ function PreviewsContent() {
     setManualErrors({});
     setManualId("");
     setManualTag("");
+    // add_and_deploy(): the queued deployment's page.
+    const redirect = (r.data as PreviewsData & { redirect?: string }).redirect;
+    if (redirect) return window.location.assign(redirect);
     refreshWith(r.data);
   }
 
@@ -173,7 +181,7 @@ function PreviewsContent() {
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
                               <Button onClick={() => void send<PreviewsData>("", { pullRequestId: pr.number, pullRequestHtmlUrl: pr.htmlUrl }).then(refreshWith)}>Configure</Button>
-                              <Button onClick={() => void send("", { pullRequestId: pr.number, pullRequestHtmlUrl: pr.htmlUrl, deploy: true })}>Deploy preview</Button>
+                              <Button onClick={() => void deploy("", { pullRequestId: pr.number, pullRequestHtmlUrl: pr.htmlUrl, deploy: true })}>Deploy preview</Button>
                             </div>
                           </div>
                         ))
@@ -293,10 +301,10 @@ function PreviewsContent() {
                         <TableDropdown trigger={(open) => <button type="button" className="button gap-1.5" aria-expanded={open}>Actions</button>}>
                           {(close) => (
                             <>
-                              <button type="button" className="listbox-option justify-start! gap-2.5!" onClick={() => (close(), void send(`/${p.pullRequestId}/deploy`, {}))}>
+                              <button type="button" className="listbox-option justify-start! gap-2.5!" onClick={() => (close(), void deploy(`/${p.pullRequestId}/deploy`, {}))}>
                                 {stopped ? "Deploy" : "Redeploy"}
                               </button>
-                              <button type="button" className="listbox-option justify-start! gap-2.5!" onClick={() => (close(), void send(`/${p.pullRequestId}/deploy`, { force: true }))}>
+                              <button type="button" className="listbox-option justify-start! gap-2.5!" onClick={() => (close(), void deploy(`/${p.pullRequestId}/deploy`, { force: true }))}>
                                 {stopped ? "Deploy (without cache)" : "Redeploy (without cache)"}
                               </button>
                               {!stopped ? (

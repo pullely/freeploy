@@ -52,6 +52,12 @@ export interface RuntimeEnvInput {
   serverIp: string | null;
   /** The production variables, in the order of the Environment Variables page (or by key, when sorted). */
   variables: RuntimeVariable[];
+  /**
+   * DP-143: a preview deployment. `variables` are then the preview variables it uses (deployedPreviewVariables()), its
+   * `application` has the preview's domains and "pull/<id>/head" as its branch, and `productionFallback` are the
+   * production runtime variables that have no preview variable, which it gets as well (previewGetsProductionRuntimeFallback()).
+   */
+  preview?: { productionFallback: RuntimeVariable[] } | null;
 }
 
 export interface EnvLogEntry {
@@ -64,6 +70,8 @@ export class RuntimeEnvError extends Error {
   constructor(
     message: string,
     readonly alreadyLogged = false,
+    /** The PHP class of what Coolify throws, when it is no DeploymentException (an ErrorException of PHP itself). */
+    readonly phpClass: string | null = null,
   ) {
     super(message);
   }
@@ -85,7 +93,7 @@ export const NO_SECRET_MANAGER_MESSAGE = "Environment variables reference remote
 /** EnvironmentVariable::RUNTIME_BUILDPACK_CONTROL_VARIABLES: the buildpack control variables a built image reads when it starts. */
 const RUNTIME_BUILDPACK_CONTROL_VARIABLES = ["NIXPACKS_PHP_ROOT_DIR", "NIXPACKS_PHP_FALLBACK_PATH", "NIXPACKS_SPA_OUTPUT_DIR", "RAILPACK_SKIP_MIGRATIONS"];
 /** scopeWithoutBuildOnlyBuildpackControlVariables(): NIXPACKS_* and RAILPACK_* stay out of the container, but for those four. */
-const isRuntimeScoped = (key: string): boolean => RUNTIME_BUILDPACK_CONTROL_VARIABLES.includes(key) || !(key.startsWith("NIXPACKS_") || key.startsWith("RAILPACK_"));
+export const isRuntimeScoped = (key: string): boolean => RUNTIME_BUILDPACK_CONTROL_VARIABLES.includes(key) || !(key.startsWith("NIXPACKS_") || key.startsWith("RAILPACK_"));
 
 /** validDomainsFromFqdn() */
 export const validDomains = (fqdn: string | null): string[] => (fqdn ?? "").split(",").map((d) => phpTrim(d)).filter((d) => d !== "" && d !== "0" && isValidDomainUrl(d));
@@ -176,6 +184,18 @@ export function generateRuntimeEnvironmentVariables(input: RuntimeEnvInput): Run
   const referencesService = (v: RuntimeVariable): boolean => (v.value ?? "").startsWith("$SERVICE_") || (v.value ?? "").includes("${SERVICE_");
   for (const variable of [...runtime.filter((v) => !referencesService(v)), ...runtime.filter(referencesService)]) lines.push(runtimeEnvironmentAssignment(variable));
 
+  if (input.preview) {
+    // The production runtime variables that have no preview variable.
+    for (const variable of input.preview.productionFallback) lines.push(runtimeEnvironmentAssignment(variable));
+    // PORT and HOST when neither the preview variables nor the lines so far have them; "$ports[0]" of no port is "".
+    if (!hasKey(input.variables, "PORT") && !lines.some((line) => line.startsWith("PORT="))) {
+      // "PORT={$ports[0]}" of an application without ports: PHP's warning, which fails the deployment.
+      if (ports.length === 0) throw new RuntimeEnvError("Undefined array key 0", false, "ErrorException");
+      lines.push(`PORT=${ports[0]}`);
+    }
+    if (!hasKey(input.variables, "HOST") && !lines.some((line) => line.startsWith("HOST="))) lines.push("HOST=0.0.0.0");
+    return { lines, logs };
+  }
   // With readonly labels disabled, custom labels control proxy routing, so the check is skipped.
   if (input.settings.is_container_label_readonly_enabled !== false) {
     const detected = detectPort(input.variables);

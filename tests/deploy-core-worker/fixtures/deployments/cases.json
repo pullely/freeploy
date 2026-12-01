@@ -16447,6 +16447,2306 @@
         }
       ],
       "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "preview.dockerfile.first",
+      "about": "a preview deployment: the first deployment of a pull request of a dockerfile application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.rolling",
+      "about": "a preview deployment: a dockerfile preview over its running container",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.vars",
+      "about": "a preview deployment: a dockerfile preview with preview variables",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "PREVIEW_ONLY",
+          "value": "only-in-preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.fails",
+      "about": "a preview deployment: the build of a dockerfile preview fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        },
+        {
+          "match": "nixpacks build",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.first",
+      "about": "a preview deployment: the first deployment of a pull request of a nixpacks application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.rolling",
+      "about": "a preview deployment: a nixpacks preview over its running container",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.vars",
+      "about": "a preview deployment: a nixpacks preview with preview variables",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "PREVIEW_ONLY",
+          "value": "only-in-preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.fails",
+      "about": "a preview deployment: the build of a nixpacks preview fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        },
+        {
+          "match": "nixpacks build",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.static.first",
+      "about": "a preview deployment: the first deployment of a pull request of a static application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.static.rolling",
+      "about": "a preview deployment: a static preview over its running container",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.static.vars",
+      "about": "a preview deployment: a static preview with preview variables",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "PREVIEW_ONLY",
+          "value": "only-in-preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.static.fails",
+      "about": "a preview deployment: the build of a static preview fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        },
+        {
+          "match": "nixpacks build",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.commit",
+      "about": "a preview deployment: a pull request deployed at its head commit",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github",
+        "commit": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.health",
+      "about": "a preview deployment: a preview whose health check passes",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "health_check_enabled": true,
+        "health_check_interval": 2,
+        "health_check_start_period": 1,
+        "health_check_retries": 3
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "sequence": [
+            {
+              "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+            },
+            {
+              "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+            }
+          ]
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.unhealthy",
+      "about": "a preview deployment: a preview whose new container is unhealthy",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "health_check_enabled": true,
+        "health_check_interval": 2,
+        "health_check_start_period": 1,
+        "health_check_retries": 3
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        },
+        {
+          "match": "State.Health.Status",
+          "output": "\"unhealthy\"\n"
+        },
+        {
+          "match": "docker logs -n 100",
+          "output": "Error: listen EADDRINUSE\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.domain",
+      "about": "a preview deployment: the preview keeps the domain it has",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github",
+        "fqdn": "https://pr7.preview.example.org"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.template",
+      "about": "a preview deployment: the preview domain from the application's template",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "preview_url_template": "pr-{{pr_id}}-preview.{{domain}}",
+        "fqdn": "https://app.example.com:8443"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.no-domain",
+      "about": "a preview deployment: an application without a domain: the preview has none",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "fqdn": null
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.storages",
+      "about": "a preview deployment: a preview gets its own volumes",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "persistentStorages": [
+        {
+          "name": "app0000000000000000000001-data",
+          "mount_path": "/data"
+        },
+        {
+          "name": "shared-files",
+          "mount_path": "/shared",
+          "host_path": "/srv/shared"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.ports",
+      "about": "a preview deployment: a preview maps no ports, and keeps the custom labels that route nothing",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "ports_mappings": "8080:3000",
+        "custom_labels": "traefik.enable=true\ncom.example.team=web\ncoolify.extra=x"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.consistent",
+      "about": "a preview deployment: a preview with consistent container names",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_consistent_container_name_enabled": true
+      }
+    },
+    {
+      "id": "preview.dockerfile.public",
+      "about": "a preview deployment: public pull request deployments: the preview gets only the preview values that were changed",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_pr_deployments_public_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.public.keeps",
+      "about": "a preview deployment: public pull request deployments, and a preview from before that keeps the production values",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github",
+        "keeps_production_values": true
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_pr_deployments_public_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.registry",
+      "about": "a preview deployment: a preview of an application with a registry image",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": "stable",
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.force",
+      "about": "a preview deployment: a forced rebuild of a preview",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github",
+        "force_rebuild": true
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.post-command",
+      "about": "a preview deployment: a preview runs the post-deployment command",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "post_deployment_command": "php artisan migrate"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "sequence": [
+            {
+              "output": ""
+            },
+            {
+              "output": "{\"ID\":\"new7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"x\"}\n"
+            }
+          ]
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerimage.first",
+      "about": "a preview deployment: a Docker image application's preview",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "preview.dockerimage.tag",
+      "about": "a preview deployment: a Docker image preview with its own tag",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github",
+        "docker_registry_image_tag": "pr-7"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "preview.dockerimage.deployment-tag",
+      "about": "a preview deployment: a Docker image preview deployed with a tag",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github",
+        "docker_registry_image_tag": "1.28-alpine"
+      }
+    },
+    {
+      "id": "preview.dockerimage.rolling",
+      "about": "a preview deployment: a Docker image preview over its running container",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"main1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:main\"}\n{\"ID\":\"old7\",\"Names\":\"app0000000000000000000001-pr-7\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=7\",\"Image\":\"app0000000000000000000001:pr-7-old\"}\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.manual",
+      "about": "a preview deployment: a preview added by hand: no git type, so the head is read as pull/<id>/head and the base branch is built",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": null
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.other",
+      "about": "a preview deployment: a repository without a source: the pull request is fetched with the server's key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://github.com/coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.other.manual",
+      "about": "a preview deployment: a repository without a source, added by hand: nothing is fetched",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://github.com/coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": null
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.no-submodules",
+      "about": "a preview deployment: a pull request of a repository without submodules and Git LFS",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_git_submodules_enabled": false,
+        "is_git_lfs_enabled": false
+      }
+    },
+    {
+      "id": "preview.dockerfile.labels-off",
+      "about": "a preview deployment: readonly labels off and no custom labels: the preview has its own labels",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_container_label_readonly_enabled": false
+      }
+    },
+    {
+      "id": "preview.dockerfile.internal-name",
+      "about": "a preview deployment: a consistent container name with a custom internal name",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_consistent_container_name_enabled": true,
+        "custom_internal_name": "web"
+      }
+    },
+    {
+      "id": "preview.dockerfile.storages.no-suffix",
+      "about": "a preview deployment: a volume without the preview suffix is shared with production",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "persistentStorages": [
+        {
+          "name": "app0000000000000000000001-data",
+          "mount_path": "/data",
+          "is_preview_suffix_enabled": false
+        },
+        {
+          "name": "app0000000000000000000001-cache",
+          "mount_path": "/cache"
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.vars.sorted",
+      "about": "a preview deployment: preview variables sorted by name, one of them only at runtime",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_env_sorting_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "ZED",
+          "value": "last",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "ALPHA",
+          "value": "first",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerfile.secrets",
+      "about": "a preview deployment: build secrets of a preview",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        },
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.static.public",
+      "about": "a preview deployment: a public static site preview: the production values stay out of the build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        }
+      ],
+      "settings": {
+        "is_pr_deployments_public_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "APP_NAME",
+          "value": "Preview App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.public",
+      "about": "a preview deployment: a public Nixpacks preview",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "settings": {
+        "is_pr_deployments_public_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "NIXPACKS_APT_PKGS",
+          "value": "ffmpeg",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.nixpacks.no-preview-vars",
+      "about": "a preview deployment: a preview without preview variables of its own: the production runtime variables are not passed",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "APP_NAME",
+          "value": "x",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.dockerimage.vars",
+      "about": "a preview deployment: a Docker image preview with preview variables and no ports",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": null,
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "BUILD_ONLY",
+          "value": "at-build",
+          "is_runtime": false,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "previewVariables": [
+        {
+          "key": "DATABASE_URL",
+          "value": "postgres://preview",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "preview.deploykey.manual",
+      "about": "a preview deployment: a deploy key's pull request added by hand: nothing is fetched",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@github.com:acme/private-app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": null
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "preview.ghapp.first",
+      "about": "a preview deployment: a GitHub App's pull request",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "acme/private-app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-app$",
+          "body": {
+            "id": 987654,
+            "full_name": "acme/private-app"
+          }
+        }
+      ]
+    },
+    {
+      "id": "preview.ghapp.fails",
+      "about": "a preview deployment: a GitHub App's pull request whose build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "acme/private-app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to build\n",
+          "exitCode": 1
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-app$",
+          "body": {
+            "id": 987654,
+            "full_name": "acme/private-app"
+          }
+        }
+      ]
+    },
+    {
+      "id": "preview.deploykey.first",
+      "about": "a preview deployment: a pull request cloned with a deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@github.com:acme/private-app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
     }
   ],
   "functions": [

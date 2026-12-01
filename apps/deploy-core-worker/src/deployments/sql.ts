@@ -40,6 +40,9 @@ import {
   setApplicationRepositoryProjectId,
   GITHUB_APP_MORPH_CLASS,
   PUBLIC_GITHUB_SOURCE,
+  findApplicationPreview,
+  findApplicationPreviewSettings,
+  updateApplicationPreview,
   type DeployDeploymentApplicationRow,
   type DeployDeploymentBuildRow,
   type SharedVariableRefScope,
@@ -63,7 +66,7 @@ import type { DeploymentLogSink } from "./log-buffer.js";
  * references filled in — locked ones too, as only a deployment may — in the order of the Environment
  * Variables page (by key when the application sorts them).
  */
-export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, secret: string | undefined, application: DeployDeploymentApplicationRow): Promise<RuntimeVariable[]> {
+export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, secret: string | undefined, application: DeployDeploymentApplicationRow, isPreview = false): Promise<RuntimeVariable[]> {
   const cipher = columnCipher(tx, orgId, secret, "environment_variables.value");
   const sharedCipher = columnCipher(tx, orgId, secret, "shared_environment_variables.value");
   const scopes: Record<SharedVariableType, SharedVariableRefScope | null> = {
@@ -82,7 +85,7 @@ export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, se
     }
     return found.get(name) ?? null;
   };
-  const rows = await listEnvironmentVariables(tx, "application", application.id, false, application.is_env_sorting_enabled ? "key" : "order");
+  const rows = await listEnvironmentVariables(tx, "application", application.id, isPreview, application.is_env_sorting_enabled ? "key" : "order");
   const variables: RuntimeVariable[] = [];
   for (const row of rows) {
     // The value accessor: null for a stored null or '', else the decrypted value without its edge line breaks.
@@ -122,11 +125,34 @@ export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secr
     variables: await loadDeploymentVariables(tx, orgId, secret, application),
     persistentStorages: await listApplicationPersistentStorages(tx, application.id),
     fileStorages: await listApplicationFileStorages(tx, application.id),
-    generateLabels: () => generateLabelsApplication(labelApplication(application, password), null),
+    generateLabels: (preview) => generateLabelsApplication(labelApplication(application, password), preview ?? null),
     build,
     // No deployment stores a configuration snapshot yet: Coolify's answer after such a deployment.
     configurationDiff: LEGACY_CONFIGURATION_DIFF,
     ...(await loadPrivateGitSource(tx, orgId, secret, build)),
+    ...(Number(deployment.pull_request_id) ? await loadDeploymentPreview(tx, orgId, secret, application, Number(deployment.pull_request_id)) : {}),
+  };
+}
+
+/** DP-143: a preview deployment's preview, the application's preview settings, and its preview variables. */
+async function loadDeploymentPreview(tx: SqlExecutor, orgId: string, secret: string | undefined, application: DeployDeploymentApplicationRow, pullRequestId: number): Promise<Pick<DeploymentContext, "preview" | "previewVariables">> {
+  const row = await findApplicationPreview(tx, application.id, pullRequestId);
+  const settings = await findApplicationPreviewSettings(tx, application.id);
+  const overrides = row?.domain_port_overrides;
+  return {
+    preview: row
+      ? {
+          id: row.id,
+          pull_request_id: row.pull_request_id,
+          fqdn: row.fqdn,
+          domain_port_overrides: overrides !== null && typeof overrides === "object" && !Array.isArray(overrides) ? (overrides as Record<string, number>) : null,
+          docker_registry_image_tag: row.docker_registry_image_tag ?? null,
+          keeps_production_values: Boolean(row.keeps_production_values),
+          url_template: settings?.preview_url_template ?? null,
+          public_enabled: settings?.is_pr_deployments_public_enabled ?? false,
+        }
+      : null,
+    previewVariables: await loadDeploymentVariables(tx, orgId, secret, application, true),
   };
 }
 
@@ -209,11 +235,12 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
     deploymentUuidsAmong: (names) => run((tx) => findDeploymentUuidsAmong(tx, names)),
     // "new EnvironmentVariable; ->save()": the model's defaults — at build time and at runtime, without an order
     // (so after the ordered ones) — and, as its created hook does, the preview copy when the key has none.
-    createVariable: async (applicationId, key, value) => {
+    createVariable: async (applicationId, key, value, previewOnly) => {
       await run(async (tx) => {
         const encrypted = await columnCipher(tx, orgId, secret, "environment_variables.value").encrypt(value);
-        for (const isPreview of [false, true]) {
-          if (isPreview && (await findEnvironmentVariablesByKey(tx, "application", applicationId, true, key)).length > 0) continue;
+        // DP-143: a preview deployment creates a preview variable, which gets no copy.
+        for (const isPreview of previewOnly ? [true] : [false, true]) {
+          if (isPreview && !previewOnly && (await findEnvironmentVariablesByKey(tx, "application", applicationId, true, key)).length > 0) continue;
           await insertEnvironmentVariable(tx, "application", applicationId, {
             orgId,
             uuid: newPublicId(),
@@ -233,6 +260,9 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
           });
         }
       });
+    },
+    updatePreview: async (previewId, changes) => {
+      await run((tx) => updateApplicationPreview(tx, previewId, changes));
     },
     setRepositoryProjectId: async (applicationId, repositoryProjectId) => {
       await run((tx) => setApplicationRepositoryProjectId(tx, applicationId, repositoryProjectId));

@@ -42,6 +42,9 @@ export interface RunCase {
   githubApp?: Json & { privateKey: string };
   github?: Array<{ match: string; status?: number; body?: unknown }>;
   deployKey?: string;
+  /** DP-143: a pull request's deployment: its preview (ApplicationPreview) and the values of its preview variables. */
+  preview?: Json & { pull_request_id: number };
+  previewVariables?: Json[];
 }
 
 export interface FunctionCase {
@@ -66,7 +69,20 @@ export interface GoldenLog {
   batch?: number;
 }
 
+/** A variable row as the emitter read it. */
+export interface GoldenVariable {
+  id: number;
+  key: string;
+  value: string | null;
+  is_literal: boolean;
+  is_multiline: boolean;
+  is_runtime: boolean;
+  is_buildtime: boolean;
+}
+
 export interface GoldenRun {
+  /** DP-143: the preview before and after the job, its variables, and the pull request updates the job dispatched. */
+  preview?: { before: Json; after: { fqdn: string | null; domain_port_overrides: string | null; status: string }; variables: GoldenVariable[]; pullRequestUpdates: string[] };
   /** DP-72, a private Git source's runs: what the job asked of GitHub, and the repository id it stored. */
   github?: Array<{ method: string; url: string }>;
   repository_project_id?: number | null;

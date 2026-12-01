@@ -422,12 +422,15 @@ export interface DeployApplicationPreviewRow extends SqlRow {
   docker_compose_domains: string | null;
   domain_port_overrides: unknown;
   is_same_repository: boolean;
+  /** DP-143: what a preview deployment reads. */
+  docker_registry_image_tag?: string | null;
+  keeps_production_values?: boolean;
   created_at: string | Date | null;
   updated_at: string | Date | null;
 }
 
 const PREVIEW_COLUMNS =
-  "id, uuid, application_id, pull_request_id, pull_request_html_url, pull_request_issue_comment_id, fqdn, status, git_type, docker_compose_domains, domain_port_overrides, is_same_repository, created_at, updated_at";
+  "id, uuid, application_id, pull_request_id, pull_request_html_url, pull_request_issue_comment_id, fqdn, status, git_type, docker_compose_domains, domain_port_overrides, is_same_repository, docker_registry_image_tag, keeps_production_values, created_at, updated_at";
 
 /** ApplicationPreview::where('application_id', …)->where('pull_request_id', …)->first() (not soft-deleted). */
 export async function findApplicationPreview(tx: SqlExecutor, applicationId: string | number, pullRequestId: number): Promise<DeployApplicationPreviewRow | null> {
@@ -470,6 +473,13 @@ export interface ApplicationPreviewChanges {
   git_type?: string | null;
   docker_registry_image_tag?: string | null;
   docker_compose_domains?: string | null;
+  /** DP-143: resetRestartLimit() after a preview deployment finished; the pull request comment's id (ApplicationPullRequestUpdateJob). */
+  restart_count?: number;
+  restart_limit_reached?: boolean;
+  last_restart_at?: null;
+  last_restart_type?: null;
+  pull_request_issue_comment_id?: string | null;
+  status?: string;
 }
 
 /** $preview->save() of generate_preview_fqdn(), recordSameRepository() and the API's store() and update (DP-86). */

@@ -13,6 +13,11 @@
 // preview of a functional server (CleanupPreviewDeployment stops its containers there). Opening a preview of a Docker
 // Compose application also answers 501: its per-service domains need the application Compose parser
 // (generate_preview_fqdn_compose() parses the file as a deployment would), which Freeploy does not have yet.
+//
+// DP-143: where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, store() queues the preview's deployment as Coolify does
+// (queue_application_deployment() with the pull request, the commit, the preview's git type and tag, is_api) and hands it
+// to its Workflow after the commit, and a delete runs CleanupPreviewDeployment as a Workflow instance
+// (deployments/preview-jobs.ts). Without them both keep their 501.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { insertApplicationPreview, softDeleteApplicationPreview, updateApplicationPreview, PUBLIC_GITHUB_SOURCE, type ApiRow, type ApplicationPreviewChanges } from "@saas/db/deploy";
 import { COOLIFY_API, POLICY_DENIALS, coolifyJson, fromJs, laravelDate, obj, phpJsonEncode, sqlDate, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
@@ -23,6 +28,12 @@ import { isPhpArray, phpString, type PhpValue as ComposeValue } from "../compose
 import { isDatabaseImage } from "../services/compose-helpers.js";
 import type { ServiceStore } from "../services/store.js";
 import { generatedPreviewDomain } from "../sources/github-webhook.js";
+import { canDeployApplications, refusedAnswer, startQueued } from "./application-deploy.js";
+import { DeploymentError } from "../deployments/service.js";
+import { deploymentServiceContext } from "../handlers/deployments.js";
+import { queueDeployment } from "../deployments/service.js";
+import { dispatchPreviewJob } from "../deployments/preview-jobs.js";
+import type { DeployDeploymentRow } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
 import { functional } from "./applications.js";
 import { message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
@@ -196,13 +207,19 @@ async function serverFunctional(rows: Rows, app: ApiRow): Promise<boolean> {
  * server that is not functional; on a functional one it cancels the deployments and stops the containers there (501).
  */
 async function deletePreview(c: ApiV1Context, appUuid: string, raw: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let cleanup: Parameters<typeof dispatchPreviewJob>[2] | null = null;
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const found = await lookup(tx, c, appUuid, raw, true);
     if (isAnswer(found)) return found;
-    if (await serverFunctional(rowsOf(tx), found.app)) return unavailable(PREVIEWS_API_MESSAGES.cleanupUnavailable);
+    const jobs = canDeployApplications(c.env);
+    if (!jobs && (await serverFunctional(rowsOf(tx), found.app))) return unavailable(PREVIEWS_API_MESSAGES.cleanupUnavailable);
     await softDeleteApplicationPreview(tx, rowValue(found.preview, "id") as number);
+    // DP-143: CleanupPreviewDeployment::run(), after the commit.
+    if (jobs) cleanup = { orgId: c.orgId, job: "cleanup-preview", applicationId: String(rowValue(found.app, "id")), pullRequestId: Number(rowValue(found.preview, "pull_request_id")), previewId: String(rowValue(found.preview, "id")), closed: true };
     return message(PREVIEWS_API_MESSAGES.deleted, 200);
   });
+  if (cleanup) await dispatchPreviewJob(c.env, appUuid, cleanup);
+  return answer;
 }
 
 // ── store ───────────────────────────────────────────────────────────────────
@@ -227,7 +244,9 @@ const COMMIT = /^[0-9a-fA-F]{7,40}$/;
 
 async function storePreview(c: ApiV1Context, appUuid: string): Promise<CoolifyAnswer> {
   const all = await requestAll(c);
-  return c.sql(c.env, c.orgId, async (tx) => {
+  // DP-143: the deployment the request started, handed to its Workflow after the commit.
+  const started: DeployDeploymentRow[] = [];
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const rows = rowsOf(tx);
     const app = await applicationRow(rows, appUuid);
     if (!app) return message(PREVIEWS_API_MESSAGES.applicationNotFound, 404);
@@ -283,7 +302,8 @@ async function storePreview(c: ApiV1Context, appUuid: string): Promise<CoolifyAn
     }
     // Freeploy's: refused before anything is stored.
     if (!preview && buildPack === "dockercompose") return unavailable(PREVIEWS_API_MESSAGES.composeUnavailable);
-    if (inputBoolean(all, "instant_deploy", true)) return unavailable(PREVIEWS_API_MESSAGES.deployUnavailable);
+    const instantDeploy = inputBoolean(all, "instant_deploy", true);
+    if (instantDeploy && !canDeployApplications(c.env)) return unavailable(PREVIEWS_API_MESSAGES.deployUnavailable);
 
     let id: number;
     if (!preview) {
@@ -309,8 +329,29 @@ async function storePreview(c: ApiV1Context, appUuid: string): Promise<CoolifyAn
       await updateApplicationPreview(tx, id, changes);
     }
     const refreshed = (await rows("application_previews", "t.id = $1", [id]))[0]!;
-    return coolifyJson(obj({ message: preview ? "Preview updated." : "Preview created.", deployment_uuid: null, preview: formatPreview(refreshed) }), preview ? 200 : 201);
+    if (!instantDeploy) return coolifyJson(obj({ message: preview ? "Preview updated." : "Preview created.", deployment_uuid: null, preview: formatPreview(refreshed) }), preview ? 200 : 201);
+    // queue_application_deployment(pull_request_id, commit, force_rebuild, is_api, git_type, docker_registry_image_tag).
+    let outcome;
+    try {
+      outcome = await queueDeployment(deploymentServiceContext(tx, c.orgId, c.env), appUuid, {
+        isApi: true,
+        pullRequestId,
+        commit: typeof all.commit === "string" ? all.commit : null,
+        forceRebuild: inputBoolean(all, "force", false),
+        gitType: (rowValue(refreshed, "git_type") ?? null) as string | null,
+        dockerRegistryImageTag: (rowValue(refreshed, "docker_registry_image_tag") ?? null) as string | null,
+      });
+    } catch (e) {
+      if (e instanceof DeploymentError) return refusedAnswer(e);
+      throw e;
+    }
+    if (!outcome) return message(PREVIEWS_API_MESSAGES.applicationNotFound, 404);
+    const queued = outcome.status !== "skipped";
+    if (outcome.status === "queued" && outcome.dispatch) started.push(outcome.dispatch);
+    const after = (await rows("application_previews", "t.id = $1", [id]))[0]!;
+    return coolifyJson(obj({ message: queued ? "Preview deployment queued." : outcome.message, deployment_uuid: queued ? outcome.deploymentUuid : null, preview: formatPreview(after) }), preview ? 200 : 201);
   });
+  return startQueued(c, { answer, started });
 }
 
 const phpBlank = (v: unknown): boolean => v === null || v === undefined || (typeof v === "string" && v.trim() === "");

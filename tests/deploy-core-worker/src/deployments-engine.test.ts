@@ -25,7 +25,14 @@ function expectedLogs(logs: GoldenLog[]): GoldenLog[] {
   return logs.filter((entry) => !(entry.hidden && (/^Location: .+:\d+$/.test(entry.output) || /^at .+:\d+$/.test(entry.output)))).map((entry) => ({ ...entry, output: brand(entry.output) }));
 }
 
-const jobs = (effects: DeploymentEffect[]): string[] => effects.filter((e): e is Extract<DeploymentEffect, { type: "job" }> => e.type === "job").map((e) => e.job);
+/** The jobs a deployment queued, as Laravel's Queue::pushedJobs() lists them: by class, in the order each class was first queued. */
+const jobs = (effects: DeploymentEffect[]): string[] => {
+  const names = effects.filter((e): e is Extract<DeploymentEffect, { type: "job" }> => e.type === "job").map((e) => e.job);
+  return [...new Set(names)].flatMap((name) => names.filter((n) => n === name));
+};
+/** DP-143: the statuses of the pull request updates (ApplicationPullRequestUpdateJob) a preview deployment queued. */
+const pullRequestUpdates = (effects: DeploymentEffect[]): string[] =>
+  effects.flatMap((e) => (e.type === "job" && e.job === "ApplicationPullRequestUpdateJob" ? [e.status] : []));
 const notifications = (effects: DeploymentEffect[]): string[] => effects.filter((e): e is Extract<DeploymentEffect, { type: "notify" }> => e.type === "notify").map((e) => e.notification);
 
 async function replay(run: RunCase, golden: GoldenRun): Promise<{ world: World; state: EngineState }> {
@@ -108,6 +115,12 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
     expect(jobs(world.effects)).toEqual(golden.jobs);
     expect(thrownText(state)).toBe(golden.thrown === null ? null : brand(golden.thrown));
     expect(state.next).toBe("done");
+    // DP-143: a preview's domains as the job left them, and the pull request updates it queued.
+    if (golden.preview !== undefined) {
+      expect(world.preview!.fqdn).toBe(golden.preview.after.fqdn);
+      expect(world.preview!.domain_port_overrides).toEqual(golden.preview.after.domain_port_overrides === null ? null : JSON.parse(golden.preview.after.domain_port_overrides));
+      expect(pullRequestUpdates(world.effects)).toEqual(golden.preview.pullRequestUpdates);
+    }
     // DP-72, a private Git source: what was asked of GitHub (Freeploy asks for one installation token where the
     // job asks twice) and the repository id stored.
     if (golden.github !== undefined) {
@@ -132,9 +145,35 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
   });
 });
 
+describe("the preview deployments (DP-143)", () => {
+  const previews = started.filter((run) => packOf(run) === "preview");
+
+  it("has golden runs of every build pack's preview, from every kind of source, that end well and that fail", () => {
+    expect(previews.length).toBeGreaterThanOrEqual(40);
+    const statuses = previews.map((run) => goldenRun(run.id).deployment!.status);
+    expect(statuses.filter((s) => s === "finished").length).toBeGreaterThanOrEqual(30);
+    expect(statuses.filter((s) => s === "failed").length).toBeGreaterThanOrEqual(5);
+    for (const kind of ["dockerfile", "nixpacks", "static", "dockerimage", "ghapp", "deploykey"]) expect(previews.some((run) => run.id.startsWith(`preview.${kind}.`))).toBe(true);
+  });
+
+  it("each runs its pull request's container, under its preview's domain, from its own folder", () => {
+    for (const run of previews.filter((r) => goldenRun(r.id).deployment!.status === "finished")) {
+      const golden = goldenRun(run.id);
+      const compose = golden.processes.find((p) => /docker-compose-pr-7\.yaml > \/dev\/null$/.test(p.script));
+      expect(compose?.input).toMatch(/container_name: (app0000000000000000000001|web)-pr-7\n/);
+      expect(compose?.input).toContain("coolify.pullRequestId=7");
+      const fqdn = golden.preview!.after.fqdn;
+      if (fqdn !== null) expect(compose?.input).toContain(`Host(\`${new URL(fqdn).host}\`)`);
+    }
+    // A GitHub source's pull request is fetched after the clone.
+    const clone = goldenRun("preview.dockerfile.first").processes.find((p) => p.script.includes(" clone "))!.script;
+    expect(clone).toContain("git fetch origin '\\''pull/7/head:pr-7-coolify'\\''");
+  });
+});
+
 describe("a build, one step at a time", () => {
   // DP-72: the private repositories (ghapp, deploykey) too.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose"].includes(packOf(run)));
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
