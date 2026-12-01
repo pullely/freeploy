@@ -266,7 +266,7 @@ function serviceCloneStore(replicas: unknown[] = []): ServiceCloneStore {
 
 const same = (a: Id, b: Id) => String(a) === String(b);
 
-function setup(opts: { write?: boolean; read?: boolean; template?: string } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; template?: string; jobs?: boolean } = {}) {
   const db = new MemoryDb(opts.template);
   const replicas: unknown[] = [];
   const store = db;
@@ -280,6 +280,12 @@ function setup(opts: { write?: boolean; read?: boolean; template?: string } = {}
       return json({ data: { decision: allow ? "allow" : "deny", allow } });
     }),
   };
+  // DP-141: the SSH executor and the deployment Workflow, whose instances are recorded.
+  const created: { id: string; params: Record<string, unknown> }[] = [];
+  if (opts.jobs) {
+    env.SSH_SESSION = {} as NonNullable<Env["SSH_SESSION"]>;
+    env.DEPLOYMENT_WORKFLOW = { create: async (o: { id: string; params: Record<string, unknown> }) => (created.push(o), { id: o.id }) } as unknown as NonNullable<Env["DEPLOYMENT_WORKFLOW"]>;
+  }
   const runner: ServiceConfigurationRunner = async (_env, _orgId, fn) =>
     fn({
       configuration: { store: store as unknown as ServiceConfigurationStore, ciphers: { variables: cipher, content: cipher } },
@@ -297,13 +303,13 @@ function setup(opts: { write?: boolean; read?: boolean; template?: string } = {}
   let counter = 0;
   const deps = { newUuid: () => `new${++counter}`, parser: { magicValue: (command: string, key: string) => (command === "" ? null : `generated-${key}`) } };
   const call = async (method: string, path: string, body?: unknown) => {
-    const segments = path.split("/").filter(Boolean);
+    const segments = path.split("?")[0]!.split("/").filter(Boolean);
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
     const res = await handleServiceConfiguration(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}/services/${path}`, init), runner, variablesRunner, deps);
     return { status: res.status, body: (await res.json()) as Body };
   };
-  return { db, env, call, variableTypes, replicas };
+  return { db, env, call, variableTypes, replicas, created };
 }
 
 const data = <T = Body>(r: { body: Body }) => r.body.data as T;
@@ -430,6 +436,51 @@ describe("the switches and the actions", () => {
     expect(r.status).toBe(501);
     expect(error(r).message).toBe(message);
     expect((await call("POST", "svc1/actions/explode")).status).toBe(404);
+  });
+});
+
+describe("Heading's actions as resource jobs (DP-141)", () => {
+  it.each([
+    ["start", { job: "start", pullLatestImages: true, dockerCleanup: true }, "Service starting request queued."],
+    ["force-deploy", { job: "restart", pullLatestImages: true, dockerCleanup: true }, "Service starting request queued."],
+    ["restart", { job: "restart", pullLatestImages: false, dockerCleanup: true }, "Gracefully stopping service.<br/><br/>It could take a while depending on the service."],
+    ["pull-restart", { job: "restart", pullLatestImages: true, dockerCleanup: true }, "Pulling new images and restarting service."],
+    ["stop", { job: "stop", pullLatestImages: false, dockerCleanup: true }, "Gracefully stopping service.<br/><br/>It could take a while depending on the service."],
+  ])("queues %s in the deployment Workflow", async (action, params, message) => {
+    const { call, created } = setup({ jobs: true });
+    const r = await call("POST", `svc1/actions/${action}`, {});
+    expect(r.status).toBe(200);
+    expect(data<Body>(r)).toEqual({ queued: true, message });
+    expect(created).toHaveLength(1);
+    expect(created[0]!.params).toEqual({ orgId: ORG_UUID, resource: "service", uuid: "svc1", ...params });
+    expect(created[0]!.id).toMatch(new RegExp(`^service-${params.job}-svc1-`));
+  });
+
+  it("passes Stop's docker_cleanup, and queues nothing for a service that is not the org's or a reader", async () => {
+    const { call, created } = setup({ jobs: true });
+    await call("POST", "svc1/actions/stop", { docker_cleanup: false });
+    expect(created[0]!.params).toMatchObject({ job: "stop", dockerCleanup: false });
+    expect((await call("POST", "other/actions/start", {})).status).toBe(404);
+    const reader = setup({ jobs: true, write: false });
+    expect((await reader.call("POST", "svc1/actions/start", {})).status).toBe(404);
+    expect(created).toHaveLength(1);
+    expect(reader.created).toHaveLength(0);
+  });
+
+  it("queues DeleteResourceJob with Danger's options for a service that ran; deletes the rows of one that never ran", async () => {
+    const ran = setup({ jobs: true });
+    ran.db.databases[0]!.status = "running:healthy";
+    const r = await ran.call("DELETE", "svc1/danger?delete_volumes=false&delete_connected_networks=true&delete_configurations=true&docker_cleanup=false&delete_backups=false");
+    expect(r.status).toBe(200);
+    expect(data<Body>(r)).toEqual({ deleted: true, projectUuid: "prj1", environmentUuid: "env1" });
+    expect(ran.db.deleted).toBeFalsy();
+    expect(ran.created.map((c) => c.params)).toEqual([
+      { orgId: ORG_UUID, resource: "service", uuid: "svc1", job: "delete", pullLatestImages: false, dockerCleanup: false, delete: { deleteVolumes: false, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: false } },
+    ]);
+    const fresh = setup({ jobs: true });
+    expect(data<Body>(await fresh.call("DELETE", "svc1/danger"))).toEqual({ deleted: true, projectUuid: "prj1", environmentUuid: "env1" });
+    expect(fresh.db.deleted).toBe(true);
+    expect(fresh.created).toHaveLength(0);
   });
 });
 

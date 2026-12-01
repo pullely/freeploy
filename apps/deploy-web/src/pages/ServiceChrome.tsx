@@ -5,11 +5,13 @@
 // What every page of a service shares: the heading (name, status, Deploy — or Restart and Stop once it runs)
 // and the configuration menu with every entry of Coolify's sidebar. General, Environment Variables,
 // Persistent Storage, Tags and the Danger Zone are ported; the other entries link to their Coolify route and
-// land on the not-ported notice. Every action of the heading runs on the server: the API answers "not
-// available yet" and the toast says so.
-import { useState, type ReactNode } from "react";
-import { postJson, summarize } from "../lib/api";
-import { notify } from "../lib/toast";
+// land on the not-ported notice. Every action of the heading runs on the server: DP-141, the API queues it in the
+// deployment Workflow and the heading reads the service's status until the job has settled it; where the SSH
+// executor is not bound the API answers "not available yet" and the toast says so.
+import { useEffect, useState, type ReactNode } from "react";
+import { getJson, postJson, summarize } from "../lib/api";
+import { notify, toast } from "../lib/toast";
+import { nextServicePoll, serviceActionBody, SERVICE_POLL_MS, SERVICE_POLL_TIMES, type ServiceHeadingAction } from "../lib/service-actions";
 import { Reicon } from "../components/Reicon";
 import { ModalConfirmation } from "../components/Coolify";
 import { ProjectBreadcrumb } from "./ProjectChrome";
@@ -64,16 +66,33 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
   const [busy, setBusy] = useState(false);
   const [restartRequest, setRestartRequest] = useState(0);
   const [stopRequest, setStopRequest] = useState(0);
-  const running = service.status.includes("running") || service.status.includes("degraded");
+  // The status as last read: the page's, then the heading's own reads while a job runs (DP-141).
+  const [status, setStatus] = useState(service.status);
+  const [poll, setPoll] = useState<{ action: ServiceHeadingAction; left: number } | null>(null);
+  useEffect(() => setStatus(service.status), [service.status]);
+  useEffect(() => {
+    if (!poll || poll.left <= 0) return;
+    const timer = setTimeout(() => {
+      void getJson<{ service?: { status?: string } }>(`${base}/configuration`).then((r) => {
+        const read = r.data?.service?.status ?? status;
+        setStatus(read);
+        setPoll({ action: poll.action, left: nextServicePoll(poll.left, poll.action, read) });
+      });
+    }, SERVICE_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [poll, base, status]);
+  const running = status.includes("running") || status.includes("degraded");
 
-  /** Heading::start(), forceDeploy(), restart(), pullAndRestartEvent() and stop(): the API's answer as a toast. */
-  async function run(action: "start" | "force-deploy" | "restart" | "pull-restart" | "stop") {
+  /** Heading::start(), forceDeploy(), restart(), pullAndRestartEvent() and stop(): the API's answer as a toast, then the status until it settles. */
+  async function run(action: ServiceHeadingAction, selectedActions: string[] | null = null) {
     setBusy(true);
-    const r = await postJson<{ message?: string }>(`${base}/actions/${action}`, {});
+    const r = await postJson<{ message?: string; queued?: boolean }>(`${base}/actions/${action}`, serviceActionBody(action, selectedActions));
     setBusy(false);
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    if (r.data.message) notify.success(r.data.message);
+    if (r.data.message) toast(r.data.message, { type: r.data.queued ? "info" : "success" });
+    if (r.data.queued) setPoll({ action, left: SERVICE_POLL_TIMES });
   }
+  const deploying = busy || (poll !== null && poll.left > 0);
 
   const item = (label: string, icon: string, onClick: () => void, close: () => void, danger = false) => (
     <button
@@ -98,7 +117,7 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
           <div className="flex min-w-0 flex-col items-start gap-2">
             <h1 className="min-w-0 max-w-full truncate text-[24px]! leading-7! font-semibold! tracking-tight! text-black dark:text-fg">{service.name}</h1>
             <div className="relative flex w-full min-w-0 items-center gap-2">
-              <StatusSummary status={service.status} title="Service status" healthcheckUrl={here} />
+              <StatusSummary status={status} title="Service status" healthcheckUrl={here} />
             </div>
           </div>
         </div>
@@ -108,18 +127,18 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
               running ? (
                 <SplitAction
                   id="service-mobile-actions"
-                  onMain={() => (busy ? undefined : setRestartRequest((n) => n + 1))}
+                  onMain={() => (deploying ? undefined : setRestartRequest((n) => n + 1))}
                   main={
                     <>
                       <Reicon name="restart" className="size-3.5" />
-                      <span>{busy ? "Restarting…" : "Restart"}</span>
+                      <span>{deploying ? "Restarting…" : "Restart"}</span>
                     </>
                   }
                 >
                   {(close) => (
                     <>
-                      {service.status.includes("running") ? item("Restart (pull latest)", "refresh", () => void run("pull-restart"), close) : null}
-                      {service.status.includes("degraded") ? item("Force Restart", "refresh", () => void run("force-deploy"), close) : null}
+                      {status.includes("running") ? item("Restart (pull latest)", "refresh", () => void run("pull-restart"), close) : null}
+                      {status.includes("degraded") ? item("Force Restart", "refresh", () => void run("force-deploy"), close) : null}
                       {item("Stop", "stop-circle", () => setStopRequest((n) => n + 1), close, true)}
                     </>
                   )}
@@ -127,11 +146,11 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
               ) : (
                 <SplitAction
                   id="service-mobile-actions"
-                  onMain={() => (busy ? undefined : void run("start"))}
+                  onMain={() => (deploying ? undefined : void run("start"))}
                   main={
                     <>
                       <Reicon name="play-circle" className="size-3.5" />
-                      <span>{busy ? "Deploying…" : "Deploy"}</span>
+                      <span>{deploying ? "Deploying…" : "Deploy"}</span>
                     </>
                   }
                 >
@@ -178,7 +197,7 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
                 actions={["This service will be stopped.", "All non-persistent data will be deleted."]}
                 confirmationText={null}
                 step2ButtonText="Confirm"
-                onSubmit={() => run("stop")}
+                onSubmit={(selected) => run("stop", selected)}
                 openRequest={stopRequest}
               />
             </div>

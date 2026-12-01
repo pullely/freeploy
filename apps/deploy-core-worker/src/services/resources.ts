@@ -8,7 +8,8 @@
 // `<livewire:project.service.storage :resource="…">` per application and database of the service — their
 // volumes, files and directories, under the service's directory on the server and read-only where the
 // Compose file defines them. Each runs on the shared code of applications/{storages,tags,danger}.ts
-// through a ResourcesContext; deleting a service removes its rows when it never ran, else answers 501.
+// through a ResourcesContext; deleting a service removes its rows when it never ran, else queues DeleteResourceJob
+// in the deployment Workflow (DP-141) or, without it and the SSH executor, answers 501.
 import type { DeployEnvironmentServiceRow, ServicePartKind } from "@saas/db/deploy";
 import { SERVICE_MORPH_CLASS, SERVICE_PART_MORPH_CLASS } from "@saas/db/deploy";
 import { needsExecutor, type LoadedResource, type ResourceRowsStore, type ResourcesContext } from "../applications/resources.js";
@@ -18,7 +19,8 @@ import { BASE_CONFIGURATION_DIR } from "./parser.js";
 import { isFunctional } from "../servers/service.js";
 import type { ServicePagesStore } from "./resource-pages.js";
 import type { ServiceCloneStore } from "./clone.js";
-import { loadServiceInfo, ServiceConfigurationError, serviceStatus, type ServiceConfigurationContext, type ServiceInfo } from "./configuration.js";
+import { loadServiceInfo, ServiceConfigurationError, serviceStatus, type ServiceConfigurationContext, type ServiceInfo, type ServiceJobQueue } from "./configuration.js";
+import { DELETE_DEFAULTS, type DeleteOptions } from "../applications/danger.js";
 
 type Id = string | number;
 
@@ -137,14 +139,23 @@ export interface ServiceDeleted {
 /**
  * Danger::delete() for a service: DeleteResourceJob stops it and removes its containers, volumes, networks and
  * files on the server, then DeleteService::deleteLocal() removes the rows. A service none of whose parts ever
- * ran has nothing on a server: its rows are removed at once. Any other answers 501. Null when not the org's.
+ * ran has nothing on a server: its rows are removed at once. DP-141: any other is queued as the deployment
+ * Workflow's delete job where it and the SSH executor are bound (`queue`), with Danger's options; else 501.
+ * Null when not the org's.
  */
-export async function deleteServiceNow(ctx: ServiceResourcesContext, uuid: string): Promise<ServiceDeleted | null> {
+export async function deleteServiceNow(ctx: ServiceResourcesContext, uuid: string, queue?: ServiceJobQueue, options?: DeleteOptions): Promise<ServiceDeleted | null> {
   const loaded = await loadServiceInfo(ctx.configuration, uuid);
   if (!loaded) return null;
-  if (await ctx.configuration.store.hasRun(loaded.row.id)) throw new ServiceConfigurationError(SERVICE_RESOURCE_MESSAGES.deleteUnavailable, 501);
+  const done: ServiceDeleted = { deleted: true, projectUuid: loaded.info.project.uuid, environmentUuid: loaded.info.environment.uuid };
+  if (await ctx.configuration.store.hasRun(loaded.row.id)) {
+    if (!queue) throw new ServiceConfigurationError(SERVICE_RESOURCE_MESSAGES.deleteUnavailable, 501);
+    const o = options ?? DELETE_DEFAULTS;
+    // DeleteResourceJob::dispatch($service, $delete_volumes, $delete_connected_networks, $delete_configurations, $docker_cleanup)
+    queue({ job: "delete", pullLatestImages: false, dockerCleanup: o.docker_cleanup, delete: { deleteVolumes: o.delete_volumes, deleteConnectedNetworks: o.delete_connected_networks, deleteConfigurations: o.delete_configurations, dockerCleanup: o.docker_cleanup } });
+    return done;
+  }
   await ctx.deleteService(loaded.row.id);
-  return { deleted: true, projectUuid: loaded.info.project.uuid, environmentUuid: loaded.info.environment.uuid };
+  return done;
 }
 
 /** A service in the environment's resources list (Resource/Index::toSearchableArray($services, 'service', 'Service')). */

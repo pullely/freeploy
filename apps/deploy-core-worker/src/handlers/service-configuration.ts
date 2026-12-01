@@ -11,7 +11,10 @@
 //                                         ("Save", and "Save changes" of the Edit Compose file dialog)
 //   PATCH  /configuration/network         StackForm::instantSave { connectToDockerNetwork }
 //   PATCH  /configuration/label-escape    EditCompose::instantSave { isContainerLabelEscapeEnabled }
-//   POST   /actions/{start|force-deploy|stop|restart|pull-restart}   Heading: needs SSH, 501
+//   POST   /actions/{start|force-deploy|stop|restart|pull-restart}   Heading::start(), forceDeploy(), stop()
+//                                         { docker_cleanup }, restart(), pullAndRestartEvent(): DP-141, a resource job
+//                                         of the deployment Workflow (deployments/resource-jobs.ts) once the request's
+//                                         transaction commits, where it and SSH_SESSION are bound; else 501
 //   GET    /parts/{part_uuid}             Index: one application's or database's settings
 //   PATCH  /parts/{part_uuid}             Index's saves, by `action`
 //   DELETE /parts/{part_uuid}             Index::deleteApplication / deleteDatabase
@@ -21,7 +24,8 @@
 //   DELETE /storages/{part_uuid}/volumes/{id}, …/files/{id}
 //   GET    /tags, POST /tags, POST|DELETE /tags/{id}           Tags
 //   GET    /danger                        Danger
-//   DELETE /danger                        Danger::delete (a service that never ran; else 501)
+//   DELETE /danger                        Danger::delete with its options as query fields: a service that never ran
+//                                         at once; else DeleteResourceJob in the Workflow (DP-141), or 501 without it
 //   GET    /webhooks                      Webhooks: the deploy webhook (DP-97)
 //   GET    /scheduled-tasks               ScheduledTask\All with the service as its resource (DP-97)
 //   POST   /scheduled-tasks               Add::submit { name, command, frequency, container, timeout, useShell }
@@ -107,9 +111,13 @@ import {
   ServiceConfigurationError,
   showServiceGeneral,
   showServicePart,
+  type QueuedServiceJob,
   type ServiceAction,
+  type ServiceJobQueue,
   type ServiceConfigurationStore,
 } from "../services/configuration.js";
+import { canRunResourceJobs, dispatchResourceJob } from "../deployments/resource-jobs.js";
+import { deleteOptions } from "../applications/danger.js";
 import { deleteServiceNow, onServicePart, serviceResources, showServiceStorages, type ServiceResourcesContext } from "../services/resources.js";
 import type { ServiceCreateDependencies } from "../services/service.js";
 
@@ -248,6 +256,9 @@ export async function handleServiceConfiguration(
     method === on ? { write: true, status, run: (_w, body) => run((c) => save(c, body)) } : null;
   const depth = segments.length;
   const flag = (name: string) => ["1", "true", "on", "yes"].includes((query.get(name) ?? "").trim().toLowerCase());
+  // DP-141: the jobs a route queues, handed to the deployment Workflow once its transaction has committed.
+  const queued: QueuedServiceJob[] = [];
+  const queue: ServiceJobQueue | undefined = canRunResourceJobs(env) ? (job) => void queued.push(job) : undefined;
 
   let op: Op | null | undefined;
   if (section === "configuration" && depth === 2) {
@@ -257,7 +268,7 @@ export async function handleServiceConfiguration(
   } else if (section === "configuration" && depth === 3 && third === "label-escape") {
     op = write("PATCH", (c, body) => saveServiceLabelEscape(c.configuration, uuid, body));
   } else if (section === "actions" && depth === 3 && (SERVICE_ACTIONS as readonly string[]).includes(third!)) {
-    op = write("POST", (c) => runServiceAction(c.configuration, uuid, third as ServiceAction));
+    op = write("POST", (c, body) => runServiceAction(c.configuration, uuid, third as ServiceAction, queue, body.docker_cleanup !== false));
   } else if (section === "parts" && depth === 3 && UUID_RE.test(third!)) {
     op =
       read((c) => showServicePart(c.configuration, uuid, third!)) ??
@@ -277,7 +288,7 @@ export async function handleServiceConfiguration(
   } else if (section === "tags" && depth === 3 && rowId(third) !== null) {
     op = write("POST", (c) => addTag(serviceResources(c), uuid, rowId(third)!)) ?? write("DELETE", (c) => removeTag(serviceResources(c), uuid, rowId(third)!));
   } else if (section === "danger" && depth === 2) {
-    op = read((c, w) => showDanger(serviceResources(c), uuid, w)) ?? write("DELETE", (c) => deleteServiceNow(c, uuid));
+    op = read((c, w) => showDanger(serviceResources(c), uuid, w)) ?? write("DELETE", (c) => deleteServiceNow(c, uuid, queue, deleteOptions(query)));
   } else if (section === "webhooks" && depth === 2) {
     op = read((c) => showServiceWebhooks(c, uuid));
   } else if (section === "scheduled-tasks" && depth >= 2 && depth <= 4) {
@@ -307,6 +318,7 @@ export async function handleServiceConfiguration(
   try {
     const data = await op.run(auth.canWrite, method === "POST" || method === "PATCH" ? await readJson(request) : {});
     if (!data) return notFound();
+    for (const job of queued) await dispatchResourceJob(env, { orgId, resource: "service", uuid, ...job });
     // The views' @can('update' | 'manageEnvironment' | 'delete', $service).
     return successResponse(op.write ? data : { ...data, canUpdate: auth.canWrite, canManage: auth.canWrite, canDelete: auth.canWrite }, requestId, op.status ?? 200);
   } catch (e) {
