@@ -8,7 +8,7 @@ import { labelApplication } from "@deploy-core-worker/applications/labels-servic
 import { resolveRealValue, sharedVariableReferences } from "@deploy-core-worker/environment-variables/references";
 import { withoutEdgeLineBreaks } from "@deploy-core-worker/environment-variables/env-format";
 import { generateLabelsApplication } from "@deploy-core-worker/labels/labels";
-import { DEFAULT_ENGINE_CONFIG, type DeploymentContext, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
+import { DEFAULT_ENGINE_CONFIG, type DeploymentContext, type DeploymentPreview, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
 import type { RuntimeVariable } from "@deploy-core-worker/deployments/runtime-env";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import { formatPrivateKey } from "@deploy-core-worker/keys/ssh-keys";
@@ -158,18 +158,43 @@ export function applicationRow(run: RunCase): DeployDeploymentApplicationRow {
   };
 }
 
-/** The variables of a case as a deployment reads them: decrypted, with their shared variable references filled in. */
-export function variablesOf(run: RunCase): RuntimeVariable[] {
-  // Coolify's Server model creates these two for every server.
+/** The shared variables a case's variables can reference: its own, and the two Coolify's Server model creates. */
+function sharedFinder(run: RunCase): (type: string, key: string) => { value: string; isShownOnce: boolean } | null {
   const shared: Json[] = [
     ...run.sharedVariables,
     { key: "COOLIFY_SERVER_UUID", value: "srv0000000000000000000001", type: "server" },
     { key: "COOLIFY_SERVER_NAME", value: text(run.server.name), type: "server" },
   ];
-  const find = (type: string, key: string) => {
+  return (type, key) => {
     const found = shared.find((v) => v.type === type && v.key === key);
     return found ? { value: text(found.value, "")!, isShownOnce: found.is_shown_once === true } : null;
   };
+}
+
+/** DP-143: a preview case's preview variables, as Coolify had them when the job started (goldens.json's `preview`). */
+export function previewVariablesOf(run: RunCase): RuntimeVariable[] {
+  const find = sharedFinder(run);
+  const rows = (goldenRun(run.id) as GoldenRun | undefined)?.preview?.variables ?? [];
+  return rows.map((row) => {
+    const value = row.value === null || row.value === "" ? null : withoutEdgeLineBreaks(row.value);
+    return {
+      id: row.id,
+      key: row.key,
+      value,
+      realValue: resolveRealValue(value, { find }),
+      is_literal: row.is_literal,
+      is_multiline: row.is_multiline,
+      is_runtime: row.is_runtime,
+      is_buildtime: row.is_buildtime,
+      is_shown_once: false,
+      referencesLockedSharedVariable: sharedVariableReferences(value).some((r) => find(r.type, r.key)?.isShownOnce === true),
+    };
+  });
+}
+
+/** The variables of a case as a deployment reads them: decrypted, with their shared variable references filled in. */
+export function variablesOf(run: RunCase): RuntimeVariable[] {
+  const find = sharedFinder(run);
   const byCase = run.variables.map((v): RuntimeVariable => {
     // The model's accessor: nothing stored is null, and a single-line value loses its edge line breaks.
     const stored = text(v.value);
@@ -249,7 +274,7 @@ export function deploymentRow(run: RunCase): DeployDeploymentRow {
     id: 100,
     application_id: "1",
     deployment_uuid: d.deployment_uuid,
-    pull_request_id: 0,
+    pull_request_id: typeof d.pull_request_id === "number" ? d.pull_request_id : 0,
     force_rebuild: d.force_rebuild === true,
     // $commit ?: ($application->git_commit_sha ?: 'HEAD')
     commit: text(d.commit, text(run.application.git_commit_sha, "HEAD")!)!,
@@ -260,7 +285,7 @@ export function deploymentRow(run: RunCase): DeployDeploymentRow {
     restart_only: d.restart_only === true,
     rollback: d.rollback === true,
     only_this_server: false,
-    git_type: null,
+    git_type: text(d.git_type),
     server_id: 1,
     build_server_id: null,
     application_name: text(run.application.name),
@@ -268,7 +293,7 @@ export function deploymentRow(run: RunCase): DeployDeploymentRow {
     deployment_url: `/project/prj0000000000000000000001/environment/env0000000000000000000001/application/${text(run.application.uuid)}/deployment/${d.deployment_uuid}`,
     destination_id: "1",
     commit_message: null,
-    docker_registry_image_tag: null,
+    docker_registry_image_tag: text(d.docker_registry_image_tag),
     parent_deployment_uuid: null,
     created_at: GOLDEN_NOW,
     updated_at: GOLDEN_NOW,
@@ -284,9 +309,9 @@ export function contextOf(run: RunCase): DeploymentContext {
     deployment: deploymentRow(run),
     application,
     variables: variablesOf(run),
-    persistentStorages: run.persistentStorages.map((storage, index) => ({ id: index + 1, name: text(storage.name)!, mount_path: text(storage.mount_path)!, host_path: text(storage.host_path) })),
+    persistentStorages: run.persistentStorages.map((storage, index) => ({ id: index + 1, name: text(storage.name)!, mount_path: text(storage.mount_path)!, host_path: text(storage.host_path), is_preview_suffix_enabled: storage.is_preview_suffix_enabled !== false })),
     fileStorages: run.fileStorages.map((storage, index) => ({ id: index + 1, fs_path: text(storage.fs_path)!, mount_path: text(storage.mount_path), is_directory: storage.is_directory === true, has_content: typeof storage.content === "string" })),
-    generateLabels: () => generateLabelsApplication(labelApplication(application, null), null),
+    generateLabels: (preview) => generateLabelsApplication(labelApplication(application, null), preview ?? null),
     build: buildRow(run),
     // What Coolify's pendingDeploymentConfigurationDiff() answered for the rows of the case.
     configurationDiff: before(run)?.configurationDiff ?? { legacyFallback: true, requiresBuild: true },
@@ -318,6 +343,24 @@ export function contextOf(run: RunCase): DeploymentContext {
     // The stored key, as the saving hook formats it (formatPrivateKey: one line break at its end).
     deployKey: run.deployKey === undefined ? null : formatPrivateKey(run.deployKey),
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
+    // DP-143: the preview of a pull request's deployment, and its variables.
+    ...(run.preview ? { preview: previewOf(run), previewVariables: previewVariablesOf(run) } : {}),
+  };
+}
+
+/** DP-143: a case's preview as the job's constructor reads it (goldens.json's `preview.before`) and the application's preview settings. */
+function previewOf(run: RunCase): DeploymentPreview {
+  const before = (goldenRun(run.id) as GoldenRun | undefined)?.preview?.before ?? {};
+  const overrides = typeof before.domain_port_overrides === "string" ? (JSON.parse(before.domain_port_overrides) as Record<string, number>) : null;
+  return {
+    id: 1,
+    pull_request_id: Number(run.preview!.pull_request_id),
+    fqdn: text(before.fqdn),
+    domain_port_overrides: overrides,
+    docker_registry_image_tag: text(before.docker_registry_image_tag),
+    keeps_production_values: Boolean(before.keeps_production_values),
+    url_template: text(run.application.preview_url_template, "{{pr_id}}.{{domain}}"),
+    public_enabled: run.settings.is_pr_deployments_public_enabled === true,
   };
 }
 
@@ -356,6 +399,8 @@ export interface World {
   repositoryProjectId: number | null;
   /** DP-136: a Docker Compose application's rows as its parser reads and writes them. */
   compose: MemoryApplicationComposeStore | null;
+  /** DP-143: what the deployment left on its preview. */
+  preview: { fqdn: string | null; domain_port_overrides: Record<string, number> | null; restartReset: boolean } | null;
 }
 
 export function newWorld(run: RunCase): World {
@@ -388,6 +433,7 @@ export function newWorld(run: RunCase): World {
     github: [],
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
     compose: text(run.application.build_pack) === "dockercompose" ? composeStoreOf(run) : null,
+    preview: run.preview ? { fqdn: previewOf(run).fqdn, domain_port_overrides: previewOf(run).domain_port_overrides, restartReset: false } : null,
   };
 }
 
@@ -523,8 +569,14 @@ export function storeOf(world: World): DeploymentStore {
       return merged;
     },
     deploymentUuidsAmong: async (names) => names.filter((name) => world.deploymentUuids.includes(name)),
-    createVariable: async (_id, key, value) => {
-      world.build.createdVariables.push({ key, value, is_preview: false });
+    createVariable: async (_id, key, value, isPreview) => {
+      world.build.createdVariables.push({ key, value, is_preview: isPreview === true });
+    },
+    updatePreview: async (_id, changes) => {
+      if (!world.preview) return;
+      if ("fqdn" in changes) world.preview.fqdn = changes.fqdn ?? null;
+      if ("domain_port_overrides" in changes) world.preview.domain_port_overrides = changes.domain_port_overrides ?? null;
+      if ("restart_count" in changes) world.preview.restartReset = true;
     },
     setRepositoryProjectId: async (_id, id) => {
       world.repositoryProjectId = id;

@@ -786,12 +786,14 @@ export interface DeployPersistentStorageRow extends SqlRow {
   name: string;
   mount_path: string;
   host_path: string | null;
+  /** DP-143: a preview deployment's volume gets the `-pr-<id>` suffix. */
+  is_preview_suffix_enabled?: boolean;
 }
 
 /** $application->persistentStorages */
 export async function listApplicationPersistentStorages(tx: SqlExecutor, applicationId: string | number): Promise<DeployPersistentStorageRow[]> {
   const r = await tx.execute<DeployPersistentStorageRow>(
-    "SELECT id, name, mount_path, host_path FROM deploy.local_persistent_volumes WHERE resource_type = $1 AND resource_id = $2 ORDER BY id",
+    "SELECT id, name, mount_path, host_path, is_preview_suffix_enabled FROM deploy.local_persistent_volumes WHERE resource_type = $1 AND resource_id = $2 ORDER BY id",
     [APPLICATION_MORPH_CLASS, applicationId],
   );
   return r.rows;

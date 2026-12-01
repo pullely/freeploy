@@ -14,7 +14,7 @@
 //     (the NotificationThrottle row); a server that answers again is reachable, its count back to 0, and gets
 //     Reachable when Unreachable was sent. An error of Freeploy's own (the executor's container, the database) says
 //     nothing about the server and changes nothing.
-//   - statuses: each application (not a preview, not one on several servers), standalone database and service part
+//   - statuses: each application (not one on several servers), preview (DP-143), standalone database and service part
 //     on the server gets the status its containers give (ContainerStatusAggregator, containers-status.ts), its
 //     restart count tracked (RestartCountTracker), or exited when it has no container — unless the server has no
 //     container at all (the query may have failed).
@@ -161,6 +161,10 @@ export interface StatusChanges {
 export function containersStatusChanges(containers: readonly ServerContainer[], resources: readonly MonitoredResourceRow[], now: Date = new Date()): StatusChanges {
   const updates: StatusUpdate[] = [];
   const applications = resources.filter((r) => r.kind === "application" && !r.additional_servers);
+  // DP-143: the previews, found by their application (any of the server's) and pull request.
+  const allApplications = resources.filter((r) => r.kind === "application");
+  const previews = resources.filter((r) => r.kind === "preview");
+  const foundPreviews = new Set<string>();
   const databases = resources.filter((r) => r.kind === "database");
   const parts = resources.filter((r) => r.kind === "service_application" || r.kind === "service_database");
   const servicesByUuid = new Map<string, MonitoredResourceRow[]>();
@@ -180,8 +184,18 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
     const status = containerStatus(container.state ?? {});
     if (isContainerOfType(labels, "application")) {
       const pullRequestId = String(labels["coolify.pullRequestId"] ?? "");
-      // A preview's container: previews are not checked yet.
-      if (pullRequestId !== "" && pullRequestId !== "0") continue;
+      // A preview's container: its preview's status (DP-143); restart counts are not tracked for previews yet.
+      if (pullRequestId !== "" && pullRequestId !== "0") {
+        const owner = allApplications.find((a) => ownsContainer(a.uuid, labels));
+        const preview = owner ? previews.find((p) => p.application_id === owner.id && String(p.pull_request_id) === pullRequestId) : undefined;
+        if (preview) {
+          foundPreviews.add(preview.id);
+          // Each container updates the row: the last one's status stays.
+          const current = [...updates].reverse().find((u) => u.resource === preview)?.changes.status ?? preview.status;
+          change(preview, current !== status ? { status } : { seen: true });
+        }
+        continue;
+      }
       const application = applications.find((a) => ownsContainer(a.uuid, labels));
       if (!application) continue;
       const name = labels["com.docker.compose.service"];
@@ -243,6 +257,11 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
     if (recentlyRestarted) change(application, { status: "degraded:unhealthy" });
     else change(application, { status: "exited", container_present: false, restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
   }
+  // The previews without a container.
+  for (const preview of previews) {
+    if (foundPreviews.has(preview.id) || isExited(preview.status) || noContainers) continue;
+    change(preview, { status: "exited" });
+  }
   // The databases without a container.
   for (const database of databases) {
     if (foundDatabases.has(database.id) || isExited(database.status) || noContainers) continue;
@@ -270,7 +289,8 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
   // NotifyResourceStoppedJob::dispatchForStopped(): up before, exited now.
   const after = new Map<MonitoredResourceRow, string>();
   for (const u of updates) if (u.changes.status !== undefined) after.set(u.resource, u.changes.status);
-  const stopped = resources.filter((r) => isUp(r.status) && after.has(r) && isExited(after.get(r)));
+  // A preview is not notified (Coolify's NotifyResourceStoppedJob has no preview).
+  const stopped = resources.filter((r) => r.kind !== "preview" && isUp(r.status) && after.has(r) && isExited(after.get(r)));
   return { updates, stopped };
 }
 
@@ -281,7 +301,8 @@ export function resourceData(r: MonitoredResourceRow): ResourceData {
   const environment = r.environment_uuid ? { uuid: r.environment_uuid, name: r.environment_name, project: r.project_uuid ? { uuid: r.project_uuid, name: r.project_name } : null } : null;
   const common = { uuid: r.uuid, name: r.name, fqdn: r.fqdn, restart_count: r.restart_count ?? 0, max_restart_count: r.max_restart_count };
   if (r.kind === "service_application" || r.kind === "service_database") return { ...common, type: r.kind, service: { uuid: r.service_uuid!, environment } };
-  return { ...common, type: r.kind, environment };
+  // A preview is never notified on its own (DP-143): it reads as its application.
+  return { ...common, type: r.kind === "preview" ? "application" : r.kind, environment };
 }
 
 const serverData = (s: MonitoredServerRow) => ({ uuid: s.uuid, name: s.name });

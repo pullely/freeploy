@@ -57,6 +57,17 @@ export async function updateApplicationPreviewUrlTemplate(tx: SqlExecutor, appli
   return r.rows.length > 0;
 }
 
+/** DP-143: what a preview deployment reads of its application: the preview URL template and its two preview switches. */
+export async function findApplicationPreviewSettings(tx: SqlExecutor, applicationId: string | number): Promise<{ preview_url_template: string | null; is_preview_deployments_enabled: boolean; is_pr_deployments_public_enabled: boolean } | null> {
+  const r = await tx.execute<{ preview_url_template: string | null; is_preview_deployments_enabled: boolean | null; is_pr_deployments_public_enabled: boolean | null }>(
+    `SELECT a.preview_url_template::text AS preview_url_template, s.is_preview_deployments_enabled, s.is_pr_deployments_public_enabled
+       FROM deploy.applications a LEFT JOIN deploy.application_settings s ON s.application_id = a.id WHERE a.id = $1`,
+    [applicationId],
+  );
+  const row = r.rows[0];
+  return row ? { preview_url_template: row.preview_url_template, is_preview_deployments_enabled: Boolean(row.is_preview_deployments_enabled), is_pr_deployments_public_enabled: Boolean(row.is_pr_deployments_public_enabled) } : null;
+}
+
 /** PreviewDomains::persistDnsStatuses(): the preview's domain_dns_statuses (null for none). */
 export async function updatePreviewDnsStatuses(tx: SqlExecutor, previewId: string | number, statuses: Record<string, unknown> | null): Promise<void> {
   await tx.execute(`UPDATE deploy.application_previews SET domain_dns_statuses = $2::json, updated_at = ${NOW} WHERE id = $1`, [previewId, statuses === null ? null : JSON.stringify(statuses)]);

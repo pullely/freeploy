@@ -13,7 +13,7 @@ import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, st
 import type { ExecutorFetch } from "../executor.js";
 import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { buildSecretsHashKey } from "./build.js";
-import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
+import { applicationContainersScript, applicationStatusChanges, previewStatusFrom } from "./containers-status.js";
 import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentContext, type DeploymentEffect, type DeploymentExecutor, type EngineDeps, type EngineState } from "./engine.js";
 import { buildLogEntry } from "./logs.js";
 import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js";
@@ -131,6 +131,13 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
         if (e.type === "job" && e.job === "GetContainersStatus") {
           // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
           const result = await executor.run({ script: applicationContainersScript(ctx.application.uuid) });
+          // DP-143: a preview deployment sets its preview's status.
+          const pr = Number(ctx.deployment.pull_request_id) || 0;
+          if (pr !== 0) {
+            const status = result.exitCode === 0 ? previewStatusFrom(result.stdout, ctx.application.uuid, pr) : null;
+            if (status !== null && ctx.preview) await store.updatePreview?.(ctx.preview.id, { status });
+            return;
+          }
           const changes = result.exitCode === 0 ? applicationStatusChanges(result.stdout, ctx.application, now()) : null;
           if (changes) await store.updateApplication(ctx.application.id, changes);
           return;
@@ -165,7 +172,7 @@ export function deploymentNotification(ctx: DeploymentContext, notification: "De
     input: {
       application: { uuid: a.uuid, name: a.name, fqdn: a.fqdn, git_branch: a.git_branch, environment: { uuid: a.environment_uuid, name: a.environment_name, project: { uuid: a.project_uuid, name: a.project_name } } },
       deployment_uuid: ctx.deployment.deployment_uuid,
-      preview: pr > 0 ? { pull_request_id: pr, fqdn: null } : null,
+      preview: pr > 0 ? { pull_request_id: pr, fqdn: ctx.preview?.fqdn ?? null } : null,
       deployment: null,
     },
   };

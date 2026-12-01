@@ -440,6 +440,7 @@ export {
   deleteApplication,
   softDeleteApplication,
   cancelActiveApplicationDeployments,
+  cancelActivePullRequestDeployments,
   listApplicationVolumesForDeletion,
   type CancelledDeploymentRow,
   type ApplicationVolumeForDeletion,

@@ -15,9 +15,14 @@
 //   POST   /previews                          add { pullRequestId, pullRequestHtmlUrl?, dockerTag? }, add_and_deploy (deploy: true),
 //                                             addDockerImagePreview (manual: true, with manualPullRequestId and manualDockerTag)
 //   PATCH  /previews/{id}/docker-tag          save_preview { dockerTag }
-//   POST   /previews/{pull_request_id}/deploy { force? }   deploy / force_deploy_without_cache: 501 after Coolify's checks
-//   POST   /previews/{pull_request_id}/stop   stop: on the server, 501
-//   DELETE /previews/{pull_request_id}        delete (a functional server's cleanup is 501, as /api/v1's, DP-86)
+//   POST   /previews/{pull_request_id}/deploy { force?, pullRequestHtmlUrl?, dockerTag? }   deploy / force_deploy_without_cache
+//   POST   /previews/{pull_request_id}/stop   stop: the preview's containers stopped and removed on the server
+//   DELETE /previews/{pull_request_id}        delete: soft-deleted, then DeleteResourceJob removes it from the server
+//
+// DP-143: Deploy, add_and_deploy, Stop and Delete run where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound — the
+// deployment is queued as queue_application_deployment() queues it (deployments/service.ts) and handed to its Workflow
+// after the page's transaction; Stop runs its commands at once, as Coolify's does; Delete's cleanup is a Workflow
+// instance (deployments/preview-jobs.ts). Without both bindings they keep their 501 (and Delete its DP-86 behaviour).
 //   POST   /previews/{id}/domains/generate    PreviewDomains::generateDomain
 //   DELETE /previews/{id}/domains/{index}     PreviewDomains::removeDomain
 //
@@ -59,6 +64,42 @@ import { githubApi, InstallationTokens, type GithubAppCredentials, type SourceHt
 import { credentialsOf, type SourceStore } from "../sources/service.js";
 import { isLaravelUrl } from "../api-v1/laravel-url.js";
 import { newPublicId } from "../helpers/names.js";
+import { DeploymentError, queueDeployment, type QueueOutcome } from "../deployments/service.js";
+import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
+import { dispatchPreviewJob, PREVIEW_STOPPED_MESSAGE, stopPreview, type PreviewJobParams } from "../deployments/preview-jobs.js";
+import { sessionFetch } from "../deployments/session-executor.js";
+import { findDeploymentApplicationById, type DeployDeploymentRow } from "@saas/db/deploy";
+
+/** DP-143: what deploying, stopping and deleting a preview reach — replaceable for tests. */
+export interface PreviewDeploymentDeps {
+  /** Whether previews can be deployed here (SSH_SESSION and DEPLOYMENT_WORKFLOW are bound). */
+  available(env: Env): boolean;
+  /** queue_application_deployment() of a preview, in the page's transaction. */
+  queue(env: Env, tx: SqlExecutor, orgId: string, applicationUuid: string, options: Parameters<typeof queueDeployment>[2]): Promise<QueueOutcome | null>;
+  /** ApplicationDeploymentJob::dispatch(), after the transaction: why the deployment could not start, or null. */
+  start(env: Env, orgId: string, deployment: DeployDeploymentRow): Promise<string | null>;
+  /** Previews::stop() on the server. */
+  stop(env: Env, orgId: string, applicationId: string | number, previewId: string | number, pullRequestId: number): Promise<void>;
+  /** DeleteResourceJob::dispatch($preview). */
+  cleanup(env: Env, applicationUuid: string, params: PreviewJobParams): Promise<void>;
+}
+
+export const sqlPreviewDeploymentDeps: PreviewDeploymentDeps = {
+  available: (env) => Boolean(env.SSH_SESSION && env.DEPLOYMENT_WORKFLOW),
+  queue: (env, tx, orgId, uuid, options) => queueDeployment(deploymentServiceContext(tx, orgId, env), uuid, options),
+  start: (env, orgId, deployment) => startDeployment(env, orgId, deployment, sqlDeploymentDeps),
+  stop: async (env, orgId, applicationId, previewId, pullRequestId) => {
+    const deps = { db: () => createSqlExecutor(env.PLATFORM_DB!), executorFetch: (serverUuid: string) => sessionFetch(env.SSH_SESSION!, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY };
+    const db = deps.db();
+    const application = await withOrg(db, orgId, (tx) => findDeploymentApplicationById(tx, applicationId)).finally(() => db.dispose());
+    if (application) await stopPreview(deps, orgId, application, previewId, pullRequestId);
+  },
+  cleanup: (env, uuid, params) => dispatchPreviewJob(env, uuid, params),
+};
+
+/** What a page operation hands on to run after its transaction (a Workflow to start, commands on the server). */
+const AFTER = Symbol("after");
+type After = { [AFTER]?: () => Promise<Record<string, unknown> | null> };
 
 /** Freeploy's convention, written out: this module loads inside the router's import cycle. The deploy text is /api/v1's (DP-86). */
 const needsExecutor = (what: string): string => `${what} needs the SSH executor, which is not available yet.`;
@@ -311,7 +352,7 @@ async function generatePreviewFqdn(tx: SqlExecutor, l: Loaded, preview: { id: st
  * add() — and add_and_deploy() and addDockerImagePreview(), which deploy after it: Coolify's checks, then either the row
  * (created or its tag saved, its domain generated) or, when the preview would be deployed, 501 before anything is stored.
  */
-async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body) {
+async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body, run?: RunContext) {
   let pullRequestId: number;
   let url: string | null;
   let tag: string | null;
@@ -343,8 +384,9 @@ async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body)
   const found = (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId) ?? null;
   const creates = !found && (url !== null || (isImage && filledText(tag)));
   if (!found && !creates) throw new PageError(PREVIEW_PAGE_MESSAGES.nullPreview, 500);
-  // add_and_deploy(): deploy() queues the deployment on the server.
-  if (body.deploy === true) throw new PageError(PREVIEW_PAGE_MESSAGES.deployUnavailable, 501);
+  // add_and_deploy(): deploy() queues the deployment on the server (DP-143: where the executor and the Workflow are bound).
+  const deploys = body.deploy === true;
+  if (deploys && !run?.deps.available(run.env)) throw new PageError(PREVIEW_PAGE_MESSAGES.deployUnavailable, 501);
   let target: { id: string | number; pull_request_id: number; fqdn: string | null; domain_port_overrides: unknown };
   if (found) {
     target = found;
@@ -354,6 +396,7 @@ async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body)
     target = created;
   }
   await generatePreviewFqdn(tx, l, target, true, true);
+  if (deploys && run) return deployPreview(tx, l, pullRequestId, { pullRequestHtmlUrl: url, dockerTag: tag }, false, run);
   return { message: PREVIEW_PAGE_MESSAGES.added, ...(await page(tx, l)) };
 }
 
@@ -367,18 +410,94 @@ async function saveDockerTag(tx: SqlExecutor, l: Loaded, id: string, body: Body)
   return { message: PREVIEW_PAGE_MESSAGES.previewSaved, dockerRegistryImageTag: tag };
 }
 
-/** deploy() / force_deploy_without_cache(): validatePreviewInput() passes for the list's buttons; the queue is on the server. */
-async function deployPreview(): Promise<null> {
-  throw new PageError(PREVIEW_PAGE_MESSAGES.deployUnavailable, 501);
+/** What deploying, stopping and deleting a preview need beyond the transaction (DP-143). */
+interface RunContext {
+  env: Env;
+  orgId: string;
+  deps: PreviewDeploymentDeps;
 }
 
-async function deletePreview(tx: SqlExecutor, l: Loaded, pullRequestId: number) {
+/**
+ * deploy() / force_deploy_without_cache(): the preview is found or created (with the pull request's URL, or a Docker
+ * image's tag), its tag saved, then queue_application_deployment() with its git type and (a Docker image's) tag. The
+ * deployment that started is handed to its Workflow after the transaction.
+ */
+async function deployPreview(tx: SqlExecutor, l: Loaded, pullRequestId: number, body: Body, force: boolean, run: RunContext): Promise<object> {
+  if (!run.deps.available(run.env)) throw new PageError(PREVIEW_PAGE_MESSAGES.deployUnavailable, 501);
+  const url = typeof body.pullRequestHtmlUrl === "string" ? body.pullRequestHtmlUrl : null;
+  const isImage = l.config.build_pack === "dockerimage";
+  let found = (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId) ?? null;
+  // force_deploy_without_cache(): a Docker image preview is deployed with its own tag.
+  const tag = force ? (isImage ? (found?.docker_registry_image_tag ?? null) : null) : typeof body.dockerTag === "string" && body.dockerTag !== "" ? body.dockerTag : null;
+  validatePreviewInput(url, tag);
+  if (isCompose(l)) throw new PageError(PREVIEW_PAGE_MESSAGES.composeUnavailable, 501);
+  if (!found && (url !== null || (isImage && filledText(tag)))) {
+    const created = await insertApplicationPreview(tx, { orgId: run.orgId, uuid: newPublicId(), applicationId: l.config.id, pullRequestId, pullRequestHtmlUrl: url ?? "", gitType: null, dockerComposeDomains: null, dockerRegistryImageTag: tag });
+    found = { ...created, docker_registry_image_tag: tag } as unknown as DeployPreviewPageRow;
+  }
+  if (found && isImage && filledText(tag) && tag !== found.docker_registry_image_tag) {
+    await updateApplicationPreview(tx, found.id, { docker_registry_image_tag: tag });
+    found = { ...found, docker_registry_image_tag: tag };
+  }
+  let outcome: QueueOutcome | null;
+  try {
+    outcome = await run.deps.queue(run.env, tx, run.orgId, l.config.uuid, {
+      forceRebuild: force,
+      pullRequestId,
+      gitType: found?.git_type ?? null,
+      dockerRegistryImageTag: isImage ? (found?.docker_registry_image_tag ?? null) : null,
+    });
+  } catch (e) {
+    if (e instanceof DeploymentError) throw new PageError(e.message, e.status === 409 ? 409 : e.status === 501 ? 501 : 422);
+    throw e;
+  }
+  if (!outcome) return { message: PREVIEW_PAGE_MESSAGES.previewNotFound };
+  if (outcome.status === "skipped") return { status: "skipped", title: outcome.title, message: outcome.message, deploymentUuid: outcome.deploymentUuid };
+  const { dispatch, ...answer } = outcome;
+  const result: Record<string, unknown> & After = { ...answer };
+  if (dispatch) {
+    result[AFTER] = async () => {
+      const reason = await run.deps.start(run.env, run.orgId, dispatch);
+      return reason === null ? null : { error: `Deployment could not be started: ${reason}` };
+    };
+  }
+  return result;
+}
+
+/** Previews::stop(): the preview's containers stopped and removed on its server, then its status (after the transaction). */
+async function stopPreviewOp(tx: SqlExecutor, l: Loaded, pullRequestId: number, run: RunContext): Promise<object> {
+  if (!run.deps.available(run.env)) throw new PageError(PREVIEW_PAGE_MESSAGES.stopUnavailable, 501);
+  const preview = (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId) ?? null;
+  const result: Record<string, unknown> & After = { message: PREVIEW_STOPPED_MESSAGE };
+  result[AFTER] = async () => {
+    try {
+      if (preview) await run.deps.stop(run.env, run.orgId, l.config.id, preview.id, pullRequestId);
+      return null;
+    } catch (e) {
+      // handleError(): the error's message as the toast.
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  return result;
+}
+
+async function deletePreview(tx: SqlExecutor, l: Loaded, pullRequestId: number, run?: RunContext) {
   const preview = (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId);
   if (!preview) throw new PageError(PREVIEW_PAGE_MESSAGES.deleteNotFound);
-  // DeleteResourceJob → CleanupPreviewDeployment: nothing to do on a server that is not functional (DP-86).
-  if (serverIsFunctional(l.app)) throw new PageError(PREVIEW_PAGE_MESSAGES.cleanupUnavailable, 501);
+  const jobs = run?.deps.available(run.env) ? run : null;
+  // DeleteResourceJob → CleanupPreviewDeployment: nothing to do on a server that is not functional (DP-86); without the
+  // executor a functional server's cleanup cannot run.
+  if (!jobs && serverIsFunctional(l.app)) throw new PageError(PREVIEW_PAGE_MESSAGES.cleanupUnavailable, 501);
   await softDeleteApplicationPreview(tx, preview.id);
-  return { message: PREVIEW_PAGE_MESSAGES.deleteStarted, ...(await page(tx, l)) };
+  const result: Record<string, unknown> & After = { message: PREVIEW_PAGE_MESSAGES.deleteStarted, ...(await page(tx, l)) };
+  // DP-143: DeleteResourceJob::dispatch($preview), after the transaction.
+  if (jobs) {
+    result[AFTER] = async () => {
+      await jobs.deps.cleanup(jobs.env, l.config.uuid, { orgId: jobs.orgId, job: "cleanup-preview", applicationId: String(l.config.id), pullRequestId, previewId: String(preview.id), closed: false });
+      return null;
+    };
+  }
+  return result;
 }
 
 async function onDomains(tx: SqlExecutor, l: Loaded, id: string, action: "generate" | number) {
@@ -414,7 +533,9 @@ export async function handleApplicationPreviews(
   request: Request,
   runner: PreviewPagesRunner = runPreviewPagesInOrg,
   github: SourceHttp = { fetch: (url, init) => fetch(url, init) },
+  deployments: PreviewDeploymentDeps = sqlPreviewDeploymentDeps,
 ): Promise<Response> {
+  const run: RunContext = { env, orgId, deps: deployments };
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   const [uuid, , third, fourth, fifth] = segments;
   if (!uuid || !UUID_RE.test(uuid) || !isApplicationPreviewRoute(segments)) return notFound();
@@ -423,14 +544,14 @@ export async function handleApplicationPreviews(
   type Op = { write: boolean; status?: number; run: (tx: SqlExecutor, l: Loaded, body: Body) => Promise<object | null> };
   const on = (m: string, write: boolean, run: Op["run"], status?: number): Op | null => (method === m ? { write, run, ...(status ? { status } : {}) } : null);
   let op: Op | null | undefined;
-  if (depth === 2) op = on("GET", false, (tx, l) => page(tx, l)) ?? on("POST", true, (tx, l, body) => addPreview(tx, orgId, l, body), 201);
+  if (depth === 2) op = on("GET", false, (tx, l) => page(tx, l)) ?? on("POST", true, (tx, l, body) => addPreview(tx, orgId, l, body, run), 201);
   else if (depth === 3 && third === "settings") op = on("PATCH", true, (tx, l, body) => saveSettings(tx, l, body));
   else if (depth === 3 && third === "template") op = on("PATCH", true, (tx, l, body) => saveTemplate(tx, l, body));
   else if (depth === 3 && third === "pull-requests") op = on("POST", true, (tx, l) => loadPullRequests(tx, env, orgId, l, github));
-  else if (depth === 3 && third && ID_RE.test(third)) op = on("DELETE", true, (tx, l) => deletePreview(tx, l, Number(third)));
+  else if (depth === 3 && third && ID_RE.test(third)) op = on("DELETE", true, (tx, l) => deletePreview(tx, l, Number(third), run));
   else if (depth === 4 && third && ID_RE.test(third) && fourth === "docker-tag") op = on("PATCH", true, (tx, l, body) => saveDockerTag(tx, l, third, body));
   else if (depth === 4 && third && ID_RE.test(third) && (fourth === "deploy" || fourth === "stop")) {
-    op = on("POST", true, async () => (fourth === "deploy" ? deployPreview() : Promise.reject(new PageError(PREVIEW_PAGE_MESSAGES.stopUnavailable, 501))));
+    op = on("POST", true, (tx, l, body) => (fourth === "deploy" ? deployPreview(tx, l, Number(third), body, body.force === true, run) : stopPreviewOp(tx, l, Number(third), run)));
   } else if (depth === 5 && third && ID_RE.test(third) && fourth === "domains" && fifth === "generate") op = on("POST", true, (tx, l) => onDomains(tx, l, third, "generate"));
   else if (depth === 5 && third && ID_RE.test(third) && fourth === "domains" && fifth && /^\d{1,4}$/.test(fifth)) op = on("DELETE", true, (tx, l) => onDomains(tx, l, third, Number(fifth)));
   if (op === undefined) return notFound();
@@ -445,7 +566,14 @@ export async function handleApplicationPreviews(
       return l ? op.run(tx, l, body) : null;
     });
     if (!data) return notFound();
-    return successResponse(op.write ? data : { ...data, canUpdate: auth.canWrite }, requestId, op.status ?? 200);
+    // DP-143: what runs after the transaction (a deployment's Workflow, the commands of Stop, the cleanup of Delete).
+    const after = (data as After)[AFTER];
+    if (after) {
+      const failed = await after();
+      if (failed && typeof failed.error === "string") return errorResponse("internal_error", failed.error, 503, requestId, { ...(data as Record<string, unknown>) });
+    }
+    const queued = typeof (data as { deploymentUuid?: unknown }).deploymentUuid === "string" && (data as { status?: unknown }).status === "queued";
+    return successResponse(op.write ? data : { ...data, canUpdate: auth.canWrite }, requestId, queued ? 201 : (op.status ?? 200));
   } catch (e) {
     if (e instanceof PageError) {
       const code = e.status === 501 ? "unsupported" : e.status === 400 ? "bad_request" : e.status === 500 ? "internal_error" : "validation_failed";

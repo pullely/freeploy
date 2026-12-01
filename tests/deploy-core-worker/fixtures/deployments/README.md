@@ -1,4 +1,4 @@
-# Deployment goldens (DP-56, DP-61, DP-72, DP-136, DP-138)
+# Deployment goldens (DP-56, DP-61, DP-72, DP-136, DP-138, DP-143)
 
 What Coolify's own PHP does when it deploys an application — a Docker image (DP-56), and the builds
 on the server: a Dockerfile in a public Git repository, a pasted Dockerfile, Nixpacks and a static
@@ -113,6 +113,21 @@ with one difference: the value of the `coolify.build-fingerprint` label of a wri
 as Freeploy's fingerprint hashes other inputs than Coolify's configuration snapshot (see
 `apps/deploy-core-worker/src/deployments/compose-buildpack.ts`).
 
+## Preview deployments (DP-143)
+
+`preview-cases.py` writes the `preview.*` runs (`python3 preview-cases.py cases.json`): the deployment of pull request
+#7 (`pull_request_id`, `git_type`) of a Dockerfile, a Nixpacks and a static site application (`deploy_pull_request()`)
+and of a Docker image application (its preview's tag), from the public GitHub source, a repository without a source, a
+GitHub App and a deploy key; over a running preview container, with preview variables (changed copies and a preview-only
+one; public pull request deployments with and without `keeps_production_values`), a preview domain the preview keeps,
+one from the URL template with the source's port, none, volumes with and without the `-pr-` suffix, host ports and
+custom labels, consistent names, build secrets, a forced rebuild, a failing build, a pull request added by hand (no git
+type: nothing fetched), and an application without ports (PHP's "Undefined array key 0"). A case's `preview` is the
+`ApplicationPreview` row the emitter makes (`uuid` prv…1), its `previewVariables` change the preview copies the created
+hook made, or add preview variables. A run with a preview also records, under `preview`, the row before and after the
+job (`generate_preview_fqdn()` in its constructor), the preview variables in the order the job reads them, and the
+status of each `ApplicationPullRequestUpdateJob` it queued.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -138,7 +153,7 @@ source only a public repository (the public GitHub source, or any host's reposit
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets or `content:` files, a build
-server, additional servers, a preview deployment, Docker Swarm, a non-root server user (`sudo`), a
+server, additional servers, a preview of a Docker Compose application or of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
 Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
 `preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot

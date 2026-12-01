@@ -44,8 +44,14 @@
 // DP-138: so does one from a private repository, through a GitHub App (the installation token in the URL git reads on
 // the server) or a deploy key (written to a file on the server that the script removes when it exits).
 //
+// DP-143: the deployment of a pull request (a preview) of a Docker image, a Dockerfile, a Nixpacks and a static site
+// application follows deploy_pull_request() and the preview branches of the job: the preview's container
+// (`<uuid>-pr-<id>`), domains (generate_preview_fqdn(), the URL template), image tag, variables (the preview's, without
+// the production values a public preview must not get), labels, volumes and folder on the server, the clone of the pull
+// request's head, and the pull request updates it hands on (ApplicationPullRequestUpdateJob, as `effects`).
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
-// additional servers, previews, Swarm, Railpack, raw Compose, custom
+// additional servers, a Docker Compose application's previews, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // file storages with content, "Preserve repository", the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
@@ -62,7 +68,7 @@ import { isValidEnvironmentVariableKey } from "../environment-variables/validati
 import { DEFAULT_ROLLING_UPDATE_DRAIN_SECONDS, MAX_ROLLING_UPDATE_DRAIN_SECONDS } from "../applications/settings-validation.js";
 import { dockerPsByOwnerCommands, dockerRemoveCommandWithTimeout, dockerStopCommand, parseDockerEngineVersion } from "../helpers/docker.js";
 import { remoteCommandWithTimeout, sanitize_utf8_text } from "../helpers/remote-process.js";
-import { ComposeError, explodeList, generateApplicationContainerName, generateComposeFile, productionImageName, resolveDockerImageTag, stopGracePeriodSeconds, type ComposeInput, type ComposeResult } from "./compose.js";
+import { ComposeError, explodeList, generateApplicationContainerName, generateComposeFile, previewCustomLabels, productionImageName, resolveDockerImageTag, stopGracePeriodSeconds, type ComposeInput, type ComposeResult } from "./compose.js";
 import { seccompProfileMountFlags } from "./docker-run-options.js";
 import {
   addHostFlags,
@@ -81,8 +87,10 @@ import {
   generateBuildtimeEnvironmentVariables,
   generateCoolifyBuildVariables,
   generateEnvVariables,
+  fetchesPullRequestRef,
   gitImportCommand,
   gitLsRemoteCommand,
+  gitPullRequestEchoCommand,
   gitSshCommand,
   gitTokenUrlRewriteOptions,
   HELPER_DOCKER_CONFIG,
@@ -106,6 +114,9 @@ import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetu
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { gitRepositorySlug } from "../sources/pr-updates.js";
+import { generatedPreviewDomain } from "../sources/preview-domain.js";
+import { normalizeDomainPortOverrides } from "../applications/domains.js";
+import type { LabelPreview } from "../labels/labels.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 import { base64DecodeStrict, base64Encode, escapeshellarg, phpRtrim, phpTrim, rawurlencode, utf8FromBinary } from "./php.js";
 import { ApplicationComposeError, loadApplicationComposeFile, parseApplicationCompose, type ApplicationComposeContext, type ApplicationComposeStore } from "../applications/compose-parser.js";
@@ -138,7 +149,7 @@ import {
   type ComposeVariablesInput,
   type ServerCheckoutInput,
 } from "./compose-buildpack.js";
-import { generateRuntimeEnvironmentVariables, logRedactionSecretsFor, RuntimeEnvError, validateDeploymentEnvironmentVariableKeys, type EnvLogEntry, type LogRedactionSecrets, type RuntimeVariable } from "./runtime-env.js";
+import { generateRuntimeEnvironmentVariables, isRuntimeScoped, logRedactionSecretsFor, RuntimeEnvError, validateDeploymentEnvironmentVariableKeys, type EnvLogEntry, type LogRedactionSecrets, type RuntimeVariable } from "./runtime-env.js";
 
 // ── What the engine is given ────────────────────────────────────────────────────────────────────────────
 
@@ -173,8 +184,8 @@ export interface DeploymentContext {
   variables: RuntimeVariable[];
   persistentStorages: DeployPersistentStorageRow[];
   fileStorages: DeployFileStorageRow[];
-  /** generateLabelsApplication($application, null), with the decrypted Basic Authentication password. */
-  generateLabels: () => string[];
+  /** generateLabelsApplication($application, $preview), with the decrypted Basic Authentication password; null: the application's own. */
+  generateLabels: (preview?: LabelPreview | null) => string[];
   /** The Git and build columns of the application and its settings, which only a build reads. */
   build: DeployDeploymentBuildRow;
   /**
@@ -192,6 +203,28 @@ export interface DeploymentContext {
   deployKey?: string | null;
   /** DP-72: the application's repository_project_id, which update_repository_project_id() compares. */
   repositoryProjectId?: number | null;
+  /**
+   * DP-143: the preview of a preview deployment (pull_request_id ≠ 0), as findPreviewByApplicationAndPullId() finds it;
+   * null when it is gone. With the application's preview settings.
+   */
+  preview?: DeploymentPreview | null;
+  /** DP-143: the application's preview variables (is_preview), decrypted, in the order of the page. */
+  previewVariables?: RuntimeVariable[];
+}
+
+/** DP-143: what a preview deployment reads of its preview, and the application's preview settings. */
+export interface DeploymentPreview {
+  id: string | number;
+  pull_request_id: number;
+  fqdn: string | null;
+  domain_port_overrides: Record<string, number> | null;
+  docker_registry_image_tag: string | null;
+  /** A preview from before public pull request deployments kept the production values. */
+  keeps_production_values: boolean;
+  /** applications.preview_url_template */
+  url_template: string | null;
+  /** application_settings.is_pr_deployments_public_enabled */
+  public_enabled: boolean;
 }
 
 /** ConfigurationDiff::legacy() */
@@ -232,8 +265,8 @@ export interface DeploymentStore {
   mergeGitSshKnownHosts(applicationId: string | number, merge: (stored: string | null) => KnownHostsMerge): Promise<KnownHostsMerge | null>;
   /** Which of these container names are deployments: their build helpers are named after them. */
   deploymentUuidsAmong(names: string[]): Promise<string[]>;
-  /** A variable Nixpacks needs for a Laravel application, created with the model's defaults. */
-  createVariable(applicationId: string | number, key: string, value: string): Promise<void>;
+  /** A variable Nixpacks needs for a Laravel application, created with the model's defaults (a preview's: a preview variable). */
+  createVariable(applicationId: string | number, key: string, value: string, isPreview?: boolean): Promise<void>;
   /** update_repository_project_id() (DP-72): the id GitHub gives the repository of a GitHub App application. */
   setRepositoryProjectId?(applicationId: string | number, repositoryProjectId: number): Promise<void>;
   /**
@@ -244,6 +277,10 @@ export interface DeploymentStore {
   composeRows?<T>(applicationId: string | number, fn: (store: ApplicationComposeStore) => T): Promise<{ value: T } | null>;
   /** DP-136: the production variables as the deployment's context has them, read again after the parse changed them. */
   deploymentVariables?(application: DeployDeploymentApplicationRow): Promise<RuntimeVariable[]>;
+  /**
+   * DP-143: the preview's save of generate_preview_fqdn(), and resetRestartLimit() after a preview deployment finished.
+   */
+  updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string }): Promise<void>;
 }
 
 /** What Coolify hands to other jobs, notifications and broadcasts: Freeploy's side of each comes later. */
@@ -253,6 +290,8 @@ export type DeploymentEffect =
   | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string }
   /** GetContainersStatus, CleanupHelperContainersJob (after `delayMinutes`), RemoveContainerJob (a container, after `delayMinutes`). */
   | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
+  /** DP-143: ApplicationPullRequestUpdateJob — the pull request comment of a GitHub source's preview, at this status. */
+  | { type: "job"; job: "ApplicationPullRequestUpdateJob"; serverId: string | number | null; status: "in_progress" | "finished" | "error"; deploymentUuid: string; pullRequestId: number }
   | { type: "event"; event: "ServiceStatusChanged" | "ApplicationConfigurationChanged" };
 
 export interface EngineConfig {
@@ -402,6 +441,10 @@ export interface EngineState {
    * itself is not kept, as it holds values of variables, but made again from the stored docker_compose.
    */
   compose?: { envFiles: string[]; fingerprint: string } | null;
+  /** DP-143: the preview's domains, as generate_preview_fqdn() left them in the job's constructor. */
+  preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null } | null;
+  /** DP-143: rolling_update() of a preview turned consistent container names on for the rest of the job. */
+  previewConsistent?: boolean;
 }
 
 /** The build packs that keep their image over a restart: the others need the cloned repository to start. */
@@ -410,7 +453,7 @@ const RESTART_REBUILDS: readonly string[] = ["dockerimage", "dockerfile", "docke
 export function initialState(ctx: DeploymentContext, now: Date): EngineState {
   return {
     next: "start",
-    containerName: generateApplicationContainerName(ctx.application, ctx.application, now),
+    containerName: previewContainerName(ctx) ?? generateApplicationContainerName(ctx.application, ctx.application, now),
     batch: 0,
     saved: {},
     home: "",
@@ -450,6 +493,25 @@ export function initialState(ctx: DeploymentContext, now: Date): EngineState {
 }
 
 // ── Pieces ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** generateApplicationContainerName() of a preview: "<uuid or custom internal name>-pr-<id>"; null for no preview. */
+function previewContainerName(ctx: Pick<DeploymentContext, "deployment" | "application">): string | null {
+  const pr = Number(ctx.deployment.pull_request_id) || 0;
+  if (pr === 0) return null;
+  const a = ctx.application;
+  const name = a.is_consistent_container_name_enabled && a.custom_internal_name !== null && a.custom_internal_name !== "" && a.custom_internal_name !== "0" ? a.custom_internal_name : a.uuid;
+  return `${name}-pr-${pr}`;
+}
+
+/** previewImageTag(): "pr-<id>-<commit or deployment uuid>", the build image's with "-build". */
+export function previewImageTag(pullRequestId: number, commit: string, deploymentUuid: string, build = false): string {
+  const prefix = `pr-${pullRequestId}-`;
+  const suffix = build ? "-build" : "";
+  const max = Math.max(1, 128 - prefix.length - suffix.length);
+  const source = commit === "HEAD" || phpTrim(commit) === "" ? deploymentUuid : commit;
+  const tag = source.replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, max);
+  return `${prefix}${tag === "" ? "HEAD" : tag}${suffix}`;
+}
 
 /** executeInDocker() */
 export function executeInDocker(containerId: string, command: string): string {
@@ -736,7 +798,42 @@ class Job {
     readonly state: EngineState,
   ) {
     this.config = deps.config ?? DEFAULT_ENGINE_CONFIG;
-    this.secrets = logRedactionSecretsFor(ctx.variables, ctx.application.redact_all_env_values_in_logs !== false);
+    // A preview's log hides the values of the production and of the preview variables.
+    this.secrets = logRedactionSecretsFor(this.pr !== 0 ? [...ctx.variables, ...(ctx.previewVariables ?? [])] : ctx.variables, ctx.application.redact_all_env_values_in_logs !== false);
+  }
+
+  /** $this->pull_request_id: 0 for a deployment that is no preview (DP-143). */
+  private get pr(): number {
+    return Number(this.ctx.deployment.pull_request_id) || 0;
+  }
+
+  /** previewUsesProductionValues(): a public preview gets no production value, unless it kept them from before. */
+  private get previewUsesProductionValues(): boolean {
+    return !this.ctx.preview?.public_enabled || Boolean(this.ctx.preview?.keeps_production_values);
+  }
+
+  /** previewVariableIdsWithProductionValues(): the preview variables that still have the production variable's value. */
+  private get previewIdsWithProductionValues(): Set<number | undefined> {
+    if (this.pr === 0 || this.previewUsesProductionValues) return new Set();
+    const production = new Map(this.ctx.variables.map((v) => [v.key, v.value]));
+    return new Set((this.ctx.previewVariables ?? []).filter((v) => production.has(v.key) && production.get(v.key) === v.value).map((v) => v.id));
+  }
+
+  /** The variables the job reads: the production ones, or a preview's (deployedPreviewVariables()). */
+  private get ownVariables(): RuntimeVariable[] {
+    if (this.pr === 0) return this.ctx.variables;
+    const skipped = this.previewIdsWithProductionValues;
+    return (this.ctx.previewVariables ?? []).filter((v) => !skipped.has(v.id));
+  }
+
+  /** Every variable of the deployment's kind: a preview's too when they have production values (the key checks read them all). */
+  private get allVariables(): RuntimeVariable[] {
+    return this.pr === 0 ? this.variables : (this.ctx.previewVariables ?? []);
+  }
+
+  /** The application as the variables of the deployment see it: a preview's domains and its "pull/<id>/head" branch. */
+  private get envApplication(): DeployDeploymentApplicationRow {
+    return this.pr === 0 ? this.app : { ...this.app, fqdn: this.state.preview?.fqdn ?? null, git_branch: `pull/${this.pr}/head` };
   }
 
   /**
@@ -744,11 +841,12 @@ class Job {
    * Nixpacks variables), which stand where a new variable stands on the page — at the end, or by name.
    */
   private get variables(): RuntimeVariable[] {
-    const created = this.state.createdVariables.filter((made) => !this.ctx.variables.some((v) => v.key === made.key));
-    if (created.length === 0) return this.ctx.variables;
-    const lastId = Math.max(0, ...this.ctx.variables.map((v) => v.id ?? 0));
+    const own = this.ownVariables;
+    const created = this.state.createdVariables.filter((made) => !own.some((v) => v.key === made.key));
+    if (created.length === 0) return own;
+    const lastId = Math.max(0, ...own.map((v) => v.id ?? 0));
     const all = [
-      ...this.ctx.variables,
+      ...own,
       ...created.map((made, index): RuntimeVariable => ({ id: lastId + index + 1, key: made.key, value: made.value, realValue: made.value, is_literal: false, is_multiline: false, is_runtime: true, is_buildtime: true, is_shown_once: false, referencesLockedSharedVariable: false })),
     ];
     return this.ctx.application.is_env_sorting_enabled ? all.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) : all;
@@ -859,7 +957,7 @@ class Job {
     return { name: repository, port, url: type === "source" && source?.isPublic ? `${source.htmlUrl}/${repository}` : repository };
   }
   private get buildInput(): BuildInput {
-    return { application: this.app, includeSourceCommit: Boolean(this.build.include_source_commit_in_build), commit: this.state.commit, variables: this.variables };
+    return { application: this.envApplication, includeSourceCommit: Boolean(this.build.include_source_commit_in_build), commit: this.state.commit, variables: this.variables };
   }
   private get hashKey(): string {
     return this.config.secretsHashKey ?? "";
@@ -874,28 +972,54 @@ class Job {
   private get workdir(): string {
     return `${this.basedir}${phpRtrim(this.build.base_directory ?? "", "/")}`;
   }
+  /** deploymentWorkdir(): a preview's folder has the `-pr-<id>` suffix. */
   private get configurationDir(): string {
-    return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+    return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}${this.pr !== 0 ? `-pr-${this.pr}` : ""}`;
+  }
+  /** composeProjectName(): a preview is a Docker Compose project of its own. */
+  private get composeProject(): string {
+    return `${this.app.uuid}${this.pr !== 0 ? `-pr-${this.pr}` : ""}`;
+  }
+  /** isGithubAppSource(): the application's source is a GitHub App (the public one too). */
+  private get githubAppSource(): boolean {
+    return this.build.source_type === GIT_SOURCE_MORPH_CLASS.github && this.build.source_id !== null;
+  }
+  /** ApplicationPullRequestUpdateJob::dispatch() of a GitHub source's preview. */
+  private async pullRequestUpdate(status: "in_progress" | "finished" | "error"): Promise<void> {
+    if (this.pr === 0 || !this.githubAppSource) return;
+    await this.deps.effect({ type: "job", job: "ApplicationPullRequestUpdateJob", serverId: this.app.server_id, status, deploymentUuid: this.uuid, pullRequestId: this.pr });
   }
   private get network(): string {
     return this.app.destination_network ?? "";
   }
+  /** $this->dockerImagePreviewTag: the deployment's tag, or a Docker image preview's own. */
+  private get previewTag(): string | null {
+    const own = this.ctx.deployment.docker_registry_image_tag;
+    if (own !== null && own !== "") return own;
+    return this.pack === "dockerimage" ? (this.ctx.preview?.docker_registry_image_tag ?? null) : own;
+  }
   private get imageTag(): string {
+    // resolveDockerImageTag(): a preview's tag comes first.
+    const tag = this.previewTag;
+    if (this.pr !== 0 && tag !== null && tag !== "") return tag;
     return resolveDockerImageTag(this.app, this.ctx.deployment);
   }
   /** generate_image_names(): $this->production_image_name */
   private get image(): string {
     if (this.pack === "dockerimage") return productionImageName(this.app.docker_registry_image_name, this.imageTag);
     const name = truthy(this.app.docker_registry_image_name) ? this.app.docker_registry_image_name : this.app.uuid;
+    // A preview's image is named when deploy_pull_request() starts: after the deployment's commit, before the head is read.
+    if (this.pr !== 0 && !this.simple) return `${name}:${previewImageTag(this.pr, this.ctx.deployment.commit ?? "HEAD", this.uuid)}`;
     return this.simple ? `${name}:latest` : `${name}:${this.state.commit.slice(0, 128)}`;
   }
   /** generate_image_names(): $this->build_image_name — what a static site is built in. */
   private get buildImageName(): string {
     const name = truthy(this.app.docker_registry_image_name) ? this.app.docker_registry_image_name : this.app.uuid;
+    if (this.pr !== 0 && !this.simple) return `${name}:${previewImageTag(this.pr, this.ctx.deployment.commit ?? "HEAD", this.uuid, true)}`;
     return this.simple ? `${name}:build` : `${name}:${this.state.commit.slice(0, 128)}-build`;
   }
   private get consistentName(): boolean {
-    return Boolean(this.app.is_consistent_container_name_enabled);
+    return Boolean(this.app.is_consistent_container_name_enabled) || Boolean(this.state.previewConsistent);
   }
 
   // The log.
@@ -1005,7 +1129,7 @@ class Job {
     return `Command execution failed (exit code ${exitCode}): ${commandText}\nError: ${redacted}${hints}`;
   }
 
-  /** getCurrentApplicationContainerStatus(): the application's containers that are no preview's. */
+  /** getCurrentApplicationContainerStatus(): the application's containers that are no preview's, or the preview's (DP-143). */
   private async containers(): Promise<Container[]> {
     const output = await this.instant(dockerPsByOwnerCommands("application", this.app.uuid));
     const seen = new Set<unknown>();
@@ -1014,7 +1138,8 @@ class Job {
       const labels = typeof container.Labels === "string" ? container.Labels : "";
       const pullRequest = /coolify\.pullRequestId=(\d+)/.exec(labels);
       // A missing label or pullRequestId=0 is the base deployment.
-      return !labels.includes("coolify.pullRequestId=") || Number(pullRequest?.[1] ?? 0) === 0;
+      const base = !labels.includes("coolify.pullRequestId=") || Number(pullRequest?.[1] ?? 0) === 0;
+      return this.pr === 0 ? base : !base && Number(pullRequest?.[1] ?? 0) === this.pr;
     });
   }
 
@@ -1033,7 +1158,10 @@ class Job {
       logDrain: this.app,
       persistentStorages: this.ctx.persistentStorages,
       fileStorages: this.ctx.fileStorages,
-      generateLabels: this.ctx.generateLabels,
+      generateLabels: () => this.ctx.generateLabels(null),
+      ...(this.pr !== 0
+        ? { preview: { pullRequestId: this.pr, labels: (custom: string | null) => [...this.ctx.generateLabels({ pullRequestId: this.pr, fqdn: this.state.preview?.fqdn ?? null, domainPortOverrides: this.state.preview?.domainPortOverrides ?? null }), ...previewCustomLabels(custom)] } }
+        : {}),
     };
     try {
       this.composed = generateComposeFile(input);
@@ -1048,6 +1176,19 @@ class Job {
 
   async start(): Promise<void> {
     const s = this.state;
+    // DP-143: the job's constructor — a preview's domains (generate_preview_fqdn(keepExistingDomains: true)) and the
+    // pull request's "in progress" update. A preview that is gone cannot be deployed (findPreviewByApplicationAndPullId()).
+    if (this.pr !== 0) {
+      if (!this.ctx.preview) {
+        s.failure = { phpClass: DEPLOYMENT_EXCEPTION, message: `The preview of pull request #${this.pr} no longer exists.`, code: 0 };
+        s.cleanupAfterFailure = false;
+        s.thrown = s.failure;
+        s.next = "failed";
+        return;
+      }
+      s.preview = await this.generatePreviewFqdn(this.ctx.preview);
+      await this.pullRequestUpdate("in_progress");
+    }
     // Check if deployment was cancelled before we even started
     if (await this.cancelled()) {
       await this.log("Deployment was cancelled before starting.");
@@ -1057,8 +1198,9 @@ class Job {
     try {
       try {
         // Only a Docker image deployment never builds: the others can pass build-time variables to a build.
-        if (this.pack === "dockerimage") await this.logAll(validateDeploymentEnvironmentVariableKeys(this.variables));
+        if (this.pack === "dockerimage") await this.logAll(validateDeploymentEnvironmentVariableKeys(this.allVariables));
         else await this.validateKeys(false);
+        await this.warnAboutPreviewVariablesNotPassed();
       } catch (e) {
         if (e instanceof RuntimeEnvError) {
           await this.logAll((e as RuntimeEnvError & { logs?: EnvLogEntry[] }).logs ?? []);
@@ -1092,6 +1234,71 @@ class Job {
     s.next = "detect";
   }
 
+  /**
+   * ApplicationPreview::generate_preview_fqdn(keepExistingDomains: true): a preview keeps the domains it has (normalized),
+   * and one without gets the first domain of the application through the preview URL template; saved when it changes.
+   */
+  private async generatePreviewFqdn(preview: DeploymentPreview): Promise<{ fqdn: string | null; domainPortOverrides: Record<string, number> | null }> {
+    let next: { fqdn: string | null; domainPortOverrides: Record<string, number> | null };
+    if (preview.fqdn !== null && preview.fqdn !== "") {
+      const normalized = normalizeDomainPortOverrides(preview.fqdn, preview.domain_port_overrides);
+      next = { fqdn: normalized.fqdn, domainPortOverrides: normalized.overrides };
+    } else {
+      const fqdn = this.app.fqdn;
+      if (fqdn === null || fqdn === "" || fqdn === "0") return { fqdn: preview.fqdn === "" ? null : preview.fqdn, domainPortOverrides: preview.domain_port_overrides };
+      const source = fqdn.includes(",") ? fqdn.split(",")[0]! : fqdn;
+      const overrides = this.app.domain_port_overrides !== null && typeof this.app.domain_port_overrides === "object" ? (this.app.domain_port_overrides as Record<string, number>) : null;
+      const generated = generatedPreviewDomain(source, preview.url_template, preview.pull_request_id, overrides, newPublicId());
+      const normalized = normalizeDomainPortOverrides(generated.url, generated.port !== null ? { [generated.url]: generated.port } : null);
+      next = { fqdn: normalized.fqdn, domainPortOverrides: normalized.overrides };
+    }
+    if (next.fqdn !== preview.fqdn || JSON.stringify(next.domainPortOverrides) !== JSON.stringify(preview.domain_port_overrides)) {
+      await this.deps.store.updatePreview?.(preview.id, { fqdn: next.fqdn, domain_port_overrides: next.domainPortOverrides });
+    }
+    return next;
+  }
+
+  /** previewGetsProductionRuntimeFallback(): the preview may have production values, and has a runtime preview variable. */
+  private get previewGetsProductionRuntimeFallback(): boolean {
+    return this.pr !== 0 && this.previewUsesProductionValues && (this.ctx.previewVariables ?? []).some((v) => isRuntimeScoped(v.key) && v.is_runtime);
+  }
+
+  /** The production runtime variables that have no preview variable, which a preview gets when it falls back on them. */
+  private productionRuntimeFallback(): RuntimeVariable[] {
+    if (!this.previewGetsProductionRuntimeFallback) return [];
+    const previewKeys = new Set((this.ctx.previewVariables ?? []).map((v) => v.key));
+    return this.ctx.variables.filter((v) => isRuntimeScoped(v.key) && v.is_runtime && !previewKeys.has(v.key));
+  }
+
+  /** warnAboutPreviewVariablesNotPassed(): what a preview deployment does not get, so users know what to add. */
+  private async warnAboutPreviewVariablesNotPassed(): Promise<void> {
+    if (this.pr === 0) return;
+    const preview = this.ctx.previewVariables ?? [];
+    const skippedIds = this.previewIdsWithProductionValues;
+    const skipped = preview.filter((v) => skippedIds.has(v.id)).map((v) => v.key);
+    if (skipped.length > 0) {
+      await this.log(`⚠️ Public PR deployments are on, so this preview does not get the preview variables that still have the production value: ${skipped.join(", ")}`, "stderr");
+      await this.log("   To use them, give them a preview value in Environment Variables > Preview Deployments.", "info");
+    }
+    const fallback = this.previewGetsProductionRuntimeFallback;
+    const passesBuildtime = this.pack !== "dockerimage";
+    // environment_variables()->get(): in the order they were created.
+    const production = [...this.ctx.variables].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+    const missing = production
+      .filter((v) => !preview.some((p) => p.key === v.key))
+      .map((v) => {
+        const missingAtRuntime = v.is_runtime && !fallback;
+        const missingAtBuildtime = v.is_buildtime && passesBuildtime;
+        if (!missingAtRuntime && !missingAtBuildtime) return null;
+        return v.is_runtime && !missingAtRuntime ? `${v.key} (at build time)` : v.key;
+      })
+      .filter((key): key is string => key !== null);
+    if (missing.length > 0) {
+      await this.log(`⚠️ These production variables have no preview variable, so this preview does not get them: ${missing.join(", ")}`, "stderr");
+      await this.log("   To use them, add them in Environment Variables > Preview Deployments.", "info");
+    }
+  }
+
   /** What this engine does not deploy: said before anything runs on the server. */
   private refuseWhatIsNotPorted(): void {
     const app = this.app;
@@ -1106,7 +1313,10 @@ class Job {
         throw e instanceof BuildError ? runtimeException(e.message) : e;
       }
     }
-    if (this.ctx.deployment.pull_request_id !== 0) throw deploymentException("Preview deployments are not available yet.");
+    // DP-143: a preview of a Docker Compose application, or of a pasted Dockerfile, or with file storages is not ported.
+    if (this.pr !== 0 && app.build_pack === "dockercompose") throw deploymentException("Preview deployments of a Docker Compose application are not available yet.");
+    if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
+    if (this.pr !== 0 && this.ctx.fileStorages.length > 0) throw deploymentException("Preview deployments of an application with file storages are not available yet.");
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
     if ((app.server_user ?? "root") !== "root") throw deploymentException(`Deploying to a server with a non-root user (${app.server_user}) is not available yet.`);
     if (app.build_pack !== "dockercompose" && this.ctx.fileStorages.some((storage) => !storage.is_directory && storage.has_content)) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
@@ -1199,6 +1409,11 @@ class Job {
       // deploy_docker_compose_buildpack(): the Compose file's location is part of shell commands.
       if (truthy(this.build.docker_compose_location)) await this.guard(() => validatePathField(this.build.docker_compose_location!, "docker_compose_location"));
       await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
+    } else if (this.pr !== 0) {
+      // deploy_pull_request(): the new version counts as healthy, and the Dockerfile's location was checked by the constructor.
+      if (this.pack === "dockerfile" && truthy(this.build.dockerfile_location)) await this.guard(() => validatePathField(this.build.dockerfile_location!, "dockerfile_location"));
+      this.state.newVersionHealthy = true;
+      await this.log(`Starting pull request (#${this.pr}) deployment of ${this.repository.name}:${app.git_branch}.`);
     } else if (this.simple) {
       await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
     } else {
@@ -1224,7 +1439,7 @@ class Job {
 
   /** validateDeploymentEnvironmentVariableKeys() of a deployment that can build. */
   private async validateKeys(buildsImage: boolean): Promise<void> {
-    await this.logAll(await this.guard(() => validateBuildEnvironmentVariableKeys(this.variables, buildsImage)));
+    await this.logAll(await this.guard(() => validateBuildEnvironmentVariableKeys(this.allVariables, buildsImage)));
   }
 
   /** withRawBuildSecretValues(): a build secret gets the raw value of its variable, not the form a shell unescapes. */
@@ -1268,7 +1483,7 @@ class Job {
     // Unlike -v, --mount does not create a missing source as a directory on the server.
     const hostCaBundleVolume = bundle !== null && HOST_CA_BUNDLE_PATHS.includes(bundle) ? ` --mount type=bind,source=${bundle},target=${HELPER_HOST_CA_BUNDLE_PATH},readonly` : "";
     // docker compose runs in this helper and reads seccomp profile files from the custom Docker options
-    const seccompMounts = seccompProfileMountFlags(app.custom_docker_run_options);
+    const seccompMounts = this.pr === 0 ? seccompProfileMountFlags(app.custom_docker_run_options) : "";
     const safeNetwork = escapeshellarg(this.network);
     const runCommand =
       this.state.dockerConfigPath !== null
@@ -1847,7 +2062,7 @@ class Job {
     let env;
     try {
       env = generateRuntimeEnvironmentVariables({
-        application: this.app,
+        application: this.envApplication,
         settings: this.app,
         commit: this.state.commit,
         containerName: this.state.containerName,
@@ -1855,9 +2070,10 @@ class Job {
         environmentName: this.app.environment_name,
         serverIp: this.app.server_ip,
         variables: this.variables,
+        preview: this.pr !== 0 ? { productionFallback: this.productionRuntimeFallback() } : null,
       });
     } catch (e) {
-      if (e instanceof RuntimeEnvError) throw deploymentException(e.message, 0, undefined, e.alreadyLogged);
+      if (e instanceof RuntimeEnvError) throw e.phpClass !== null ? new PhpException({ phpClass: e.phpClass, message: e.message, code: 0 }) : deploymentException(e.message, 0, undefined, e.alreadyLogged);
       throw e;
     }
     await this.logAll(env.logs);
@@ -1929,7 +2145,9 @@ class Job {
     const confs: Part = () => then(this.generateNixpacksConfs());
     // A Dockerfile is cloned before the image is looked for; Nixpacks and a static site only clone to build.
     // A Compose application: check_git_if_build_needed, clone_repository, generate_image_names, cleanup_git, then the keys.
-    const parts = this.pack === "dockercompose" ? [checkGit, clone, cleanup, validate] : this.pack === "dockerfile" ? [checkGit, clone, image, validate, cleanup] : this.pack === "nixpacks" ? [checkGit, image, validate, clone, cleanup, confs] : [checkGit, image, validate, clone, cleanup];
+    // deploy_pull_request(): check_git_if_build_needed, clone_repository, cleanup_git, the keys, then Nixpacks' plan.
+    const pullRequestParts = this.pack === "nixpacks" ? [checkGit, clone, cleanup, validate, confs] : [checkGit, clone, cleanup, validate];
+    const parts = this.pr !== 0 ? pullRequestParts : this.pack === "dockercompose" ? [checkGit, clone, cleanup, validate] : this.pack === "dockerfile" ? [checkGit, clone, image, validate, cleanup] : this.pack === "nixpacks" ? [checkGit, image, validate, clone, cleanup, confs] : [checkGit, image, validate, clone, cleanup];
     while (s.phase < parts.length) {
       const result = await parts[s.phase]!();
       if (result === "again") return;
@@ -1962,8 +2180,11 @@ class Job {
     const fullRepoUrl = app ? (await this.githubAppImport(app, name)).fullRepoUrl : url;
     const deployKey = this.gitDeploymentType === "deploy_key";
     if (deployKey) this.requireDeployKey();
-    // An exact refspec, so a similarly named branch (changeset-release/main) does not match.
-    const ref = `refs/heads/${this.app.git_branch}`;
+    // An exact refspec, so a similarly named branch (changeset-release/main) does not match. A pull request's head is
+    // the provider's ref; an unknown provider's is "pull/<id>/head".
+    const gitType = this.ctx.deployment.git_type;
+    const ref =
+      this.pr === 0 ? `refs/heads/${this.app.git_branch}` : gitType === "github" || gitType === "gitea" ? `refs/pull/${this.pr}/head` : gitType === "gitlab" ? `refs/merge-requests/${this.pr}/head` : `pull/${this.pr}/head`;
     try {
       if (deployKey) {
         await this.exec(...this.deployKeyCommands(false), { command: executeInDocker(this.uuid, gitLsRemoteCommand(this.uuid, port, fullRepoUrl, ref, this.deployKeyLocation)), hidden: true, save: "git_commit_sha" });
@@ -2037,6 +2258,7 @@ class Job {
     if (s.cloneAttempt === 0) {
       await this.log("\n----------------------------------------");
       await this.log(`Importing ${repository.name}:${this.app.git_branch} (commit sha ${s.commit}) to ${this.basedir}.`);
+      if (this.pr !== 0) await this.log(`Checking out tag pull/${this.pr}/head.`);
       s.cloneAttempt = 1;
     }
     if (s.cloneCleanup) {
@@ -2056,6 +2278,8 @@ class Job {
       isShallowCloneEnabled: Boolean(this.build.is_git_shallow_clone_enabled),
       isSubmodulesEnabled: Boolean(this.build.is_git_submodules_enabled),
       isLfsEnabled: Boolean(this.build.is_git_lfs_enabled),
+      // DP-143: the pull request's head, fetched after the clone.
+      pullRequest: this.pr !== 0 ? { id: this.pr, gitType: this.ctx.deployment.git_type, via: this.gitDeploymentType, port: repository.port } : null,
     };
     const app = this.privateGithubApp;
     let commands: Command[];
@@ -2066,7 +2290,9 @@ class Job {
     } else if (this.gitDeploymentType === "deploy_key") {
       // A deploy key: written into the helper, then given to ssh by GIT_SSH_COMMAND.
       this.requireDeployKey();
-      commands = [...this.deployKeyCommands(true), { command: gitImportCommand({ ...git, isPublic: false, sshCommand: gitSshCommand(this.uuid, repository.port, this.deployKeyLocation) }), hidden: true }];
+      // A pull request of a deploy key's repository says what it checks out first, in a command of its own.
+      const echo: Command[] = this.pr !== 0 && fetchesPullRequestRef(this.ctx.deployment.git_type) ? [{ command: gitPullRequestEchoCommand(this.uuid, this.pr), hidden: true }] : [];
+      commands = [...this.deployKeyCommands(true), ...echo, { command: gitImportCommand({ ...git, isPublic: false, sshCommand: gitSshCommand(this.uuid, repository.port, this.deployKeyLocation) }), hidden: true }];
     } else {
       commands = [{ command: gitImportCommand(git), hidden: true }];
     }
@@ -2159,7 +2385,7 @@ class Job {
     };
     const plan = await this.guard(() => nixpacksPlan(output, input, s.nixpacksType, laravel));
     for (const [key, value] of created) {
-      await this.deps.store.createVariable(this.app.id, key, value);
+      await this.deps.store.createVariable(this.app.id, key, value, this.pr !== 0);
       s.createdVariables = [...s.createdVariables, { key, value }];
     }
     await this.logAll(plan.logs);
@@ -2244,7 +2470,7 @@ class Job {
   /** generate_build_env_variables(): the --build-arg flags, or with build secrets the --secret flags. */
   private async generateBuildEnvVariables(): Promise<void> {
     const variables = await this.guard(() => this.buildVariables());
-    if (variables.length > 0) await this.logAll(analyzeBuildTimeVariables(variables, this.variables));
+    if (variables.length > 0) await this.logAll(analyzeBuildTimeVariables(variables, this.allVariables));
     if (this.state.secretsSupported) {
       this.buildArgs = [];
       this.buildSecrets = "";
@@ -2437,7 +2663,8 @@ class Job {
       await this.log("----------------------------------------");
       await this.log(`Pushing image to docker registry (${image}).`);
       await this.exec({ command: executeInDocker(this.uuid, `docker push ${escapeshellarg(image)}`), hidden: true });
-      if (filled(app.docker_registry_image_tag)) {
+      // shouldPushDockerRegistryImageTag(): a preview never moves the application's tag.
+      if (filled(app.docker_registry_image_tag) && this.pr === 0) {
         // Tag image with docker_registry_image_tag
         const tagged = `${name}:${app.docker_registry_image_tag}`;
         await this.log(`Tagging and pushing image with ${app.docker_registry_image_tag} tag.`);
@@ -2478,11 +2705,16 @@ class Job {
       );
       const mapped = explodeList(app.ports_mappings).length > 0;
       const customIp = (app.custom_docker_run_options ?? "").includes("--ip");
-      if (mapped || this.consistentName || customIp) {
+      if (mapped || this.consistentName || this.pr !== 0 || customIp) {
         await this.log("----------------------------------------");
         if (mapped) await this.log("Application has ports mapped to the host system, rolling update is not supported.");
         if (this.consistentName) await this.log("Consistent container name feature enabled, rolling update is not supported.");
         if (this.consistentName && app.custom_internal_name !== null && app.custom_internal_name !== "") await this.log("Custom internal name is set, rolling update is not supported.");
+        if (this.pr !== 0) {
+          // The rest of the job treats a preview's container name as consistent.
+          this.state.previewConsistent = true;
+          await this.log("Pull request deployment, rolling update is not supported.");
+        }
         if (customIp) await this.log("Custom IP address is set, rolling update is not supported.");
         this.state.rolling = false;
         await this.stopRunningContainer(true);
@@ -2504,7 +2736,7 @@ class Job {
     try {
       // Ensure .env file exists before docker compose tries to load it (defensive programming)
       await this.exec({ command: `touch ${this.configurationDir}/.env`, hidden: true }, { command: `docker network connect ${escapeshellarg(this.network)} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true });
-      const project = `docker compose --project-name ${this.app.uuid} --project-directory ${this.workdir}`;
+      const project = `docker compose --project-name ${this.composeProject} --project-directory ${this.workdir}`;
       // "{$this->coolify_variables} docker compose …": a deployment that never read its repository has none, the space stays.
       const variables = this.state.coolifyVariables ?? "";
       if (this.pack === "dockerimage") {
@@ -2739,8 +2971,9 @@ class Job {
     // failed or stop the next queued deployment from starting.
     try {
       if (status === "finished") {
-        // Reset restart count after successful deployment
-        await this.deps.store.updateApplication(this.app.id, { restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
+        // Reset restart count after successful deployment: the application's, or the preview's.
+        if (this.pr === 0) await this.deps.store.updateApplication(this.app.id, { restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
+        else if (this.ctx.preview) await this.deps.store.updatePreview?.(this.ctx.preview.id, { restart_count: 0, restart_limit_reached: false, last_restart_at: null, last_restart_type: null });
         await this.deps.effect({ type: "event", event: "ApplicationConfigurationChanged" });
         await this.deps.effect({ type: "notify", notification: "DeploymentSuccess", deploymentUuid: this.uuid });
       } else {
@@ -2778,6 +3011,11 @@ class Job {
       // The status check is asked for again by the next deployment.
     }
     try {
+      await this.pullRequestUpdate("finished");
+    } catch {
+      // A pull request update never fails the deployment.
+    }
+    try {
       await this.runPostDeploymentCommand();
     } catch {
       // A post-deployment command never fails the deployment.
@@ -2790,6 +3028,8 @@ class Job {
     const failure = this.state.failure!;
     const s = this.state;
     s.next = s.cleanupAfterFailure ? "finish" : "done";
+    // handle()'s catch around the deployment: a GitHub source's preview is told it failed.
+    if (s.cleanupAfterFailure) await this.pullRequestUpdate("error");
     await this.transitionToStatus("failed");
     try {
       await this.deps.effect({ type: "job", job: "CleanupHelperContainersJob", serverId: this.ctx.deployment.server_id, delayMinutes: 10 });
@@ -2809,8 +3049,8 @@ class Job {
     await this.log("========================================", "stderr");
     // 69420: the new version is not removed, as it is the one that runs. A Compose application's are left to Compose.
     if (this.pack !== "dockercompose" && failure.code !== CANCELLED) {
-      if (this.consistentName) {
-        // do not remove the already running container
+      if (this.consistentName || this.pr !== 0) {
+        // do not remove the already running container (a preview's neither)
       } else if (s.newVersionHealthy) {
         // The new container passed its health check, so the old container may already be removed.
         await this.log("Deployment failed after the new version became healthy. Keeping the new version of your application running.", "stderr");
@@ -2851,7 +3091,7 @@ class Job {
   private async writeDeploymentConfigurations(): Promise<void> {
     if (!this.state.composeGenerated) return;
     const dir = this.configurationDir;
-    const composeFile = `${dir}/docker-compose.yaml`;
+    const composeFile = `${dir}/${this.pr !== 0 ? `docker-compose-pr-${this.pr}` : "docker-compose"}.yaml`;
     // The deployment's updated_at: finished_at was written to it just before.
     const readme = generateReadmeFile(this.app.name, dateTimeString(this.deps.now()));
     await this.exec(

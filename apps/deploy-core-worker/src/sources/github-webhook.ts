@@ -42,7 +42,7 @@ import {
 import { githubCommitMessage, githubCommitRangeFiles, githubPullRequestFiles, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "./github.js";
 import { hmacSha256Hex, hashEquals } from "./signatures.js";
 import { newPublicId } from "../helpers/names.js";
-import { parseUrl } from "../s3-storages/safe-url.js";
+import { generatedPreviewDomain } from "./preview-domain.js";
 
 /** What a receiver answers: Laravel's response($content), a string (text/html) or a JSON value. */
 export interface WebhookAnswer {
@@ -173,23 +173,7 @@ async function recordSkippedDeployment(ctx: WebhookOrgContext, deps: WebhookDeps
   });
 }
 
-/** ApplicationPreview::generatedPreviewDomain(): the template with {{random}}, {{domain}} and {{pr_id}}, and the source's port. */
-export function generatedPreviewDomain(sourceDomain: string, template: string | null, pullRequestId: number, overrides: Record<string, number> | null, random: string): { url: string; port: number | null } {
-  const parsed = parseUrl(sourceDomain) ?? {};
-  const host = parsed.host ?? "";
-  let schema = parsed.scheme ?? "";
-  const urlPath = parsed.path ?? "";
-  const path = urlPath !== "" && urlPath !== "/" ? urlPath : "";
-  let fqdn = (template ?? "{{pr_id}}.{{domain}}").split("{{random}}").join(random).split("{{domain}}").join(host).split("{{pr_id}}").join(String(pullRequestId));
-  const m = /^(https?):\/\/(.*)$/is.exec(fqdn);
-  if (m) {
-    schema = m[1]!.toLowerCase();
-    fqdn = m[2]!;
-  }
-  const canonical = parsed.port === undefined ? sourceDomain : sourceDomain.replace(`:${parsed.port}`, "");
-  const port = parsed.port ?? overrides?.[canonical] ?? null;
-  return { url: `${schema}://${fqdn}${path}`, port: port === null ? null : Math.trunc(Number(port)) };
-}
+export { generatedPreviewDomain };
 
 /**
  * ProcessGithubPullRequestWebhook::handle(). Opened, synchronize and reopened: the skip markers, the fork

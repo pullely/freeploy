@@ -562,7 +562,28 @@ export interface GitImportInput {
   isShallowCloneEnabled: boolean;
   isSubmodulesEnabled: boolean;
   isLfsEnabled: boolean;
+  /**
+   * DP-143: the pull request a preview deployment checks out, and how its repository is reached: through a GitHub source
+   * (public or an App) the pull request's head is fetched after the clone, whatever the git type; with a deploy key or
+   * without a source only for a GitHub or Gitea pull request (`gitType`), with the repository's SSH port.
+   */
+  pullRequest?: { id: number; gitType: string | null; via: "source" | "deploy_key" | "other"; port: string | number } | null;
 }
+
+/** buildGitCheckoutCommand(): the checkout of the pull request's branch, and its submodules when they are on. */
+function gitCheckoutCommand(target: string, sshCommand: string, git: string, submodules: boolean): string {
+  let command = `${git} checkout ${escapeshellarg(target)}`;
+  if (submodules) command += ` && GIT_SSH_COMMAND="${sshCommand}" ${git} submodule update --init --recursive`;
+  return command;
+}
+
+/** DP-143: the "Checking out pull/<id>/head:pr-<id>-coolify" command of a deploy key's or a source-less repository's pull request. */
+export function gitPullRequestEchoCommand(deploymentUuid: string, pullRequestId: number): string {
+  return `docker exec ${deploymentUuid} bash -c '${`echo 'Checking out pull/${pullRequestId}/head:pr-${pullRequestId}-coolify'`.split("'").join("'\\''")}'`;
+}
+
+/** Whether a deploy key's or a source-less repository's pull request is fetched (git_type github or gitea). */
+export const fetchesPullRequestRef = (gitType: string | null): boolean => gitType === "github" || gitType === "gitea";
 
 /**
  * generateGitImportCommands() with setGitImportSettings(public: true): the one command that clones a public
@@ -603,7 +624,23 @@ export function gitImportCommand(input: GitImportInput & GitImportAuth): string 
   }
   // `git lfs pull` opens an SSH session even without LFS files; `git lfs ls-files` is offline.
   if (input.isLfsEnabled) command += ` && cd ${baseDir} && if ${git} lfs ls-files -n | grep -q .; then echo 'Downloading Git LFS objects.' && ${ssh} ${git} lfs pull; fi`;
-  return `docker exec ${input.deploymentUuid} bash -c '${command.split("'").join("'\\''")}'`;
+  const pr = input.pullRequest ?? null;
+  const inDocker = (text: string): string => `docker exec ${input.deploymentUuid} bash -c '${text.split("'").join("'\\''")}'`;
+  if (pr === null) return inDocker(command);
+  const branch = `pr-${pr.id}-coolify`;
+  const ref = `pull/${pr.id}/head:${branch}`;
+  if (pr.via === "source") {
+    // A GitHub source: the pull request's head fetched into its own branch, in a command of its own.
+    const helperSsh = gitSshCommand(input.deploymentUuid);
+    const fetch = `${input.isLfsEnabled ? "" : "export GIT_LFS_SKIP_SMUDGE=1 && "}cd ${baseDir} && git fetch origin ${escapeshellarg(ref)} && ${gitCheckoutCommand(branch, helperSsh, git, input.isSubmodulesEnabled)}`;
+    return `${inDocker(command)} && ${inDocker(fetch)}`;
+  }
+  if (!fetchesPullRequestRef(pr.gitType)) return inDocker(command);
+  // A deploy key's GIT_SSH_COMMAND, or the server's key for a repository without a source; the ref is not quoted.
+  const prSsh = pr.via === "deploy_key" ? input.sshCommand! : gitSshCommand(input.deploymentUuid, pr.port, "/root/.ssh/id_rsa", false);
+  command += ` && cd ${baseDir} && GIT_SSH_COMMAND="${prSsh}" ${git} fetch origin ${ref} && ${gitCheckoutCommand(branch, prSsh, git, input.isSubmodulesEnabled)}`;
+  // Without a source the echo is part of the same command; a deploy key's runs on its own (the caller's).
+  return pr.via === "other" ? `${gitPullRequestEchoCommand(input.deploymentUuid, pr.id)} && ${inDocker(command)}` : inDocker(command);
 }
 
 /** How a private repository is reached (DP-72): a GitHub App's token options, or a deploy key's ssh command. */

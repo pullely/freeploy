@@ -13,7 +13,7 @@ import { enabledChannels } from "@deploy-core-worker/notifications/delivery";
 import type { Notification } from "@deploy-core-worker/notifications/notification";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
-import { listServerMonitoredResources, withOrg, type MonitoredResourceRow } from "@saas/db/deploy";
+import { listServerMonitoredResources, updateMonitoredResource, withOrg, type MonitoredResourceRow } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
@@ -77,7 +77,7 @@ async function runningServer(db: TransactionalSqlExecutor) {
   await rows(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, force_disabled = false WHERE server_id = 1");
   await rows(db, "UPDATE deploy.standalone_postgresqls SET status = 'running:healthy' WHERE uuid = $1", [POSTGRES]);
   await rows(db, "UPDATE deploy.applications SET status = CASE WHEN uuid = $1 THEN 'running:healthy' ELSE 'exited' END", [APP]);
-  for (const t of ["standalone_redis", "standalone_mongodbs", "standalone_mysqls", "standalone_mariadbs", "standalone_keydbs", "standalone_dragonflies", "standalone_clickhouses", "service_applications", "service_databases"]) await rows(db, `UPDATE deploy.${t} SET status = 'exited'`);
+  for (const t of ["standalone_redis", "standalone_mongodbs", "standalone_mysqls", "standalone_mariadbs", "standalone_keydbs", "standalone_dragonflies", "standalone_clickhouses", "service_applications", "service_databases", "application_previews"]) await rows(db, `UPDATE deploy.${t} SET status = 'exited'`);
   const server: FakeServer = { containers: new Map([[POSTGRES, databaseContainer(POSTGRES)], [APP, applicationContainer(APP)], ["coolify-proxy", proxyContainer]]), batches: 0 };
   return server;
 }
@@ -137,7 +137,7 @@ describe("GetContainersStatus over the server's containers", () => {
     await fixture.inCase(async (db) => {
       await runningServer(db);
       const resources = await withOrg(db, ORG, (tx) => listServerMonitoredResources(tx, 1));
-      expect(resources.map((r) => r.kind).sort()).toEqual(["application", "application", ...Array(8).fill("database"), "service_application", "service_database"]);
+      expect(resources.map((r) => r.kind).sort()).toEqual(["application", "application", ...Array(8).fill("database"), "preview", "preview", "preview", "service_application", "service_database"]);
       const postgres = resources.find((r) => r.uuid === POSTGRES)!;
       const changes = containersStatusChanges([proxyContainer, applicationContainer(APP, 2)], resources);
       expect(changes.stopped.map((r) => r.uuid)).toEqual([POSTGRES]);
@@ -165,6 +165,36 @@ describe("GetContainersStatus over the server's containers", () => {
       const gone = containersStatusChanges([proxyContainer], resources.map(running));
       expect(gone.stopped.map((r) => r.uuid)).toEqual([APP, POSTGRES, part.uuid]);
       expect(gone.updates.find((u) => u.resource.uuid === part.uuid)!.changes).toEqual({ status: "exited", restart_count: 0, restart_limit_reached: false, last_restart_at: null, last_restart_type: null });
+    });
+  });
+});
+
+describe("a preview's status (DP-143)", () => {
+  it("is its pull request's container's; exited without one; never a stopped notification", async () => {
+    await fixture.inCase(async (db) => {
+      await runningServer(db);
+      const resources = await withOrg(db, ORG, (tx) => listServerMonitoredResources(tx, 1));
+      const previews = resources.filter((r) => r.kind === "preview");
+      expect(previews.length).toBe(3);
+      const preview = previews[0]!;
+      const owner = resources.find((r) => r.kind === "application" && r.id === preview.application_id)!;
+      const container: ServerContainer = {
+        name: `${owner.uuid}-pr-${preview.pull_request_id}`,
+        state: { Status: "running", Health: { Status: "starting" } },
+        labels: { "coolify.managed": "true", "coolify.type": "application", "coolify.applicationUuid": owner.uuid, "coolify.pullRequestId": String(preview.pull_request_id) },
+        restartCount: 0,
+      };
+      const seen = containersStatusChanges([proxyContainer, applicationContainer(APP), container], resources);
+      expect(seen.updates.find((u) => u.resource === preview)!.changes).toEqual({ status: "running:starting" });
+      // The same status again: only seen.
+      const again = containersStatusChanges([proxyContainer, container], resources.map((r) => (r === preview ? { ...r, status: "running:starting" } : r)));
+      expect(again.updates.find((u) => u.resource.id === preview.id && u.resource.kind === "preview")!.changes).toEqual({ seen: true });
+      // Gone: exited, and no notification is asked for.
+      const gone = containersStatusChanges([proxyContainer], resources.map((r) => (r.kind === "preview" ? { ...r, status: "running:healthy" } : r)));
+      expect(gone.updates.filter((u) => u.resource.kind === "preview").map((u) => u.changes)).toEqual([{ status: "exited" }, { status: "exited" }, { status: "exited" }]);
+      expect(gone.stopped.some((r) => r.kind === "preview")).toBe(false);
+      // A preview row takes the update.
+      expect(await withOrg(db, ORG, (tx) => updateMonitoredResource(tx, "preview", "application_previews", preview.id, { status: "running:healthy", seen: true }))).toBe(true);
     });
   });
 });

@@ -188,6 +188,37 @@ function utcTime(value: string | Date): number {
 }
 
 /**
+ * DP-143: GetContainersStatus for a preview, from applicationContainersScript()'s output: the status of its pull
+ * request's containers (the last one's, as each updates the row); "exited" without one — unless the server answered no
+ * container at all (null: nothing changes).
+ */
+export function previewStatusFrom(output: string, applicationUuid: string, pullRequestId: number): string | null {
+  let serverContainers = 0;
+  let status: string | null = null;
+  for (const line of output.split("\n")) {
+    if (line.startsWith(SERVER_CONTAINERS)) {
+      serverContainers = Number.parseInt(line.slice(SERVER_CONTAINERS.length).trim(), 10) || 0;
+      continue;
+    }
+    if (line.trim() === "") continue;
+    type Inspected = { State?: Parameters<typeof containerStatus>[0] | null; Labels?: Labels | null };
+    let container: Inspected | null = null;
+    try {
+      const parsed = JSON.parse(line) as unknown;
+      if (parsed !== null && typeof parsed === "object") container = parsed as Inspected;
+    } catch {
+      // A line that is not a container's is none.
+    }
+    const labels = container?.Labels ?? {};
+    if (!container || String(labels["coolify.pullRequestId"] ?? "") !== String(pullRequestId) || !ownsContainer(applicationUuid, labels)) continue;
+    if (["1", "true", "on", "yes"].includes(String(labels["com.docker.compose.oneoff"] ?? "").toLowerCase())) continue;
+    status = containerStatus(container.State ?? {});
+  }
+  if (status !== null) return status;
+  return serverContainers === 0 ? null : "exited";
+}
+
+/**
  * GetContainersStatus for the application, from applicationContainersScript()'s output: its containers that are no
  * preview's and no one-off, their statuses by Compose service aggregated as aggregateForCompose() does, and the
  * container present; without one, exited — unless the server answered no container at all (the query may have

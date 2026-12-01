@@ -223,6 +223,20 @@ function run(array $case): array
             DB::table('environment_variables')->where('id', $created->id)->update(['key' => $storedKey]);
         }
     }
+    // DP-143: a preview deployment's preview (ApplicationPreview) and the values of its preview variables. The created
+    // hook of a production variable made its preview copy; a case's preview variable changes that copy, or is new.
+    $preview = null;
+    if (isset($case['preview'])) {
+        $preview = make(App\Models\ApplicationPreview::class, $case['preview'] + ['uuid' => 'prv0000000000000000000001', 'application_id' => $application->id]);
+    }
+    foreach ($case['previewVariables'] ?? [] as $variable) {
+        $copy = EnvironmentVariable::where('resourceable_type', Application::class)->where('resourceable_id', $application->id)->where('is_preview', true)->where('key', $variable['key'])->first();
+        if ($copy) {
+            $copy->forceFill($variable)->save();
+        } else {
+            EnvironmentVariable::create(['resourceable_type' => Application::class, 'resourceable_id' => $application->id, 'is_preview' => true, 'order' => 100] + $variable);
+        }
+    }
     foreach ($case['persistentStorages'] as $storage) {
         LocalPersistentVolume::create(['resource_type' => Application::class, 'resource_id' => $application->id] + $storage);
     }
@@ -252,6 +266,10 @@ function run(array $case): array
     // The application's variables in the order the job reads them (orderEnvironmentVariables), with the ids they were created with.
     $variablesQuery = $application->fresh()->environment_variables();
     $variablesBefore = ($application->settings->fresh()->is_env_sorting_enabled ? $variablesQuery->orderBy('key') : $variablesQuery->orderBy('order')->orderBy('id'))->get()
+        ->map(fn ($v) => ['id' => $v->id, 'key' => $v->key, 'value' => $v->value, 'is_literal' => (bool) $v->is_literal, 'is_multiline' => (bool) $v->is_multiline, 'is_runtime' => (bool) $v->is_runtime, 'is_buildtime' => (bool) $v->is_buildtime])->all();
+    // DP-143: the preview variables, in the same order.
+    $previewQuery = $application->fresh()->environment_variables_preview();
+    $previewVariablesBefore = ($application->settings->fresh()->is_env_sorting_enabled ? $previewQuery->orderBy('key') : $previewQuery->orderBy('order')->orderBy('id'))->get()
         ->map(fn ($v) => ['id' => $v->id, 'key' => $v->key, 'value' => $v->value, 'is_literal' => (bool) $v->is_literal, 'is_multiline' => (bool) $v->is_multiline, 'is_runtime' => (bool) $v->is_runtime, 'is_buildtime' => (bool) $v->is_buildtime])->all();
 
     $processes = [];
@@ -343,7 +361,16 @@ function run(array $case): array
         'sleeps' => $sleeps,
         'notifications' => sentNotifications(),
         'jobs' => pushedJobs(),
-    ] + (isset($case['githubApp']) || isset($case['deployKey']) ? [
+    ] + ($preview === null ? [] : [
+        // DP-143: the preview before and after the job (generate_preview_fqdn), its variables, and the pull request
+        // updates the job dispatched (ApplicationPullRequestUpdateJob, by status).
+        'preview' => [
+            'before' => array_intersect_key($preview->getAttributes(), array_flip(['pull_request_id', 'fqdn', 'domain_port_overrides', 'docker_registry_image_tag', 'keeps_production_values', 'is_same_repository'])),
+            'after' => (array) DB::table('application_previews')->where('id', $preview->id)->first(['fqdn', 'domain_port_overrides', 'status']),
+            'variables' => $previewVariablesBefore,
+            'pullRequestUpdates' => pullRequestUpdates(),
+        ],
+    ]) + (isset($case['githubApp']) || isset($case['deployKey']) ? [
         // DP-72: what the job asked of GitHub, and the repository id it stored (update_repository_project_id).
         'github' => $githubRequests,
         'repository_project_id' => $applicationRow->repository_project_id,
@@ -398,6 +425,17 @@ function pushedJobs(): array
     }
 
     return $names;
+}
+
+/** @return list<string> DP-143: the status of each ApplicationPullRequestUpdateJob the deployment dispatched. */
+function pullRequestUpdates(): array
+{
+    $statuses = [];
+    foreach (Queue::pushedJobs()[App\Jobs\ApplicationPullRequestUpdateJob::class] ?? [] as $entry) {
+        $statuses[] = $entry['job']->status->value;
+    }
+
+    return $statuses;
 }
 
 function fn_case(array $case): mixed
