@@ -23,6 +23,12 @@
     },
     "stage": {
       "workers_dev": false,
+      // DP-142: ServerManagerJob — every 2 minutes, one status check per server (servers/monitoring.ts): its
+      // reachability and its containers' statuses, and the notifications they send. Coolify checks every minute
+      // (every 5 on its cloud); 2 keeps a crash noticed within minutes while each server's SshSession stays warm.
+      "triggers": {
+        "crons": ["*/2 * * * *"]
+      },
       "vars": {
         "ENVIRONMENT": "stage",
         // The Freeploy console's URL for links in notifications and webhooks (base_url()), on the
@@ -77,6 +83,10 @@
     },
     "prod": {
       "workers_dev": false,
+      // DP-142: the status check's cron, as on stage.
+      "triggers": {
+        "crons": ["*/2 * * * *"]
+      },
       "vars": {
         "ENVIRONMENT": "prod",
         "DEPLOY_CONSOLE_URL": "https://app.freeploy.io"

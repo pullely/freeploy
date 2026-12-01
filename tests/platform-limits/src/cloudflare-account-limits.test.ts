@@ -27,6 +27,12 @@ const APPS_DIR = join(REPO_ROOT, "apps");
  */
 const CRON_ENVIRONMENT = "prod";
 
+/**
+ * DP-142: workers whose scheduled job also runs on stage — deploy-core-worker's status check, verified on stage against
+ * real servers before prod, as the SSH executor was (account-budget.test.ts prices it).
+ */
+const STAGE_CRON_WORKERS = ["deploy-core-worker"];
+
 interface WorkerConfig {
   app: string;
   file: string;
@@ -90,7 +96,8 @@ describe("cron trigger budget (free plan: 5 per account)", () => {
     const offenders: string[] = [];
     for (const worker of WORKERS) {
       for (const [envName, envConfig] of Object.entries(environmentsOf(worker.config))) {
-        if (envName !== CRON_ENVIRONMENT && cronsIn(envConfig).length > 0) {
+        const allowed = envName === CRON_ENVIRONMENT || (envName === "stage" && STAGE_CRON_WORKERS.includes(worker.app));
+        if (!allowed && cronsIn(envConfig).length > 0) {
           offenders.push(`${worker.file} → env.${envName}`);
         }
       }

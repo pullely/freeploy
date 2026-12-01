@@ -13,6 +13,8 @@ import { sessionFetcher } from "../ssh-session.js";
 import { runDeploymentJob, type DeploymentWorkflowParams } from "./job.js";
 import { isApplicationJob, runApplicationJob, type ApplicationJobParams, type ApplicationJobResult } from "./application-jobs.js";
 import { isResourceJob, runResourceJob, type ResourceJobParams, type ResourceJobResult } from "./resource-jobs.js";
+import { freeployContext, notifyOrg } from "../handlers/notifications.js";
+import { buildNotification } from "../notifications/payloads.js";
 
 export type { DeploymentWorkflowParams } from "./job.js";
 
@@ -44,6 +46,8 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       dispatch: async (params: DeploymentWorkflowParams) => {
         await env.DEPLOYMENT_WORKFLOW?.create({ id: params.deploymentUuid, params });
       },
+      // DP-142: DeploymentSuccess and DeploymentFailed to the org's channels.
+      notify: async (orgId: string, input: Parameters<typeof buildNotification>[1]) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), input))),
     };
     const params = event.payload;
     if (isResourceJob(params)) return runResourceJob(steps, deps, params);

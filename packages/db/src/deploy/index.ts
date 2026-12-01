@@ -773,3 +773,5 @@ export * from "./image-scan-pages.js";
 export * from "./image-scan-settings.js";
 // DP-127: the SSH validation rate limit's counters (migration 750).
 export * from "./server-validation-limits.js";
+// DP-142: the scheduled status check — the servers to check, their resources, status changes, notification throttles.
+export * from "./monitoring.js";

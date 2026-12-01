@@ -13,6 +13,7 @@ import { sqlServerSsh, type ProxyStarter } from "./connection-sql.js";
 import { proxyJobOps, startProxyAfterValidation, type ProxyJobOps } from "./proxy.js";
 import { proxyDepsOf, sqlProxyStore } from "./proxy-sql.js";
 import type { ServerProxyParams } from "./proxy-sql.js";
+import type { ServerCheckParams } from "./status-check.js";
 import { installFailureLog, installOnServer, validateAfterInstall, withoutLimiter, type InstallJob, type InstallJobOps, type InstallStore } from "./install.js";
 
 /** One installation Workflow instance's parameters. */
@@ -23,8 +24,8 @@ export interface ServerInstallParams extends InstallJob {
   serverId: string;
 }
 
-/** What one instance of the server's Workflow runs: an installation loop, or the proxy's start, stop or restart (DP-129). */
-export type ServerWorkflowParams = ServerInstallParams | ServerProxyParams;
+/** What one instance of the server's Workflow runs: an installation loop, the proxy's start, stop or restart (DP-129), or the scheduled status check (DP-142). */
+export type ServerWorkflowParams = ServerInstallParams | ServerProxyParams | ServerCheckParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
