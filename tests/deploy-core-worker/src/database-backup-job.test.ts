@@ -230,8 +230,18 @@ const steps = (): BackupSteps & { names: string[] } => {
   return { names, do: async (name, fn) => (names.push(name), JSON.parse(JSON.stringify(await fn())) as string) };
 };
 
-/** Coolify's processes without what Freeploy leaves out: mc's --resolve pin of the endpoint's address. */
-const withoutResolve = (p: Process): Process => ({ ...p, script: p.script.replace(/ --resolve '[^']*'/g, "") });
+/**
+ * A presigned URL's signature covers the object key, which holds the team's folder and the execution's uuid of the run
+ * that signed it: compared as a placeholder here (fixtures/s3/curl-transfer-goldens.json holds the signatures).
+ */
+const withoutSignature = (text: string): string => text.replace(/X-Amz-Signature=[0-9a-f]{64}/g, "X-Amz-Signature={{signature}}");
+
+/** Coolify's processes without what Freeploy leaves out: mc's --resolve pin and curl's resolve line of the endpoint's address. */
+const withoutResolve = (p: Process): Process => ({
+  ...p,
+  script: p.script.replace(/ --resolve '[^']*'/g, ""),
+  ...(typeof p.stdin === "string" ? { stdin: withoutSignature(p.stdin.replace(/^resolve = "[^"\n]*"\n/m, "")) } : {}),
+});
 
 let fixture: FixtureDatabase;
 beforeAll(async () => {
@@ -256,7 +266,7 @@ describe("DatabaseBackupJob, replayed against Coolify's", () => {
       for (const x of executions) if (!given.has(String(x.uuid))) masks.push([String(x.uuid), `{{execution:${++n}}}`]);
       const mask = (text: unknown): string | null => (text === null || text === undefined ? null : masks.reduce((t, [from, to]) => t.split(from).join(to), String(text)));
 
-      expect(server.processes.map((p) => ({ ...p, script: mask(p.script)! }))).toEqual(golden.processes.map(withoutResolve).map((p) => (p.stdin === null ? { ...p, stdin: undefined } : p)).map((p) => JSON.parse(JSON.stringify(p)) as Process));
+      expect(server.processes.map((p) => ({ ...p, script: mask(p.script)!, ...(p.stdin !== undefined ? { stdin: withoutSignature(mask(p.stdin)!) } : {}) }))).toEqual(golden.processes.map(withoutResolve).map((p) => (p.stdin === null ? { ...p, stdin: undefined } : p)).map((p) => JSON.parse(JSON.stringify(p)) as Process));
       expect(
         executions.map((x) => ({
           uuid: mask(x.uuid),

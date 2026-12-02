@@ -14,13 +14,25 @@ export const S3_DELETE_FAILED = "One or more S3 backup files could not be delete
 /** The S3 endpoint rules' isVirtualHostableS3Bucket(bucket, false), as connection.ts reads it. */
 const virtualHostable = (bucket: string): boolean => /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) && !/^\d+\.\d+\.\d+\.\d+$/.test(bucket);
 
-/** The DeleteObject request of one key: its URL, the host and the path it signs. */
+/** The endpoint rules' url.isIp: an IPv4 address, or an IPv6 one (which URL keeps in brackets). */
+const isIpHost = (hostname: string): boolean => /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
+
+/**
+ * The request of one object key, as the S3 disk addresses it: its URL, the host and the path it signs (not encoded).
+ * The endpoint's own path comes first (an endpoint with a path, such as Supabase Storage's /storage/v1/s3); an endpoint
+ * that is an IP address is always addressed path-style, as the SDK's endpoint rules do.
+ */
 export function deleteObjectRequest(c: S3Connection, key: string): { url: string; host: string; path: string } {
   const parsed = new URL((c.endpoint ?? "").trim());
   const bucket = c.bucket ?? "";
-  const base = parsed.pathname.replace(/\/+$/, "");
+  let base = parsed.pathname.replace(/\/+$/, "");
+  try {
+    base = decodeURIComponent(base);
+  } catch {
+    /* an invalid escape stays as written */
+  }
   const objectKey = key.replace(/^[\\/]+/, "");
-  const virtual = !c.usePathStyleEndpoint && virtualHostable(bucket);
+  const virtual = !c.usePathStyleEndpoint && virtualHostable(bucket) && !isIpHost(parsed.hostname);
   const hostname = virtual ? `${bucket}.${parsed.hostname}` : parsed.hostname;
   const host = parsed.port ? `${hostname}:${parsed.port}` : hostname;
   const path = virtual ? `${base}/${objectKey}` : `${base}/${bucket}/${objectKey}`;

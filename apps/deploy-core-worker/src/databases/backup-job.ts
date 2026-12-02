@@ -66,6 +66,7 @@ import { slug } from "../labels/labels.js";
 import { validateShellSafePath } from "../services/compose-helpers.js";
 import { orgPublicId } from "../ids.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
+import { prepareCurlUpload, usesCurlTransfer as usesCurlTransferOf } from "../s3-storages/curl-transfer.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import type { PayloadContext } from "../notifications/messages.js";
@@ -100,8 +101,6 @@ export const BACKUP_JOB_MESSAGES = {
   stale: "Marked as failed - backup execution exceeded maximum allowed time",
   noStorage: (id: string | null) => `Backup storage configuration is missing or has been deleted (storage ID: ${id ?? "null"}). Uploads to a backup storage are disabled for this schedule.`,
   storageUploadFailed: "Warning: Storage upload failed: ",
-  /** Freeploy's: the MinIO client takes no endpoint with a path, and the curl transfer Coolify uses then is not ported. */
-  endpointWithPath: "Uploading to an S3 endpoint with a path (for example Supabase Storage) is not available yet.",
   /** Freeploy's: only S3 storages can be created, so another type is only an old row. */
   notS3: "Uploading to an SFTP, FTPS or WebDAV storage is not available yet.",
   permanentlyFailed: (message: string) => `Job permanently failed after 1 attempts: ${message}`,
@@ -303,11 +302,7 @@ export const minioClientAliasOptions = (usePathStyleEndpoint: boolean): string =
 
 /** S3Storage::usesCurlTransfer(): an S3 endpoint with a path. */
 export function usesCurlTransfer(endpoint: string | null): boolean {
-  try {
-    return new URL(endpoint ?? "").pathname.replace(/^\/+|\/+$/g, "") !== "";
-  } catch {
-    return false;
-  }
+  return usesCurlTransferOf("s3", endpoint);
 }
 
 /** The helper container of an upload: its name. */
@@ -764,11 +759,20 @@ async function uploadToS3(
 ): Promise<void> {
   try {
     if (s3.type !== "s3") throw new Error(BACKUP_JOB_MESSAGES.notS3);
-    if (usesCurlTransfer(s3.endpoint)) throw new Error(BACKUP_JOB_MESSAGES.endpointWithPath);
     await remote(uploadContainerCommands(u.executionUuid, u.network, s3, u.backupLocation, u.helperImage), true, remaining());
-    // setMinioClientAlias(): the key and the secret on the command's stdin, never in its arguments.
-    await remote([withStdin(minioClientAliasCommand(u.executionUuid, s3), `${s3.key}\n${s3.secret}\n`)], true);
-    const upload = minioClientUploadCommand(u.executionUuid, u.size, u.backupLocation, s3.bucket, u.backupDir);
+    let upload: string;
+    if (usesCurlTransfer(s3.endpoint)) {
+      // prepareCurlUpload(): the presigned URL in a curl config written through the command's stdin.
+      const key = `${u.backupDir.replace(/^\/+/, "")}/${u.backupLocation.slice(u.backupLocation.lastIndexOf("/") + 1)}`;
+      const connection = { endpoint: s3.endpoint, bucket: s3.bucket, region: s3.region, key: s3.key, secret: s3.secret, usePathStyleEndpoint: s3.use_path_style_endpoint, skipTlsVerification: s3.skip_tls_verification };
+      const transfer = await prepareCurlUpload(connection, uploadContainer(u.executionUuid), u.backupLocation, key, deps.now?.() ?? new Date());
+      await remote([withStdin(transfer.write.command, transfer.write.stdin)], true);
+      upload = transfer.command;
+    } else {
+      // setMinioClientAlias(): the key and the secret on the command's stdin, never in its arguments.
+      await remote([withStdin(minioClientAliasCommand(u.executionUuid, s3), `${s3.key}\n${s3.secret}\n`)], true);
+      upload = minioClientUploadCommand(u.executionUuid, u.size, u.backupLocation, s3.bucket, u.backupDir);
+    }
     // retryMinioClientUpload(): twice more after 10 and 30 seconds, not after a timeout.
     for (let attempt = 0; ; attempt++) {
       try {

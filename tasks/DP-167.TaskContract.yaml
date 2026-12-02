@@ -1,0 +1,35 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-167
+  title: "S3 storages whose endpoint has a path: backups and imports with curl and a presigned URL"
+spec:
+  goal: >-
+    An S3 storage whose endpoint has a path (Supabase Storage's /storage/v1/s3), which the MinIO client cannot use, is
+    no longer refused with "Uploading to an S3 endpoint with a path … is not available yet" (backups) or the import's
+    501. As Coolify's S3Storage::usesCurlTransfer() / prepareCurlUpload() / prepareCurlDownload() do, the Worker signs a
+    presigned URL (query-string Signature Version 4, UNSIGNED-PAYLOAD, 24 hours: the S3 disk's temporaryUploadUrl and
+    temporaryUrl), writes it with curl's options into /tmp/s3-transfer.curl in the helper container through the stdin
+    of one command, and runs `curl --config`. The object is addressed as the SDK's endpoint rules address it (the
+    endpoint's path first; an IP endpoint always path-style), which the retention's DeleteObject and the import's
+    HeadObject now share. The storage's keys never reach the server, and the presigned URL is in no argument, log or
+    Workflow state.
+  affects:
+    - apps/deploy-core-worker/src/s3-storages/curl-transfer.ts
+    - apps/deploy-core-worker/src/s3-storages/objects.ts
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-core-worker/src/databases/imports.ts
+    - tests/deploy-core-worker/fixtures/s3/**
+    - tests/deploy-core-worker/fixtures/database-backups/**
+    - tests/deploy-core-worker/src/s3-curl-transfer.test.ts
+    - tests/deploy-core-worker/src/database-backup-job.test.ts
+    - tests/deploy-core-worker/src/database-imports.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/s3-curl-transfer.test.ts passes: usesCurlTransfer() and each prepareCurlUpload() / prepareCurlDownload() of fixtures/s3/curl-transfer-goldens.json (emitted from Coolify's PHP with the SDK's clock pinned) give Coolify's command, config and presigned URL byte for byte, its resolve line aside"
+    - "tests/deploy-core-worker/src/database-backup-job.test.ts passes with the postgresql.s3-endpoint-path run replayed whole against Coolify's DatabaseBackupJob"
+    - "tests/deploy-core-worker/src/database-imports.test.ts passes: an import from an endpoint with a path writes the curl config on stdin and downloads with curl, and the Workflow's parameters hold no presigned URL"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: a database backed up to a Supabase Storage S3 endpoint uploads its dump, and restoring it from that storage works"
+  gates: []

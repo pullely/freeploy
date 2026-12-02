@@ -28,6 +28,11 @@
 // The uuids Coolify generates for this run's executions are random: each is written as {{execution:<n>}}, n counting
 // the run's executions from 1, wherever it stands. The team's folder (str($team->name)->slug().'-'.$team->id) is
 // written as {{team}}.
+//
+// ../s3/aws-clock.php makes the AWS SDK's signer read Carbon's frozen clock, so the presigned URL of a curl transfer
+// (an S3 endpoint with a path, DP-167) is the same in every run.
+
+require __DIR__.'/../s3/aws-clock.php';
 
 use App\Jobs\DatabaseBackupJob;
 use App\Models\InstanceSettings;
