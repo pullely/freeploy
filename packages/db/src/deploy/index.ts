@@ -803,3 +803,5 @@ export * from "./log-drains.js";
 export * from "./github-deployments.js";
 // DP-202: NotifyResourceStoppedJob::expectStop() — a stop Freeploy starts itself, and the status check's read of it.
 export * from "./resource-stop-expectations.js";
+// DP-207: a deployment to an additional server — the server and network it runs on, and the cache entries of a deployment to several servers.
+export * from "./multi-server-deployments.js";

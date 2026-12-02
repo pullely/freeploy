@@ -43,8 +43,12 @@ async function replay(run: RunCase, golden: GoldenRun): Promise<{ world: World; 
   return { world, state };
 }
 
-/** The runs whose deployment Coolify started: the others never reach the job (the queue's own tests have them). */
+/**
+ * The runs whose deployment Coolify started: the others never reach the job (the queue's own tests have them). DP-207: a
+ * multi-server run is several deployments, replayed in deployments-multi-server.test.ts.
+ */
 const started = runCases.filter((run) => {
+  if (run.id.startsWith("multi.")) return false;
   const golden = goldenRun(run.id);
   return golden.deployment !== null && golden.deployment.status !== "queued";
 });

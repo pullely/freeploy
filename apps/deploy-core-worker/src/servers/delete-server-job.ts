@@ -171,6 +171,9 @@ export function cloudDeletionDeps(env: Env, notifyHetznerFailed: (orgId: string,
 }
 
 /** DeleteServer::dispatch(…): an instance of the server's Workflow; false where it is not bound. */
+/** DP-207: whether DeleteServer can be queued here: the SSH executor and both Workflows are bound. */
+export const canDispatchDeleteServer = (env: Pick<Env, "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW">): boolean => Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW && env.DEPLOYMENT_WORKFLOW);
+
 export async function dispatchDeleteServer(env: Pick<Env, "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW">, params: Omit<DeleteServerParams, "kind">, now: Date = new Date()): Promise<boolean> {
   if (!env.SSH_SESSION || !env.SERVER_INSTALL_WORKFLOW || !env.DEPLOYMENT_WORKFLOW) return false;
   await env.SERVER_INSTALL_WORKFLOW.create({ id: `delete-server-${params.serverId}-${now.getTime().toString(36)}`, params: { kind: "delete-server", ...params } });

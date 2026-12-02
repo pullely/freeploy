@@ -16,7 +16,7 @@
 //     (the NotificationThrottle row); a server that answers again is reachable, its count back to 0, and gets
 //     Reachable when Unreachable was sent. An error of Freeploy's own (the executor's container, the database) says
 //     nothing about the server and changes nothing.
-//   - statuses: each application (not one on several servers), preview (DP-143), standalone database and service part
+//   - statuses: each application (DP-207: one on several servers by ComplexStatusCheck, on each of them), preview (DP-143), standalone database and service part
 //     on the server gets the status its containers give (ContainerStatusAggregator, containers-status.ts), its
 //     restart count tracked (RestartCountTracker), or exited when it has no container — unless the server has no
 //     container at all (the query may have failed).
@@ -57,6 +57,7 @@ import {
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { execBatch, instantRemoteProcess, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { stopApplication, type InstantRemote } from "../applications/stop.js";
+import { runComplexStatusCheck } from "../deployments/application-jobs.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { isNonRootUser } from "../helpers/sudo.js";
 import { aggregateForCompose, applicationContainerName, containerStatus, ownsContainer, swarmServicesFrom, swarmServicesScript } from "../deployments/containers-status.js";
@@ -437,12 +438,13 @@ async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn, swarm: boo
 }
 
 /** Writes a read's status changes; answers them. */
-async function syncStatuses(deps: ServerCheckDeps, orgId: string, server: MonitoredServerRow, containers: readonly ServerContainer[]): Promise<StatusChanges> {
+async function syncStatuses(deps: ServerCheckDeps, orgId: string, server: MonitoredServerRow, containers: readonly ServerContainer[]): Promise<StatusChanges & { complex: string[] }> {
   return inOrg(deps, orgId, async (tx) => {
     const resources = await listServerMonitoredResources(tx, server.id);
     const changes = containersStatusChanges(containers, resources, deps.now?.() ?? new Date());
     for (const u of changes.updates) await updateMonitoredResource(tx, u.resource.kind, u.resource.table, u.resource.id, u.changes);
-    return changes;
+    // DP-207: the applications on several servers are ComplexStatusCheck's.
+    return { ...changes, complex: resources.filter((r) => r.kind === "application" && r.additional_servers).map((r) => r.id) };
   });
 }
 
@@ -505,6 +507,14 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   if (!read.containers.dockerAvailable || server.is_build_server || server.is_swarm_worker) return result;
   const changes = await syncStatuses(deps, orgId, server, read.containers.containers);
   result.updated = changes.updates.filter((u) => u.changes.status !== undefined).length;
+  // DP-207: ComplexStatusCheck::run($application) for each application of this server that also runs on others.
+  for (const id of changes.complex) {
+    try {
+      await runComplexStatusCheck(deps, orgId, id);
+    } catch {
+      // Its servers are read again at the next check.
+    }
+  }
   // dispatchForStopped(): ->reject(stopIsExpected()) — a stop Freeploy started itself is not confirmed (DP-202).
   const unexpected: MonitoredResourceRow[] = [];
   for (const r of changes.stopped) if (!(await inOrg(deps, orgId, (tx) => resourceStopExpected(tx, { type: r.morph_class, id: r.id })))) unexpected.push(r);

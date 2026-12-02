@@ -294,6 +294,30 @@ pull or start services first unset the values (withoutHelperBuildSecretEnvironme
 variables, a file with its own build secrets, args and top-level secrets, images only, Docker without build secrets, no
 variable of the user's, a raw Compose file (only a log line), custom build and start commands, a raw file's custom start
 and a preview.
+## Additional destinations (DP-207)
+
+`multi-cases.py` writes the `multi.*` runs (`python3 multi-cases.py cases.json`, a partial emit with the prefix `multi.`,
+then `merge.php`): existing runs whose application also has `additionalServers` — each a Server of the team (`srva…`,
+its own SSH host, with the network its created hook made, renamed by its `destination`) and a row of
+`additional_destinations`. Once the main deployment finished, `deploy_to_additional_destinations()` queues one
+deployment for each additional server, which Coolify's sync queue runs at once inside it; a process that ran on an
+additional server records its name (`server`), and the run records those deployments under `children` (their rows and
+logs) and `base_url()` (`baseUrl`). `Str::random()` is counted for these runs, so the queued deployments' uuids are the
+same every time. The runs: a Docker image on two and three servers (the third server's network has its own name), a
+Dockerfile, a pasted Dockerfile and Nixpacks pulled by the additional server (also after a forced rebuild), an
+additional server that cannot pull the image (also one for deployments only) and the failed notification of them all,
+no Docker image name (refused before anything runs), the persistent-storage and mixed-proxy warnings, a deployment of
+this server only, a Swarm server ("Additional destinations are not supported in swarm mode."), a preserved repository
+(each server copies its own checkout) and a raw Compose application (its file read, and its bind mounts' directories
+made, on the application's own server — `Application::loadComposeFile()` and `oldRawParser()` use
+`$this->destination->server` — then built and started on the additional one). The main server's processes that a
+queued deployment ran inside the main one (between its first and last process on its own server) are that
+deployment's, on the application's server.
+`src/deployments-multi-server.test.ts` replays the main deployment against its own server's processes, then each
+queued deployment as a deployment of its own against its server's. Two things of the sync queue are not replayed: the
+batch numbers of the queued deployments' log entries, and of the main one's after them, which count the worker's
+calls of all of them; and a queued deployment that fails, which the sync queue throws out of `dispatch()`, so that the
+main deployment logs "Deployment to <server> could not be started: …" where a real queue logs the link to it.
 
 ## What the port does differently, on purpose
 
@@ -319,7 +343,7 @@ application on one standalone Docker server (reached as root, or as another user
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
-(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, additional servers, a build server for a Swarm server,
+(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a build server for a Swarm server,
 the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

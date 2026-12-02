@@ -111,6 +111,8 @@ export interface NewDeployment {
   dockerRegistryImageTag?: string | null;
   /** Start whatever the limits say (queue_application_deployment's $no_questions_asked). */
   noQuestionsAsked?: boolean;
+  /** DP-207: the main deployment that queued this one on an additional server. */
+  parentDeploymentUuid?: string | null;
 }
 
 export type EnqueueResult =
@@ -209,8 +211,8 @@ export async function enqueueDeployment(tx: SqlExecutor, input: NewDeployment): 
     `INSERT INTO deploy.application_deployment_queues
        (application_id, application_name, server_id, server_name, destination_id, deployment_uuid, deployment_url, pull_request_id,
         docker_registry_image_tag, force_rebuild, is_webhook, is_api, is_mcp, restart_only, "commit", rollback, git_type, only_this_server,
-        status, org_id, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, ${NOW}, ${NOW})
+        status, org_id, parent_deployment_uuid, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${NOW}, ${NOW})
      RETURNING ${COLUMNS}`,
     [
       String(input.applicationId),
@@ -233,6 +235,7 @@ export async function enqueueDeployment(tx: SqlExecutor, input: NewDeployment): 
       input.onlyThisServer ?? false,
       DEPLOYMENT_STATUS.queued,
       input.orgId,
+      input.parentDeploymentUuid ?? null,
     ],
   );
   let deployment = inserted.rows[0]!;

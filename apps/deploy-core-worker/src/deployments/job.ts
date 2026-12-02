@@ -24,6 +24,7 @@ import { loadDeploymentContext, loadServerConnection, oauthCloneToken, sqlDeploy
 import type { NotificationInput } from "../notifications/payloads.js";
 import { sendPullRequestComment } from "../sources/pr-comments.js";
 import { githubSyncDue, githubSyncDueFor, runGithubDeploymentSync, type GithubSyncDeps } from "./github-sync.js";
+import { runComplexStatusCheck } from "./application-jobs.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -154,6 +155,12 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
     const engine: EngineDeps = {
       executor,
       // DP-156: the build server's own SshSession, its key read and decrypted in the step that runs a command there.
+      // DP-207: the application's own server, which a deployment on an additional server reads its Compose file on.
+      primaryExecutor: async () => {
+        const id = ctx.primary?.application.server_id ?? null;
+        const loaded = id === null ? null : await withOrg(db, orgId, (tx) => loadServerConnection(tx, orgId, deps.secret, id));
+        return loaded ? sessionExecutor(deps.executorFetch(loaded.serverUuid), loaded.conn) : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The application's server has no private key.\n" }) };
+      },
       buildExecutor: async (server) => {
         const loaded = await withOrg(db, orgId, (tx) => loadServerConnection(tx, orgId, deps.secret, server.id));
         return loaded ? sessionExecutor(deps.executorFetch(loaded.serverUuid), loaded.conn) : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The build server has no private key.\n" }) };
@@ -168,6 +175,11 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
           // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
           // DP-155: a non-root SSH user reads the containers as root (one `sh -c` script, as the sudo parser leaves it).
           // DP-183: a Swarm server's services (Server::getContainers()'s Swarm branch).
+          // DP-207: an application on several servers: ComplexStatusCheck, on each of them.
+          if (Number(ctx.deployment.pull_request_id) === 0 && (ctx.additionalDestinations ?? []).length > 0) {
+            await runComplexStatusCheck(deps, orgId, ctx.application.id);
+            return;
+          }
           const swarm = ctx.application.server_is_swarm_manager === true || ctx.application.server_is_swarm_worker === true;
           const script = applicationContainersScript(ctx.application.uuid, swarm);
           const result = await executor.run({ script: isNonRootUser(ctx.application.server_user) ? `sudo sh -c ${escapeshellarg(script)}` : script });
@@ -205,12 +217,14 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
         }
         // DP-142: $this->application->environment->project->team?->notify(new DeploymentSuccess | DeploymentFailed(...))
         if (e.type === "notify") {
-          await deps.notify?.(orgId, deploymentNotification(ctx, e.notification));
+          await deps.notify?.(orgId, deploymentNotification(ctx, e.notification, e.deploymentUuid, e.deployment));
           return;
         }
         await effect(deps, orgId, e);
       },
       config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: await buildSecretsHashKey(deps.secret, orgId) },
+      // DP-207: base_url(), which the log's link to a deployment on an additional server starts with.
+      consoleUrl: deps.consoleUrl ?? "",
       // DP-72: a GitHub App application asks GitHub for an installation token (and its repository id) at deploy time.
       github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) },
       // DP-176: a connected GitLab or Gitea App's clone token, refreshed and stored under the row's lock.
@@ -234,7 +248,13 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
 }
 
 /** DeploymentSuccess / DeploymentFailed of the deployment, as ApplicationDeploymentJob builds them. */
-export function deploymentNotification(ctx: DeploymentContext, notification: "DeploymentSuccess" | "DeploymentFailed"): NotificationInput {
+export function deploymentNotification(
+  ctx: DeploymentContext,
+  notification: "DeploymentSuccess" | "DeploymentFailed",
+  /** DP-207: the deployment a multi-server notification names, and the main deployment's commit. */
+  deploymentUuid: string = ctx.deployment.deployment_uuid,
+  deployment: { commit: string | null; commit_message: string | null } | null = null,
+): NotificationInput {
   const a = ctx.application;
   const pr = Number(ctx.deployment.pull_request_id) || 0;
   return {
@@ -250,10 +270,10 @@ export function deploymentNotification(ctx: DeploymentContext, notification: "De
         source_html_url: ctx.githubApp?.source.htmlUrl ?? null,
         environment: { uuid: a.environment_uuid, name: a.environment_name, project: { uuid: a.project_uuid, name: a.project_name } },
       },
-      deployment_uuid: ctx.deployment.deployment_uuid,
+      deployment_uuid: deploymentUuid,
       preview: pr > 0 ? { pull_request_id: pr, fqdn: ctx.preview?.fqdn ?? null } : null,
       // The commit and its message, as the deployment row holds them when the deployment ends.
-      deployment: { commit: ctx.deployment.commit ?? null, commit_message: ctx.deployment.commit_message ?? null },
+      deployment: deployment ?? { commit: ctx.deployment.commit ?? null, commit_message: ctx.deployment.commit_message ?? null },
     },
   };
 }

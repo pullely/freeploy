@@ -26960,6 +26960,614 @@
       "settings": {
         "use_build_secrets": true
       }
+    },
+    {
+      "id": "multi.dockerimage",
+      "about": "additional destinations: a Docker image, deployed to the main server and then to one additional server",
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "multi.dockerimage.two",
+      "about": "additional destinations: a Docker image on three servers: the third one's network has another name",
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        },
+        {
+          "name": "srv3",
+          "ip": "10.0.0.7",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          },
+          "destination": {
+            "network": "edge"
+          }
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "multi.dockerfile",
+      "about": "additional destinations: a Dockerfile built and pushed on the main server; the additional server pulls the image of the commit",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.dockerfile.two",
+      "about": "additional destinations: a Dockerfile on three servers",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv3"
+        },
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv3"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        },
+        {
+          "name": "srv3",
+          "ip": "10.0.0.7",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          },
+          "destination": {
+            "network": "edge"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.dockerfile.missing",
+      "about": "additional destinations: the additional server cannot pull the image: its deployment fails, and so does the notification of them all",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.dockerfile.deployment-only",
+      "about": "additional destinations: an additional server for deployments only cannot pull the image either",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          },
+          "settings": {
+            "server_role": "deployment"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.dockerfile.force",
+      "about": "additional destinations: a forced rebuild builds on the main server only: the additional server pulls",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ],
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "force_rebuild": true
+      }
+    },
+    {
+      "id": "multi.simple",
+      "about": "additional destinations: a pasted Dockerfile: the additional server pulls the image's latest tag",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.simple.missing",
+      "about": "additional destinations: a pasted Dockerfile whose image the additional server cannot pull",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.nixpacks",
+      "about": "additional destinations: a Nixpacks build pulled by the additional server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY .nixpacks/nixpkgs-ffeebf0.nix .nixpacks/nixpkgs-ffeebf0.nix\nRUN nix-env -if .nixpacks/nixpkgs-ffeebf0.nix && nix-collect-garbage -d\n\nARG CI NIXPACKS_METADATA NODE_ENV NPM_CONFIG_PRODUCTION\nENV CI=$CI NIXPACKS_METADATA=$NIXPACKS_METADATA NODE_ENV=$NODE_ENV NPM_CONFIG_PRODUCTION=$NPM_CONFIG_PRODUCTION\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-/root/npm,target=/root/.npm npm ci\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-node_modules/cache,target=/app/node_modules/.cache npm run build\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.no-image-name",
+      "about": "additional destinations: no Docker image name to pull by: the deployment is refused before anything runs",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.warnings",
+      "about": "additional destinations: persistent storage and another proxy on the additional server: two warnings, then the deployments",
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "CADDY",
+            "status": "running"
+          }
+        }
+      ],
+      "persistentStorages": [
+        {
+          "name": "app-data",
+          "mount_path": "/data"
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "multi.preserve",
+      "about": "additional destinations: Preserve Repository: the additional server pulls the image and copies its own checkout into the application's folder",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:0123456789ab\n",
+          "server": "srv2"
+        },
+        {
+          "match": "/Dockerfile'",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+          "server": "srv2"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      },
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.rawcompose",
+      "about": "additional destinations: Raw Compose Deployment: a Compose application on two servers, deployed as written on each",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      },
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "multi.only-this-server",
+      "about": "additional destinations: a deployment of this server only queues no other",
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ],
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "only_this_server": true
+      },
+      "responses": []
+    },
+    {
+      "id": "multi.swarm",
+      "about": "additional destinations: a Docker Swarm server: additional destinations are not supported in swarm mode",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": [],
+      "additionalServers": [
+        {
+          "name": "srv2",
+          "ip": "10.0.0.6",
+          "user": "root",
+          "port": 22,
+          "proxy": {
+            "type": "TRAEFIK",
+            "status": "running"
+          }
+        }
+      ]
     }
   ],
   "functions": [

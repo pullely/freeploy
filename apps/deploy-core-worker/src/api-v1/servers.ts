@@ -29,7 +29,8 @@ import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type A
 import { rowValue, toModel } from "./models.js";
 import { addError, descriptionRules, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
-import { deleteResourceRows, dispatchDeleteServer, type ServerResource } from "../servers/delete-server-job.js";
+import { canDispatchDeleteServer, deleteResourceRows, dispatchDeleteServer, type ServerResource } from "../servers/delete-server-job.js";
+import { detachAdditionalApplications } from "../applications/additional-server-stop.js";
 
 export const SERVERS_API_MESSAGES = {
   /** Freeploy's: AuthorizedKeys::remove() edits ~/.ssh/authorized_keys on the server. */
@@ -265,7 +266,15 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
         return message(`The SSH key was not removed from the server, so the server was not deleted: ${remove_iip(e instanceof Error ? e.message : String(e))}`, 422);
       }
     }
-    if (additional.length && removeResources) return unavailable(SERVERS_API_MESSAGES.stopAdditionalUnavailable);
+    // The 501s come before anything is stopped or detached.
+    if ((resources.length || fromProvider) && !canDispatchDeleteServer(c.env)) return unavailable(fromProvider ? SERVERS_API_MESSAGES.deleteFromProviderUnavailable : SERVERS_API_MESSAGES.deleteResourcesUnavailable);
+    // DP-207: detachAdditionalApplications(stopContainers: $removeResourcesFromServer) — the applications that use the
+    // server only as an additional destination keep running on their other servers.
+    if (additional.length) {
+      const remoteOf = serverRemoteOf(tx, c.orgId, c.env);
+      if (removeResources && !remoteOf) return unavailable(SERVERS_API_MESSAGES.stopAdditionalUnavailable);
+      await detachAdditionalApplications(tx, rowValue(server, "id") as string | number, additional.map((a) => rowValue(a, "id") as string | number), removeResources ? remoteOf : null);
+    }
     if (resources.length || fromProvider) {
       // DP-169: DeleteServer::dispatch(): each resource's DeleteResourceJob, then the server (servers/delete-server-job.ts).
       // DP-210: with delete_from_provider, its cloud server too (Hetzner, Vultr and DigitalOcean: the API's).

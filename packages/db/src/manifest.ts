@@ -408,5 +408,14 @@ export const manifest: MigrationManifest = {
       description:
         "The team page's MCP server and two-factor requirement listboxes and the team avatar (freeploy-coolify-parity DP10, DP-214) — organizations.is_mcp_server_enabled (default true), organizations.is_two_factor_required (default false), membership.team_avatars",
     },
+    {
+      id: "860_deploy_multi_server_deployments",
+      context: "deploy",
+      path: "860_deploy_multi_server_deployments/up.sql",
+      checksum:
+        "8ca572f4057f0b21e0c765b1400d73a28288e6ed54695bc959003e12067b9eef",
+      description:
+        "A deployment to several servers (freeploy-coolify-parity DP4, DP-207) — deploy.multi_server_deployments, Coolify's cache entries multi-server-deployment-queued:{uuid} and multi-server-deployment-notified:{uuid} as one row per parent deployment and kind with its expiry, confined to the org by forced row-level security",
+    },
   ],
 };

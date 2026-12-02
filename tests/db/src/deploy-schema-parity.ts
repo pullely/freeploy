@@ -66,6 +66,7 @@ export const FREEPLOY_ONLY_TABLES: Readonly<Record<string, string>> = {
   image_scan_cache: "the image scanner's cache entries and the per-server scan lock (790_deploy_image_scan_cache); Coolify keeps them in its cache (ScanImage::serverLock(), PrepareImageScannerJob::stateCacheKey())",
   resource_stop_expectations: "a stop Freeploy starts itself (810_deploy_resource_stop_expectations); Coolify keeps it in its cache (NotifyResourceStoppedJob::expectStop())",
   database_operation_cache: "a database's operation reservation and its staged import uploads (820_deploy_database_operation_cache); Coolify keeps them in its cache (DatabaseOperationReservation::key(), StartDatabaseImport::lockKey()) and on its disk (CleanupDatabaseImportUploads)",
+  multi_server_deployments: "the cache entries of a deployment to several servers (860_deploy_multi_server_deployments); Coolify keeps them in its cache (multi-server-deployment-queued:{uuid}, multi-server-deployment-notified:{uuid})",
 };
 
 // ── Unique indexes: how each of Coolify's is scoped in a multi-tenant schema ──
