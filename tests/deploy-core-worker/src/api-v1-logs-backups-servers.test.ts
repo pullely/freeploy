@@ -92,11 +92,11 @@ const query = (db: TransactionalSqlExecutor, sql: string) =>
 /** Coolify's update policy of a server is an admin's: the member's case is answered as policy-worker answers a member. */
 const allowOf = (c: Case): Allow => (roleOf(tokenOf(c.token!).user) === "member" ? { read: true, write: false } : ALL);
 
-const send = async (c: Case, db: TransactionalSqlExecutor, allow: Allow = allowOf(c)) => {
+const send = async (c: Case, db: TransactionalSqlExecutor, allow: Allow = allowOf(c), e: Env = env) => {
   for (const sql of [...(c.setup ?? []), ...(c.setupFreeploy ?? [])]) await query(db, sql);
   const req = forwarded(c);
   const path = new URL(req.url).pathname.replace(`/v1/internal/api-v1/${ORG_PUBLIC}`, "");
-  return handleApiV1(req, env, "req_test", { subjectId: userPublic(tokenOf(c.token!).user), subjectType: "user" }, ORG_UUID[T1]!, ORG_PUBLIC, path, runners(db, allow));
+  return handleApiV1(req, e, "req_test", { subjectId: userPublic(tokenOf(c.token!).user), subjectType: "user" }, ORG_UUID[T1]!, ORG_PUBLIC, path, runners(db, allow));
 };
 
 async function afterRows(db: TransactionalSqlExecutor, c: Case): Promise<Record<string, unknown[]>> {
@@ -248,5 +248,22 @@ describe("authorization and the secrets (DP-88)", () => {
       const [settings] = await query(db, "select logdrain_newrelic_license_key from server_settings where server_id = 1");
       expect(settings!.logdrain_newrelic_license_key).not.toBe("nr-key_1.2");
     });
+  });
+});
+
+describe("DP-191: execute starts a ScheduledTaskJob where the SSH executor and the deployment Workflow are bound", () => {
+  const EXECUTE = DP88_CASES.filter((c) => c.name.startsWith("execute "));
+  it.each(EXECUTE.map((c) => [c.name, c] as const))("%s answers Coolify's golden", async (name, c) => {
+    const created: Array<{ id: string; params: unknown }> = [];
+    const jobs = { ...env, SSH_SESSION: {} as never, DEPLOYMENT_WORKFLOW: { create: async (o: { id: string; params: unknown }) => void created.push(o) } } as Env;
+    const g = golden(name);
+    const got = await fixture.inCase(async (db) => {
+      const res = await send(c, db, allowOf(c), jobs);
+      return { status: res.status, body: await res.text() };
+    });
+    expect(got.status).toBe(g.status);
+    if (g.body.json !== undefined) expect(maskedJson(got.body)).toBe(maskedJson(g.body.json));
+    else expect(got.body).toBe(g.body.text);
+    expect(created).toEqual(g.status === 200 ? [{ id: expect.stringMatching(/^scheduled-task-[0-9a-z]+-now-[0-9a-z]+$/), params: { orgId: ORG_UUID[T1], scheduledTask: expect.any(String), trigger: "manual" } }] : []);
   });
 });

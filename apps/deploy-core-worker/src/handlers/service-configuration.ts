@@ -33,7 +33,7 @@
 //   PATCH  /scheduled-tasks/{task_uuid}   Show::submit
 //   DELETE /scheduled-tasks/{task_uuid}   Show::delete
 //   POST   /scheduled-tasks/{task_uuid}/toggle    toggleEnabled
-//   POST   /scheduled-tasks/{task_uuid}/execute   executeNow (needs SSH: 501)
+//   POST   /scheduled-tasks/{task_uuid}/execute   executeNow (DP-191: a ScheduledTaskJob; 501 without SSH)
 //   GET    /resource-operations           ResourceOperations (DP-97)
 //   POST   /resource-operations/move      moveTo { environment_uuid }
 //   POST   /resource-operations/clone     cloneTo { destination_uuid, environment_uuid, cloneVolumeData }: Coolify's
@@ -88,6 +88,8 @@ import {
 } from "@saas/db/deploy";
 import { addHostTask, deleteHostTask, executeHostTask, showHostTask, showHostTasks, toggleHostTask, updateHostTask, type TaskHost } from "../applications/scheduled-tasks.js";
 import { showResourceOperations } from "../applications/resource-operations.js";
+import { dispatchScheduledTaskJob } from "../applications/scheduled-task-job.js";
+import { canRunScheduledTasks } from "../applications/scheduled-task-schedule.js";
 import { moveServiceTo, serviceTaskHost, showServiceWebhooks, type ServicePagesStore } from "../services/resource-pages.js";
 import { cloneServiceTo, type ServiceCloneStore } from "../services/clone.js";
 import { canCloneVolumes, dispatchVolumeCloneJob, type VolumeClonePlan } from "../deployments/volume-clone-plan.js";
@@ -305,7 +307,11 @@ export async function handleServiceConfiguration(
         write("PATCH", (c, body) => onHost(c, (h) => updateHostTask(h, task, body))) ??
         write("DELETE", (c) => onHost(c, (h) => deleteHostTask(h, task)));
     } else if (depth === 4 && task && fourth === "toggle") op = write("POST", (c) => onHost(c, (h) => toggleHostTask(h, task)));
-    else if (depth === 4 && task && fourth === "execute") op = write("POST", (c) => onHost(c, (h) => executeHostTask(h, task)));
+    else if (depth === 4 && task && fourth === "execute") {
+      // DP-191: ScheduledTaskJob::dispatch($task), where the SSH executor and the deployment Workflow are bound.
+      const dispatch = canRunScheduledTasks(env) ? (taskUuid: string) => dispatchScheduledTaskJob(env, { orgId, scheduledTask: taskUuid, trigger: "manual" }) : undefined;
+      op = write("POST", (c) => onHost(c, (h) => executeHostTask(h, task, dispatch)));
+    }
   } else if (section === "resource-operations" && depth === 2) {
     op = read((c, w) => showResourceOperations(serviceResources(c), uuid, w));
   } else if (section === "resource-operations" && depth === 3 && third === "move") {

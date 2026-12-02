@@ -1,0 +1,940 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "commands": [
+        {
+            "command": "echo hi",
+            "use_shell": true,
+            "containerCommand": "sh -c 'echo hi'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "php artisan backup:run && echo 'done' > /tmp/x; echo $HOME",
+            "use_shell": true,
+            "containerCommand": "sh -c 'php artisan backup:run && echo '\\''done'\\'' > /tmp/x; echo $HOME'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' sh -c 'php artisan backup:run && echo '\\''done'\\'' > /tmp/x; echo $HOME' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' sh -c 'php artisan backup:run && echo '\\''done'\\'' > /tmp/x; echo $HOME' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "echo it's",
+            "use_shell": true,
+            "containerCommand": "sh -c 'echo it'\\''s'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' sh -c 'echo it'\\''s' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' sh -c 'echo it'\\''s' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "php artisan backup:run",
+            "use_shell": false,
+            "containerCommand": "'php' 'artisan' 'backup:run'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' 'php' 'artisan' 'backup:run' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' 'php' 'artisan' 'backup:run' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "printf \"%s\\n\" 'a b' c\\ d \"q\\\"uote\" \"\\$x\" \"\\n\"",
+            "use_shell": false,
+            "containerCommand": "'printf' '%s\\n' 'a b' 'c d' 'q\"uote' '$x' '\\n'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' 'printf' '%s\\n' 'a b' 'c d' 'q\"uote' '$x' '\\n' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' 'printf' '%s\\n' 'a b' 'c d' 'q\"uote' '$x' '\\n' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "  spaced\targs\n here  ",
+            "use_shell": false,
+            "containerCommand": "'spaced' 'args' 'here'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' 'spaced' 'args' 'here' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' 'spaced' 'args' 'here' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "line one \\\nline two",
+            "use_shell": false,
+            "containerCommand": "'line' 'one' 'line' 'two'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' 'line' 'one' 'line' 'two' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' 'line' 'one' 'line' 'two' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "trailing\\",
+            "use_shell": false,
+            "containerCommand": "'trailing\\'",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' 'trailing\\' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' 'trailing\\' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "''",
+            "use_shell": false,
+            "containerCommand": "''",
+            "bounded": {
+                "root": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'app-1' '' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                "nonroot": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'app-1' '' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code"
+            }
+        },
+        {
+            "command": "echo \"oops",
+            "use_shell": false,
+            "error": "InvalidArgumentException: The command has a quote that is not closed."
+        },
+        {
+            "command": "   ",
+            "use_shell": false,
+            "error": "InvalidArgumentException: The command is empty."
+        }
+    ],
+    "serving": {
+        "one-running": "a",
+        "rolling": "new",
+        "new-starting": "old",
+        "all-unhealthy": "new",
+        "exited": null,
+        "none": null
+    },
+    "runs": {
+        "app.success": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "app.rolling": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours (healthy)\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"a1parityimageapp00000001-202020202020\",\"State\":\"running\",\"Status\":\"Up 1 minute (healthy)\",\"CreatedAt\":\"2026-11-20 10:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-202020202020' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "app.named-exact": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours (healthy)\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"a1parityimageapp00000001-202020202020\",\"State\":\"running\",\"Status\":\"Up 1 minute (healthy)\",\"CreatedAt\":\"2026-11-20 10:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "app.named-other": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "app.preview-ignored": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c9\",\"Names\":\"a1parityimageapp00000001-pr-7\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1,coolify.pullRequestId=7\"}\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "skipped",
+                    "message": "Skipped: the resource has no running container.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [],
+            "throttles": []
+        },
+        "app.stopped": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"exited\",\"Status\":\"Exited (0) 1 hour ago\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "skipped",
+                    "message": "Skipped: the resource has no running container.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [],
+            "throttles": []
+        },
+        "app.failing-redacted": {
+            "thrown": "RuntimeException: token=<REDACTED>\ncat: /run/secrets: No such file or directory",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'cat /run/secrets' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "errorOutput": "token=s3cr3t-value\ncat: /run/secrets: No such file or directory\n",
+                    "exitCode": 1
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "token=<REDACTED>\ncat: /run/secrets: No such file or directory",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "token=<REDACTED>\ncat: /run/secrets: No such file or directory",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "app.success-redacted": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'env' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "FOO=bar\nSECRET_TOKEN=s3cr3t-value\nMULTI=line one\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "FOO=bar\nSECRET_TOKEN=<REDACTED>\nMULTI=<REDACTED>",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "FOO=bar\nSECRET_TOKEN=<REDACTED>\nMULTI=<REDACTED>"
+                }
+            ],
+            "throttles": []
+        },
+        "app.no-shell": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' 'printf' '%s\\n' 'a b' 'c d' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "a b\nc d\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "a b\nc d",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "a b\nc d"
+                }
+            ],
+            "throttles": []
+        },
+        "app.unclosed-quote": {
+            "thrown": "InvalidArgumentException: The command has a quote that is not closed.",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "The command has a quote that is not closed.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "The command has a quote that is not closed.",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "app.timeout": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "compose.ambiguous": {
+            "thrown": "Exception: ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "compose.named": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'worker-a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "worked\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "worked",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "worked"
+                }
+            ],
+            "throttles": []
+        },
+        "compose.no-match": {
+            "thrown": "App\\Exceptions\\NonReportableException: ScheduledTaskJob failed: No valid container was found. Is the container name correct?",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "ScheduledTaskJob failed: No valid container was found. Is the container name correct?",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "ScheduledTaskJob failed: No valid container was found. Is the container name correct?",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "service.db": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'db-f1parityservice000000001' sh -c 'psql -c '\\''select 1'\\''' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": " ?column? \n----------\n        1\n(1 row)\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "?column? \n----------\n        1\n(1 row)",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "?column? \n----------\n        1\n(1 row)"
+                }
+            ],
+            "throttles": []
+        },
+        "service.one-running": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'web-f1parityservice000000001' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "service.ambiguous": {
+            "thrown": "Exception: ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+            "processes": [],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "ScheduledTaskJob failed: More than one container exists but no container name was provided.",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "service.failing-redacted": {
+            "thrown": "RuntimeException: auth failed for <REDACTED>",
+            "processes": [
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'web-f1parityservice000000001' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "errorOutput": "auth failed for dbSecretPass1\n",
+                    "exitCode": 2
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "auth failed for <REDACTED>",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 1,
+                "failing_since": "2026-11-20 10:11:12",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "auth failed for <REDACTED>",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "service.stopped": {
+            "thrown": null,
+            "processes": [],
+            "executions": [
+                {
+                    "status": "skipped",
+                    "message": "Skipped: the resource has no running container.",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [],
+            "throttles": []
+        },
+        "nonroot.success": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "sudo docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\nsudo docker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\nsudo docker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "nonroot.service": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; sudo docker exec 'web-f1parityservice000000001' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                }
+            ],
+            "throttles": []
+        },
+        "streak.disable": {
+            "thrown": "RuntimeException: boom",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "errorOutput": "boom\n",
+                    "exitCode": 1
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "boom",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": false,
+                "consecutive_failures": 10,
+                "failing_since": "2026-11-18 09:00:00",
+                "disabled_reason": "Disabled automatically after 10 failed runs in a row since 2026-11-18 09:00:00 UTC."
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "boom",
+                    "disabled": true
+                }
+            ],
+            "throttles": []
+        },
+        "streak.young": {
+            "thrown": "RuntimeException: boom",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "errorOutput": "boom\n",
+                    "exitCode": 1
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "boom",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 13,
+                "failing_since": "2026-11-20 01:00:00",
+                "disabled_reason": null
+            },
+            "notifications": [],
+            "throttles": [
+                "TaskFailed@2026-11-20 01:00:00"
+            ]
+        },
+        "streak.reminder": {
+            "thrown": "RuntimeException: boom",
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "errorOutput": "boom\n",
+                    "exitCode": 1
+                }
+            ],
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "boom",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 5,
+                "failing_since": "2026-11-18 09:00:00",
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskFailed",
+                    "output": "boom",
+                    "disabled": false
+                }
+            ],
+            "throttles": [
+                "TaskFailed@2026-11-20 10:11:12"
+            ]
+        },
+        "recovered": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker ps -a --filter 'label=coolify.applicationUuid=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=a1parityimageapp00000001' --format '{{json .}}'\ndocker ps -a --filter 'label=coolify.applicationId' --filter 'name=a1parityimageapp00000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n"
+                },
+                {
+                    "script": "output_file=$(mktemp); trap 'rm -f \"$output_file\"' EXIT; set +e; set -o pipefail; docker exec 'a1parityimageapp00000001-101010101010' sh -c 'echo hi' 2>&1 | { head -c 5242881 > \"$output_file\"; cat > /dev/null; }; exit_code=${PIPESTATUS[0]}; if [ \"$(wc -c < \"$output_file\")\" -gt 5242880 ]; then truncate -s 5242880 \"$output_file\"; printf '\n\n[... Output truncated at 5MB limit ...]' >> \"$output_file\"; fi; if [ \"$exit_code\" -eq 0 ]; then cat \"$output_file\"; else cat \"$output_file\" >&2; fi; exit $exit_code",
+                    "output": "hi\n"
+                }
+            ],
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "hi",
+                    "finished": true,
+                    "retry_count": 0,
+                    "error_details": null
+                }
+            ],
+            "task": {
+                "enabled": true,
+                "consecutive_failures": 0,
+                "failing_since": null,
+                "disabled_reason": null
+            },
+            "notifications": [
+                {
+                    "class": "TaskSuccess",
+                    "output": "hi"
+                },
+                {
+                    "class": "ScheduledJobRecovered",
+                    "title": "Scheduled task (hi) works again."
+                }
+            ],
+            "throttles": []
+        }
+    }
+}

@@ -1,0 +1,43 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-191
+  title: "Scheduled tasks: ScheduledTaskJob, its scheduler and Execute now"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ScheduledTaskJob runs in deploy-core-worker over the SSH executor, as a kind of the deployment
+    Workflow: the container of the task's application (the serving one unless the task names a running container or
+    the application is a Docker Compose one) or of its service's running part, Coolify's `docker exec` (with or without
+    a shell, `sudo docker` for a non-root SSH user) bounded to 5 MB of output and run with the task's timeout, the
+    output redacted with the resource's secrets in scheduled_task_executions, skipped when nothing runs, the failure
+    streak that disables a task after ten failures over a day, and TaskSuccess, TaskFailed (once a day while it keeps
+    failing) and ScheduledJobRecovered by the org's toggles. The cron starts one run per enabled task and occurrence of
+    its frequency in the server's timezone, skips a server that is not functional or a resource that does not run,
+    deletes a task whose server or resource is gone and fails executions whose run is gone; Execute now in the console
+    and POST /api/v1/{applications,services}/{uuid}/scheduled-tasks/{task_uuid}/execute start one at once.
+  affects:
+    - packages/db/src/deploy/scheduled-task-runs.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/applications/scheduled-task-job.ts
+    - apps/deploy-core-worker/src/applications/scheduled-task-schedule.ts
+    - apps/deploy-core-worker/src/applications/scheduled-tasks.ts
+    - apps/deploy-core-worker/src/api-v1/scheduled-tasks.ts
+    - apps/deploy-core-worker/src/handlers/application-more.ts
+    - apps/deploy-core-worker/src/handlers/service-configuration.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/index.ts
+    - tests/deploy-core-worker/fixtures/scheduled-tasks/**
+    - tests/deploy-core-worker/src/scheduled-task-job.test.ts
+    - tests/deploy-core-worker/src/application-more.test.ts
+    - tests/deploy-core-worker/src/service-configuration.test.ts
+    - tests/deploy-core-worker/src/api-v1-logs-backups-servers.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/scheduled-task-job.test.ts replays Coolify's containerCommand(), boundedTaskCommand(), selectServingContainer() and 25 runs of ScheduledTaskJob (fixtures/scheduled-tasks/goldens.json, emitted from Coolify's PHP) over a fake SSH executor: every SSH process byte for byte, the executions, the task's streak, the notifications and their throttles"
+    - "the run's steps, the failed step of a run whose step died, and the cron's dispatch (once per task and occurrence, the skips, the deletes, the stuck executions) are tested"
+    - "Execute now in the console (application and service) and the API's execute start a ScheduledTaskJob where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, with Coolify's answers, and stay 501 elsewhere"
+    - "the new SQL runs on Postgres; pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an application with a task `echo hi` every minute gets a success execution with the output hi each minute, and Execute now adds one at once"
+  gates: []
