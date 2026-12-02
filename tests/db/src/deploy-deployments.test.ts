@@ -43,6 +43,9 @@ import {
   cancelActiveApplicationDeployments,
   listApplicationVolumesForDeletion,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
+  listBuildServerCandidates,
+  leastBusyBuildServer,
+  setDeploymentBuildServer,
   type EnqueueResult,
   type NewDeployment,
   type NewDeploymentLogEntry,
@@ -616,5 +619,97 @@ describe("stopping and deleting an application that runs (DP-134)", () => {
     expect(await withOrg(ex, B, (tx) => findDeploymentApplicationById(tx, app))).toBeNull();
     expect(await withOrg(ex, B, (tx) => findDeploymentApplicationById(tx, app, true))).toMatchObject({ uuid: "app2b" });
     expect(await withOrg(ex, A, (tx) => findDeploymentApplicationById(tx, app, true))).toBeNull();
+  });
+});
+
+describe("build servers (DP-156)", () => {
+  /** Org A's build server, usable; app1a becomes a Nixpacks application with "Use a Build Server" for the test. */
+  async function withBuildServer<T>(fn: (buildServerId: number) => Promise<T>): Promise<T> {
+    const buildServerId = await withOrg(ex, A, async (tx) => {
+      const key = await insertPrivateKey(tx, { orgId: A, uuid: "keybuild", name: "key", description: null, privateKey: "fp1:fake", fingerprint: null });
+      const server = await insertServer(tx, {
+        orgId: A, uuid: "srvbuild", name: "builder", description: null, ip: "203.0.113.20", user: "deploy", port: 22, privateKeyId: key.id,
+        proxy: { type: "NONE" }, serverRole: "build", imageScanEnabled: false, defaultDestinationUuid: "dstbuild",
+      });
+      return Number(server.id);
+    });
+    await asPlatformAdmin(ex, async (tx) => {
+      await tx.execute("UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, docker_version = '27.0.3' WHERE server_id = $1", [buildServerId]);
+      await tx.execute("UPDATE deploy.applications SET build_pack = 'nixpacks' WHERE id = $1", [fx.a!.app1]);
+      await tx.execute("UPDATE deploy.application_settings SET is_build_server_enabled = true WHERE application_id = $1", [fx.a!.app1]);
+    });
+    try {
+      return await fn(buildServerId);
+    } finally {
+      await asPlatformAdmin(ex, async (tx) => {
+        await tx.execute("DELETE FROM deploy.application_deployment_queues");
+        await tx.execute("UPDATE deploy.applications SET build_pack = 'dockerimage' WHERE id = $1", [fx.a!.app1]);
+        await tx.execute("UPDATE deploy.application_settings SET is_build_server_enabled = false WHERE application_id = $1", [fx.a!.app1]);
+        await tx.execute("DELETE FROM deploy.standalone_dockers WHERE server_id = $1", [buildServerId]);
+        await tx.execute("DELETE FROM deploy.server_settings WHERE server_id = $1", [buildServerId]);
+        await tx.execute("DELETE FROM deploy.servers WHERE id = $1", [buildServerId]);
+        await tx.execute("DELETE FROM deploy.private_keys WHERE uuid = 'keybuild'");
+      });
+    }
+  }
+
+  it("buildServerCandidates(): the org's usable build servers, with their running builds, where the application builds on one", async () => {
+    await withBuildServer(async (buildServerId) => {
+      const candidates = await withOrg(ex, A, (tx) => listBuildServerCandidates(tx, fx.a!.app1, fx.a!.serverId));
+      expect(candidates).toEqual([{ id: buildServerId, uuid: "srvbuild", name: "builder", user: "deploy", concurrent_builds: 2, active_builds: 0, docker_version: "27.0.3" }]);
+      // A Docker image application builds nothing; another org sees no build server of A's.
+      expect(await withOrg(ex, A, (tx) => listBuildServerCandidates(tx, fx.a!.app2, fx.a!.serverId))).toEqual([]);
+      expect(await withOrg(ex, B, (tx) => listBuildServerCandidates(tx, fx.a!.app1, fx.a!.serverId))).toEqual([]);
+      // An unreachable build server is no candidate.
+      await asPlatformAdmin(ex, (tx) => tx.execute("UPDATE deploy.server_settings SET is_reachable = false WHERE server_id = $1", [buildServerId]));
+      expect(await withOrg(ex, A, (tx) => listBuildServerCandidates(tx, fx.a!.app1, fx.a!.serverId))).toEqual([]);
+    });
+  });
+
+  it("admission reserves a build slot of the build server, not of the deployment's server, and saves it with the start", async () => {
+    await withBuildServer(async (buildServerId) => {
+      await asPlatformAdmin(ex, (tx) => tx.execute("UPDATE deploy.server_settings SET concurrent_builds = 1 WHERE server_id IN ($1, $2)", [buildServerId, fx.a!.serverId]));
+      const first = queued(await enqueue(A, fx.a!.app1, { deploymentUuid: "depbuild0000000000000001" }));
+      expect(first.started).toBe(true);
+      expect(first.deployment.build_server_id).toBe(buildServerId);
+      expect(await withOrg(ex, A, (tx) => activeBuildsOnServer(tx, buildServerId))).toBe(1);
+      expect(await withOrg(ex, A, (tx) => activeBuildsOnServer(tx, fx.a!.serverId))).toBe(0);
+      // The Docker image application builds on its own server, whose slot is free.
+      expect(queued(await enqueue(A, fx.a!.app2)).started).toBe(true);
+      // The build server is full: a build of another application waits, and starts when the first one ended.
+      await asPlatformAdmin(ex, async (tx) => {
+        await tx.execute("UPDATE deploy.application_deployment_queues SET status = 'finished' WHERE application_id = $1", [String(fx.a!.app2)]);
+        await tx.execute("UPDATE deploy.applications SET build_pack = 'nixpacks' WHERE id = $1", [fx.a!.app2]);
+        await tx.execute("UPDATE deploy.application_settings SET is_build_server_enabled = true WHERE application_id = $1", [fx.a!.app2]);
+      });
+      try {
+        const waiting = queued(await enqueue(A, fx.a!.app2, { commit: "other" }));
+        expect(waiting.started).toBe(false);
+        expect(waiting.deployment.build_server_id).toBeNull();
+        await withOrg(ex, A, (tx) => updateDeploymentStatus(tx, first.deployment.id, "finished"));
+        expect(await withOrg(ex, A, (tx) => startQueuedDeployment(tx, waiting.deployment.id))).toBe(true);
+        expect((await raw("id = $1", [waiting.deployment.id]))[0]).toMatchObject({ status: "in_progress", build_server_id: buildServerId });
+        // The job's pick, saved for the cancel.
+        await withOrg(ex, A, (tx) => setDeploymentBuildServer(tx, waiting.deployment.id, buildServerId));
+        expect((await raw("id = $1", [waiting.deployment.id]))[0]).toMatchObject({ build_server_id: buildServerId });
+      } finally {
+        await asPlatformAdmin(ex, async (tx) => {
+          await tx.execute("UPDATE deploy.applications SET build_pack = 'dockerimage' WHERE id = $1", [fx.a!.app2]);
+          await tx.execute("UPDATE deploy.application_settings SET is_build_server_enabled = false WHERE application_id = $1", [fx.a!.app2]);
+        });
+      }
+    });
+  });
+
+  it("least_busy_build_server(): the fewest running builds, at random among equals; null when all are full", () => {
+    const servers = [
+      { id: 1, active_builds: 2, concurrent_builds: 2 },
+      { id: 2, active_builds: 1, concurrent_builds: 2 },
+      { id: 3, active_builds: 1, concurrent_builds: 2 },
+    ];
+    expect([2, 3]).toContain(leastBusyBuildServer(servers)!.id);
+    expect([2, 3]).toContain(leastBusyBuildServer(servers, true, () => 0)!.id);
+    expect(leastBusyBuildServer([servers[0]!])).toBeNull();
+    expect(leastBusyBuildServer([servers[0]!], false)!.id).toBe(1);
   });
 });

@@ -170,6 +170,14 @@ function run(array $case): array
     $server->settings->forceFill($case['serverSettings'])->save();
     $destination = StandaloneDocker::where('server_id', $server->id)->firstOrFail();
     $destination->forceFill(['uuid' => 'dst0000000000000000000001'] + $case['destination'])->save();
+    // DP-156: the team's build servers (Server::buildServers()), each an SSH host of its own. A process that ran on one
+    // records its name (`server`), and a response with a `server` answers only that server's processes.
+    $buildServerByIp = [];
+    foreach ($case['buildServers'] ?? [] as $number => $build) {
+        $made = make(Server::class, ['uuid' => 'srvb'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT), 'team_id' => $team->id, 'private_key_id' => $key->id] + array_diff_key($build, ['settings' => 1]));
+        $made->settings->forceFill(($build['settings'] ?? []) + ['server_role' => 'build', 'is_build_server' => true, 'is_reachable' => true, 'is_usable' => true])->save();
+        $buildServerByIp[$made->ip] = $made->name;
+    }
     // DP-72: a private Git source — a GitHub App (with its private key and installation), or a deploy key.
     // GitHub is Http::fake(): the case says what it answers, and every request is recorded.
     $githubRequests = [];
@@ -279,14 +287,17 @@ function run(array $case): array
     $processes = [];
     $matched = [];
     $cancelled = false;
-    Process::fake(function (PendingProcess $process) use (&$processes, &$matched, &$cancelled, $case) {
+    Process::fake(function (PendingProcess $process) use (&$processes, &$matched, &$cancelled, $case, $buildServerByIp) {
         $remote = remoteSide($process);
         if ($remote === null) {
             return Process::result();
         }
+        // DP-156: the build server the process ran on, by the host of its SSH command; null: the deployment's server.
+        $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
+        $on = preg_match("/ -- '[^']*'@'([^']*)' /", $command, $host) === 1 ? ($buildServerByIp[$host[1]] ?? null) : null;
         $answer = ['output' => '', 'errorOutput' => '', 'exitCode' => 0];
         foreach ($case['responses'] as $index => $rule) {
-            if (! str_contains($remote['script'], $rule['match'])) {
+            if (! str_contains($remote['script'], $rule['match']) || (isset($rule['server']) && $rule['server'] !== ($on ?? 'main'))) {
                 continue;
             }
             $matched[$index] = ($matched[$index] ?? 0) + 1;
@@ -299,7 +310,7 @@ function run(array $case): array
             $cancelled = true;
             DB::table('application_deployment_queues')->where('deployment_uuid', $case['deployment']['deployment_uuid'])->update(['status' => 'cancelled-by-user']);
         }
-        $processes[] = array_filter($remote, fn ($value) => $value !== null) + array_filter($answer, fn ($value) => $value !== '' && $value !== 0);
+        $processes[] = array_filter($remote, fn ($value) => $value !== null) + ($on === null ? [] : ['server' => $on]) + array_filter($answer, fn ($value) => $value !== '' && $value !== 0);
 
         return Process::result(output: $answer['output'], errorOutput: $answer['errorOutput'], exitCode: $answer['exitCode']);
     });

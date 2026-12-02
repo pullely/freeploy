@@ -37,6 +37,7 @@ export {
   createTeamInvitation,
   closeTeamInvitation,
   addTeamMember,
+  findTeamSettings,
 } from "./team.js";
 
 export type { TeamDeletionBlockers, TeamOwnedRecords, TeamDeployResources } from "./team-danger.js";

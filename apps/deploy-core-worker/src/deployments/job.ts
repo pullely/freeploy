@@ -57,6 +57,8 @@ export interface DeploymentJobDeps {
   consoleUrl?: string;
   /** DP-146: CleanupDocker::dispatchAfterStop($server) after a stop with its Docker cleanup; without it, none. */
   cleanupAfterStop?: (orgId: string, serverId: string) => Promise<void>;
+  /** DP-156: the team's is_build_server_fallback_enabled (membership-worker's); without it, Coolify's default (true). */
+  buildServerFallback?: (orgId: string) => Promise<boolean>;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
@@ -125,10 +127,16 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       ? sessionExecutor(deps.executorFetch(connection.serverUuid), connection.conn)
       : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The server has no private key.\n" }) };
     // DP-137: the log's entries are written in batches, all of them before the step ends.
-    const sql = sqlDeploymentStore(db, orgId, deps.secret);
+    // DP-156: with the team's build server fallback, membership-worker's.
+    const sql = { ...sqlDeploymentStore(db, orgId, deps.secret), ...(deps.buildServerFallback ? { buildServerFallback: () => deps.buildServerFallback!(orgId) } : {}) };
     const store = bufferedDeploymentStore(sql, sql, deps.logBatch);
     const engine: EngineDeps = {
       executor,
+      // DP-156: the build server's own SshSession, its key read and decrypted in the step that runs a command there.
+      buildExecutor: async (server) => {
+        const loaded = await withOrg(db, orgId, (tx) => loadServerConnection(tx, orgId, deps.secret, server.id));
+        return loaded ? sessionExecutor(deps.executorFetch(loaded.serverUuid), loaded.conn) : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The build server has no private key.\n" }) };
+      },
       store,
       now,
       // The waits between steps are the Workflow's sleeps, not the engine's.

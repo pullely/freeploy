@@ -12,11 +12,12 @@
 //
 // The admission rules are Coolify's: a server's queue has a limit (server_settings.deployment_queue_limit), the
 // same commit of an application is queued once unless it is forced, one deployment of an application runs at a
-// time, and a server runs as many at once as its "Concurrent builds" setting. Not here: build servers (a
-// Docker image application builds nothing, so it never uses one) and the cancelling of the deployments a newer
+// time, and a server runs as many at once as its "Concurrent builds" setting — DP-156: a deployment that builds on a
+// build server takes a slot of the least busy one instead (build-servers.ts). Not here: the cancelling of the deployments a newer
 // webhook or API deployment replaces (cancel_superseded_deployments): nothing queues those yet.
 import type { SqlExecutor, SqlRow } from "../hyperdrive/executor.js";
 import { DESTINATION_MORPH_CLASS } from "./destinations.js";
+import { leastBusyBuildServer, listBuildServerCandidates, lockBuildServers } from "./build-servers.js";
 
 /** Laravel's timestamps are UTC wall-clock times in TIMESTAMP(0) WITHOUT TIME ZONE columns. */
 const NOW = "date_trunc('second', timezone('UTC', now()))";
@@ -148,7 +149,7 @@ export async function activeBuildsOnServer(tx: SqlExecutor, serverId: string | n
  * the server runs as many builds as its "Concurrent builds" setting allows. Call it while the application and
  * server rows are locked.
  */
-export async function nextQueuable(tx: SqlExecutor, deployment: Pick<DeployDeploymentRow, "application_id" | "pull_request_id" | "server_id">): Promise<boolean> {
+export async function nextQueuable(tx: SqlExecutor, deployment: Pick<DeployDeploymentRow, "application_id" | "pull_request_id" | "server_id"> & { build_server_id?: number | null }): Promise<boolean> {
   const running = await tx.execute<{ id: string | number }>(
     "SELECT id FROM deploy.application_deployment_queues WHERE application_id = $1 AND pull_request_id = $2 AND status = $3 LIMIT 1",
     [String(deployment.application_id), deployment.pull_request_id, DEPLOYMENT_STATUS.inProgress],
@@ -164,7 +165,17 @@ export async function nextQueuable(tx: SqlExecutor, deployment: Pick<DeployDeplo
     ? await tx.execute<{ id: string | number }>("SELECT id FROM deploy.applications WHERE id = $1 AND deleted_at IS NULL", [deployment.application_id])
     : { rows: [] };
   if (server.rows.length === 0 || application.rows.length === 0) return false;
-  return (await activeBuildsOnServer(tx, deployment.server_id)) < Number(server.rows[0]!.concurrent_builds ?? 2);
+  // DP-156: a deployment that builds on a build server holds a slot of that server, not of its own.
+  const buildServers = await listBuildServerCandidates(tx, deployment.application_id, deployment.server_id);
+  if (buildServers.length === 0) return (await activeBuildsOnServer(tx, deployment.server_id)) < Number(server.rows[0]!.concurrent_builds ?? 2);
+  // Deployments of other servers can take the same build slots, so lock the build servers too.
+  await lockBuildServers(tx, buildServers.map((s) => s.id));
+  // Their running builds, counted under the locks.
+  const buildServer = leastBusyBuildServer(await listBuildServerCandidates(tx, deployment.application_id, deployment.server_id));
+  if (!buildServer) return false;
+  // Reserved: the caller saves it with the status change.
+  deployment.build_server_id = buildServer.id;
+  return true;
 }
 
 /**
@@ -228,18 +239,20 @@ export async function enqueueDeployment(tx: SqlExecutor, input: NewDeployment): 
   // Decide whether to start while the application and server rows are still locked, so concurrent requests
   // cannot both see an idle queue and start two deployments.
   const started = Boolean(input.noQuestionsAsked) || (await nextQueuable(tx, deployment));
-  if (started) deployment = (await setStatus(tx, deployment.id, DEPLOYMENT_STATUS.inProgress)) ?? deployment;
+  if (started) deployment = (await setStatus(tx, deployment.id, DEPLOYMENT_STATUS.inProgress, deployment.build_server_id)) ?? deployment;
   return { status: "queued", deployment, started };
 }
 
 /** $deployment->update(['status' => …]) with the saving hook: a final status sets finished_at when it is not set. */
-async function setStatus(tx: SqlExecutor, id: string | number, status: string): Promise<DeployDeploymentRow | null> {
+async function setStatus(tx: SqlExecutor, id: string | number, status: string, buildServerId?: number | null): Promise<DeployDeploymentRow | null> {
   const final = FINAL_DEPLOYMENT_STATUSES.includes(status);
+  // DP-156: the build server next_queuable() reserved is saved with the status change.
+  const reserve = buildServerId !== undefined && buildServerId !== null;
   const r = await tx.execute<DeployDeploymentRow>(
     `UPDATE deploy.application_deployment_queues
-        SET status = $2, ${final ? `finished_at = COALESCE(finished_at, ${NOW}), ` : ""}updated_at = ${NOW}
+        SET status = $2, ${final ? `finished_at = COALESCE(finished_at, ${NOW}), ` : ""}${reserve ? "build_server_id = $3, " : ""}updated_at = ${NOW}
       WHERE id = $1 RETURNING ${COLUMNS}`,
-    [id, status],
+    reserve ? [id, status, buildServerId] : [id, status],
   );
   return r.rows[0] ?? null;
 }
@@ -263,7 +276,7 @@ export async function startQueuedDeployment(tx: SqlExecutor, id: string | number
   const deployment = current.rows[0];
   if (!deployment || deployment.status !== DEPLOYMENT_STATUS.queued) return false;
   if (!force && !(await nextQueuable(tx, deployment))) return false;
-  await setStatus(tx, id, DEPLOYMENT_STATUS.inProgress);
+  await setStatus(tx, id, DEPLOYMENT_STATUS.inProgress, deployment.build_server_id);
   return true;
 }
 

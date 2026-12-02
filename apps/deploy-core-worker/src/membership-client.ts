@@ -83,3 +83,20 @@ export async function fetchOrganizationFacts(
     return null;
   }
 }
+
+/**
+ * DP-156: the team's is_build_server_fallback_enabled, which a deployment reads when no build server is usable — from
+ * membership-worker's internal route, as the deployment Workflow runs without a user. A failure to read it throws: the
+ * deployment fails rather than build where the team may not allow it.
+ */
+export async function fetchTeamBuildServerFallback(membershipWorker: Fetcher | undefined, orgId: string): Promise<boolean> {
+  if (!membershipWorker) throw new Error("A deployment needs MEMBERSHIP_WORKER for the team's build server fallback.");
+  const res = await membershipWorker.fetch("http://membership-worker/v1/internal/membership/team-build-settings", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ orgId }),
+  });
+  if (!res.ok) throw new Error(`membership-worker answered ${res.status} for the team's build server fallback.`);
+  const body = (await res.json()) as { data?: { isBuildServerFallbackEnabled?: unknown } };
+  return body.data?.isBuildServerFallbackEnabled !== false;
+}

@@ -94,6 +94,8 @@ import {
   type ServerStore,
 } from "../servers/service.js";
 import { serverSshOf } from "../servers/connection-sql.js";
+import { definedResources } from "../api-v1/servers.js";
+import { rowsOf } from "../api-v1/context.js";
 
 const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -112,6 +114,8 @@ function sqlStore(tx: SqlExecutor, orgId: string): ServerStore {
     delete: (id) => deleteServerRows(tx, id),
     sshEndpointInUse: (ip, port, exceptId) => serverSshEndpointInUse(tx, ip, port, exceptId),
     otherBuildServerExists: (exceptId) => otherBuildServerExists(tx, exceptId),
+    // DP-156: Server::isEmpty(): its applications (also as an additional server), databases and services.
+    hasResources: async (id) => (await definedResources(rowsOf(tx), [["id", id]])).length > 0,
     privateKeys: () => listServerPrivateKeys(tx),
     findPrivateKey: (uuid) => findPrivateKeyByUuid(tx, uuid),
     addSharedVariable: async (v) => {

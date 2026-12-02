@@ -17,6 +17,7 @@ import { handleResolveBillingParent } from "./handlers/resolve-billing-parent.js
 import { handleCreateServicePrincipalBinding, handleListServicePrincipalBindings, handleRevokeServicePrincipalBinding } from "./handlers/service-principal-bindings.js";
 import { handlePlatformAdmin, PLATFORM_SUBSCRIBERS_PATH, PLATFORM_USERS_PATH } from "./handlers/platform-admin.js";
 import { handleNotificationRecipients, NOTIFICATION_RECIPIENTS_PATH } from "./handlers/notification-recipients.js";
+import { handleTeamBuildSettings, TEAM_BUILD_SETTINGS_PATH } from "./handlers/team-build-settings.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 import { generateRequestId } from "./ids.js";
 
@@ -88,6 +89,12 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // deploy-core-worker's email channel (Team::getRecipients()). Service-binding only.
     if (url.pathname === NOTIFICATION_RECIPIENTS_PATH) {
       return handleNotificationRecipients(request, env, requestId);
+    }
+
+    // Internal (DP-156): a team's build server fallback, for deploy-core-worker's deployment Workflow
+    // (ApplicationDeploymentJob::selectBuildServer()). Service-binding only.
+    if (url.pathname === TEAM_BUILD_SETTINGS_PATH) {
+      return handleTeamBuildSettings(request, env, requestId);
     }
 
     // Internal billing-parent resolution (MO4): billing-worker resolves a child
