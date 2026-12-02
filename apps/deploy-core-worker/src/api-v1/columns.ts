@@ -60,6 +60,11 @@ export const COOLIFY_COLUMNS = {
   standalone_dockers: [
     "id", "name", "uuid", "network", "server_id", "created_at", "updated_at",
   ],
+  // DP-231: a Swarm destination loaded as an application's or a service's destination (create_swarm_dockers_table, then
+  // add_fields_to_swarm_dockers' network).
+  swarm_dockers: [
+    "id", "name", "uuid", "server_id", "created_at", "updated_at", "network",
+  ],
   application_settings: [
     "id", "is_static", "is_git_submodules_enabled", "is_git_lfs_enabled", "is_auto_deploy_enabled",
     "is_force_https_enabled", "is_debug_enabled", "is_preview_deployments_enabled", "application_id", "created_at",

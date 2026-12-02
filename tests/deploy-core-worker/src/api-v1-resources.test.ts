@@ -93,9 +93,11 @@ describe("the goldens of DP-71", () => {
 
   it("give Coolify's column order, which the worker's COOLIFY_COLUMNS holds", () => {
     // DP-112's SQLite order is held by the "sqlite: resources" goldens (its rows unsorted): the committed `columns` stay as they are.
-    const { standalone_sqlites: sqlite, ...rest } = COOLIFY_COLUMNS;
+    // DP-231: swarm_dockers is no golden's (no fixture server is a Swarm one); its order is Coolify's migrations'.
+    const { standalone_sqlites: sqlite, swarm_dockers: swarm, ...rest } = COOLIFY_COLUMNS;
     expect(rest).toEqual(GOLDENS.columns);
     expect(sqlite[0]).toBe("id");
+    expect(swarm).toEqual(["id", "name", "uuid", "server_id", "created_at", "updated_at", "network"]);
   });
 });
 
@@ -139,6 +141,43 @@ describe("what Freeploy cannot do yet, and authorization (DP-71)", () => {
       body: '{"message":"Stopping the application and removing its containers, volumes, networks and configuration files from the server needs the SSH executor, which is not available yet."}',
       left: 1,
     });
+  });
+
+  it("DP-231: loads a Swarm destination (the morphTo's SwarmDocker) with its server, as it loads a standalone one", async () => {
+    const out = await fixture.inCase(async (db) => {
+      const before = JSON.parse(await (await send(caseNamed("applications: show"), db)).text()) as { destination: Record<string, unknown> & { server: unknown }; server_status: boolean };
+      await withOrg(db, ORG_UUID[T1]!, async (tx) => {
+        await tx.execute(
+          "INSERT INTO deploy.swarm_dockers (id, name, uuid, server_id, network, created_at, updated_at, org_id) VALUES (900, 'swarm', 'swarmdestination00000001', 1, 'coolify-overlay', '2026-01-01 00:00:00', '2026-01-01 00:00:00', $1)",
+          [ORG_UUID[T1]],
+        );
+        await tx.execute("UPDATE deploy.applications SET destination_type = 'App\\Models\\SwarmDocker', destination_id = 900 WHERE uuid = 'a1parityimageapp00000001'");
+      });
+      const after = JSON.parse(await (await send(caseNamed("applications: show"), db)).text()) as typeof before;
+      return { before, after };
+    });
+    expect(Object.keys(out.after.destination)).toEqual(["id", "name", "uuid", "server_id", "created_at", "updated_at", "network", "server"]);
+    expect(out.after.destination).toMatchObject({ id: 900, name: "swarm", uuid: "swarmdestination00000001", server_id: 1, network: "coolify-overlay" });
+    expect(out.after.destination.server).toEqual(out.before.destination.server);
+    expect(out.after.server_status).toBe(out.before.server_status);
+  });
+
+  it("DP-231: a service's Swarm destination is loaded for a token that may read secrets", async () => {
+    const out = await fixture.inCase(async (db) => {
+      await withOrg(db, ORG_UUID[T1]!, async (tx) => {
+        await tx.execute(
+          "INSERT INTO deploy.swarm_dockers (id, name, uuid, server_id, network, created_at, updated_at, org_id) VALUES (901, 'swarm', 'swarmdestination00000002', 1, 'coolify-overlay', '2026-01-01 00:00:00', '2026-01-01 00:00:00', $1)",
+          [ORG_UUID[T1]],
+        );
+        await tx.execute("UPDATE deploy.services SET destination_type = 'App\\Models\\SwarmDocker', destination_id = 901 WHERE uuid = 'f1parityservice000000001'");
+      });
+      const res = await send(caseNamed("services: show, read:sensitive"), db);
+      return { status: res.status, body: JSON.parse(await res.text()) as { destination: (Record<string, unknown> & { server: { uuid?: unknown } | null }) | null } };
+    });
+    expect(out.status).toBe(200);
+    expect(Object.keys(out.body.destination ?? {})).toEqual(["id", "name", "uuid", "server_id", "created_at", "updated_at", "network", "server"]);
+    expect(out.body.destination).toMatchObject({ id: 901, uuid: "swarmdestination00000002", network: "coolify-overlay" });
+    expect(out.body.destination?.server?.uuid).toEqual(expect.any(String));
   });
 
   it("answers the exception handler's 403 (DP-93) when policy-worker denies the token's user, after the 404 of an unknown application", async () => {

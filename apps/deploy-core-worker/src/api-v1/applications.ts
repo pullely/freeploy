@@ -119,14 +119,17 @@ export function nestedServer(c: ApiV1Context, server: ApiRow, settings: ApiRow |
 
 interface Loaded {
   destination: ApiRow | null;
+  /** DP-231: the destination's table — a StandaloneDocker's or a SwarmDocker's (the morph's destination_type). */
+  destinationTable: "standalone_dockers" | "swarm_dockers";
   server: ApiRow | null;
   serverSettings: ApiRow | undefined;
   additional: Array<{ pivot: ApiRow; server: ApiRow; settings: ApiRow | undefined }>;
 }
 
 async function loadRelations(rows: Rows, row: ApiRow): Promise<Loaded> {
-  // A Swarm destination (Freeploy creates none: Swarm is deprecated) is not loaded.
-  const destination = rowValue(row, "destination_type") === SWARM_DOCKER ? null : ((await rows("standalone_dockers", "t.id = $1", [rowValue(row, "destination_id")]))[0] ?? null);
+  // DP-231: $application->destination, a morphTo: a StandaloneDocker or a SwarmDocker.
+  const destinationTable = rowValue(row, "destination_type") === SWARM_DOCKER ? "swarm_dockers" : "standalone_dockers";
+  const destination = (await rows(destinationTable, "t.id = $1", [rowValue(row, "destination_id")]))[0] ?? null;
   const server = destination ? ((await rows("servers", "t.deleted_at IS NULL AND t.id = $1", [rowValue(destination, "server_id")]))[0] ?? null) : null;
   const serverSettings = server ? (await rows("server_settings", "t.server_id = ANY($1)", [[rowValue(server, "id")]]))[0] : undefined;
   const pivots = await rows("additional_destinations", "t.application_id = $1", [rowValue(row, "id")]);
@@ -135,7 +138,7 @@ async function loadRelations(rows: Rows, row: ApiRow): Promise<Loaded> {
     const s = (await rows("servers", "t.deleted_at IS NULL AND t.id = $1", [rowValue(pivot, "server_id")]))[0];
     if (s) additional.push({ pivot, server: s, settings: (await rows("server_settings", "t.server_id = ANY($1)", [[rowValue(s, "id")]]))[0] });
   }
-  return { destination, server, serverSettings, additional };
+  return { destination, destinationTable, server, serverSettings, additional };
 }
 
 export const functional = (server: ApiRow | null, settings: ApiRow | undefined): boolean =>
@@ -148,7 +151,7 @@ function loadedRelations(c: ApiV1Context, row: ApiRow, l: Loaded): { additionalS
     put(s, "pivot", obj({ application_id: rowValue(row, "id") as PhpValue, server_id: rowValue(server, "id") as PhpValue, standalone_docker_id: rowValue(pivot, "standalone_docker_id") as PhpValue, status: rowValue(pivot, "status") as PhpValue }));
     return s;
   });
-  const destination = l.destination ? toModel(inCoolifyOrder(l.destination, "standalone_dockers"), DESTINATION, { extra: [["server", l.server ? nestedServer(c, l.server, l.serverSettings) : null]] }) : null;
+  const destination = l.destination ? toModel(inCoolifyOrder(l.destination, l.destinationTable), DESTINATION, { extra: [["server", l.server ? nestedServer(c, l.server, l.serverSettings) : null]] }) : null;
   const serverStatus = functional(l.server, l.serverSettings) && l.additional.every((a) => functional(a.server, a.settings));
   return { additionalServers, destination, serverStatus };
 }

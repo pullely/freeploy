@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-231
+  title: "Swarm leftovers: the Swarm destination in /api/v1's application and service JSON"
+spec:
+  goal: >-
+    /api/v1 loaded no Swarm destination (DP-182, DP-183). An application's JSON and a service's JSON for a token that may
+    read secrets now load the morphTo's SwarmDocker as Coolify 91b7e3e serializes it (its column order, its server and
+    settings, server_status from it). The build server for a Swarm server stays refused: Coolify's job has no working
+    path for it.
+  affects:
+    - apps/deploy-core-worker/src/api-v1/applications.ts
+    - apps/deploy-core-worker/src/api-v1/services.ts
+    - apps/deploy-core-worker/src/api-v1/columns.ts
+    - tests/deploy-core-worker/src/api-v1-resources.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "an application's and a service's Swarm destination are in their JSON with Coolify's column order and their server (api-v1-resources.test.ts); every API golden still replays"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, GET /api/v1/applications/{uuid} of an application on a Swarm destination shows that destination"
+  gates: []
