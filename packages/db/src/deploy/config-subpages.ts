@@ -103,6 +103,16 @@ export async function listApplicationMaintenanceServers(tx: SqlExecutor, applica
   return servers;
 }
 
+/**
+ * DP-226: $resource->is_maintenance_enabled of an application or a service by id — also of one that is being deleted
+ * (soft-deleted), as DeleteResourceJob reads it before deleteLocalResource(). Null when there is no such row.
+ */
+export async function resourceMaintenanceEnabled(tx: SqlExecutor, kind: "application" | "service", id: Id): Promise<boolean | null> {
+  const table = kind === "application" ? "deploy.applications" : "deploy.services";
+  const r = await tx.execute<{ is_maintenance_enabled: boolean | null }>(`SELECT is_maintenance_enabled FROM ${table} WHERE id = $1`, [id]);
+  return r.rows[0] ? r.rows[0].is_maintenance_enabled === true : null;
+}
+
 /** The service by uuid. */
 export async function findServiceSubpage(tx: SqlExecutor, uuid: string): Promise<DeployServiceSubpageRow | null> {
   const r = await tx.execute<DeployServiceSubpageRow>("SELECT id, uuid, is_maintenance_enabled, maintenance_page FROM deploy.services WHERE uuid = $1 AND deleted_at IS NULL", [uuid]);

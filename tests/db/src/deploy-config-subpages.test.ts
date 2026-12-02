@@ -17,6 +17,7 @@ import {
   listServiceMaintenanceServers,
   updateApplicationSwarm,
   updateResourceMaintenance,
+  resourceMaintenanceEnabled,
   listServiceApplicationDnsStatuses,
   updateServiceApplicationDnsStatuses,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
@@ -126,6 +127,23 @@ describe("an application's Swarm and Maintenance Mode rows", () => {
       expect(await updateResourceMaintenance(tx, "application", ids.app!, { maintenance_page: null })).toBe(false);
     });
     expect((await withOrg(ex, A, (tx) => findApplicationSubpage(tx, String(ids.appUuid))))).toMatchObject({ swarm_replicas: 3, maintenance_page: "<p>soon</p>" });
+  });
+});
+
+describe("DP-226: whether a resource is in maintenance mode, by id", () => {
+  it("reads an application's and a service's flag, also of a soft-deleted one; another org's is not there", async () => {
+    await withOrg(ex, A, async (tx) => {
+      await updateResourceMaintenance(tx, "application", ids.app!, { is_maintenance_enabled: true });
+      expect(await resourceMaintenanceEnabled(tx, "application", ids.app!)).toBe(true);
+      await updateResourceMaintenance(tx, "service", ids.service!, { is_maintenance_enabled: false });
+      expect(await resourceMaintenanceEnabled(tx, "service", ids.service!)).toBe(false);
+      expect(await resourceMaintenanceEnabled(tx, "application", 999999)).toBeNull();
+    });
+    // DeleteResourceJob reads it once the row is soft-deleted.
+    await admin("UPDATE deploy.applications SET deleted_at = now() WHERE id = $1", [ids.app]);
+    expect(await withOrg(ex, A, (tx) => resourceMaintenanceEnabled(tx, "application", ids.app!))).toBe(true);
+    await admin("UPDATE deploy.applications SET deleted_at = NULL WHERE id = $1", [ids.app]);
+    expect(await withOrg(ex, B, (tx) => resourceMaintenanceEnabled(tx, "application", ids.app!))).toBeNull();
   });
 });
 

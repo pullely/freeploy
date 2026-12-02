@@ -34,6 +34,7 @@ import {
 import type { ServerProxyParams } from "@deploy-core-worker/servers/proxy-sql";
 import { runTraefikCheckJob } from "@deploy-core-worker/servers/traefik-check-job";
 import { handleConfigSubpages } from "@deploy-core-worker/handlers/config-subpages";
+import { maintenanceServersIfEnabled, syncAfterDelete, syncMaintenancePageIfEnabled } from "@deploy-core-worker/servers/maintenance-sync";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -665,6 +666,68 @@ describe("DP-209: the API's redirect and the maintenance page over SSH", () => {
       const flat = batches.map((b) => b.join("\n"));
       expect(flat).toContain(MAINTENANCE_CLEANUP);
       expect(flat.some((b) => b.includes("/data/coolify/proxy//dynamic/coolify-maintenance.yaml"))).toBe(true);
+    });
+  });
+});
+
+describe("DP-226: syncMaintenancePage() after a deployment, a service start and a resource's deletion", () => {
+  const appId = async (db: TransactionalSqlExecutor) => (await rows(db, `SELECT id FROM deploy.applications WHERE uuid = '${APP_UUID}'`))[0]!.id as string | number;
+
+  it("an application in maintenance mode gets its routes on its functional server; one that is not, nothing", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      await set(db, `UPDATE deploy.applications SET fqdn = 'https://app.example.com' WHERE uuid = '${APP_UUID}'`);
+      const id = await appId(db);
+      const batches: string[][] = [];
+      const fetcherOf = () => fakeExecutor(fakeServer(), batches);
+      expect(await withOrg(db, ORG, (tx) => syncMaintenancePageIfEnabled(tx, ORG, TEST_KEK, fetcherOf, "application", id))).toBeNull();
+      expect(batches).toEqual([]);
+      await set(db, `UPDATE deploy.applications SET is_maintenance_enabled = true WHERE uuid = '${APP_UUID}'`);
+      expect(await withOrg(db, ORG, (tx) => syncMaintenancePageIfEnabled(tx, ORG, TEST_KEK, fetcherOf, "application", id))).toBeNull();
+      const flat = batches.map((b) => b.join("\n"));
+      expect(flat).toContain(MAINTENANCE_CLEANUP);
+      expect(flat.some((b) => b.includes(`/data/coolify/proxy/error-pages/maintenance-${APP_UUID}.html`))).toBe(true);
+      expect(flat.some((b) => b.includes("/data/coolify/proxy//dynamic/coolify-maintenance.yaml"))).toBe(true);
+      // A server that is not functional is skipped, as Coolify's loop skips it.
+      batches.length = 0;
+      await set(db, "UPDATE deploy.server_settings SET is_reachable = false WHERE server_id = 1");
+      expect(await withOrg(db, ORG, (tx) => syncMaintenancePageIfEnabled(tx, ORG, TEST_KEK, fetcherOf, "application", id))).toBeNull();
+      expect(batches).toEqual([]);
+    });
+  });
+
+  it("a failure is answered, not thrown (Coolify only logs it)", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      await set(db, `UPDATE deploy.applications SET is_maintenance_enabled = true, fqdn = 'https://app.example.com' WHERE uuid = '${APP_UUID}'`);
+      const id = await appId(db);
+      const failing: ExecutorFetch = async () => new Response(JSON.stringify({ t: "error", code: 255, message: "ssh: connect to host 10.0.0.5 port 22: Connection refused" }) + "\n");
+      const answer = await withOrg(db, ORG, (tx) => syncMaintenancePageIfEnabled(tx, ORG, TEST_KEK, () => failing, "application", id));
+      expect(typeof answer).toBe("string");
+    });
+  });
+
+  it("a deleted application's route goes: the servers are read before the rows go, the routes synced after", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      await set(db, `UPDATE deploy.applications SET is_maintenance_enabled = true, fqdn = 'https://app.example.com' WHERE uuid = '${APP_UUID}'`);
+      const id = await appId(db);
+      const servers = await withOrg(db, ORG, (tx) => maintenanceServersIfEnabled(tx, "application", id));
+      expect(servers?.map((s) => String(s.id))).toEqual(["1"]);
+      // Soft-deleted while DeleteResourceJob runs: still read, as the job holds the model it was given.
+      await set(db, `UPDATE deploy.applications SET deleted_at = now() WHERE uuid = '${APP_UUID}'`);
+      expect((await withOrg(db, ORG, (tx) => maintenanceServersIfEnabled(tx, "application", id)))?.length).toBe(1);
+      const batches: string[][] = [];
+      const deps = { db: () => Object.assign(Object.create(db) as TransactionalSqlExecutor, { dispose: async () => undefined }), secret: TEST_KEK, executorFetch: () => fakeExecutor(fakeServer(), batches) };
+      await syncAfterDelete(deps, ORG, servers);
+      const flat = batches.map((b) => b.join("\n"));
+      // No page is kept any more, and the Traefik routers' file goes.
+      expect(flat).toContain("mkdir -p /data/coolify/proxy/error-pages\nfind /data/coolify/proxy/error-pages -maxdepth 1 -name 'maintenance-*.html' -delete");
+      expect(flat).toContain("rm -f /data/coolify/proxy//dynamic/coolify-maintenance.yaml");
+      // Nothing to do without servers.
+      batches.length = 0;
+      await syncAfterDelete(deps, ORG, null);
+      expect(batches).toEqual([]);
     });
   });
 });

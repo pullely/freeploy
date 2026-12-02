@@ -558,7 +558,7 @@ export type DeploymentEffect =
   | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string; deployment?: { commit: string | null; commit_message: string | null } | null }
   /** GetContainersStatus, CleanupHelperContainersJob (after `delayMinutes`), RemoveContainerJob (a container, after `delayMinutes`). */
   /** DP-154: FileStorageChanged — a broadcast (queued as a job) after a content file replaced an empty directory. */
-  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob" | "FileStorageChanged" | "ServerStorageSaveJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
+  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob" | "FileStorageChanged" | "ServerStorageSaveJob" | "SyncMaintenancePage"; serverId: string | number | null; container?: string; delayMinutes?: number }
   /** DP-143: ApplicationPullRequestUpdateJob — the pull request comment of a GitHub source's preview, at this status. */
   | { type: "job"; job: "ApplicationPullRequestUpdateJob"; serverId: string | number | null; status: "in_progress" | "finished" | "error"; deploymentUuid: string; pullRequestId: number }
   | { type: "event"; event: "ServiceStatusChanged" | "ApplicationConfigurationChanged" };
@@ -4581,6 +4581,8 @@ class Job {
     } catch {
       // A post-deployment command never fails the deployment.
     }
+    // DP-226: syncMaintenancePage() — domains can change with a deployment, so the maintenance routes follow them.
+    if (this.pr === 0 && this.app.is_maintenance_enabled === true) await Promise.resolve(this.deps.effect({ type: "job", job: "SyncMaintenancePage", serverId: this.app.server_id })).catch(() => undefined);
     // DP-219: imageScan()->dispatchScanAfterStart(), then refreshSecurity(): neither fails the deployment.
     await this.imageScan?.dispatchScanAfterStart();
     await this.imageScan?.refreshSecurity();
