@@ -14,7 +14,9 @@
 //                                           server's Workflow where SSH_SESSION and it are bound; else 501
 //   GET   /log-drains                       LogDrains (keys and Fluent Bit config only for writers)
 //   PATCH /log-drains                       LogDrains::submit, or instantSave (the Status listboxes): the fields
-//                                           saved, the enabled flags rolled back, 501 (starting/stopping needs SSH)
+//                                           saved; stopping the drain (and enabling CloudWatch) runs over SSH
+//                                           (DP-151); starting a Fluent Bit drain, or anything without
+//                                           SSH_SESSION: the enabled flags rolled back, 501
 //   GET   /swarm                            Swarm
 //   PATCH /swarm                            Swarm::instantSave
 //   GET   /sentinel                         Sentinel/Show + Sentinel (viewSentinel: writers only)
@@ -28,6 +30,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
+import { serverRemoteOf } from "../servers/remote.js";
 import {
   logDrainFlags,
   regenerateSentinelToken,
@@ -76,7 +79,7 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 export const runServerSettingsInOrg: ServerSettingsRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY) }));
+    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), remote: serverRemoteOf(tx, orgId, env) }));
   } finally {
     await db.dispose();
   }

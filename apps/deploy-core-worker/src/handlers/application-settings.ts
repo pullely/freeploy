@@ -23,7 +23,8 @@
 //   PATCH /advanced          Advanced::submit (the GPU form), or instantSave with { instantSave: true }, or one of the
 //                            fields that save themselves, named by `save`: customName, customNamePrefix,
 //                            certificateResolver, stopGracePeriod, rollingUpdateDrainSeconds, maxRestartCount; and
-//                            refreshGpus — needs SSH, not available yet (501)
+//                            refreshGpus — gatherServerMetadata over SSH on each functional server (DP-151; 501
+//                            without SSH_SESSION)
 //   GET   /healthcheck       HealthChecks (the command and the response text only for writers)
 //   PATCH /healthcheck       HealthChecks::submit / instantSave, or toggleHealthcheck with { toggle: true }
 //   GET   /resource-limits   ResourceLimits
@@ -65,10 +66,27 @@ import {
   toggleHealthCheck,
   type ApplicationSettingsContext,
   type ApplicationSettingsStore,
+  type MaintenanceServer,
 } from "../applications/settings.js";
+import { serverSshOf } from "../servers/connection-sql.js";
+import { isFunctional } from "../servers/service.js";
 import { addDomain, checkDomainsDns, generateDomain, regenerateHostname, removeDomain, setRedirect, setRedirectSwitch, showDomains, updateDomain } from "../applications/domains-page.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
+
+/** $application->additional_servers with Server::isFunctional()'s columns (DP-151, refreshGpus). */
+async function additionalServers(tx: SqlExecutor, applicationId: string | number): Promise<MaintenanceServer[]> {
+  const r = await tx.execute<{ id: string | number; name: string; ip: string; is_reachable: boolean | null; is_usable: boolean | null; force_disabled: boolean | null }>(
+    `SELECT s.id, s.name, s.ip, ss.is_reachable, ss.is_usable, ss.force_disabled
+       FROM deploy.additional_destinations ad
+       JOIN deploy.servers s ON s.id = ad.server_id AND s.deleted_at IS NULL
+       LEFT JOIN deploy.server_settings ss ON ss.server_id = s.id
+      WHERE ad.application_id = $1
+      ORDER BY ad.id`,
+    [applicationId],
+  );
+  return r.rows.map((s) => ({ id: s.id, name: s.name, functional: isFunctional({ ip: s.ip, is_reachable: s.is_reachable === true, is_usable: s.is_usable === true, force_disabled: s.force_disabled === true }) }));
+}
 
 export const APPLICATION_SETTINGS_SECTIONS = ["domains", "advanced", "healthcheck", "resource-limits"] as const;
 export type ApplicationSettingsSection = (typeof APPLICATION_SETTINGS_SECTIONS)[number];
@@ -92,7 +110,7 @@ function sqlStore(tx: SqlExecutor): ApplicationSettingsStore {
 export const runApplicationSettingsInOrg: ApplicationSettingsRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx) }));
+    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx), serverSsh: serverSshOf(tx, orgId, env) ?? null, additionalServers: (id) => additionalServers(tx, id) }));
   } finally {
     await db.dispose();
   }
