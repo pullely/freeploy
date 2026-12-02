@@ -96,6 +96,11 @@ class Store implements SourceStore {
   async applications() {
     return this.using;
   }
+  /** DP-232: servers use the App for GitHub Actions runners. */
+  liveRunners = false;
+  async hasLiveRunners() {
+    return this.liveRunners;
+  }
 }
 
 /** A GitHub that checks the App's JWT and answers what the test scripts. */
@@ -267,6 +272,13 @@ describe("a GitHub App's page", () => {
     expect((await t.call("DELETE", `github/${uuid}`)).body.error!.message).toBe("This source is being used by an application. Please delete all applications first.");
     expect(t.store.apps).toHaveLength(1);
     t.store.using = [];
+    // DP-232: GithubApp's deleting hook, while servers use the App for runners.
+    t.store.liveRunners = true;
+    expect((await t.call("DELETE", `github/${uuid}`)).body.error!.message).toBe(
+      "You cannot delete this GitHub App because servers use it for GitHub Actions runners. Disable the runners on these servers and wait for running jobs to finish first.",
+    );
+    expect([t.store.apps.length, t.store.keys.length]).toEqual([1, 1]);
+    t.store.liveRunners = false;
     expect((await t.call("DELETE", `github/${uuid}`)).body.data).toEqual({ deleted: true, redirect: "/sources" });
     expect(t.store.apps).toEqual([]);
     expect(t.store.keys).toEqual([]);
