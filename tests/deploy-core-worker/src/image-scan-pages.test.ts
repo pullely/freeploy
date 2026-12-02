@@ -44,9 +44,11 @@ function fetcher(handler: (req: Request) => Promise<Response> | Response): Fetch
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the pages' answers are read deep, as the console reads them.
 type Body = { data?: Record<string, any>; error?: { code: string; message: string; details?: { fields?: Record<string, string[]> } } };
 
-function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}) {
+function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}, bindings?: { started: string[] }) {
   let ran = 0;
   const env: Env = {
+    // DP-217: the deployment Workflow's bindings, for a rebuild that is queued.
+    ...(bindings ? { SSH_SESSION: {} as NonNullable<Env["SSH_SESSION"]>, DEPLOYMENT_WORKFLOW: {} as NonNullable<Env["DEPLOYMENT_WORKFLOW"]> } : {}),
     ENVIRONMENT: "test",
     DEPLOY_ENCRYPTION_KEY: TEST_KEK,
     DEPLOY_CONSOLE_URL: "https://console.example",
@@ -60,7 +62,12 @@ function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: b
   };
   const runner: ImageScanPagesRunner = (_env, orgId, fn) => ((ran += 1), withOrg(db, orgId, fn));
   let n = 0;
-  const deps = { runner, now: () => NOW, uuid: () => `w9parityignorenew${String((n += 1)).padStart(6, "0")}` };
+  const deps = {
+    runner,
+    now: () => NOW,
+    uuid: () => `w9parityignorenew${String((n += 1)).padStart(6, "0")}`,
+    startDeployment: async (d: { deployment_uuid: string }) => (bindings?.started.push(d.deployment_uuid), null),
+  };
   const call = async (kind: ImageScanResourceKind, uuid: string, rest: string[] = [], method = "GET", body?: unknown, search = "", org = ORG1) => {
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
@@ -249,6 +256,20 @@ describe("a resource's Security page", () => {
       await seed(db, "vulnerabilities: application, a Dockerfile build");
       const r = await client(db).call("application", GIT_APP, [], "PATCH", { action: "rebuild" });
       expect([r.status, r.body.error!.message]).toEqual([501, "Rebuilding the app needs the SSH executor, which is not available yet."]);
+    });
+  });
+
+  it("rebuilds the running commit with force_rebuild and starts the deployment after the commit (DP-217)", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      await db.execute("RESET ROLE");
+      await db.execute("SELECT setval(pg_get_serial_sequence('deploy.application_deployment_queues', 'id'), (SELECT max(id) FROM deploy.application_deployment_queues))");
+      const bindings = { started: [] as string[] };
+      const r = await client(db, {}, bindings).call("application", APP, [], "PATCH", { action: "rebuild" });
+      expect(toastsOf(r)).toEqual([{ type: "success", message: "Rebuild started." }]);
+      const rows = await withOrg(db, ORG1, async (tx) => (await tx.execute("SELECT deployment_uuid, force_rebuild, status FROM deploy.application_deployment_queues ORDER BY id DESC LIMIT 1")).rows);
+      expect(rows[0]).toMatchObject({ force_rebuild: true });
+      expect(bindings.started).toEqual(rows[0]!.status === "queued" ? [] : [rows[0]!.deployment_uuid]);
     });
   });
 

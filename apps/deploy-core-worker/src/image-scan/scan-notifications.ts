@@ -19,13 +19,15 @@ import { isFresh, needsCandidates } from "./refresh-candidates.js";
 import { currentFor, findings } from "./resource-scans.js";
 import { exploitSignal, EXPLOITED, isRelevant } from "./rules.js";
 import { baseImage, betterBase, blockedReason, forScan as actionsForScan, type SecurityAction } from "./security-actions.js";
-import { relevanceRulesFor, versionsChecked } from "./security-status.js";
+import { relevanceRulesFor, topWhy, versionsChecked, whyFor } from "./security-status.js";
 import { vulnerabilitiesUrl } from "./fleet-page.js";
 
 /** Candidates kept per resource; the oldest go first. */
 export const MAX_NOTIFIED_CANDIDATES = 200;
 /** How long after its scan an exploited problem without a fix waits for the version check before it is alerted. */
 export const HOLD_MINUTES = 60;
+/** DP-218: how long after its row was created a scan's version check counts as pending for the digest. */
+export const PENDING_HOURS = 24;
 /** A baseline that a rescan (not a deploy) continues ends this long after it started. */
 export const BASELINE_RESCAN_HOURS = 2;
 /** Actions that only the version or base check finds. */
@@ -63,6 +65,8 @@ interface Current {
   candidates: Map<string, Set<string>>;
   present: Set<string>;
   candidatesChecked: boolean;
+  /** DP-218: a current scan waits for its version check (versionCheckPending()). */
+  pending: boolean;
 }
 
 const mbLower = (s: string): string => s.toLowerCase();
@@ -114,11 +118,12 @@ export function betterCandidates(scan: ImageScanRow, owner: ScanOwner, data: Sca
 function current(owner: ScanOwner, data: ScanData, only: ImageScanRow[] | null, released: number | null): Current {
   const scans = only ?? currentFor(owner, data);
   const rules = relevanceRulesFor(owner, data);
-  const out: Current = { scans, signal: [], fixable: [], candidates: new Map(), present: new Set(), candidatesChecked: true };
+  const out: Current = { scans, signal: [], fixable: [], candidates: new Map(), present: new Set(), candidatesChecked: true, pending: false };
   const holdFrom = data.now.getTime() - HOLD_MINUTES * 60_000;
   for (const scan of scans) {
     data.owners.set(scan.id, owner);
     const byFinding = actionsForScan(scan, rules, data).byFinding;
+    out.pending = out.pending || versionCheckPending(scan, owner, data);
     let check: { outstanding: boolean; incomplete: boolean } | null = null;
     for (const finding of findings(scan)) {
       for (const id of [finding.id, ...finding.aliases]) out.present.add(mbLower(id));
@@ -249,6 +254,11 @@ export function exploitedProblemFound(owner: ScanOwner, problems: readonly Signa
       exploited: problems.some((p) => exploitSignal(p.finding) === EXPLOITED),
       action,
       checkIncomplete: action === null && problems.some((p) => p.incomplete),
+      // DP-218: the email's rows (VulnerabilityDigest::MAIL_ID_LIMIT).
+      why: topWhy(
+        problems.map((p) => whyFor(p.finding, exploitSignal(p.finding))),
+        10,
+      ),
     },
   };
 }
@@ -266,4 +276,135 @@ function mainAction(problems: readonly SignalEntry[]): string | null {
   if (tally.size === 0) return null;
   const [sentence] = [...tally].sort(([, x], [, y]) => y.count - x.count || x.order - y.order || x.first - y.first)[0]!;
   return NotificationText.plain(sentence);
+}
+
+// ── the digest (DP-218) ─────────────────────────────────────────────────────
+
+/** versionCheckPending(): the version check is needed and stored no result since the row was created, less than PENDING_HOURS ago. */
+export function versionCheckPending(scan: ImageScanRow, owner: ScanOwner, data: ScanData): boolean {
+  const created = scan.createdAt ?? scan.scannedAt;
+  return created !== null && created.getTime() > data.now.getTime() - PENDING_HOURS * 3_600_000 && typeof dataGet(scan.candidates, "checked_at") !== "string" && needsCandidates(scan, owner, data);
+}
+
+/** An image_scan_notification_states row as the digest reads it. */
+export interface DigestState {
+  notifiedIds: string[];
+  digestIds: string[];
+  notifiedCandidates: string[];
+  isBaseline: boolean;
+  checkReported: boolean;
+  heldDigests: number;
+}
+
+/** What a digest records for one owner after it ran (applyDigest()); checkReported and heldDigests null keep the stored value. */
+export interface DigestMark {
+  baseline: boolean;
+  ownerType: string;
+  ownerId: number;
+  readIds: string[];
+  readDigestIds: string[];
+  readCandidates: string[];
+  addIds: string[];
+  addDigestIds: string[];
+  addCandidates: string[];
+  present: string[];
+  offered: string[];
+  pruneIds: boolean;
+  pruneCandidates: boolean;
+  checkReported: boolean | null;
+  heldDigests: number | null;
+}
+
+export interface DigestPlan {
+  baseline: boolean;
+  newFixable: Finding[];
+  newSignalFixable: Finding[];
+  newCandidates: string[];
+  newSignalCandidates: string[];
+  pending: boolean;
+  checkReported: boolean;
+  heldDigests: number;
+  mark: DigestMark;
+}
+
+/**
+ * digestPlan(): what a digest sees for one owner — the fixable findings and better images no digest named yet (none for a
+ * baseline), the ones with an exploit signal, whether a check is pending — and what it records after sending.
+ * `deploying`: a deployment of the application is queued or running; `uncheckedComposeImages`: its unchecked images.
+ */
+export function digestPlan(owner: ScanOwner, data: ScanData, state: DigestState | null, facts: { deploying: boolean; uncheckedComposeImages: number }): DigestPlan | null {
+  const cur = current(owner, data, null, null);
+  if (!ownerHasTeam(owner) || cur.scans.length === 0) return null;
+  const baseline = state === null || state.isBaseline;
+  const reported = idSet(state?.digestIds ?? []);
+  const named = new Set(state?.notifiedCandidates ?? []);
+  const newFixable = baseline ? [] : cur.fixable.filter((f) => !isIn(f, reported));
+  const newCandidates = baseline ? [] : [...cur.candidates.keys()].filter((key) => !named.has(key));
+  const signalIds = new Set<string>();
+  for (const entry of cur.signal) for (const id of [entry.finding.id, ...entry.finding.aliases]) signalIds.add(mbLower(id));
+  const newSignalFixable = newFixable.filter((f) => isIn(f, signalIds));
+  const newSignalCandidates = newCandidates.filter((key) => [...(cur.candidates.get(key) ?? [])].some((id) => signalIds.has(id)));
+  // While an image of a Compose app has no result (a failed scan), its findings are not "gone".
+  const prunable = !facts.deploying && facts.uncheckedComposeImages === 0;
+  return {
+    baseline,
+    newFixable,
+    newSignalFixable,
+    newCandidates,
+    newSignalCandidates,
+    pending: cur.pending,
+    checkReported: state?.checkReported ?? false,
+    heldDigests: state?.heldDigests ?? 0,
+    mark: {
+      baseline,
+      ownerType: owner.morphClass,
+      ownerId: owner.id,
+      readIds: [...(state?.notifiedIds ?? [])],
+      readDigestIds: [...(state?.digestIds ?? [])],
+      readCandidates: [...(state?.notifiedCandidates ?? [])],
+      // A fix of an exploited problem that the digest names is not alerted again when its wait ends.
+      addIds: ids(baseline ? cur.signal.map((e) => e.finding) : newSignalFixable),
+      addDigestIds: ids(baseline ? cur.fixable : newFixable),
+      addCandidates: baseline ? [...cur.candidates.keys()] : newCandidates,
+      present: [...cur.present],
+      offered: [...cur.candidates.keys()],
+      pruneIds: prunable,
+      pruneCandidates: prunable && cur.candidatesChecked,
+      checkReported: null,
+      heldDigests: null,
+    },
+  };
+}
+
+/** applyDigest()'s write under the row lock: a new row (not a baseline), or the merged columns of the locked one. */
+export type DigestWrite =
+  | { kind: "create"; notifiedIds: string[]; digestIds: string[]; notifiedCandidates: string[]; checkReported: boolean; heldDigests: number }
+  | { kind: "update"; notifiedIds: string[]; digestIds: string[]; notifiedCandidates: string[]; checkReported: boolean; heldDigests: number };
+
+/**
+ * applyDigest(): what a digest covered, recorded on the locked row, ending a baseline. IDs and candidates the row had when
+ * the digest read it and that no current scan has any more are removed; ones added meanwhile stay.
+ */
+export function applyDigestWrite(input: DigestMark, state: DigestState | null): DigestWrite {
+  if (state === null) {
+    return { kind: "create", notifiedIds: input.addIds, digestIds: input.addDigestIds, notifiedCandidates: capCandidates(input.addCandidates), checkReported: input.checkReported ?? false, heldDigests: input.heldDigests ?? 0 };
+  }
+  // The plan recorded a baseline without reporting it; when the baseline ended meanwhile, those are not added.
+  const mark = input.baseline && !state.isBaseline ? { ...input, addIds: [], addDigestIds: [], addCandidates: [] } : input;
+  const present = new Set(mark.present);
+  const prune = (stored: readonly string[], add: readonly string[], read: readonly string[]): string[] => {
+    const readSet = new Set(read.map((id) => mbLower(str(id))));
+    return merge(stored, add).filter((id) => !mark.pruneIds || !readSet.has(mbLower(id)) || present.has(mbLower(id)));
+  };
+  const offered = new Set(mark.offered);
+  const readCandidates = new Set(mark.readCandidates);
+  const candidates = [...state.notifiedCandidates, ...mark.addCandidates].filter((key) => !mark.pruneCandidates || !readCandidates.has(key) || offered.has(key));
+  return {
+    kind: "update",
+    notifiedIds: prune(state.notifiedIds, mark.addIds, mark.readIds),
+    digestIds: prune(state.digestIds, mark.addDigestIds, mark.readDigestIds),
+    notifiedCandidates: capCandidates(candidates),
+    checkReported: mark.checkReported ?? state.checkReported,
+    heldDigests: mark.heldDigests ?? state.heldDigests,
+  };
 }

@@ -17,9 +17,11 @@
 //   PATCH …/vulnerabilities  { action, … }                                  the page's actions:
 //            scanNow                DP-181: Coolify's checks and rate limit, then ScanResourceImagesJob as an "image-scan"
 //                                   instance of the server's Workflow (501 without SSH_SESSION and SERVER_INSTALL_WORKFLOW)
-//            updateImage { candidateRef, ownerUuid }, updateImages { actionKey }, rebuild
-//                                   Coolify's checks, then 501: they pull, update or rebuild on the server, which is not
-//                                   ported yet; nothing is stored
+//            updateImage { candidateRef, ownerUuid }, updateImages { actionKey }
+//                                   Coolify's checks, then 501: UpdateResourceImage is not ported yet; nothing is stored
+//            rebuild                DP-217: Coolify's checks, then queue_application_deployment() of the running commit
+//                                   with force_rebuild, handed to the deployment Workflow after the commit (501 without
+//                                   SSH_SESSION and DEPLOYMENT_WORKFLOW, or for a deployment on an additional destination)
 //            removeImageOverride { service }        the compose file's image again
 //            ignore { target, kind, scope, expires, reason, ownerUuid }   an ignore stored, the summaries written again
 //            saveRule { column, value }, appScanEnabled { value }, buildsByTeam { value }, removeIgnore { uuid }
@@ -48,7 +50,20 @@ import {
   updateApplicationImageOverrides,
   updateApplicationScanSetting,
   getImageScanCacheMany,
+  findRunningDeployment,
+  listAdditionalDestinationApplicationIds,
+  type DeployDeploymentRow,
 } from "@saas/db/deploy";
+import { canDeployApplications } from "../api-v1/application-deploy.js";
+import { DeploymentError, queueDeployment } from "../deployments/service.js";
+import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
+
+/** DP-217: Vulnerabilities::rebuild()'s answers. */
+export const REBUILD_MESSAGES = {
+  started: "Rebuild started.",
+  couldNotStart: "The rebuild could not start.",
+  didNotStart: "The rebuild did not start.",
+} as const;
 import { versionCheckQueuedKey } from "../image-scan/refresh-candidates.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
@@ -117,6 +132,8 @@ export const runImageScanPagesInOrg: ImageScanPagesRunner = async (env, orgId, f
 
 export interface ImageScanPagesDeps {
   runner?: ImageScanPagesRunner;
+  /** DP-217: starts a rebuild's deployment after the commit (startDeployment()); answers why it could not, or null. */
+  startDeployment?: (deployment: DeployDeploymentRow) => Promise<string | null>;
   now?: () => Date;
   uuid?: () => string;
 }
@@ -262,6 +279,8 @@ const text = (v: unknown): string => (typeof v === "string" ? v : v === null || 
 const nullableText = (v: unknown): string | null => (v === null || v === undefined ? null : text(v));
 
 interface ActionCtx {
+  /** DP-217: the deployments the action started, handed to their Workflow after the commit. */
+  started: DeployDeploymentRow[];
   tx: SqlExecutor;
   env: Env;
   orgId: string;
@@ -340,13 +359,31 @@ async function runAction(c: ActionCtx, body: Body): Promise<object> {
     case "rebuild": {
       if (resource.kind !== "application") throw new PageRefusal("Not found", 404);
       if (resource.id === 0) throw new PageRefusal(MESSAGES.ownResources, 403);
-      if (!data.latestFinishedCommit.has(resource.id)) return toast("error", MESSAGES.deployFirst);
-      if (!knowsRunningCommit(resource, data.latestFinishedCommit.get(resource.id) ?? null)) return toast("error", MESSAGES.unknownCommit);
+      // DP-217: SecurityCard::runningDeployment(), then queue_application_deployment() of its commit with force_rebuild.
+      const running = await findRunningDeployment(c.tx, resource.id);
+      if (running === null) return toast("error", MESSAGES.deployFirst);
+      if (!knowsRunningCommit(resource, running.commit)) return toast("error", MESSAGES.unknownCommit);
+      // $application->deploymentServer($running): the app's server, or an additional destination's that ran it.
       const server = resource.destinationServer;
-      if (server === null) return toast("error", MESSAGES.serverGone);
-      if (isTransferredAway(server)) return toast("error", MESSAGES.transferred);
-      // queue_application_deployment() builds and deploys on the server.
-      throw new PageRefusal(SSH_UNAVAILABLE.rebuild, 501);
+      const onMain = server !== null && running.server_id !== null && server.id === running.server_id;
+      const onAdditional = !onMain && running.server_id !== null && (await listAdditionalDestinationApplicationIds(c.tx, running.server_id)).includes(resource.id);
+      if (!onMain && !onAdditional) return toast("error", MESSAGES.serverGone);
+      if (onMain && isTransferredAway(server)) return toast("error", MESSAGES.transferred);
+      // Freeploy's engine deploys to the application's own server only (additional destinations are not deployed).
+      if (onAdditional || !canDeployApplications(c.env)) throw new PageRefusal(SSH_UNAVAILABLE.rebuild, 501);
+      let outcome: Awaited<ReturnType<typeof queueDeployment>>;
+      try {
+        outcome = await queueDeployment(deploymentServiceContext(c.tx, c.orgId, c.env), resource.uuid, { forceRebuild: true, commit: running.commit, gitType: running.git_type, dockerRegistryImageTag: running.docker_registry_image_tag });
+      } catch (e) {
+        // What the engine cannot deploy yet answers its 501, as every deploy does.
+        if (e instanceof DeploymentError && e.status === 501) throw new PageRefusal(e.message, 501);
+        // A failed statement has aborted the transaction: nothing can be stored, the request fails.
+        if (!(e instanceof DeploymentError)) throw e;
+        return toast("error", REBUILD_MESSAGES.couldNotStart);
+      }
+      if (outcome === null || outcome.status !== "queued") return toast("error", REBUILD_MESSAGES.didNotStart);
+      if (outcome.dispatch !== null) c.started.push(outcome.dispatch);
+      return toast("success", REBUILD_MESSAGES.started);
     }
     case "ignore":
       return ignore(c, body);
@@ -461,6 +498,7 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
   if (!auth.ok) return auth.response;
   const canWrite = auth.canWrite;
   const body = read ? {} : await readJson(request);
+  const started: DeployDeploymentRow[] = [];
 
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
@@ -531,9 +569,14 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
           resourceType: kind,
         };
       }
-      return runAction({ tx, env, orgId, resource, data: scanData, decrypt, now, uuid: deps.uuid ?? (() => newPublicId()) }, body);
+      return runAction({ started, tx, env, orgId, resource, data: scanData, decrypt, now, uuid: deps.uuid ?? (() => newPublicId()) }, body);
     });
     if (!data) return notFound();
+    // DP-217: ApplicationDeploymentJob::dispatch() of a rebuild, once its row is committed.
+    for (const deployment of started) {
+      const reason = await (deps.startDeployment ?? ((d: DeployDeploymentRow) => startDeployment(env, orgId, d, sqlDeploymentDeps)))(deployment);
+      if (reason !== null) return successResponse(toast("error", REBUILD_MESSAGES.couldNotStart), requestId);
+    }
     return successResponse(data, requestId);
   } catch (e) {
     if (e instanceof PageRefusal) return errorOf(e, requestId);

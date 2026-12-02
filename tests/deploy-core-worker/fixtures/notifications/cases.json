@@ -1541,6 +1541,178 @@
    }
   },
   {
+   "id": "ExploitedProblemFound.with-why",
+   "class": "ExploitedProblemFound",
+   "input": {
+    "resourceName": "api_[1]",
+    "resourceUuid": "app0000000000000000000001",
+    "url": "https://coolify.example.com/project/prj/environment/env/application/app/security",
+    "count": 3,
+    "exploited": true,
+    "action": "Update to 1.28.",
+    "checkIncomplete": false,
+    "why": [
+     {
+      "title": "Problem 5 in *pkg*",
+      "display_id": "CVE-2026-0005",
+      "score": 6.25,
+      "severity": "critical",
+      "signal": "exploited"
+     },
+     {
+      "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "display_id": "CVE-2026-0001",
+      "score": 5.25,
+      "severity": "critical",
+      "signal": "likely"
+     },
+     {
+      "title": "Problem 4 in *pkg*",
+      "display_id": "not an advisory id!",
+      "score": null,
+      "severity": "HIGH",
+      "signal": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "VulnerabilityDigest.with-why",
+   "class": "VulnerabilityDigest",
+   "input": {
+    "digest": {
+     "resources": [
+      {
+       "name": "service-1",
+       "uuid": "res0000000000000000000001",
+       "url": "https://coolify.example.com/project/prj/environment/env/application/res1",
+       "status": "update_available",
+       "badge": "Security update",
+       "action": "Update to 1.1.",
+       "why": [
+        {
+         "title": "Problem 1 in *pkg*",
+         "display_id": "CVE-2026-0001",
+         "score": 5.25,
+         "severity": "critical",
+         "signal": "likely"
+        },
+        {
+         "title": "Problem 2 in *pkg*",
+         "display_id": "CVE-2026-0002",
+         "score": 5.5,
+         "severity": "HIGH",
+         "signal": null
+        },
+        {
+         "title": "Problem 3 in *pkg*",
+         "display_id": "GHSA-aaaa-bbbb-0003",
+         "score": 5.75,
+         "severity": "critical",
+         "signal": null
+        },
+        {
+         "title": "Problem 4 in *pkg*",
+         "display_id": "CVE-2026-0004",
+         "score": null,
+         "severity": "HIGH",
+         "signal": null
+        },
+        {
+         "title": "Problem 5 in *pkg*",
+         "display_id": "CVE-2026-0005",
+         "score": 6.25,
+         "severity": "critical",
+         "signal": "exploited"
+        },
+        {
+         "title": "Problem 6 in *pkg*",
+         "display_id": "GHSA-aaaa-bbbb-0006",
+         "score": 6.5,
+         "severity": "HIGH",
+         "signal": "likely"
+        },
+        {
+         "title": "Problem 7 in *pkg*",
+         "display_id": "CVE-2026-0007",
+         "score": 6.75,
+         "severity": "critical",
+         "signal": null
+        }
+       ]
+      },
+      {
+       "name": "service-2",
+       "uuid": "res0000000000000000000002",
+       "url": "https://coolify.example.com/project/prj/environment/env/application/res2",
+       "status": "update_available",
+       "badge": "Security update",
+       "action": "Update to 1.2.",
+       "why": [
+        {
+         "title": "Problem 10 in *pkg*",
+         "display_id": "CVE-2026-0010",
+         "score": 7.5,
+         "severity": "HIGH",
+         "signal": "exploited"
+        },
+        {
+         "title": "Problem 11 in *pkg*",
+         "display_id": "CVE-2026-0011",
+         "score": 7.75,
+         "severity": "critical",
+         "signal": "likely"
+        },
+        {
+         "title": "Problem 12 in *pkg*",
+         "display_id": "GHSA-aaaa-bbbb-0012",
+         "score": null,
+         "severity": "HIGH",
+         "signal": null
+        },
+        {
+         "title": "Problem 13 in *pkg*",
+         "display_id": "CVE-2026-0013",
+         "score": 8.25,
+         "severity": "critical",
+         "signal": null
+        },
+        {
+         "title": "Problem 14 in *pkg*",
+         "display_id": "CVE-2026-0014",
+         "score": 8.5,
+         "severity": "HIGH",
+         "signal": null
+        },
+        {
+         "title": "Problem 15 in *pkg*",
+         "display_id": "GHSA-aaaa-bbbb-0015",
+         "score": 8.75,
+         "severity": "critical",
+         "signal": "exploited"
+        }
+       ]
+      }
+     ],
+     "ignores": [
+      {
+       "resource": null,
+       "id": "CVE-2025-0001",
+       "package": "openssl",
+       "expires_at": "2026-01-02"
+      },
+      {
+       "resource": "service-1",
+       "id": "CVE-2025-0002",
+       "package": null,
+       "expires_at": "2026-01-03"
+      }
+     ],
+     "servers": []
+    }
+   }
+  },
+  {
    "id": "VulnerabilityDigest.over-every-limit",
    "class": "VulnerabilityDigest",
    "input": {

@@ -323,7 +323,7 @@ function notificationFor(array $case): object
             foreach (['resourceName', 'resourceUuid', 'url', 'count', 'exploited', 'action', 'checkIncomplete'] as $property) {
                 $notification->{$property} = $in[$property];
             }
-            $notification->why = [];
+            $notification->why = $in['why'] ?? [];
 
             return $notification;
         case 'VulnerabilityDigest':

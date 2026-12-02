@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-217
+  title: "Image scanning: the host package scan and Rebuild"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ScanHostPackages and ScanHostPackagesJob run in deploy-core-worker (the server Security page's
+    Scan host packages and the scan after every daily rescan, as the "host-scan" kind of the server's Workflow), and a
+    resource's Rebuild queues the running commit with force_rebuild through the deployment Workflow. Package updates,
+    Reboot, Remove unused packages and Update image keep their 501, triaged with the reason.
+  affects:
+    - packages/db/src/deploy/server-host-scans.ts
+    - packages/db/src/deploy/image-scan-pages.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/image-scan/**
+    - apps/deploy-core-worker/src/handlers/image-scan-settings.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-pages.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - tests/deploy-core-worker/fixtures/host-scan/**
+    - tests/deploy-core-worker/src/host-scan.test.ts
+    - tests/deploy-core-worker/src/image-scan-run.test.ts
+    - tests/deploy-core-worker/src/image-scan-pages.test.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/host-scan.test.ts replays Coolify's ScanHostPackages::run() over eleven servers from fixtures/host-scan/goldens.json: the answer, every SSH process byte for byte and the stored server_host_scans row"
+    - "tests/deploy-core-worker/src/image-scan-run.test.ts runs ScanHostPackagesJob in PGlite (the row, the running mark, a busy lease's waits and lock_busy); image-scan-pages.test.ts queues a rebuild with force_rebuild"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Scan host packages on a server with scanning on stores its findings (the Vulnerabilities page lists them), and Rebuild on a scanned Dockerfile app starts a deployment of its running commit"
+  gates: []

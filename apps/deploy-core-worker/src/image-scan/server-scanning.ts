@@ -478,7 +478,7 @@ function findingRow(finding: Finding, patchResult: unknown, runningKernel: strin
 }
 
 /** render() of HostVulnerabilities. */
-export function renderHostVulnerabilities(scan: HostScan | null, patchCheckResult: unknown, state: HostState, facts: { serverName: string; hostScanAvailable: boolean; canUpdate: boolean; now: Date; ago: (d: Date) => string }) {
+export function renderHostVulnerabilities(scan: HostScan | null, patchCheckResult: unknown, state: HostState, facts: { serverName: string; hostScanAvailable: boolean; canUpdate: boolean; now: Date; ago: (d: Date) => string; hostScanRunning?: boolean }) {
   const sets = findingSets(scan, patchCheckResult, state);
   const { patchResult, runningKernel, active, otherKernels, hostFindings, shown } = sets;
   const installed = installedKernels(patchResult);
@@ -507,7 +507,8 @@ export function renderHostVulnerabilities(scan: HostScan | null, patchCheckResul
             errorDetail: facts.canUpdate && error !== null ? (dataGet(scan.errorContext, "detail") as string | null) : null,
             eol: scan.eol === null ? null : { name: str(dataGet(scan.eol, "name") ?? ""), version: str(dataGet(scan.eol, "version") ?? "") },
           },
-    hostScanRunning: false,
+    // DP-217: Cache::has(ScanHostPackagesJob::runningCacheKey($server))
+    hostScanRunning: facts.hostScanRunning === true,
     hostScanAvailable: facts.hostScanAvailable,
     hasResult: filled(patchResult) && patchResult !== false,
     rebootRequired: dataGet(patchResult, "reboot_required") === true,

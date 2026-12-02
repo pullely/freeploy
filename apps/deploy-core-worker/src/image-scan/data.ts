@@ -165,6 +165,7 @@ const scanOf = (r: ImageScanStoredRow): ImageScanRow => ({
   isBaseline: r.is_baseline === true,
   grypeDbBuiltAt: parseTime(r.grype_db_built_at),
   scannedAt: parseTime(r.scanned_at),
+  createdAt: parseTime(r.created_at ?? null),
 });
 
 /** An image_scan_policies row as the engine reads it (ImageScanPolicy's enum and boolean casts). */

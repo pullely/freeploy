@@ -15,7 +15,9 @@
 // "ssl-regenerate" instance is RegenerateSslCertJob (ssl/regenerate-job.ts); DP-169: a "delete-server" instance is
 // DeleteServer (servers/delete-server-job.ts); DP-170: a "rotate-key" instance is RotatePrivateKeyJob and
 // RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts); DP-181: an "image-scan" instance is ScanResourceImagesJob and
-// an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts); DP-178: a "sentinel" instance is
+// an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts); DP-216: an "image-rescan" one ImageRescanJob
+// (image-scan/rescan-job.ts), a "host-scan" one ScanHostPackagesJob (image-scan/host-scan.ts), an "image-scan-digest" one
+// ImageScanDigestJob (image-scan/digest-job.ts); DP-178: a "sentinel" instance is
 // StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts); DP-179: a "log-drain" instance is
 // StartLogDrain or StopLogDrain (servers/log-drain-job.ts). DP-209: a proxy that runs gets ProxyStatusChanged's files and
 // CheckTraefikVersionForServerJob in its proxy steps, and a "traefik-check" instance is CheckTraefikVersionJob
@@ -41,6 +43,9 @@ import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sent
 import { checkLogDrainContainer, runLogDrainJob } from "./log-drain-job.js";
 import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflow } from "../image-scan/scan-jobs.js";
 import { CANDIDATE_STEP_MINUTES, runAlertCheckJob, runCandidateCheckJob } from "../image-scan/candidate-jobs.js";
+import { runImageRescanJob } from "../image-scan/rescan-job.js";
+import { afterRescanHostScan, runHostScanJob } from "../image-scan/host-scan.js";
+import { runImageScanDigestJob } from "../image-scan/digest-job.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import { runTraefikCheckJob, traefikCheckDeps } from "./traefik-check-job.js";
 import type { TraefikNotifier } from "./install-sql.js";
@@ -125,6 +130,12 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-candidates") await runCandidateCheckJob(this.scanSteps(step, CANDIDATE_STEP_MINUTES), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-alert-check") await runAlertCheckJob(this.scanSteps(step), imageScanDeps(this.env), params);
+      // DP-216: ImageRescanJob; a step may run a scan or a version check.
+      else if (params.kind === "image-rescan") await runImageRescanJob(this.scanSteps(step, Math.max(IMAGE_SCAN_STEP_MINUTES, CANDIDATE_STEP_MINUTES)), imageScanDeps(this.env), params, { afterRescan: afterRescanHostScan });
+      // DP-217: ScanHostPackagesJob.
+      else if (params.kind === "host-scan") await runHostScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
+      // DP-218: ImageScanDigestJob.
+      else if (params.kind === "image-scan-digest") await runImageScanDigestJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);

@@ -14,6 +14,9 @@ import { handleServerImageScanning, type ImageScanSettingsRunner } from "@deploy
 import { buildsImage, scanImageName } from "@deploy-core-worker/image-scan/scan-image";
 import { lockRetryDelay, prepareStateKey, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflowParams } from "@deploy-core-worker/image-scan/scan-jobs";
 import { afterScan, candidateCheckOnce, queueCandidateCheck } from "@deploy-core-worker/image-scan/candidate-jobs";
+import { runImageRescanJob } from "@deploy-core-worker/image-scan/rescan-job";
+import { hostScanRunningKey, runHostScanJob } from "@deploy-core-worker/image-scan/host-scan";
+import { runImageScanDigest } from "@deploy-core-worker/image-scan/digest-job";
 import type { NotificationInput } from "@deploy-core-worker/notifications/payloads";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
@@ -64,6 +67,8 @@ interface Answers {
   inspect?: number;
   pull?: number;
   prepare?: string;
+  /** DP-216: the `docker inspect` lines of the running containers, or a whole answer of the batch. */
+  containers?: string;
 }
 
 /** A server that answers each batch by what it runs; `batches` records the step of each. */
@@ -79,6 +84,10 @@ function fakeServer(answers: Answers = {}) {
       kind = "db-status";
       out = answers.dbStatus ?? `${M} db-status 0 60\ncoolify-scan-payload\n{"valid":true,"built":"${builtAt}","schemaVersion":"v6"}`;
     } else if (script.includes(`${M} db-update`)) [kind, out] = ["db-update", `${M} db-update 0`];
+    // DP-217: the host package scan's batches.
+    else if (script.includes("packages-size")) [kind, out] = ["packages-size", `${M} packages-size 0 2048`];
+    else if (script.includes("dir:/in/host")) [kind, out] = ["host-sbom", `${M} copy 0\n${M} sbom 0`];
+    else if (script.trim() === "uname -r") [kind, out] = ["uname", "6.1.0-13-amd64"];
     else if (script.includes("pull-syft")) [kind, out] = ["prepare", answers.prepare ?? `${M} pull-syft 0\n${M} pull-grype 0\n${M} pull-regctl 0\n${M} pull-init 0\n${M} db-volume 0`];
     else if (script.includes("scanner-images")) [kind, out] = ["scanner-images", `${M} scanner-images 0`];
     else if (script.includes("disk-db")) [kind, out] = ["disk-usage", `${M} disk-db 0 1000\n${M} disk-sboms 0 24`];
@@ -93,6 +102,8 @@ function fakeServer(answers: Answers = {}) {
     else if (script.includes("syft.tmpl")) [kind, out] = ["packages", `${M} packages 0 ${SYFT.length}\ncoolify-scan-payload\n${SYFT}`];
     else if (script.includes("grype.tmpl")) [kind, out] = ["grype", `${M} grype 0 ${GRYPE.length}\ncoolify-scan-payload\n${GRYPE}`];
     else if (script.includes("-mmin +60")) [kind, out] = ["cleanup", ""];
+    else if (script.includes(`${M} containers`)) [kind, out] = ["containers", answers.containers ?? `${M} containers 0\ncoolify-scan-payload`];
+    else if (script.includes(`${M} sbom-delete`)) [kind, out] = ["sbom-delete", `${M} sbom-delete 0`];
     else if (script.includes("docker volume rm -f coolify-grype-db")) [kind, out] = ["delete", ""];
     else [kind, out] = ["other", ""];
     batches.push(kind);
@@ -368,6 +379,132 @@ describe("after a scan: the notifications and the version check (DP-215)", () =>
       expect(Object.keys(await cache(db))).not.toContain(`image-scan:version-check-queued:${scanId}`);
       // Told once: the alert check that wakes later sends nothing more.
       await afterScan(j.deps, ORG, scanId, { candidateCheck: true });
+      expect(sent).toHaveLength(1);
+    });
+  });
+});
+
+describe("ImageRescanJob (DP-216)", () => {
+  const rescan = (serverId: string) => ({ kind: "image-rescan" as const, orgId: ORG, serverId });
+  const functional = (db: TransactionalSqlExecutor, serverId: string) => q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [serverId]);
+  const line = JSON.stringify({ id: `sha256:${HEX}`, ref: "postgres:16", labels: { "coolify.databaseUuid": POSTGRES } });
+
+  it("rescans the running images by owner, counts the day, keeps the latest scans and deletes unused SBOMs", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await functional(db, server.id);
+      // Six older scans of other images of the database, and an SBOM no scan has used for 31 days.
+      for (let i = 1; i <= 6; i++) {
+        await q(db, "INSERT INTO deploy.image_scans (uuid, server_id, image_id, resource_id, resource_type, image_ref, status, org_id, scanned_at) VALUES ($1, $2, $3, $4, $5, 'postgres:old', 'completed', $6, timezone('UTC', now()) - make_interval(days => $7::int))", [`w9old${i}`, server.id, `sha256:${String(i).repeat(64)}`, server.dbId, server.morph, ORG, i]);
+      }
+      await q(db, "INSERT INTO deploy.image_sboms (server_id, image_id, platform, packages, last_used_at, org_id) VALUES ($1, $2, 'linux/amd64', '[]', timezone('UTC', now()) - interval '31 days', $3)", [server.id, `sha256:${"9".repeat(64)}`, ORG]);
+      const fake = fakeServer({ containers: `${M} containers 0\ncoolify-scan-payload\n${line}\n${line}` });
+      const j = job(db, fake.fetch);
+      const summary = await runImageRescanJob(j.stepsApi, j.deps, rescan(server.id));
+      expect(summary).toEqual({ ran: true, scanned: 1, completed: 1, errors: 0, listed: true });
+      const scan = (await q(db, "SELECT id::int AS id, status, image_ref FROM deploy.image_scans WHERE resource_type = $1 AND resource_id = $2 AND image_id = $3", [server.morph, server.dbId, `sha256:${HEX}`]))[0]!;
+      expect([scan.status, scan.image_ref]).toEqual(["completed", "postgres:16"]);
+      expect(j.steps).toEqual(["can run", "database attempt 1", "containers attempt 1", "rescan 1 attempt 1", `after rescan 1 scan ${scan.id} attempt 1`, "result", "ended ignores", "clean up"]);
+      expect(fake.batches).toEqual(["db-update", "db-status", "scanner-images", "disk-usage", "containers", "db-status", "inspect", "disk-free", "sbom", "packages", "grype", "cleanup", "other", "sbom-delete"]);
+      // ("other": the version check's registry call, run here — the fake answers nothing, so it stores no candidate.)
+      // Retention: the running image and the latest five others stay; the oldest goes. The unused SBOM is deleted.
+      const left = (await q(db, "SELECT uuid FROM deploy.image_scans WHERE resource_type = $1 AND resource_id = $2 AND uuid LIKE 'w9old%' ORDER BY uuid", [server.morph, server.dbId])).map((r) => r.uuid);
+      expect(left).toEqual(["w9old1", "w9old2", "w9old3", "w9old4"]);
+      expect(await q(db, "SELECT id FROM deploy.image_sboms WHERE image_id = $1", [`sha256:${"9".repeat(64)}`])).toEqual([]);
+      expect(Object.keys(await cache(db)).filter((k) => k.startsWith("image-rescan:") || k === `image-scan:${server.id}`)).toEqual([]);
+
+      // A list that cannot be read counts a failed day; nothing is scanned or cleaned up.
+      const failed = fakeServer({ containers: `${M} containers 1` });
+      const k = job(db, failed.fetch);
+      expect(await runImageRescanJob(k.stepsApi, k.deps, rescan(server.id))).toEqual({ ran: true, scanned: 0, completed: 0, errors: 0, listed: false });
+      expect(k.steps).toEqual(["can run", "database attempt 1", "containers attempt 1", "result"]);
+      expect((await cache(db))[`image-rescan:failures:${server.id}`]).toEqual({ days: 1, last: new Date().toISOString().slice(0, 10), notified: false });
+
+      // Scanning off: nothing runs.
+      await q(db, "UPDATE deploy.server_settings SET is_image_scan_enabled = false WHERE server_id = $1", [server.id]);
+      const off = job(db, fakeServer().fetch);
+      expect((await runImageRescanJob(off.stepsApi, off.deps, rescan(server.id))).ran).toBe(false);
+    });
+  });
+
+  it("waits for a busy lock before the database update, and goes on where it stopped", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await functional(db, server.id);
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '{\"owner\":\"other\"}', now() + interval '1 hour')", [ORG, `image-scan:${server.id}`]);
+      const fake = fakeServer({ containers: `${M} containers 0\ncoolify-scan-payload\n${line}` });
+      const j = job(db, fake.fetch, async () => void (await q(db, "DELETE FROM deploy.image_scan_cache WHERE key = $1", [`image-scan:${server.id}`])));
+      expect((await runImageRescanJob(j.stepsApi, j.deps, rescan(server.id))).completed).toBe(1);
+      expect(j.sleeps).toEqual([60]);
+      expect(j.steps.slice(0, 4)).toEqual(["can run", "database attempt 1", "database attempt 2", "containers attempt 2"]);
+    });
+  });
+});
+
+describe("ScanHostPackagesJob (DP-217)", () => {
+  const hostScan = (serverId: string) => ({ kind: "host-scan" as const, orgId: ORG, serverId });
+
+  it("scans the host's packages under the lease, stores the relevant findings and forgets the running mark", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [server.id]);
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '\"token\"', now() + interval '1 hour')", [ORG, hostScanRunningKey(server.id)]);
+      const fake = fakeServer();
+      const j = job(db, fake.fetch);
+      await runHostScanJob(j.stepsApi, j.deps, hostScan(server.id));
+      expect(j.steps).toEqual(["request", "scan attempt 1", "running mark"]);
+      expect(fake.batches).toEqual(["db-status", "packages-size", "disk-free", "host-sbom", "grype", "uname", "cleanup"]);
+      const row = (await q(db, "SELECT error_code, summary, findings, findings_truncated, scanned_at IS NOT NULL AS scanned FROM deploy.server_host_scans WHERE server_id = $1", [server.id]))[0]!;
+      expect([row.error_code, row.findings_truncated, row.scanned]).toEqual([null, false, true]);
+      expect((row.findings as Array<{ id: string }>).map((f) => f.id)).toEqual(["CVE-2026-0001"]);
+      expect(row.summary).toMatchObject({ critical: 1, fixable: 1, exploited: 1, total: 2, running_kernel: "6.1.0-13-amd64" });
+      expect((await cache(db))[hostScanRunningKey(server.id)]).toBeUndefined();
+    });
+  });
+
+  it("waits five times for a busy lease, then records lock_busy and keeps the last result", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [server.id]);
+      await q(db, "INSERT INTO deploy.server_host_scans (server_id, summary, findings, org_id) VALUES ($1, '{\"critical\":1}', '[]', $2)", [server.id, ORG]);
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '{\"owner\":\"other\"}', now() + interval '1 hour')", [ORG, `image-scan:${server.id}`]);
+      const j = job(db, fakeServer().fetch);
+      await runHostScanJob(j.stepsApi, j.deps, hostScan(server.id));
+      expect(j.sleeps).toEqual([300, 300, 300, 300, 300]);
+      expect((await q(db, "SELECT error_code, summary FROM deploy.server_host_scans WHERE server_id = $1", [server.id]))[0]).toEqual({ error_code: "lock_busy", summary: { critical: 1 } });
+    });
+  });
+});
+
+describe("ImageScanDigestJob (DP-218)", () => {
+  it("ends the baseline without a digest, then names a failing server once and records what it covered", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      const j = job(db, fakeServer().fetch);
+      const sent: NotificationInput[] = [];
+      j.deps.followUp = { workflow: { create: async () => undefined }, notify: async (_org, input) => void sent.push(input), baseUrl: "https://stage.freeploy.io" };
+      await runResourceScanJob(j.stepsApi, j.deps, params());
+      const state = async () => (await q(db, "SELECT is_baseline, digest_ids, check_reported FROM deploy.image_scan_notification_states WHERE resource_type = $1 AND resource_id = $2", [server.morph, server.dbId]))[0];
+      expect((await state())!.is_baseline).toBe(true);
+      await q(db, "UPDATE deploy.image_scans SET created_at = timezone('UTC', now()) - interval '2 days' WHERE resource_type = $1 AND resource_id = $2", [server.morph, server.dbId]);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: false });
+      expect((await state())!.is_baseline).toBe(false);
+      expect(sent).toEqual([]);
+
+      // Two failed rescan days: the digest names the server once.
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '{\"days\":2,\"last\":\"2026-11-20\",\"notified\":false}', now() + interval '1 day')", [ORG, `image-rescan:failures:${server.id}`]);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: true });
+      expect(sent).toHaveLength(1);
+      const digest = sent[0]!;
+      expect(digest.class).toBe("VulnerabilityDigest");
+      expect(digest.class === "VulnerabilityDigest" ? digest.input.digest.servers.map((s) => s.url) : null).toEqual([`https://stage.freeploy.io/server/${server.uuid}`]);
+      expect(((await cache(db))[`image-rescan:failures:${server.id}`] as Record<string, unknown>).notified).toBe(true);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: false });
       expect(sent).toHaveLength(1);
     });
   });

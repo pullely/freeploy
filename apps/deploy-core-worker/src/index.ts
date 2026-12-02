@@ -15,6 +15,8 @@ import { runScheduledTaskCron } from "./applications/scheduled-task-schedule.js"
 import { runMissingBackupsCron } from "./databases/missing-backups.js";
 import { runImportUploadCleanupCron } from "./databases/operation-reservation.js";
 import { runTraefikCheckCron } from "./servers/traefik-check-job.js";
+import { runImageRescanCron } from "./image-scan/rescan-job.js";
+import { runImageScanDigestCron } from "./image-scan/digest-job.js";
 
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
@@ -39,7 +41,9 @@ export default {
     // DP-194: and CheckMissingDatabaseBackupsJob hourly (databases/missing-backups.ts); DP-196: and
     // CleanupDatabaseImportUploads hourly (databases/operation-reservation.ts).
     // DP-209: and CheckTraefikVersionJob every hour (servers/traefik-check-job.ts).
-    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik] = await Promise.allSettled([
+    // DP-216: and each server's daily ImageRescanJob at its slot (image-scan/rescan-job.ts); DP-218: and each org's
+    // daily ImageScanDigestJob (image-scan/digest-job.ts).
+    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests] = await Promise.allSettled([
       runMonitoringCron(env, at),
       runBackupCron(env, at),
       runDockerCleanupCron(env, at, notifyCleanupFailed),
@@ -48,7 +52,13 @@ export default {
       runMissingBackupsCron(env, at),
       runImportUploadCleanupCron(env, at),
       runTraefikCheckCron(env, at),
+      runImageRescanCron(env, at),
+      runImageScanDigestCron(env, at),
     ]);
+    const dg = digests.status === "fulfilled" ? digests.value : null;
+    if (dg && dg.dispatched > 0) console.warn(`[scheduled] image security digests: ${dg.dispatched} started`);
+    const rs = rescans.status === "fulfilled" ? rescans.value : null;
+    if (rs && rs.dispatched > 0) console.warn(`[scheduled] image rescans: ${rs.dispatched} started`);
     const u = uploads.status === "fulfilled" ? uploads.value : null;
     if (u && u.deleted > 0) console.warn(`[scheduled] import uploads: ${u.deleted} deleted, ${u.kept} kept`);
     const m = missing.status === "fulfilled" ? missing.value : null;
@@ -63,6 +73,6 @@ export default {
     const t = tasks.status === "fulfilled" ? tasks.value : null;
     if (t && (t.dispatched > 0 || t.deleted > 0)) console.warn(`[scheduled] scheduled tasks: ${t.dispatched} started, ${t.skipped} skipped (server not functional or resource not running), ${t.deleted} deleted (server or resource gone)`);
     if (traefik.status === "fulfilled" && traefik.value?.dispatched) console.warn("[scheduled] Traefik version check started");
-    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik]) if (r.status === "rejected") throw r.reason;
+    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests]) if (r.status === "rejected") throw r.reason;
   },
 } satisfies ExportedHandler<Env>;

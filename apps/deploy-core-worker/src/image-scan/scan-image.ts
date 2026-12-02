@@ -1,10 +1,11 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Actions/ImageScan/ScanImage.php (handle, scan, the server lock, progress,
 // databaseBuiltAt, inspectOrPull, inspect, checkDiskSpace, sbomAndReport, createSbom, report, complete, deploymentLink,
 // upsert, failAfterInspect, failBeforeRow, unsavedFailure, rememberError, buildsImage, composeBuildsImage, imageName,
-// runStep, assertSucceeded), app/Services/ImageScan/ScanFailed.php and app/Enums/ImageScanErrorCode.php (Apache-2.0),
-// modified.
+// runStep, assertSucceeded; DP-216: rescan, scanShared, progressAll), app/Services/ImageScan/ScanFailed.php and
+// app/Enums/ImageScanErrorCode.php (Apache-2.0), modified.
 //
-// One local image of a server scanned with Syft and Grype and stored for a resource (DP-181). The engine is Coolify's
+// One local image of a server scanned with Syft and Grype and stored for a resource (DP-181); DP-216: one image ID
+// rescanned for every resource that runs it, with one SBOM and one Grype run (rescanImage()). The engine is Coolify's
 // ScanImage over two seams: `remote` (instant_remote_process with throwError false: the trimmed output or null) and
 // `store` (the scan rows and the cache entries of deploy.image_scan_cache). The server lock is a lease row
 // (`image-scan:{server_id}`, lockTtl()) that every Workflow instance reads in the database, so one scan or scanner change
@@ -217,6 +218,44 @@ export async function scanImage(env: ScanEnv, owner: ScanTarget, imageRef: strin
   return run.handle();
 }
 
+/** One resource that runs the image ID, with the image ref of its container and its policy and builder. */
+export interface RescanTarget {
+  owner: ScanTarget;
+  imageRef: string;
+  /** ImageScanPolicyResolver::for($resource, $server)->scanEnabled */
+  scanEnabled: boolean;
+  buildsImage: boolean;
+}
+
+/**
+ * DP-216: ScanImage::rescan() — one local image ID rescanned for every resource that runs it on the server: one SBOM and
+ * one Grype run under the server lock, then the row of each resource. Never throws for scan problems; a failure is
+ * recorded per resource as in scanImage(). Targets whose scanning is off are left out.
+ */
+export async function rescanImage(env: ScanEnv, imageId: string, targets: readonly RescanTarget[], retryWhenBusy = false): Promise<ScanOutcome[]> {
+  if (env.server.transferredAway) return [];
+  const enabled = targets.filter((t) => t.scanEnabled);
+  if (enabled.length === 0) return [];
+  const runId = env.runId();
+  const shared: ScanEnv = { ...env, runId: () => runId };
+  const runs = enabled.map((t) => new ScanRun(shared, t.owner, t.imageRef, { scanEnabled: true, buildsImage: t.buildsImage, retryWhenBusy }));
+  const out: ScanOutcome[] = [];
+  if (!/^sha256:[a-f0-9]{64}$/.test(imageId)) {
+    for (const run of runs) out.push(await run.stopped("unknown", "invalid image ID", false));
+    return out;
+  }
+  const lock = new ServerLock(env.store, env.server);
+  if (!(await lock.acquire())) {
+    for (const run of runs) out.push(await run.stopped("lock_busy", null, retryWhenBusy));
+    return out;
+  }
+  try {
+    return await runs[0]!.scanShared(runs, imageId);
+  } finally {
+    await lock.release();
+  }
+}
+
 class ScanRun {
   private readonly runId: string;
   private readonly startedAt: Date;
@@ -278,37 +317,65 @@ class ScanRun {
     }
   }
 
+  /** DP-216: the other owners of a shared rescan (progressAll()); and the reference `docker save` reads (the image ID). */
+  private peers: ScanRun[] = [];
+  private sbomRef: string | null = null;
+
   private async progress(stage: string): Promise<void> {
-    await this.env.store.cachePut(progressKey(this.owner), { run_id: this.runId, stage, started_at: iso8601(this.startedAt) }, this.ttl);
+    for (const run of [this, ...this.peers]) await this.env.store.cachePut(progressKey(run.owner), { run_id: run.runId, stage, started_at: iso8601(run.startedAt) }, run.ttl);
   }
 
-  /** Updates a missing database once; Grype refuses a database older than 5 days. */
-  private async databaseBuiltAt(commands: ScannerCommands): Promise<Date> {
-    let builtAt = await this.databaseStatus(commands);
-    if (builtAt === null) {
-      await this.env.remote(commands.dbUpdate(), SCAN_TIMEOUTS.dbUpdate);
-      builtAt = await this.databaseStatus(commands);
-      if (builtAt === null) throw new ScanFailed("db_missing", {}, "no valid vulnerability database after the update");
-    }
-    const now = this.env.now();
-    if (builtAt.getTime() < now.getTime() - DB_MAX_AGE_DAYS * 86_400_000) throw new ScanFailed("db_too_old", { n: Math.floor((now.getTime() - builtAt.getTime()) / 86_400_000) });
-    return builtAt;
-  }
-
-  private async databaseStatus(commands: ScannerCommands): Promise<Date | null> {
-    const result = await this.runStep(commands.dbStatus(), "db-status", grypeStepTimeout(this.env.server));
-    if (EXIT_TIMEOUT.includes(result.code)) throw new ScanFailed("timeout", { step: "db-status" }, `step db-status exited with code ${result.code} (timeout)`);
-    let status: unknown = null;
-    if (result.code === 0) {
-      try {
-        status = JSON.parse(result.payload);
-      } catch {
-        status = null;
+  /** ScanImage::rescan() under the lock (scanShared()): one SBOM and one Grype run of the image ID, then each owner's row. */
+  async scanShared(runs: ScanRun[], imageId: string): Promise<ScanOutcome[]> {
+    const { server, store } = this.env;
+    this.peers = runs.filter((r) => r !== this);
+    this.sbomRef = imageId;
+    const commands = new ScannerCommands(server, this.runId);
+    const isBaseline: boolean[] = [];
+    for (const run of runs) isBaseline.push(!(await store.hasCompletedScan(run.owner)));
+    let image: InspectedImage | null = null;
+    try {
+      await this.progress("database");
+      const databaseBuiltAt = await this.databaseBuiltAt(commands);
+      await this.progress("inspect");
+      // By ID, not by a tag that can point to another image by now.
+      image = await this.inspect(commands, imageId);
+      if (image.id !== imageId) {
+        image = null;
+        throw new ScanFailed("image_missing");
       }
+      await this.progress("sbom");
+      const [sbomId, grype] = await this.sbomAndReport(commands, image);
+      const report = this.report(grype);
+      const out: ScanOutcome[] = [];
+      for (const [index, run] of runs.entries()) out.push(await run.complete(sbomId, report, image, databaseBuiltAt, isBaseline[index]!));
+      return out;
+    } catch (e) {
+      if (!(e instanceof ScanFailed)) {
+        const failure = new ScanFailed("unknown", {}, `${e instanceof Error ? e.name : "Error"}: ${e instanceof Error ? e.message : String(e)}`);
+        for (const run of runs) await run.rememberError("unknown", failure.errorContext(run.context));
+        throw e;
+      }
+      const out: ScanOutcome[] = [];
+      for (const run of runs) {
+        const context = e.errorContext(run.context);
+        out.push(image === null ? await run.failBeforeRow(e.errorCode, context) : await run.failAfterInspect(image, e.errorCode, context));
+      }
+      return out;
+    } finally {
+      for (const run of runs) await run.forgetProgress();
+      await this.env.remote(commands.cleanup(), SCAN_TIMEOUTS.default);
     }
-    const built = typeof status === "object" && status !== null && !Array.isArray(status) && (status as Record<string, unknown>).valid === true ? (status as Record<string, unknown>).built : null;
-    if (typeof built !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(built)) return null;
-    return new Date(built);
+  }
+
+  /** A run that stopped before the scan (an invalid image ID, a busy lock): its unsaved failure, or its last error as well. */
+  async stopped(code: ImageScanErrorCode, detail: string | null, unsavedOnly: boolean): Promise<ScanOutcome> {
+    if (unsavedOnly) return unsaved(code);
+    return this.failBeforeRow(code, detail === null ? this.context : new ScanFailed(code, {}, detail).errorContext(this.context));
+  }
+
+  private async databaseBuiltAt(commands: ScannerCommands): Promise<Date> {
+    return databaseBuiltAt(this.env, commands);
   }
 
   private async inspectOrPull(commands: ScannerCommands): Promise<InspectedImage> {
@@ -324,8 +391,8 @@ class ScanRun {
     return this.inspect(commands);
   }
 
-  private async inspect(commands: ScannerCommands): Promise<InspectedImage> {
-    const result = await this.runStep(commands.inspect(this.imageRef), "inspect", SCAN_TIMEOUTS.default);
+  private async inspect(commands: ScannerCommands, ref: string = this.imageRef): Promise<InspectedImage> {
+    const result = await this.runStep(commands.inspect(ref), "inspect", SCAN_TIMEOUTS.default);
     if (result.code !== 0) throw new ScanFailed("image_missing", {}, `step inspect exited with code ${result.code}`);
     const parts = phpTrim(result.payload).split("|");
     const id = parts.length === 4 ? /^sha256:([a-f0-9]{64})$/.exec(parts[0]!) : null;
@@ -363,7 +430,7 @@ class ScanRun {
 
   private async createSbom(commands: ScannerCommands, image: InspectedImage): Promise<number> {
     await this.checkDiskSpace(commands, image.size);
-    const result = await this.runStep(commands.sbomFromLocal(this.imageRef, image.hex), "save", sbomStepTimeout(this.env.server));
+    const result = await this.runStep(commands.sbomFromLocal(this.sbomRef ?? this.imageRef, image.hex), "save", sbomStepTimeout(this.env.server));
     assertSucceeded(result, "save");
     assertSucceeded(result, "sbom");
     const packages = await this.runStep(commands.packages(image.hex), "packages", SCAN_TIMEOUTS.packages);
@@ -463,18 +530,51 @@ class ScanRun {
     await this.env.store.cachePut(lastErrorKey(this.owner), { code, context, at: iso8601(this.env.now()) }, LAST_ERROR_TTL_DAYS * 86_400);
   }
 
-  /** ScanImage::runStep(): one batch and the exit code of $step; no output or no marker means it did not run. */
   private async runStep(commands: string[], step: string, timeout: number): Promise<StepResult> {
-    const output = await this.env.remote(commands, timeout);
-    const parsed = parseOutput(output);
-    if (output === null || phpTrim(output) === "" || !(step in parsed.exit_codes)) {
-      throw new ScanFailed("unknown", {}, `step ${step} did not report an exit code (the command did not run or the SSH connection failed), output: ${outputTail(output)}`);
-    }
-    return { code: parsed.exit_codes[step]!, size: parsed.sizes[step] ?? null, payload: parsed.payload, exit_codes: parsed.exit_codes, oom: parsed.oom };
+    return runStep(this.env.remote, commands, step, timeout);
   }
 }
 
 const unsaved = (code: ImageScanErrorCode): ScanOutcome => ({ status: "failed", errorCode: code, saved: false, scanId: null, scanUuid: null });
+
+/** ScanImage::runStep(): one batch and the exit code of $step; no output or no marker means it did not run. */
+export async function runStep(remote: ScanEnv["remote"], commands: string[], step: string, timeout: number): Promise<StepResult> {
+  const output = await remote(commands, timeout);
+  const parsed = parseOutput(output);
+  if (output === null || phpTrim(output) === "" || !(step in parsed.exit_codes)) {
+    throw new ScanFailed("unknown", {}, `step ${step} did not report an exit code (the command did not run or the SSH connection failed), output: ${outputTail(output)}`);
+  }
+  return { code: parsed.exit_codes[step]!, size: parsed.sizes[step] ?? null, payload: parsed.payload, exit_codes: parsed.exit_codes, oom: parsed.oom };
+}
+
+async function databaseStatus(env: Pick<ScanEnv, "remote" | "server">, commands: ScannerCommands): Promise<Date | null> {
+  const result = await runStep(env.remote, commands.dbStatus(), "db-status", grypeStepTimeout(env.server));
+  if (EXIT_TIMEOUT.includes(result.code)) throw new ScanFailed("timeout", { step: "db-status" }, `step db-status exited with code ${result.code} (timeout)`);
+  let status: unknown = null;
+  if (result.code === 0) {
+    try {
+      status = JSON.parse(result.payload);
+    } catch {
+      status = null;
+    }
+  }
+  const built = typeof status === "object" && status !== null && !Array.isArray(status) && (status as Record<string, unknown>).valid === true ? (status as Record<string, unknown>).built : null;
+  if (typeof built !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(built)) return null;
+  return new Date(built);
+}
+
+/** ScanImage::databaseBuiltAt(): updates a missing database once; Grype refuses a database older than 5 days. */
+export async function databaseBuiltAt(env: Pick<ScanEnv, "remote" | "server" | "now">, commands: ScannerCommands): Promise<Date> {
+  let builtAt = await databaseStatus(env, commands);
+  if (builtAt === null) {
+    await env.remote(commands.dbUpdate(), SCAN_TIMEOUTS.dbUpdate);
+    builtAt = await databaseStatus(env, commands);
+    if (builtAt === null) throw new ScanFailed("db_missing", {}, "no valid vulnerability database after the update");
+  }
+  const now = env.now();
+  if (builtAt.getTime() < now.getTime() - DB_MAX_AGE_DAYS * 86_400_000) throw new ScanFailed("db_too_old", { n: Math.floor((now.getTime() - builtAt.getTime()) / 86_400_000) });
+  return builtAt;
+}
 
 /** ScanImage::lockWasBusy() */
 export const lockWasBusy = (outcome: ScanOutcome): boolean => !outcome.saved && outcome.status === "failed" && outcome.errorCode === "lock_busy";

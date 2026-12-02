@@ -1,0 +1,1225 @@
+{
+  "cron": [
+    0,
+    1,
+    59,
+    60,
+    61,
+    119,
+    120,
+    179,
+    180,
+    181,
+    1000,
+    12345
+  ],
+  "failures": [
+    {
+      "id": "days in a row",
+      "steps": [
+        [
+          "2026-11-01 03:00:00",
+          "fail"
+        ],
+        [
+          "2026-11-01 09:00:00",
+          "fail"
+        ],
+        [
+          "2026-11-02 03:00:00",
+          "fail"
+        ],
+        [
+          "2026-11-02 08:00:00",
+          "notify"
+        ],
+        [
+          "2026-11-03 03:00:00",
+          "fail"
+        ],
+        [
+          "2026-11-04 03:00:00",
+          "ok"
+        ],
+        [
+          "2026-11-05 03:00:00",
+          "fail"
+        ]
+      ]
+    },
+    {
+      "id": "a gap",
+      "steps": [
+        [
+          "2026-11-01 03:00:00",
+          "fail"
+        ],
+        [
+          "2026-11-03 03:00:00",
+          "fail"
+        ]
+      ]
+    },
+    {
+      "id": "nothing to notify",
+      "steps": [
+        [
+          "2026-11-01 03:00:00",
+          "notify"
+        ],
+        [
+          "2026-11-01 04:00:00",
+          "ok"
+        ]
+      ]
+    },
+    {
+      "id": "past midnight",
+      "steps": [
+        [
+          "2026-11-01 23:59:00",
+          "fail"
+        ],
+        [
+          "2026-11-02 00:01:00",
+          "fail"
+        ]
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "id": "owners",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "previews": [
+            7
+          ]
+        },
+        {
+          "name": "img",
+          "uuid": "app0img0000000000000001",
+          "build_pack": "dockerimage",
+          "image": "nginx"
+        },
+        {
+          "name": "far",
+          "uuid": "app0far0000000000000001",
+          "server": "other",
+          "additional": true
+        },
+        {
+          "name": "legacy",
+          "uuid": "legacyappuuid00000000001"
+        },
+        {
+          "name": "elsewhere",
+          "uuid": "app0elsewhere00000000001",
+          "server": "other"
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "containers": [
+        {
+          "image": "a",
+          "ref": "app0web0000000000000001:abc",
+          "labels": {
+            "coolify.applicationId": "1",
+            "coolify.applicationUuid": "app0web0000000000000001",
+            "coolify.pullRequestId": "0"
+          }
+        },
+        {
+          "image": "b",
+          "ref": "app0web0000000000000001:pr-7-abc",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001",
+            "coolify.pullRequestId": "7"
+          }
+        },
+        {
+          "image": "c",
+          "ref": "app0web0000000000000001:pr-9-abc",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001",
+            "coolify.pullRequestId": "9"
+          }
+        },
+        {
+          "image": "a",
+          "ref": "other-ref",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "d",
+          "ref": "nginx:1.25",
+          "labels": {
+            "coolify.applicationUuid": "app0img0000000000000001"
+          }
+        },
+        {
+          "image": "a",
+          "ref": "nginx:latest",
+          "labels": {
+            "coolify.applicationUuid": "app0img0000000000000001"
+          }
+        },
+        {
+          "image": "e",
+          "ref": "app0far0000000000000001:c1",
+          "labels": {
+            "coolify.applicationUuid": "app0far0000000000000001"
+          }
+        },
+        {
+          "image": "e",
+          "ref": "elsewhere:1",
+          "labels": {
+            "coolify.applicationUuid": "app0elsewhere00000000001"
+          }
+        },
+        {
+          "image": "f",
+          "ref": "legacy:1",
+          "labels": {
+            "coolify.applicationId": "99",
+            "com.docker.compose.project": "something",
+            "coolify.name": "legacyappuuid00000000001-104512123456"
+          }
+        },
+        {
+          "image": "1",
+          "ref": "nginx:1",
+          "labels": {
+            "coolify.serviceUuid": "svc000000000000000000001",
+            "coolify.service.subType": "application",
+            "coolify.service.subUuid": "svcapp000000000000000001"
+          }
+        },
+        {
+          "image": "2",
+          "ref": "postgres:16",
+          "labels": {
+            "coolify.serviceId": "5",
+            "com.docker.compose.project": "svc000000000000000000001",
+            "coolify.service.subType": "database",
+            "com.docker.compose.service": "db"
+          }
+        },
+        {
+          "image": "3",
+          "ref": "",
+          "labels": {
+            "coolify.databaseUuid": "pg00000000000000000000001"
+          }
+        },
+        {
+          "image": "4",
+          "ref": "app0web0000000000000001:run",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001",
+            "com.docker.compose.oneoff": "True"
+          }
+        },
+        {
+          "image": "5",
+          "ref": "x:1",
+          "labels": {
+            "coolify.applicationUuid": "nope"
+          }
+        },
+        {
+          "image": "6",
+          "ref": "x:2",
+          "labels": {}
+        },
+        "not json",
+        "{\"id\":\"sha256:xyz\",\"ref\":\"x\",\"labels\":{}}",
+        {
+          "image": "7",
+          "ref": "postgres:17",
+          "labels": {
+            "123": "x",
+            "coolify.databaseUuid": "pg00000000000000000000001",
+            "obj": {
+              "a": 1
+            },
+            "flag": true,
+            "n": 5
+          }
+        },
+        {
+          "image": "8",
+          "ref": "postgres:15",
+          "labels": {
+            "coolify.databaseId": "3",
+            "com.docker.compose.project": "pg00000000000000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "keep": 2,
+          "previews": [
+            7
+          ],
+          "deployments": [
+            {
+              "commit": "c1",
+              "minutes_ago": 10
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 20
+            },
+            {
+              "commit": "c3",
+              "minutes_ago": 30
+            },
+            {
+              "commit": "c4",
+              "minutes_ago": 40
+            },
+            {
+              "commit": "p7",
+              "pr": 7,
+              "minutes_ago": 5
+            },
+            {
+              "commit": "c5",
+              "status": "failed",
+              "minutes_ago": 3
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 50
+            }
+          ]
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "scans": [
+        {
+          "uuid": "s01",
+          "owner": "web",
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "s02",
+          "owner": "web",
+          "image": "b",
+          "ref": "app0web0000000000000001:pr-9-x",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "s03",
+          "owner": "web",
+          "image": "c",
+          "ref": "app0web0000000000000001:pr-7-x",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "s04",
+          "owner": "web",
+          "image": "d",
+          "ref": "app0web0000000000000001:c2",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "s05",
+          "owner": "web",
+          "image": "e",
+          "ref": "app0web0000000000000001:other",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "s06",
+          "owner": "web",
+          "image": "f",
+          "ref": "app0web0000000000000001:c3",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "s07",
+          "owner": "web",
+          "image": "1",
+          "ref": "app0web0000000000000001:c4",
+          "minutes_ago": 7
+        },
+        {
+          "uuid": "s08",
+          "owner": "web",
+          "image": "2",
+          "ref": "x:y",
+          "deployment": 1,
+          "minutes_ago": 8
+        },
+        {
+          "uuid": "s09",
+          "owner": "web",
+          "image": "3",
+          "ref": "x:z",
+          "deployment": 4,
+          "minutes_ago": 9
+        },
+        {
+          "uuid": "s10",
+          "owner": "web",
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "minutes_ago": 10
+        },
+        {
+          "uuid": "s11",
+          "owner": "web",
+          "image": "5",
+          "ref": "app0web0000000000000001:c5",
+          "minutes_ago": 11
+        },
+        {
+          "uuid": "o01",
+          "owner": "web",
+          "image": "6",
+          "ref": "app0web0000000000000001:old",
+          "minutes_ago": 50,
+          "server": "other"
+        },
+        {
+          "uuid": "p01",
+          "owner": "pg",
+          "image": "a",
+          "ref": "postgres:10",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "p02",
+          "owner": "pg",
+          "image": "b",
+          "ref": "postgres:11",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "p03",
+          "owner": "pg",
+          "image": "c",
+          "ref": "postgres:12",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "p04",
+          "owner": "pg",
+          "image": "d",
+          "ref": "postgres:13",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "p05",
+          "owner": "pg",
+          "image": "e",
+          "ref": "postgres:14",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "p06",
+          "owner": "pg",
+          "image": "f",
+          "ref": "postgres:15",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "v01",
+          "owner": "svc/app",
+          "image": "a",
+          "ref": "nginx:1",
+          "minutes_ago": 1
+        }
+      ],
+      "containers": [
+        {
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "a",
+          "ref": "postgres:10",
+          "labels": {
+            "coolify.databaseUuid": "pg00000000000000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retention off",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "keep": 2,
+          "previews": [
+            7
+          ],
+          "deployments": [
+            {
+              "commit": "c1",
+              "minutes_ago": 10
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 20
+            },
+            {
+              "commit": "c3",
+              "minutes_ago": 30
+            },
+            {
+              "commit": "c4",
+              "minutes_ago": 40
+            },
+            {
+              "commit": "p7",
+              "pr": 7,
+              "minutes_ago": 5
+            },
+            {
+              "commit": "c5",
+              "status": "failed",
+              "minutes_ago": 3
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 50
+            }
+          ]
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "scans": [
+        {
+          "uuid": "s01",
+          "owner": "web",
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "s02",
+          "owner": "web",
+          "image": "b",
+          "ref": "app0web0000000000000001:pr-9-x",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "s03",
+          "owner": "web",
+          "image": "c",
+          "ref": "app0web0000000000000001:pr-7-x",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "s04",
+          "owner": "web",
+          "image": "d",
+          "ref": "app0web0000000000000001:c2",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "s05",
+          "owner": "web",
+          "image": "e",
+          "ref": "app0web0000000000000001:other",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "s06",
+          "owner": "web",
+          "image": "f",
+          "ref": "app0web0000000000000001:c3",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "s07",
+          "owner": "web",
+          "image": "1",
+          "ref": "app0web0000000000000001:c4",
+          "minutes_ago": 7
+        },
+        {
+          "uuid": "s08",
+          "owner": "web",
+          "image": "2",
+          "ref": "x:y",
+          "deployment": 1,
+          "minutes_ago": 8
+        },
+        {
+          "uuid": "s09",
+          "owner": "web",
+          "image": "3",
+          "ref": "x:z",
+          "deployment": 4,
+          "minutes_ago": 9
+        },
+        {
+          "uuid": "s10",
+          "owner": "web",
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "minutes_ago": 10
+        },
+        {
+          "uuid": "s11",
+          "owner": "web",
+          "image": "5",
+          "ref": "app0web0000000000000001:c5",
+          "minutes_ago": 11
+        },
+        {
+          "uuid": "o01",
+          "owner": "web",
+          "image": "6",
+          "ref": "app0web0000000000000001:old",
+          "minutes_ago": 50,
+          "server": "other"
+        },
+        {
+          "uuid": "p01",
+          "owner": "pg",
+          "image": "a",
+          "ref": "postgres:10",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "p02",
+          "owner": "pg",
+          "image": "b",
+          "ref": "postgres:11",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "p03",
+          "owner": "pg",
+          "image": "c",
+          "ref": "postgres:12",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "p04",
+          "owner": "pg",
+          "image": "d",
+          "ref": "postgres:13",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "p05",
+          "owner": "pg",
+          "image": "e",
+          "ref": "postgres:14",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "p06",
+          "owner": "pg",
+          "image": "f",
+          "ref": "postgres:15",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "v01",
+          "owner": "svc/app",
+          "image": "a",
+          "ref": "nginx:1",
+          "minutes_ago": 1
+        }
+      ],
+      "containers": [
+        {
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "a",
+          "ref": "postgres:10",
+          "labels": {
+            "coolify.databaseUuid": "pg00000000000000000000001"
+          }
+        }
+      ],
+      "retention_disabled": true
+    },
+    {
+      "id": "retention keep 0",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "keep": 0,
+          "previews": [
+            7
+          ],
+          "deployments": [
+            {
+              "commit": "c1",
+              "minutes_ago": 10
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 20
+            },
+            {
+              "commit": "c3",
+              "minutes_ago": 30
+            },
+            {
+              "commit": "c4",
+              "minutes_ago": 40
+            },
+            {
+              "commit": "p7",
+              "pr": 7,
+              "minutes_ago": 5
+            },
+            {
+              "commit": "c5",
+              "status": "failed",
+              "minutes_ago": 3
+            },
+            {
+              "commit": "c2",
+              "minutes_ago": 50
+            }
+          ]
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "scans": [
+        {
+          "uuid": "s01",
+          "owner": "web",
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "s02",
+          "owner": "web",
+          "image": "b",
+          "ref": "app0web0000000000000001:pr-9-x",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "s03",
+          "owner": "web",
+          "image": "c",
+          "ref": "app0web0000000000000001:pr-7-x",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "s04",
+          "owner": "web",
+          "image": "d",
+          "ref": "app0web0000000000000001:c2",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "s05",
+          "owner": "web",
+          "image": "e",
+          "ref": "app0web0000000000000001:other",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "s06",
+          "owner": "web",
+          "image": "f",
+          "ref": "app0web0000000000000001:c3",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "s07",
+          "owner": "web",
+          "image": "1",
+          "ref": "app0web0000000000000001:c4",
+          "minutes_ago": 7
+        },
+        {
+          "uuid": "s08",
+          "owner": "web",
+          "image": "2",
+          "ref": "x:y",
+          "deployment": 1,
+          "minutes_ago": 8
+        },
+        {
+          "uuid": "s09",
+          "owner": "web",
+          "image": "3",
+          "ref": "x:z",
+          "deployment": 4,
+          "minutes_ago": 9
+        },
+        {
+          "uuid": "s10",
+          "owner": "web",
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "minutes_ago": 10
+        },
+        {
+          "uuid": "s11",
+          "owner": "web",
+          "image": "5",
+          "ref": "app0web0000000000000001:c5",
+          "minutes_ago": 11
+        },
+        {
+          "uuid": "o01",
+          "owner": "web",
+          "image": "6",
+          "ref": "app0web0000000000000001:old",
+          "minutes_ago": 50,
+          "server": "other"
+        },
+        {
+          "uuid": "p01",
+          "owner": "pg",
+          "image": "a",
+          "ref": "postgres:10",
+          "minutes_ago": 1
+        },
+        {
+          "uuid": "p02",
+          "owner": "pg",
+          "image": "b",
+          "ref": "postgres:11",
+          "minutes_ago": 2
+        },
+        {
+          "uuid": "p03",
+          "owner": "pg",
+          "image": "c",
+          "ref": "postgres:12",
+          "minutes_ago": 3
+        },
+        {
+          "uuid": "p04",
+          "owner": "pg",
+          "image": "d",
+          "ref": "postgres:13",
+          "minutes_ago": 4
+        },
+        {
+          "uuid": "p05",
+          "owner": "pg",
+          "image": "e",
+          "ref": "postgres:14",
+          "minutes_ago": 5
+        },
+        {
+          "uuid": "p06",
+          "owner": "pg",
+          "image": "f",
+          "ref": "postgres:15",
+          "minutes_ago": 6
+        },
+        {
+          "uuid": "v01",
+          "owner": "svc/app",
+          "image": "a",
+          "ref": "nginx:1",
+          "minutes_ago": 1
+        }
+      ],
+      "containers": [
+        {
+          "image": "a",
+          "ref": "app0web0000000000000001:c1",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "4",
+          "ref": "app0web0000000000000001:pr-9-zz",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001"
+          }
+        },
+        {
+          "image": "a",
+          "ref": "postgres:10",
+          "labels": {
+            "coolify.databaseUuid": "pg00000000000000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "listing failed",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "previews": [
+            7
+          ]
+        },
+        {
+          "name": "img",
+          "uuid": "app0img0000000000000001",
+          "build_pack": "dockerimage",
+          "image": "nginx"
+        },
+        {
+          "name": "far",
+          "uuid": "app0far0000000000000001",
+          "server": "other",
+          "additional": true
+        },
+        {
+          "name": "legacy",
+          "uuid": "legacyappuuid00000000001"
+        },
+        {
+          "name": "elsewhere",
+          "uuid": "app0elsewhere00000000001",
+          "server": "other"
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "containers": [],
+      "listing": "coolify-scan-exit containers 1\ncoolify-scan-payload\n"
+    },
+    {
+      "id": "no marker",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "previews": [
+            7
+          ]
+        },
+        {
+          "name": "img",
+          "uuid": "app0img0000000000000001",
+          "build_pack": "dockerimage",
+          "image": "nginx"
+        },
+        {
+          "name": "far",
+          "uuid": "app0far0000000000000001",
+          "server": "other",
+          "additional": true
+        },
+        {
+          "name": "legacy",
+          "uuid": "legacyappuuid00000000001"
+        },
+        {
+          "name": "elsewhere",
+          "uuid": "app0elsewhere00000000001",
+          "server": "other"
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "containers": [],
+      "listing": ""
+    },
+    {
+      "id": "nothing runs",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "previews": [
+            7
+          ]
+        },
+        {
+          "name": "img",
+          "uuid": "app0img0000000000000001",
+          "build_pack": "dockerimage",
+          "image": "nginx"
+        },
+        {
+          "name": "far",
+          "uuid": "app0far0000000000000001",
+          "server": "other",
+          "additional": true
+        },
+        {
+          "name": "legacy",
+          "uuid": "legacyappuuid00000000001"
+        },
+        {
+          "name": "elsewhere",
+          "uuid": "app0elsewhere00000000001",
+          "server": "other"
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "containers": [],
+      "listing": "coolify-scan-exit containers 0\ncoolify-scan-payload\n"
+    },
+    {
+      "id": "truncated",
+      "applications": [
+        {
+          "name": "web",
+          "uuid": "app0web0000000000000001",
+          "previews": [
+            7
+          ]
+        },
+        {
+          "name": "img",
+          "uuid": "app0img0000000000000001",
+          "build_pack": "dockerimage",
+          "image": "nginx"
+        },
+        {
+          "name": "far",
+          "uuid": "app0far0000000000000001",
+          "server": "other",
+          "additional": true
+        },
+        {
+          "name": "legacy",
+          "uuid": "legacyappuuid00000000001"
+        },
+        {
+          "name": "elsewhere",
+          "uuid": "app0elsewhere00000000001",
+          "server": "other"
+        }
+      ],
+      "services": [
+        {
+          "name": "svc",
+          "uuid": "svc000000000000000000001",
+          "applications": [
+            {
+              "name": "app",
+              "uuid": "svcapp000000000000000001"
+            }
+          ],
+          "databases": [
+            {
+              "name": "db",
+              "uuid": "svcdb0000000000000000001"
+            }
+          ]
+        }
+      ],
+      "databases": [
+        {
+          "name": "pg",
+          "uuid": "pg00000000000000000000001"
+        }
+      ],
+      "containers": [
+        {
+          "image": "a",
+          "ref": "app0web0000000000000001:abc",
+          "labels": {
+            "coolify.applicationUuid": "app0web0000000000000001",
+            "some.padding.label": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+          }
+        }
+      ],
+      "pad": 60000
+    }
+  ]
+}

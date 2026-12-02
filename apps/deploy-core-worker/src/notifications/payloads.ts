@@ -22,11 +22,13 @@ import {
   type ResourceData,
   type ServerData,
   type VulnerabilityDigestResource,
+  type MailWhyEntry,
   type WebhookPayload,
 } from "./notification.js";
 import { deploymentCommitDetailsForMail, resolveDeploymentCommitDetails, type DeploymentCommitDetails, type DeploymentData } from "./commit-details.js";
 import { serverNotification, type ServerNotificationInput } from "./payloads-servers.js";
 import { backupNotification, type BackupNotificationInput } from "./payloads-backups.js";
+import { advisoryUrl } from "../image-scan/resource-scans.js";
 
 export type NotificationInput =
   | { class: "Test"; input: { ping?: boolean } }
@@ -40,7 +42,7 @@ export type NotificationInput =
   | { class: "GeneralNotification"; input: { message: string; success: boolean } }
   | {
       class: "ExploitedProblemFound";
-      input: { resourceName: string; resourceUuid: string; url: string | null; count: number; exploited: boolean; action: string | null; checkIncomplete: boolean };
+      input: { resourceName: string; resourceUuid: string; url: string | null; count: number; exploited: boolean; action: string | null; checkIncomplete: boolean; why?: MailWhyEntry[] };
     }
   | {
       class: "VulnerabilityDigest";
@@ -733,7 +735,7 @@ const SENTENCE_LIMIT = 500;
 
 function exploitedProblemFound(
   ctx: PayloadContext,
-  input: { resourceName: string; resourceUuid: string; url: string | null; count: number; exploited: boolean; action: string | null; checkIncomplete: boolean },
+  input: { resourceName: string; resourceUuid: string; url: string | null; count: number; exploited: boolean; action: string | null; checkIncomplete: boolean; why?: MailWhyEntry[] },
 ): Notification {
   const B = ctx.brand;
   const { resourceName, url, count, exploited, action, checkIncomplete } = input;
@@ -762,7 +764,18 @@ function exploitedProblemFound(
     kind: "ExploitedProblemFound",
     event: "image_vulnerabilities",
     telegramThread: "image_vulnerabilities",
-    toMail: () => ({ subject: `${B}: ` + title + ": " + NotificationText.plain(resourceName), view: "emails.image-vulnerabilities" }),
+    // DP-218: the view's data.
+    toMail: () => ({
+      subject: `${B}: ` + title + ": " + NotificationText.plain(resourceName),
+      view: "emails.image-vulnerabilities",
+      data: {
+        intro: "A new check found security problems that attackers are using or are likely to use.",
+        resources: [{ name: NotificationText.mailMarkdown(resourceName), url, summary: NotificationText.mailMarkdown(ucfirst(sentence(true))), why: (input.why ?? []).map(mailWhy) }],
+        ignores: [],
+        servers: [],
+        url: url ?? phpRtrim(ctx.baseUrl, "/") + "/vulnerabilities",
+      },
+    }),
     toDiscord: () =>
       new DiscordMessage(
         title,
@@ -825,7 +838,33 @@ function vulnerabilityDigest(
     kind: "VulnerabilityDigest",
     event: "image_vulnerabilities",
     telegramThread: "image_vulnerabilities",
-    toMail: () => ({ subject: `${B}: ` + DIGEST_TITLE, view: "emails.image-vulnerabilities" }),
+    // DP-218: the view's data — at most MAIL_ID_LIMIT rows that name a vulnerability in all.
+    toMail: () => {
+      let budget = MAIL_ID_LIMIT;
+      const resources = digest.resources.map((r) => {
+        const why = (r.why ?? []).slice(0, Math.max(0, budget));
+        budget -= why.length;
+        return { name: NotificationText.mailMarkdown(r.name), url: r.url, summary: NotificationText.mailMarkdown(resourceSentence(r)), why: why.map(mailWhy) };
+      });
+      const ignores = digest.ignores.map((ignore) => {
+        let id = ignore.id;
+        if (id !== null && budget > 0) budget--;
+        else if (id !== null) id = "A vulnerability";
+        const subject = id !== null && ignore.package !== null ? `${id} in ${ignore.package}` : id !== null ? id : `Package ${ignore.package ?? ""}`;
+        return { subject: NotificationText.mailMarkdown(subject), resource: ignore.resource === null ? null : NotificationText.mailMarkdown(ignore.resource), expires_at: ignore.expires_at };
+      });
+      return {
+        subject: `${B}: ` + DIGEST_TITLE,
+        view: "emails.image-vulnerabilities",
+        data: {
+          intro: "Changes in the security status of your resources since the last digest.",
+          resources,
+          ignores,
+          servers: digest.servers.map((s) => ({ name: NotificationText.mailMarkdown(s.name), url: s.url })),
+          url: teamUrl,
+        },
+      };
+    },
     toDiscord: () => {
       const suffix = `\n\n[${DIGEST_BUTTON}](${teamUrl})`;
       const lines = chatLines(
@@ -877,6 +916,22 @@ function vulnerabilityDigest(
       servers_failing: digest.servers.map((s) => ({ name: s.name, url: s.url })),
     }),
   });
+}
+
+/** VulnerabilityDigest::MAIL_ID_LIMIT: the rows that name a vulnerability, in one email. */
+const MAIL_ID_LIMIT = 10;
+
+const ucfirst = (s: string): string => (s === "" ? s : s[0]!.toUpperCase() + s.slice(1));
+
+/** NotificationText::mailWhy(): "Title ([CVE-…](https://nvd…), 8.1 High). Used by attackers." as escaped Markdown. */
+function mailWhy(entry: MailWhyEntry): string {
+  const id = String(entry.display_id);
+  const link = advisoryUrl(id);
+  const reference = link === null ? NotificationText.mailMarkdown(id) : "[" + NotificationText.mailMarkdown(id) + `](${link})`;
+  const severity = ucfirst(NotificationText.plain(entry.severity).toLowerCase());
+  const score = entry.score === null ? severity : Number(entry.score).toFixed(1) + " " + severity;
+  const label = entry.signal === "exploited" ? " Used by attackers." : entry.signal === "likely" ? " Likely to be exploited." : "";
+  return NotificationText.mailMarkdown(NotificationText.limit(entry.title, 200)) + ` (${reference}, ` + NotificationText.mailMarkdown(score) + ")." + label;
 }
 
 /** PHP's trim() of the digest sentence (ASCII whitespace only). */

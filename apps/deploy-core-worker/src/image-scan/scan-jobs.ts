@@ -101,7 +101,27 @@ export interface AlertCheckParams {
   scannedAt: string | null;
 }
 
-export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams;
+/** DP-216: ImageRescanJob — the daily rescan of the images that run on a server (image-scan/rescan-job.ts). */
+export interface RescanParams {
+  kind: "image-rescan";
+  orgId: string;
+  serverId: string;
+}
+
+/** DP-217: ScanHostPackagesJob — the OS packages of a server scanned (image-scan/host-scan.ts). */
+export interface HostScanParams {
+  kind: "host-scan";
+  orgId: string;
+  serverId: string;
+}
+
+/** DP-218: ImageScanDigestJob — the daily security digest of one org (image-scan/digest-job.ts). */
+export interface DigestParams {
+  kind: "image-scan-digest";
+  orgId: string;
+}
+
+export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams | RescanParams | HostScanParams | DigestParams;
 
 export interface ImageScanSteps {
   do(name: string, fn: () => Promise<string>): Promise<string>;
@@ -243,7 +263,27 @@ interface Plan {
   marked: Array<Pick<ScanTarget, "morphClass" | "id">>;
 }
 
-const targetOf = (owner: ScanOwner): ScanTarget => ({ morphClass: owner.morphClass, id: owner.id, uuid: owner.uuid, name: owner.name ?? "", isApplication: owner.kind === "application" });
+/** ScanImage::buildsImage($resource, $imageRef) of an owner, with the application's setting and its parsed Compose file. */
+export async function buildsImageOf(tx: SqlExecutor, owner: ScanOwner, imageRef: string): Promise<boolean> {
+  if (owner.kind !== "application") return false;
+  const settings = await findApplicationScanSettings(tx, owner.id);
+  return buildsImage(
+    { uuid: owner.uuid, buildPack: owner.buildPack ?? "", dockerCompose: owner.dockerCompose, dockerComposeRaw: owner.dockerComposeRaw, imageBuildsByTeam: settings?.image_builds_by_team ?? null },
+    imageRef,
+    () => {
+      try {
+        const compose = parseDockerComposeYaml(owner.dockerCompose || owner.dockerComposeRaw || "");
+        const services = compose instanceof PhpArray ? compose.get("services") : undefined;
+        if (!(services instanceof PhpArray)) return [];
+        return services.values().map((s) => (s instanceof PhpArray ? { image: s.get("image"), build: s.get("build") } : null));
+      } catch {
+        return null;
+      }
+    },
+  );
+}
+
+export const targetOf = (owner: ScanOwner): ScanTarget => ({ morphClass: owner.morphClass, id: owner.id, uuid: owner.uuid, name: owner.name ?? "", isApplication: owner.kind === "application" });
 
 /** ScanResourceImagesJob::markedOwners(): the application with images, or the scanned parts of a service, or the database. */
 export function markedOwners(resource: ScanResource, imageRefs: readonly string[], data: Parameters<typeof scanTargets>[1]): ScanOwner[] {
@@ -279,25 +319,7 @@ async function plan(deps: ImageScanDeps, params: ResourceScanParams): Promise<Pl
       const key = `${owner.morphClass}:${owner.id}:${imageRef}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      let builds = false;
-      if (owner.kind === "application") {
-        const settings = await findApplicationScanSettings(tx, owner.id);
-        builds = buildsImage(
-          { uuid: owner.uuid, buildPack: owner.buildPack ?? "", dockerCompose: owner.dockerCompose, dockerComposeRaw: owner.dockerComposeRaw, imageBuildsByTeam: settings?.image_builds_by_team ?? null },
-          imageRef,
-          () => {
-            try {
-              const compose = parseDockerComposeYaml(owner.dockerCompose || owner.dockerComposeRaw || "");
-              const services = compose instanceof PhpArray ? compose.get("services") : undefined;
-              if (!(services instanceof PhpArray)) return [];
-              return services.values().map((s) => (s instanceof PhpArray ? { image: s.get("image"), build: s.get("build") } : null));
-            } catch {
-              return null;
-            }
-          },
-        );
-      }
-      targets.push({ key, owner: targetOf(owner), imageRef, scanEnabled: policyFor(owner, data, server).scanEnabled, buildsImage: builds });
+      targets.push({ key, owner: targetOf(owner), imageRef, scanEnabled: policyFor(owner, data, server).scanEnabled, buildsImage: await buildsImageOf(tx, owner, imageRef) });
     }
     return { serverId: String(server.id), targets, marked };
   });

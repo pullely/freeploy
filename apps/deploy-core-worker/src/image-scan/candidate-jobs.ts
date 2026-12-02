@@ -15,6 +15,7 @@
 // queueCandidateCheck(). A step's result is a word; no registry credential, finding or notification text is in it.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import {
+  addImageScanCache,
   candidateScansToday,
   findImageScanCheckTarget,
   forgetImageScanCache,
@@ -156,6 +157,30 @@ export async function afterCompletedScan(deps: ImageScanDeps, orgId: string, sca
 }
 
 const forgetQueued = (deps: ImageScanDeps, orgId: string, scanId: number) => inOrg(deps, orgId, (tx) => forgetImageScanCache(tx, versionCheckQueuedKey(scanId)));
+
+/**
+ * DP-216: ImageRescanJob::refreshCandidates() for one rescanned scan — the check run here, under RefreshCandidatesJob's
+ * unique lock (the queued mark: a queued or running check of the scan does it instead); a busy server lock moves it to a
+ * queued check. "skipped" when nothing was run.
+ */
+export async function refreshCandidatesNow(deps: ImageScanDeps, orgId: string, scanId: number): Promise<"skipped" | "checked" | "queued"> {
+  const refresh = await inOrg(deps, orgId, async (tx) => {
+    const loaded = await loadScan(tx, deps, orgId, scanId);
+    return loaded !== null && shouldRefresh(loaded.scan, loaded.owner, loaded.data);
+  });
+  if (!refresh) return "skipped";
+  if (!(await inOrg(deps, orgId, (tx) => addImageScanCache(tx, orgId, versionCheckQueuedKey(scanId), true, CANDIDATE_CHECK_SECONDS)))) return "skipped";
+  let busy = false;
+  try {
+    busy = (await candidateCheckOnce(deps, { kind: "image-scan-candidates", orgId, scanId }, false)) === "busy";
+  } finally {
+    // A check that ran forgot the mark itself.
+    if (busy) await forgetQueued(deps, orgId, scanId);
+  }
+  if (!busy) return "checked";
+  await queueCandidateCheck(deps, orgId, scanId);
+  return "queued";
+}
 
 /** One attempt of RefreshCandidatesJob::handle(): "busy" when the server lock was taken and a later attempt retries. */
 export async function candidateCheckOnce(deps: ImageScanDeps, params: CandidateCheckParams, lastAttempt: boolean): Promise<"busy" | "done"> {

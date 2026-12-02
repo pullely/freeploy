@@ -1,0 +1,379 @@
+{
+    "now": "2026-11-20T10:11:12+00:00",
+    "cron": {
+        "0": "0 6 * * *",
+        "1": "1 6 * * *",
+        "59": "59 6 * * *",
+        "60": "0 7 * * *",
+        "119": "59 7 * * *",
+        "120": "0 6 * * *",
+        "121": "1 6 * * *",
+        "4321": "1 6 * * *"
+    },
+    "runs": {
+        "new problems": {
+            "digests": [
+                {
+                    "resources": [
+                        {
+                            "name": "parity-app",
+                            "uuid": "a1parityimageapp00000001",
+                            "url": "https://coolify.example/project/prj0000000000000000000001/environment/env0000000000000000000001/application/a1parityimageapp00000001/vulnerabilities",
+                            "status": "update_now",
+                            "badge": "Update now",
+                            "action": "Update to 1.27.3.",
+                            "why": [
+                                {
+                                    "title": "openssl 3.0.1: critical vulnerability",
+                                    "display_id": "CVE-2024-1000",
+                                    "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                                    "score": 9.8,
+                                    "severity": "critical",
+                                    "signal": "exploited",
+                                    "package": "openssl",
+                                    "version": "3.0.1"
+                                }
+                            ]
+                        }
+                    ],
+                    "ignores": [],
+                    "servers": []
+                }
+            ],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "update_now"
+        },
+        "already named": {
+            "digests": [],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000",
+                    "CVE-2024-2000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "update_now"
+        },
+        "a new fixing version": {
+            "digests": [
+                {
+                    "resources": [
+                        {
+                            "name": "parity-app",
+                            "uuid": "a1parityimageapp00000001",
+                            "url": "https://coolify.example/project/prj0000000000000000000001/environment/env0000000000000000000001/application/a1parityimageapp00000001/vulnerabilities",
+                            "status": "update_now",
+                            "badge": "Update now",
+                            "action": "Update to 1.27.3.",
+                            "why": [
+                                {
+                                    "title": "openssl 3.0.1: critical vulnerability",
+                                    "display_id": "CVE-2024-1000",
+                                    "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                                    "score": 9.8,
+                                    "severity": "critical",
+                                    "signal": "exploited",
+                                    "package": "openssl",
+                                    "version": "3.0.1"
+                                }
+                            ]
+                        }
+                    ],
+                    "ignores": [],
+                    "servers": []
+                }
+            ],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000",
+                    "CVE-2024-2000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "update_now"
+        },
+        "baseline": {
+            "digests": [],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "update_now"
+        },
+        "no state": {
+            "digests": [],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "update_now"
+        },
+        "check pending": {
+            "digests": [],
+            "state": {
+                "notified_ids": [],
+                "digest_ids": [],
+                "notified_candidates": [],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "check_needed"
+        },
+        "check needed, signal fix": {
+            "digests": [
+                {
+                    "resources": [
+                        {
+                            "name": "parity-app",
+                            "uuid": "a1parityimageapp00000001",
+                            "url": "https://coolify.example/project/prj0000000000000000000001/environment/env0000000000000000000001/application/a1parityimageapp00000001/vulnerabilities",
+                            "status": "check_needed",
+                            "badge": "Check needed",
+                            "action": "Check again: Coolify has not checked for newer versions yet.",
+                            "why": []
+                        }
+                    ],
+                    "ignores": [],
+                    "servers": []
+                }
+            ],
+            "state": {
+                "notified_ids": [],
+                "digest_ids": [],
+                "notified_candidates": [],
+                "is_baseline": false,
+                "check_reported": true,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "check_needed"
+        },
+        "check needed, held": {
+            "digests": [
+                {
+                    "resources": [
+                        {
+                            "name": "parity-app",
+                            "uuid": "a1parityimageapp00000001",
+                            "url": "https://coolify.example/project/prj0000000000000000000001/environment/env0000000000000000000001/application/a1parityimageapp00000001/vulnerabilities",
+                            "status": "check_needed",
+                            "badge": "Check needed",
+                            "action": "Check again: Coolify has not checked for newer versions yet.",
+                            "why": []
+                        }
+                    ],
+                    "ignores": [],
+                    "servers": []
+                }
+            ],
+            "state": {
+                "notified_ids": [],
+                "digest_ids": [],
+                "notified_candidates": [],
+                "is_baseline": false,
+                "check_reported": true,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "check_needed"
+        },
+        "check needed, reported": {
+            "digests": [],
+            "state": {
+                "notified_ids": [],
+                "digest_ids": [],
+                "notified_candidates": [],
+                "is_baseline": false,
+                "check_reported": true,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "check_needed"
+        },
+        "check needed, released": {
+            "digests": [],
+            "state": {
+                "notified_ids": [],
+                "digest_ids": [],
+                "notified_candidates": [],
+                "is_baseline": false,
+                "check_reported": true,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": null,
+            "security_status": "check_needed"
+        },
+        "ignores and a failing server": {
+            "digests": [
+                {
+                    "resources": [],
+                    "ignores": [
+                        {
+                            "resource": null,
+                            "id": null,
+                            "package": "bash",
+                            "expires_at": "2026-11-21"
+                        },
+                        {
+                            "resource": "parity-app",
+                            "id": "CVE-2024-9000",
+                            "package": "zlib",
+                            "expires_at": "2026-11-23"
+                        }
+                    ],
+                    "servers": [
+                        {
+                            "name": "parity-server",
+                            "url": "https://coolify.example/server/s1parityserveruuid000001"
+                        }
+                    ]
+                }
+            ],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000",
+                    "CVE-2024-2000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": {
+                "ign1": "2026-11-23T10:11:12+00:00",
+                "ign2": "2026-11-21T10:11:12+00:00",
+                "ign3": null,
+                "ign4": "2026-11-22T10:11:12+00:00"
+            },
+            "failures": {
+                "days": 2,
+                "last": "2026-11-20",
+                "notified": true
+            },
+            "security_status": "update_now"
+        },
+        "named before": {
+            "digests": [],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000",
+                    "CVE-2024-2000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": {
+                "ign4": "2026-11-22T10:11:12+00:00"
+            },
+            "failures": {
+                "days": 3,
+                "last": "2026-11-20",
+                "notified": true
+            },
+            "security_status": "update_now"
+        },
+        "one failed day": {
+            "digests": [],
+            "state": {
+                "notified_ids": [
+                    "CVE-2024-1000"
+                ],
+                "digest_ids": [
+                    "CVE-2024-1000",
+                    "CVE-2024-2000"
+                ],
+                "notified_candidates": [
+                    "nginx:1.27.3@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                ],
+                "is_baseline": false,
+                "check_reported": false,
+                "held_digests": 0
+            },
+            "ignores_named": [],
+            "failures": {
+                "days": 1,
+                "last": "2026-11-20",
+                "notified": false
+            },
+            "security_status": "update_now"
+        }
+    }
+}

@@ -7884,6 +7884,198 @@
             }
         }
     },
+    "ExploitedProblemFound.with-why": {
+        "ok": true,
+        "value": {
+            "mail": {
+                "subject": "Coolify: Update now: api_[1]",
+                "view": "emails.image-vulnerabilities",
+                "html": "Hello,\n<p>A new check found security problems that attackers are using or are likely to use.</p>\n<h2>Resources</h2>\n<h3><a href=\"https://coolify.example.com/project/prj/environment/env/application/app/security\">api_[1]</a></h3>\n<p>3 problems that attackers are using. Update to 1.28.</p>\n<ul>\n<li>Problem 5 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0005\">CVE-2026-0005</a>, 6.3 Critical). Used by attackers.</li>\n<li>ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt… (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0001\">CVE-2026-0001</a>, 5.3 Critical). Likely to be exploited.</li>\n<li>Problem 4 in *pkg* (not an advisory id!, High).</li>\n</ul>\n<hr />\n<p>See all results on the <a href=\"https://coolify.example.com/project/prj/environment/env/application/app/security\">Security page</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+            },
+            "discord": "{\"embeds\":[{\"title\":\"Update now\",\"description\":\"[api\\\\_\\\\[1\\\\]](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security): problems that attackers are using. Update to 1.28.\",\"color\":16740447,\"fields\":[{\"name\":\"Time\",\"value\":\"<t:1767225600:R>\",\"inline\":true}],\"footer\":{\"text\":\"Coolify v4.7.6\"}}],\"content\":\"@here\"}",
+            "telegram": "{\"message\":\"Coolify: Update now\\n\\napi_[1]: problems that attackers are using. Update to 1.28.\",\"buttons\":[{\"text\":\"Open security status\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security\"}]}",
+            "slack": "{\"title\":\"Update now\",\"description\":\"<https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security|api_[1]>: problems that attackers are using. Update to 1.28.\",\"color\":\"#ff0000\"}",
+            "pushover": "{\"token\":\"FAKE-PUSHOVER-API-TOKEN\",\"user\":\"FAKE-PUSHOVER-USER-KEY\",\"title\":\"\\u274c Update now\",\"message\":\"api_[1]: problems that attackers are using. Update to 1.28.&nbsp;<a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security'>Open security status<\\/a>\",\"html\":1}",
+            "webhook": "{\"success\":false,\"message\":\"Update now\",\"event\":\"image_exploited_problem\",\"resource_name\":\"api_[1]\",\"resource_uuid\":\"app0000000000000000000001\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security\",\"status\":\"update_now\",\"text\":\"api_[1]: problems that attackers are using. Update to 1.28.\",\"action\":\"Update to 1.28.\"}",
+            "send": {
+                "discord": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://discord.com/api/webhooks/123456789/FAKE-DISCORD-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"embeds\":[{\"title\":\"Update now\",\"description\":\"[api\\\\_\\\\[1\\\\]](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security): problems that attackers are using. Update to 1.28.\",\"color\":16740447,\"fields\":[{\"name\":\"Time\",\"value\":\"<t:1767225600:R>\",\"inline\":true}],\"footer\":{\"text\":\"Coolify v4.7.6\"}}],\"content\":\"@here\"}"
+                        }
+                    ]
+                },
+                "telegram": {
+                    "thread": "thread-image_vulnerabilities",
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://api.telegram.org/bot123456:FAKE-TELEGRAM-TOKEN/sendMessage",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"chat_id\":\"-1001234567890\",\"text\":\"Coolify: Update now\\n\\napi_[1]: problems that attackers are using. Update to 1.28.\",\"message_thread_id\":\"thread-image_vulnerabilities\",\"reply_markup\":\"{\\\"inline_keyboard\\\":[[{\\\"text\\\":\\\"Open security status\\\",\\\"url\\\":\\\"https:\\\\\\/\\\\\\/coolify.example.com\\\\\\/project\\\\\\/prj\\\\\\/environment\\\\\\/env\\\\\\/application\\\\\\/app\\\\\\/security\\\"}]]}\"}"
+                        }
+                    ]
+                },
+                "slack": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://hooks.slack.com/services/T00000000/B00000000/FAKE-SLACK-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"text\":\"Update now\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"plain_text\",\"text\":\"Coolify Notification\"}}],\"attachments\":[{\"color\":\"#ff0000\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"Update now\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security|api_[1]>: problems that attackers are using. Update to 1.28.\"}}]}]}"
+                        }
+                    ]
+                },
+                "mattermost": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://mattermost.example.com/hooks/FAKE-MATTERMOST-KEY",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"username\":\"Coolify\",\"attachments\":[{\"title\":\"Update now\",\"color\":\"#ff0000\",\"text\":\"<https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security|api_[1]>: problems that attackers are using. Update to 1.28.\",\"footer\":\"Coolify\"}]}"
+                        }
+                    ]
+                },
+                "pushover": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://api.pushover.net/1/messages.json",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"token\":\"FAKE-PUSHOVER-API-TOKEN\",\"user\":\"FAKE-PUSHOVER-USER-KEY\",\"title\":\"\\u274c Update now\",\"message\":\"api_[1]: problems that attackers are using. Update to 1.28.&nbsp;<a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security'>Open security status<\\/a>\",\"html\":1}"
+                        }
+                    ]
+                },
+                "webhook": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://hooks.example.com/coolify?token=FAKE-WEBHOOK-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"success\":false,\"message\":\"Update now\",\"event\":\"image_exploited_problem\",\"resource_name\":\"api_[1]\",\"resource_uuid\":\"app0000000000000000000001\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/app\\/security\",\"status\":\"update_now\",\"text\":\"api_[1]: problems that attackers are using. Update to 1.28.\",\"action\":\"Update to 1.28.\"}"
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "VulnerabilityDigest.with-why": {
+        "ok": true,
+        "value": {
+            "mail": {
+                "subject": "Coolify: Daily security digest",
+                "view": "emails.image-vulnerabilities",
+                "html": "Hello,\n<p>Changes in the security status of your resources since the last digest.</p>\n<h2>Resources</h2>\n<h3><a href=\"https://coolify.example.com/project/prj/environment/env/application/res1\">service-1</a></h3>\n<p>Security update. Update to 1.1.</p>\n<ul>\n<li>Problem 1 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0001\">CVE-2026-0001</a>, 5.3 Critical). Likely to be exploited.</li>\n<li>Problem 2 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0002\">CVE-2026-0002</a>, 5.5 High).</li>\n<li>Problem 3 in *pkg* (<a href=\"https://github.com/advisories/GHSA-aaaa-bbbb-0003\">GHSA-aaaa-bbbb-0003</a>, 5.8 Critical).</li>\n<li>Problem 4 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0004\">CVE-2026-0004</a>, High).</li>\n<li>Problem 5 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0005\">CVE-2026-0005</a>, 6.3 Critical). Used by attackers.</li>\n<li>Problem 6 in *pkg* (<a href=\"https://github.com/advisories/GHSA-aaaa-bbbb-0006\">GHSA-aaaa-bbbb-0006</a>, 6.5 High). Likely to be exploited.</li>\n<li>Problem 7 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0007\">CVE-2026-0007</a>, 6.8 Critical).</li>\n</ul>\n<h3><a href=\"https://coolify.example.com/project/prj/environment/env/application/res2\">service-2</a></h3>\n<p>Security update. Update to 1.2.</p>\n<ul>\n<li>Problem 10 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0010\">CVE-2026-0010</a>, 7.5 High). Used by attackers.</li>\n<li>Problem 11 in *pkg* (<a href=\"https://nvd.nist.gov/vuln/detail/CVE-2026-0011\">CVE-2026-0011</a>, 7.8 Critical). Likely to be exploited.</li>\n<li>Problem 12 in *pkg* (<a href=\"https://github.com/advisories/GHSA-aaaa-bbbb-0012\">GHSA-aaaa-bbbb-0012</a>, High).</li>\n</ul>\n<h2>Ignores that end within 7 days</h2>\n<ul>\n<li>A vulnerability in openssl on all resources, ends on 2026-01-02</li>\n<li>A vulnerability on service-1, ends on 2026-01-03</li>\n</ul>\n<hr />\n<p>See all results on the <a href=\"https://coolify.example.com/vulnerabilities\">Security page</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+            },
+            "discord": "{\"embeds\":[{\"title\":\"Daily security digest\",\"description\":\"\\u2022 [service-1](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1): Security update. Update to 1.1.\\n\\u2022 [service-2](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2): Security update. Update to 1.2.\\nSome ignores end within 7 days.\\n\\n[Open security status](https:\\/\\/coolify.example.com\\/vulnerabilities)\",\"color\":16754499,\"fields\":[{\"name\":\"Time\",\"value\":\"<t:1767225600:R>\",\"inline\":true}],\"footer\":{\"text\":\"Coolify v4.7.6\"}}]}",
+            "telegram": "{\"message\":\"Coolify: Daily security digest\\n\\n\\u2022 service-1: Security update. Update to 1.1.\\n  https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1\\n\\u2022 service-2: Security update. Update to 1.2.\\n  https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2\\nSome ignores end within 7 days.\",\"buttons\":[{\"text\":\"Open security status\",\"url\":\"https:\\/\\/coolify.example.com\\/vulnerabilities\"}]}",
+            "slack": "{\"title\":\"Daily security digest\",\"description\":\"\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1|service-1>: Security update. Update to 1.1.\\n\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2|service-2>: Security update. Update to 1.2.\\nSome ignores end within 7 days.\\n\\n<https:\\/\\/coolify.example.com\\/vulnerabilities|Open security status>\",\"color\":\"#ffa500\"}",
+            "pushover": "{\"token\":\"FAKE-PUSHOVER-API-TOKEN\",\"user\":\"FAKE-PUSHOVER-USER-KEY\",\"title\":\"\\u26a0\\ufe0f Daily security digest\",\"message\":\"\\u2022 <a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1'>service-1<\\/a>: Security update. Update to 1.1.\\n\\u2022 <a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2'>service-2<\\/a>: Security update. Update to 1.2.\\nSome ignores end within 7 days.&nbsp;<a href='https:\\/\\/coolify.example.com\\/vulnerabilities'>Open security status<\\/a>\",\"html\":1}",
+            "webhook": "{\"success\":false,\"message\":\"Daily security digest\",\"event\":\"image_vulnerabilities_digest\",\"url\":\"https:\\/\\/coolify.example.com\\/vulnerabilities\",\"resources\":[{\"name\":\"service-1\",\"uuid\":\"res0000000000000000000001\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1\",\"status\":\"update_available\",\"action\":\"Update to 1.1.\"},{\"name\":\"service-2\",\"uuid\":\"res0000000000000000000002\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2\",\"status\":\"update_available\",\"action\":\"Update to 1.2.\"}],\"ignores_ending\":true,\"servers_failing\":[]}",
+            "send": {
+                "discord": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://discord.com/api/webhooks/123456789/FAKE-DISCORD-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"embeds\":[{\"title\":\"Daily security digest\",\"description\":\"\\u2022 [service-1](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1): Security update. Update to 1.1.\\n\\u2022 [service-2](https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2): Security update. Update to 1.2.\\nSome ignores end within 7 days.\\n\\n[Open security status](https:\\/\\/coolify.example.com\\/vulnerabilities)\",\"color\":16754499,\"fields\":[{\"name\":\"Time\",\"value\":\"<t:1767225600:R>\",\"inline\":true}],\"footer\":{\"text\":\"Coolify v4.7.6\"}}]}"
+                        }
+                    ]
+                },
+                "telegram": {
+                    "thread": "thread-image_vulnerabilities",
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://api.telegram.org/bot123456:FAKE-TELEGRAM-TOKEN/sendMessage",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"chat_id\":\"-1001234567890\",\"text\":\"Coolify: Daily security digest\\n\\n\\u2022 service-1: Security update. Update to 1.1.\\n  https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1\\n\\u2022 service-2: Security update. Update to 1.2.\\n  https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2\\nSome ignores end within 7 days.\",\"message_thread_id\":\"thread-image_vulnerabilities\",\"reply_markup\":\"{\\\"inline_keyboard\\\":[[{\\\"text\\\":\\\"Open security status\\\",\\\"url\\\":\\\"https:\\\\\\/\\\\\\/coolify.example.com\\\\\\/vulnerabilities\\\"}]]}\"}"
+                        }
+                    ]
+                },
+                "slack": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://hooks.slack.com/services/T00000000/B00000000/FAKE-SLACK-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"text\":\"Daily security digest\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"plain_text\",\"text\":\"Coolify Notification\"}}],\"attachments\":[{\"color\":\"#ffa500\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"Daily security digest\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1|service-1>: Security update. Update to 1.1.\\n\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2|service-2>: Security update. Update to 1.2.\\nSome ignores end within 7 days.\\n\\n<https:\\/\\/coolify.example.com\\/vulnerabilities|Open security status>\"}}]}]}"
+                        }
+                    ]
+                },
+                "mattermost": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://mattermost.example.com/hooks/FAKE-MATTERMOST-KEY",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"username\":\"Coolify\",\"attachments\":[{\"title\":\"Daily security digest\",\"color\":\"#ffa500\",\"text\":\"\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1|service-1>: Security update. Update to 1.1.\\n\\u2022 <https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2|service-2>: Security update. Update to 1.2.\\nSome ignores end within 7 days.\\n\\n<https:\\/\\/coolify.example.com\\/vulnerabilities|Open security status>\",\"footer\":\"Coolify\"}]}"
+                        }
+                    ]
+                },
+                "pushover": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://api.pushover.net/1/messages.json",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"token\":\"FAKE-PUSHOVER-API-TOKEN\",\"user\":\"FAKE-PUSHOVER-USER-KEY\",\"title\":\"\\u26a0\\ufe0f Daily security digest\",\"message\":\"\\u2022 <a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1'>service-1<\\/a>: Security update. Update to 1.1.\\n\\u2022 <a href='https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2'>service-2<\\/a>: Security update. Update to 1.2.\\nSome ignores end within 7 days.&nbsp;<a href='https:\\/\\/coolify.example.com\\/vulnerabilities'>Open security status<\\/a>\",\"html\":1}"
+                        }
+                    ]
+                },
+                "webhook": {
+                    "requests": [
+                        {
+                            "method": "POST",
+                            "url": "https://hooks.example.com/coolify?token=FAKE-WEBHOOK-TOKEN",
+                            "headers": {
+                                "Content-Type": "application/json",
+                                "User-Agent": "GuzzleHttp/7"
+                            },
+                            "body": "{\"success\":false,\"message\":\"Daily security digest\",\"event\":\"image_vulnerabilities_digest\",\"url\":\"https:\\/\\/coolify.example.com\\/vulnerabilities\",\"resources\":[{\"name\":\"service-1\",\"uuid\":\"res0000000000000000000001\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res1\",\"status\":\"update_available\",\"action\":\"Update to 1.1.\"},{\"name\":\"service-2\",\"uuid\":\"res0000000000000000000002\",\"url\":\"https:\\/\\/coolify.example.com\\/project\\/prj\\/environment\\/env\\/application\\/res2\",\"status\":\"update_available\",\"action\":\"Update to 1.2.\"}],\"ignores_ending\":true,\"servers_failing\":[]}"
+                        }
+                    ]
+                }
+            }
+        }
+    },
     "VulnerabilityDigest.over-every-limit": {
         "ok": true,
         "value": {
