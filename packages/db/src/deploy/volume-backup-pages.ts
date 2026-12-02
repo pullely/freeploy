@@ -276,6 +276,8 @@ export interface DeployServiceDatabaseBackupRow extends SqlRow {
   enabled: boolean;
   save_s3: boolean;
   database_id: string | number;
+  /** DP-221: the database's uuid (its BackupEdit's route). */
+  database_uuid: string;
   database_name: string;
   database_human_name: string | null;
   database_status: string;
@@ -291,7 +293,7 @@ export interface DeployServiceDatabaseBackupRow extends SqlRow {
  */
 export async function listServiceDatabaseBackups(tx: SqlExecutor, serviceId: string | number, serviceDatabaseMorph: string): Promise<DeployServiceDatabaseBackupRow[]> {
   const r = await tx.execute<DeployServiceDatabaseBackupRow>(
-    `SELECT b.id, b.uuid, b.frequency, b.enabled, b.save_s3, d.id AS database_id, d.name AS database_name, d.human_name AS database_human_name, d.status AS database_status,
+    `SELECT b.id, b.uuid, b.frequency, b.enabled, b.save_s3, d.id AS database_id, d.uuid AS database_uuid, d.name AS database_name, d.human_name AS database_human_name, d.status AS database_status,
             le.status AS latest_status, to_char(le.finished_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS latest_finished_at,
             (SELECT count(*)::int FROM deploy.scheduled_database_backup_executions x WHERE x.scheduled_database_backup_id = b.id) AS executions_count,
             COALESCE(
@@ -307,4 +309,35 @@ export async function listServiceDatabaseBackups(tx: SqlExecutor, serviceId: str
     [serviceId, serviceDatabaseMorph],
   );
   return r.rows.map(parseStorages);
+}
+
+export interface DeployServiceDatabaseBackupEditRow extends SqlRow {
+  id: string | number;
+  uuid: string;
+  name: string;
+  human_name: string | null;
+  status: string;
+  image: string | null;
+  custom_type: string | null;
+  server_id: string | number | null;
+  environment_uuid: string;
+  project_uuid: string;
+}
+
+/**
+ * DP-221: BackupEdit of a service database's schedule — the service's database by its uuid (not deleted), with what the
+ * form reads: its status, image and custom type (databaseType()), and the service's server (its timezone).
+ */
+export async function findServiceDatabaseForBackupEdit(tx: SqlExecutor, serviceUuid: string, databaseUuid: string): Promise<DeployServiceDatabaseBackupEditRow | null> {
+  const r = await tx.execute<DeployServiceDatabaseBackupEditRow>(
+    `SELECT d.id, d.uuid, d.name, d.human_name, d.status, d.image, d.custom_type, s.server_id, e.uuid AS environment_uuid, p.uuid AS project_uuid
+       FROM deploy.service_databases d
+       JOIN deploy.services s ON s.id = d.service_id AND s.deleted_at IS NULL
+       JOIN deploy.environments e ON e.id = s.environment_id
+       JOIN deploy.projects p ON p.id = e.project_id
+      WHERE s.uuid = $1 AND d.uuid = $2 AND d.deleted_at IS NULL
+      LIMIT 1`,
+    [serviceUuid, databaseUuid],
+  );
+  return r.rows[0] ?? null;
 }

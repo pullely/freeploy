@@ -16,6 +16,8 @@ export interface BackupListItem {
   latestFinishedAt: string | null;
   executionsCount: number;
   databaseRunning?: boolean;
+  /** DP-221: a database schedule's database (its BackupEdit's route). */
+  databaseUuid?: string;
 }
 
 /** The status badge of a schedule: its latest execution's, else Waiting or Disabled. */

@@ -15,6 +15,11 @@
 //   DELETE /databases/{uuid}/backups/{backup}?delete_associated_backups_locally=…&delete_associated_backups_s3=…
 //                                                 BackupEdit::delete (DeleteScheduledDatabaseBackup)
 //
+// DP-221: the same BackupEdit for a service's database, opened from the service's Backups page (VolumeBackup\Index's
+// schedule modal: <livewire:project.database.backup-edit>), dispatched by handleServices:
+//
+//   GET|PATCH|POST|DELETE /services/{uuid}/databases/{stack_service_uuid}/backups/{backup}
+//
 // Coolify's policy: view, manageBackups (write), delete (write). Here:
 // deploy.resource.read and deploy.resource.write; a denial answers 404.
 import type { Env } from "../env.js";
@@ -37,6 +42,8 @@ import {
   databaseBackupFiles,
   deleteDatabaseBackup,
   serverTimezone,
+  findServiceDatabaseForBackupEdit,
+  SERVICE_DATABASE_MORPH_CLASS,
   DATABASE_TABLES,
   findBackupExecutionFile,
   localBackupFilenames,
@@ -53,16 +60,49 @@ import { sessionFetch } from "../deployments/session-executor.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
-import { dispatchBackupJob } from "../databases/backup-job.js";
+import { dispatchBackupJob, serviceBackupEngine, serviceDatabaseType } from "../databases/backup-job.js";
+import type { DeployDatabaseRow } from "@saas/db/deploy";
 import { BACKUP_MESSAGES, BackupError, backupNow, backupSolutionAvailable, createBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
-export type DatabaseBackupRunner = <T>(env: Env, orgId: string, fn: (store: DatabaseBackupStore) => Promise<T>) => Promise<T>;
+export type DatabaseBackupRunner = <T>(env: Env, orgId: string, fn: (store: DatabaseBackupStore) => Promise<T>, serviceUuid?: string) => Promise<T>;
 
-function sqlStore(tx: SqlExecutor, orgId: string): DatabaseBackupStore {
+/**
+ * DP-221: a service's database as BackupEdit reads it — the engine its databaseType() dumps (none: no backup solution),
+ * the ServiceDatabase morph class, the service's server, and $isServiceSqlDatabase.
+ */
+async function findServiceBackupDatabase(tx: SqlExecutor, serviceUuid: string, uuid: string): Promise<DeployDatabaseRow | null> {
+  const d = await findServiceDatabaseForBackupEdit(tx, serviceUuid, uuid);
+  if (!d) return null;
+  const type = serviceDatabaseType(d.image, d.custom_type);
+  const engine = serviceBackupEngine(type);
+  if (!engine) return null;
   return {
-    findDatabase: (uuid) => findDatabaseByUuid(tx, uuid),
+    engine,
+    id: d.id,
+    uuid: d.uuid,
+    name: d.human_name || d.name,
+    status: d.status,
+    server_id: d.server_id,
+    environment_uuid: d.environment_uuid,
+    project_uuid: d.project_uuid,
+    backup_morph_class: SERVICE_DATABASE_MORPH_CLASS,
+    service_sql_database: ["postgres", "mysql", "mariadb"].some((t) => type.includes(t)),
+  } as unknown as DeployDatabaseRow;
+}
+
+/** The database a route names: a standalone database, or a service's (DP-221). */
+const findBackupDatabase = (tx: SqlExecutor, uuid: string, serviceUuid?: string): Promise<DeployDatabaseRow | null> => (serviceUuid ? findServiceBackupDatabase(tx, serviceUuid, uuid) : findDatabaseByUuid(tx, uuid));
+const backupMorphOf = (db: DeployDatabaseRow): string => (db as { backup_morph_class?: string }).backup_morph_class ?? DATABASE_TABLES[db.engine].morphClass;
+
+/** DP-221: …/services/{uuid}/databases/{stack_service_uuid}/backups/{backup} */
+export const isServiceDatabaseBackupRoute = (segments: readonly string[]): boolean => segments.length === 5 && segments[1] === "databases" && segments[3] === "backups";
+
+/** The store of a transaction of withOrg() (exported for tests). */
+export function sqlStore(tx: SqlExecutor, orgId: string, serviceUuid?: string): DatabaseBackupStore {
+  return {
+    findDatabase: (uuid) => findBackupDatabase(tx, uuid, serviceUuid),
     list: (type, id) => listDatabaseBackups(tx, type, id),
     find: (type, id, uuid) => findDatabaseBackup(tx, type, id, uuid),
     insert: (b) => insertDatabaseBackup(tx, { ...b, orgId }),
@@ -79,10 +119,10 @@ function sqlStore(tx: SqlExecutor, orgId: string): DatabaseBackupStore {
   };
 }
 
-export const runDatabaseBackupsInOrg: DatabaseBackupRunner = async (env, orgId, fn) => {
+export const runDatabaseBackupsInOrg: DatabaseBackupRunner = async (env, orgId, fn, serviceUuid) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn(sqlStore(tx, orgId)));
+    return await withOrg(db, orgId, (tx) => fn(sqlStore(tx, orgId, serviceUuid)));
   } finally {
     await db.dispose();
   }
@@ -96,7 +136,10 @@ interface Op {
 
 const flag = (v: string | null): boolean => v === "1" || v === "true";
 
-/** segments: what follows /databases, from the database's uuid on ([uuid, "backups", …]). */
+/**
+ * segments: what follows /databases, from the database's uuid on ([uuid, "backups", …]); for a service's database
+ * (DP-221) what follows /services ([service uuid, "databases", stack_service_uuid, "backups", backup]).
+ */
 export async function handleDatabaseBackups(
   env: Env,
   requestId: string,
@@ -106,6 +149,12 @@ export async function handleDatabaseBackups(
   request: Request,
   runner: DatabaseBackupRunner = runDatabaseBackupsInOrg,
 ): Promise<Response> {
+  let serviceUuid: string | undefined;
+  if (isServiceDatabaseBackupRoute(segments)) {
+    if (!UUID_RE.test(segments[0]!)) return errorResponse("not_found", "Not found", 404, requestId);
+    serviceUuid = segments[0]!;
+    segments = [segments[2]!, "backups", segments[4]!];
+  }
   const [uuid, , backup] = segments;
   const method = request.method;
   const afterCommit: Array<() => Promise<void>> = [];
@@ -113,7 +162,7 @@ export async function handleDatabaseBackups(
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
   let op: Op | null | undefined;
   if (!uuid || !UUID_RE.test(uuid)) op = undefined;
-  else if (segments.length === 2) {
+  else if (segments.length === 2 && !serviceUuid) {
     op = on({
       GET: { write: false, run: async (s, canWrite) => ((r) => r && { ...r, canUpdate: canWrite, canManageBackups: canWrite, canDelete: canWrite })(await listBackups(s, uuid)) },
       POST: { write: true, status: 201, run: (s, _w, body) => createBackup(s, uuid, body) },
@@ -147,8 +196,10 @@ export async function handleDatabaseBackups(
     if (method === "DELETE" && canRunResourceJobs(env) && (options.local || options.s3)) {
       const auth = await authorizeDeploy(env, requestId, actor, orgId, true);
       if (!auth.ok) return auth.response;
-      return backupFilesResponse(requestId, () => deleteScheduleWithFiles(env, orgId, uuid, backup!, options));
+      return backupFilesResponse(requestId, () => deleteScheduleWithFiles(env, orgId, uuid, backup!, options, serviceUuid));
     }
+  } else if (serviceUuid) {
+    op = undefined;
   } else if (segments.length === 6 && UUID_RE.test(backup!) && segments[3] === "executions" && UUID_RE.test(segments[4]!) && segments[5] === "download") {
     // DP-195: download.backup — the local file streamed from the server, else a link to an S3 copy.
     if (method !== "GET") return methodNotAllowed(requestId);
@@ -171,7 +222,7 @@ export async function handleDatabaseBackups(
   const run = op.run;
   try {
     const body = method === "POST" || method === "PATCH" ? await readJson(request) : {};
-    const data = await runner(env, orgId, (s) => run(s, auth.canWrite, body));
+    const data = await runner(env, orgId, (s) => run(s, auth.canWrite, body), serviceUuid);
     for (const job of afterCommit) await job();
     return data ? successResponse(data, requestId, op.status ?? 200) : errorResponse("not_found", "Not found", 404, requestId);
   } catch (e) {
@@ -260,11 +311,11 @@ export const BACKUP_FILE_MESSAGES = {
 } as const;
 
 /** The database, its schedule and the server's connection (when `needServer`), in one transaction. */
-async function loadForDelete(env: Env, orgId: string, uuid: string, backupUuid: string, read: (tx: SqlExecutor, backupId: string) => Promise<{ needServer: boolean }>) {
+async function loadForDelete(env: Env, orgId: string, uuid: string, backupUuid: string, read: (tx: SqlExecutor, backupId: string) => Promise<{ needServer: boolean }>, serviceUuid?: string) {
   return orgTx(env, orgId, async (tx) => {
-    const db = await findDatabaseByUuid(tx, uuid);
+    const db = await findBackupDatabase(tx, uuid, serviceUuid);
     if (!db || !backupSolutionAvailable(db.engine)) return null;
-    const backup = await findDatabaseBackup(tx, DATABASE_TABLES[db.engine].morphClass, db.id, backupUuid);
+    const backup = await findDatabaseBackup(tx, backupMorphOf(db), db.id, backupUuid);
     if (!backup) return null;
     const { needServer } = await read(tx, String(backup.id));
     const connection = needServer && db.server_id !== null ? await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, db.server_id) : null;
@@ -275,14 +326,14 @@ async function loadForDelete(env: Env, orgId: string, uuid: string, backupUuid: 
 const fileDeps = (env: Env, orgId: string) => ({ orgId, secret: env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => orgTx(env, orgId, fn) });
 
 /** BackupEdit::delete() → DeleteScheduledDatabaseBackup: the local files (the server must exist), the S3 copies, then the rows. */
-async function deleteScheduleWithFiles(env: Env, orgId: string, uuid: string, backupUuid: string, options: { local: boolean; s3: boolean }): Promise<{ deleted: true; message: string } | null> {
+async function deleteScheduleWithFiles(env: Env, orgId: string, uuid: string, backupUuid: string, options: { local: boolean; s3: boolean }, serviceUuid?: string): Promise<{ deleted: true; message: string } | null> {
   let filenames: string[] = [];
   let s3Executions: string[] = [];
   const found = await loadForDelete(env, orgId, uuid, backupUuid, async (tx, backupId) => {
     filenames = options.local ? await localBackupFilenames(tx, backupId) : [];
     s3Executions = options.s3 ? await backupExecutionsWithLiveS3Copies(tx, backupId) : [];
     return { needServer: filenames.length > 0 };
-  });
+  }, serviceUuid);
   if (!found) return null;
   if (filenames.length > 0) {
     if (!found.server) throw new Error(BACKUP_FILES_MESSAGES.serverUnavailable);

@@ -263,6 +263,8 @@ async function showIndex(tx: SqlExecutor, r: Resource) {
   if (r.kind === "service") {
     page.databaseBackups = (await listServiceDatabaseBackups(tx, r.id, SERVICE_PART_MORPH_CLASS.database)).map((b) => ({
       uuid: b.uuid,
+      /** DP-221: the database whose BackupEdit opens the schedule. */
+      databaseUuid: b.database_uuid,
       targetName: b.database_human_name || b.database_name,
       targetType: "Database",
       frequency: b.frequency,

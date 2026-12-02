@@ -80,6 +80,8 @@ interface BackupDetail {
   status: string;
   databaseName: string;
   selection: "dump-all" | "mongodb" | "clickhouse" | "sqlite" | null;
+  /** DP-221: a service's database. */
+  serviceDatabase?: boolean;
 }
 
 /** "3 minutes ago", as Carbon's diffForHumans() words it. */
@@ -187,7 +189,7 @@ function DatabaseChips({ value, onChange, disabled }: { value: string | null; on
   );
 }
 
-type EditForm = Omit<BackupDetail, "availableS3Storages" | "status" | "databaseName" | "selection" | "uuid" | "timezone"> & Record<string, unknown>;
+type EditForm = Omit<BackupDetail, "availableS3Storages" | "status" | "databaseName" | "selection" | "serviceDatabase" | "uuid" | "timezone"> & Record<string, unknown>;
 /** The fields the form edits (what the save sends). */
 const EDITABLE = [
   "frequency", "backupEnabled", "databaseBackupRetentionAmountLocally", "databaseBackupRetentionDaysLocally", "databaseBackupRetentionMaxStorageLocally",
@@ -280,7 +282,7 @@ function BackupEditGeneral({ api, detail, canManage, onChanged }: { api: string;
                 <div className="w-full">
                   <label className="mb-1.5 block text-sm font-medium">Databases to back up</label>
                   <DatabaseChips value={form.databasesToBackup} onChange={set("databasesToBackup")} disabled={!canManage} />
-                  <p className="mt-1.5 text-xs text-neutral-500 dark:text-fg-dim">Add one or more database names. Leave empty to include the default database.</p>
+                  <p className="mt-1.5 text-xs text-neutral-500 dark:text-fg-dim">{detail.serviceDatabase ? "Add one or more database names. Leave empty to back up the database that the container env names." : "Add one or more database names. Leave empty to include the default database."}</p>
                 </div>
               ) : null}
             </div>
@@ -486,8 +488,11 @@ function BackupEditDanger({ api, detail, canDelete, onDeleted }: { api: string; 
   );
 }
 
-/** The schedule's dialog: General and Danger Zone (<x-backup-tabs context="service-schedule">). */
-function ScheduleModal(props: { api: string; open: boolean; onClose: () => void; databaseName: string; canManage: boolean; canDelete: boolean; onChanged: () => void }) {
+/**
+ * The schedule's dialog: General and Danger Zone (<x-backup-tabs context="service-schedule">). DP-221: also a service
+ * database's schedule, from the service's Backups page (VolumeBackup\Index's modal).
+ */
+export function ScheduleModal(props: { api: string; open: boolean; onClose: () => void; databaseName: string; canManage: boolean; canDelete: boolean; onChanged: () => void }) {
   const [detail, setDetail] = useState<BackupDetail | null>(null);
   const [section, setSection] = useState<"general" | "danger">("general");
   useEffect(() => {

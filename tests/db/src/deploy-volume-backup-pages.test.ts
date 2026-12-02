@@ -31,6 +31,7 @@ import {
   deleteVolumeBackupSchedule,
   listServiceDatabaseBackups,
   findServiceDatabaseBackupTarget,
+  findServiceDatabaseForBackupEdit,
   listPreviewPageRows,
   updatePreviewDeploymentSettings,
   updateApplicationPreviewUrlTemplate,
@@ -207,8 +208,12 @@ describe("the storage backup pages' queries", () => {
 
   it("lists a service's databases' schedules and finds its database for the backups redirect; another org sees neither", async () => {
     const rows = await withOrg(ex, A, (tx) => listServiceDatabaseBackups(tx, ids.service!, SERVICE_PART_MORPH_CLASS.database));
-    expect(rows.map((r) => [r.uuid, r.database_name, r.database_status, r.executions_count, r.storages])).toEqual([["dbbackupa", "db", "running:healthy", 0, []]]);
+    expect(rows.map((r) => [r.uuid, r.database_uuid, r.database_name, r.database_status, r.executions_count, r.storages])).toEqual([["dbbackupa", "dba", "db", "running:healthy", 0, []]]);
     expect(await withOrg(ex, A, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "dba"))).toMatchObject({ uuid: "dba", image: "postgres:16", custom_type: null, is_migrated: false });
+    // DP-221: BackupEdit's service database, by the service's uuid and its own.
+    expect(await withOrg(ex, A, (tx) => findServiceDatabaseForBackupEdit(tx, "svca", "dba"))).toMatchObject({ uuid: "dba", name: "db", status: "running:healthy", image: "postgres:16", custom_type: null, server_id: null });
+    expect(await withOrg(ex, A, (tx) => findServiceDatabaseForBackupEdit(tx, "other", "dba"))).toBeNull();
+    expect(await withOrg(ex, B, (tx) => findServiceDatabaseForBackupEdit(tx, "svca", "dba"))).toBeNull();
     expect(await withOrg(ex, A, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "nope"))).toBeNull();
     expect(await withOrg(ex, B, (tx) => listServiceDatabaseBackups(tx, ids.service!, SERVICE_PART_MORPH_CLASS.database))).toEqual([]);
     expect(await withOrg(ex, B, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "dba"))).toBeNull();
