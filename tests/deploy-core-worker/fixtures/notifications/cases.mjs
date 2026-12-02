@@ -262,6 +262,28 @@ add("VulnerabilityDigest", "small", {
   },
 });
 add("VulnerabilityDigest", "empty", { digest: { resources: [], ignores: [], servers: [] } });
+// DP-218: the emails' why-lists (at most ten rows that name a vulnerability), a score's one decimal, the signals.
+const why = (i, extra = {}) => ({ title: `Problem ${i} in *pkg*`, display_id: i % 3 === 0 ? `GHSA-aaaa-bbbb-${String(i).padStart(4, "0")}` : `CVE-2026-${String(i).padStart(4, "0")}`, score: i % 4 === 0 ? null : 5 + i / 4, severity: i % 2 === 0 ? "HIGH" : "critical", signal: i % 5 === 0 ? "exploited" : i % 5 === 1 ? "likely" : null, ...extra });
+add("ExploitedProblemFound", "with-why", {
+  resourceName: "api_[1]",
+  resourceUuid: application.uuid,
+  url: "https://coolify.example.com/project/prj/environment/env/application/app/security",
+  count: 3,
+  exploited: true,
+  action: "Update to 1.28.",
+  checkIncomplete: false,
+  why: [why(5), why(1, { title: long(250, "t") }), why(4, { display_id: "not an advisory id!" })],
+});
+add("VulnerabilityDigest", "with-why", {
+  digest: {
+    resources: [digestResource(1, { why: Array.from({ length: 7 }, (_, i) => why(i + 1)) }), digestResource(2, { why: Array.from({ length: 6 }, (_, i) => why(i + 10)) })],
+    ignores: [
+      { resource: null, id: "CVE-2025-0001", package: "openssl", expires_at: "2026-01-02" },
+      { resource: "service-1", id: "CVE-2025-0002", package: null, expires_at: "2026-01-03" },
+    ],
+    servers: [],
+  },
+});
 add("VulnerabilityDigest", "over-every-limit", {
   digest: {
     resources: Array.from({ length: 80 }, (_, i) => digestResource(i + 1, { name: `${TRICKY} ${i + 1} ${long(150, "n")}`, action: long(600, "Update the base image then redeploy. ") })),

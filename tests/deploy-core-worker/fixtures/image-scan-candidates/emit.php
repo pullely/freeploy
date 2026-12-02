@@ -207,7 +207,7 @@ function outcome(ImageScan $scan, Server $server): array
             foreach ($byKey as $class => $sent) {
                 foreach ($sent as $entry) {
                     $n = $entry['notification'];
-                    $notifications[] = ['class' => class_basename($class)] + array_intersect_key(get_object_vars($n), array_flip(['resourceName', 'resourceUuid', 'url', 'count', 'exploited', 'action', 'checkIncomplete']));
+                    $notifications[] = ['class' => class_basename($class)] + array_intersect_key(get_object_vars($n), array_flip(['resourceName', 'resourceUuid', 'url', 'count', 'exploited', 'action', 'checkIncomplete', 'why']));
                 }
             }
         }

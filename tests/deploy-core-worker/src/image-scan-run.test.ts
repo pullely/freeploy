@@ -16,6 +16,7 @@ import { lockRetryDelay, prepareStateKey, runPrepareScannerJob, runResourceScanJ
 import { afterScan, candidateCheckOnce, queueCandidateCheck } from "@deploy-core-worker/image-scan/candidate-jobs";
 import { runImageRescanJob } from "@deploy-core-worker/image-scan/rescan-job";
 import { hostScanRunningKey, runHostScanJob } from "@deploy-core-worker/image-scan/host-scan";
+import { runImageScanDigest } from "@deploy-core-worker/image-scan/digest-job";
 import type { NotificationInput } from "@deploy-core-worker/notifications/payloads";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
@@ -475,6 +476,36 @@ describe("ScanHostPackagesJob (DP-217)", () => {
       await runHostScanJob(j.stepsApi, j.deps, hostScan(server.id));
       expect(j.sleeps).toEqual([300, 300, 300, 300, 300]);
       expect((await q(db, "SELECT error_code, summary FROM deploy.server_host_scans WHERE server_id = $1", [server.id]))[0]).toEqual({ error_code: "lock_busy", summary: { critical: 1 } });
+    });
+  });
+});
+
+describe("ImageScanDigestJob (DP-218)", () => {
+  it("ends the baseline without a digest, then names a failing server once and records what it covered", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      const j = job(db, fakeServer().fetch);
+      const sent: NotificationInput[] = [];
+      j.deps.followUp = { workflow: { create: async () => undefined }, notify: async (_org, input) => void sent.push(input), baseUrl: "https://stage.freeploy.io" };
+      await runResourceScanJob(j.stepsApi, j.deps, params());
+      const state = async () => (await q(db, "SELECT is_baseline, digest_ids, check_reported FROM deploy.image_scan_notification_states WHERE resource_type = $1 AND resource_id = $2", [server.morph, server.dbId]))[0];
+      expect((await state())!.is_baseline).toBe(true);
+      await q(db, "UPDATE deploy.image_scans SET created_at = timezone('UTC', now()) - interval '2 days' WHERE resource_type = $1 AND resource_id = $2", [server.morph, server.dbId]);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: false });
+      expect((await state())!.is_baseline).toBe(false);
+      expect(sent).toEqual([]);
+
+      // Two failed rescan days: the digest names the server once.
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '{\"days\":2,\"last\":\"2026-11-20\",\"notified\":false}', now() + interval '1 day')", [ORG, `image-rescan:failures:${server.id}`]);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: true });
+      expect(sent).toHaveLength(1);
+      const digest = sent[0]!;
+      expect(digest.class).toBe("VulnerabilityDigest");
+      expect(digest.class === "VulnerabilityDigest" ? digest.input.digest.servers.map((s) => s.url) : null).toEqual([`https://stage.freeploy.io/server/${server.uuid}`]);
+      expect(((await cache(db))[`image-rescan:failures:${server.id}`] as Record<string, unknown>).notified).toBe(true);
+      expect(await runImageScanDigest(j.deps, ORG)).toMatchObject({ sent: false });
+      expect(sent).toHaveLength(1);
     });
   });
 });

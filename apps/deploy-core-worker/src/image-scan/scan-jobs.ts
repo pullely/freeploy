@@ -115,7 +115,13 @@ export interface HostScanParams {
   serverId: string;
 }
 
-export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams | RescanParams | HostScanParams;
+/** DP-218: ImageScanDigestJob — the daily security digest of one org (image-scan/digest-job.ts). */
+export interface DigestParams {
+  kind: "image-scan-digest";
+  orgId: string;
+}
+
+export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams | RescanParams | HostScanParams | DigestParams;
 
 export interface ImageScanSteps {
   do(name: string, fn: () => Promise<string>): Promise<string>;

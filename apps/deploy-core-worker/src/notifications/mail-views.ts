@@ -1,7 +1,7 @@
 // Derived from coollabsio/coolify@91b7e3e:resources/views/emails/{test,application-deployment-success,
 // application-deployment-failed,application-status-changes,application-restart-limit-reached,
 // server-lost-connection,server-revived,backup-failed,backup-success,backup-success-with-s3-warning,
-// scheduled-job-recovered,docker-cleanup-failed,docker-cleanup-success}.blade.php,
+// scheduled-job-recovered,docker-cleanup-failed,docker-cleanup-success,image-vulnerabilities}.blade.php,
 // resources/views/components/emails/{layout,header,footer,deployment-commit}.blade.php,
 // app/Traits/IncludesDeploymentCommitDetails.php and vendor/laravel/framework Illuminate\Mail\Markdown::parse()
 // (Apache-2.0 / MIT), modified.
@@ -153,6 +153,35 @@ const VIEWS: Record<string, (ctx: PayloadContext, data: Data) => string> = {
     `\nDocker Cleanup on ${t(d, "name")} FAILED with the following error:\n\n<pre>\n${t(d, "text")}\n</pre>\n\n` +
     (d.reminder !== null && d.reminder !== undefined ? `${t(d, "reminder")}\n` : "") +
     "\n",
+
+  // DP-218: ExploitedProblemFound and VulnerabilityDigest.
+  "emails.image-vulnerabilities": (_ctx, d) => {
+    const resources = (Array.isArray(d.resources) ? d.resources : []) as Data[];
+    const ignores = (Array.isArray(d.ignores) ? d.ignores : []) as Data[];
+    const servers = (Array.isArray(d.servers) ? d.servers : []) as Data[];
+    let out = `\n${t(d, "intro")}\n`;
+    if (resources.length > 0) {
+      out += "\n## Resources\n\n";
+      for (const r of resources) {
+        out += isFilled(r, "url") ? `### [${t(r, "name")}](${t(r, "url")})\n` : `### ${t(r, "name")}\n`;
+        out += "\n";
+        if (v(r, "summary") !== "") out += `${t(r, "summary")}\n\n`;
+        for (const why of Array.isArray(r.why) ? (r.why as unknown[]) : []) out += `- ${e(str(why as string))}\n`;
+        out += "\n";
+      }
+    }
+    if (ignores.length > 0) {
+      out += "## Ignores that end within 7 days\n\n";
+      for (const i of ignores) out += `- ${t(i, "subject")}${e(isFilled(i, "resource") ? " on " + v(i, "resource") : " on all resources")}, ends on ${t(i, "expires_at")}\n`;
+      out += "\n";
+    }
+    if (servers.length > 0) {
+      out += "## Servers whose scans failed for 2 days\n\n";
+      for (const server of servers) out += `- [${t(server, "name")}](${t(server, "url")})\n`;
+      out += "\n";
+    }
+    return out + `---\n\nSee all results on the [Security page](${t(d, "url")}).\n`;
+  },
 
   "emails.docker-cleanup-success": (_ctx, d) =>
     `\nDocker Cleanup on ${t(d, "name")} succeeded with the following message:\n\n\n<pre>\n${t(d, "text")}\n</pre>\n\n`,

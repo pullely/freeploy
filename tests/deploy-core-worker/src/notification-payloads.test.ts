@@ -108,7 +108,7 @@ describe("notification payloads against Coolify's PHP", () => {
   });
 
   test("DP-152: every class Freeploy sends has its email body ported, held to a golden", () => {
-    const sent = ["Test", "DeploymentSuccess", "DeploymentFailed", "StatusChanged", "RestartLimitReached", "Unreachable", "Reachable", "BackupFailed", "BackupSuccess", "BackupSuccessWithS3Warning", "ScheduledJobRecovered", "DockerCleanupFailed", "DockerCleanupSuccess"];
+    const sent = ["Test", "DeploymentSuccess", "DeploymentFailed", "StatusChanged", "RestartLimitReached", "Unreachable", "Reachable", "BackupFailed", "BackupSuccess", "BackupSuccessWithS3Warning", "ScheduledJobRecovered", "DockerCleanupFailed", "DockerCleanupSuccess", "ExploitedProblemFound", "VulnerabilityDigest"];
     const missing: string[] = [];
     for (const cls of sent) {
       const withHtml = cases.filter((c) => c.class === cls && typeof goldens[c.id]!.value.mail?.html === "string");

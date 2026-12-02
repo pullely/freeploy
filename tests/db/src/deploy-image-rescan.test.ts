@@ -26,6 +26,13 @@ import {
   recordServerHostScanFailure,
   findRunningDeployment,
   findServerHostScan,
+  findDigestState,
+  insertDigestState,
+  updateDigestState,
+  isApplicationDeploying,
+  listEndingImageScanIgnores,
+  listImageScanningServers,
+  listOrgsToDigest,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
   type NewDockerImageApplication,
 } from "@saas/db/deploy";
@@ -156,5 +163,28 @@ describe("the host scan and the rebuild's SQL (DP-217)", () => {
   it("reads the running deployment: the latest finished one that is not a preview, by id", async () => {
     expect(await withOrg(ex, A, (tx) => findRunningDeployment(tx, ids.app!))).toMatchObject({ id: Math.max(ids.d1!, ids.d1! + 1), commit: "c2", only_this_server: false });
     expect(await withOrg(ex, B, (tx) => findRunningDeployment(tx, ids.app!))).toBeNull();
+  });
+});
+
+describe("the digest's SQL (DP-218)", () => {
+  const v = { notifiedIds: ["CVE-1"], digestIds: ["CVE-1", "CVE-2"], notifiedCandidates: ["nginx:1@sha256:1"], checkReported: true, heldDigests: 2 };
+  it("creates an owner's row once, not a baseline, locks and updates it in the org only", async () => {
+    expect(await withOrg(ex, A, (tx) => findDigestState(tx, APP_MORPH, ids.app!))).toBeNull();
+    await withOrg(ex, A, (tx) => insertDigestState(tx, A, APP_MORPH, ids.app!, v));
+    await withOrg(ex, A, (tx) => insertDigestState(tx, A, APP_MORPH, ids.app!, { ...v, notifiedIds: ["other"] }));
+    const row = await withOrg(ex, A, (tx) => findDigestState(tx, APP_MORPH, ids.app!, true));
+    expect(row).toMatchObject({ notified_ids: ["CVE-1"], digest_ids: ["CVE-1", "CVE-2"], is_baseline: false, check_reported: true, held_digests: 2 });
+    expect(await withOrg(ex, B, (tx) => findDigestState(tx, APP_MORPH, ids.app!))).toBeNull();
+    await withOrg(ex, A, (tx) => updateDigestState(tx, Number(row!.id), { ...v, checkReported: false, heldDigests: 0 }));
+    expect(await withOrg(ex, A, (tx) => findDigestState(tx, APP_MORPH, ids.app!))).toMatchObject({ check_reported: false, held_digests: 0 });
+  });
+
+  it("reads a running deployment, the ending ignores, the scanning servers and the orgs to digest", async () => {
+    expect(await withOrg(ex, A, (tx) => isApplicationDeploying(tx, ids.app!))).toBe(false);
+    const ending = await withOrg(ex, A, (tx) => listEndingImageScanIgnores(tx, new Date("2026-11-18T00:00:00Z"), 7));
+    expect(ending.map((i) => i.vulnerability_id)).toEqual(["CVE-1"]);
+    expect((await withOrg(ex, A, (tx) => listImageScanningServers(tx))).map((s) => ({ ...s }))).toEqual([{ id: String(ids.server), uuid: "srva", name: "server-a", transferred: false }]);
+    expect(await withOrg(ex, B, (tx) => listImageScanningServers(tx))).toEqual([]);
+    expect(await asPlatformAdmin(ex, (tx) => listOrgsToDigest(tx))).toEqual([A]);
   });
 });

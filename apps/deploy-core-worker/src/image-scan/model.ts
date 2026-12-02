@@ -127,6 +127,8 @@ export interface ImageScanRow {
   isBaseline: boolean;
   grypeDbBuiltAt: Date | null;
   scannedAt: Date | null;
+  /** DP-218: the row's creation (ScanNotifications::versionCheckPending()); absent where it was not read. */
+  createdAt?: Date | null;
 }
 
 export interface DeploymentRow {

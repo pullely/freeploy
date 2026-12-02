@@ -205,6 +205,8 @@ export interface ImageScanStoredRow extends SqlRow {
   is_baseline: boolean;
   grype_db_built_at: string | null;
   scanned_at: string | null;
+  /** DP-218: ScanNotifications::versionCheckPending() reads it. */
+  created_at?: string | null;
 }
 
 /** The image scans of these owners ({morph class: ids}), any status, by id; `findings` only when asked (a list reads none). */
@@ -220,7 +222,8 @@ export async function listImageScans(tx: SqlExecutor, idsByType: Record<string, 
     `SELECT id::float8 AS id, uuid, server_id::float8 AS server_id, image_id, repo_digest, resource_type, resource_id::float8 AS resource_id, image_ref,
             deployment_queue_id::float8 AS deployment_queue_id, status, error_code, error_context::text AS error_context, summary::text AS summary,
             ${withFindings ? "findings::text" : "NULL::text"} AS findings, candidates::text AS candidates, base_image_ref, builds_image, is_baseline,
-            to_char(grype_db_built_at, 'YYYY-MM-DD HH24:MI:SS') AS grype_db_built_at, to_char(scanned_at, 'YYYY-MM-DD HH24:MI:SS') AS scanned_at
+            to_char(grype_db_built_at, 'YYYY-MM-DD HH24:MI:SS') AS grype_db_built_at, to_char(scanned_at, 'YYYY-MM-DD HH24:MI:SS') AS scanned_at,
+            to_char(created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
        FROM deploy.image_scans WHERE ${where.join(" OR ")} ORDER BY id`,
     params,
   );

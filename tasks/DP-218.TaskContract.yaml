@@ -1,0 +1,35 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-218
+  title: "Image scanning: the daily security digest and the image security emails"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ImageScanDigestJob (with ScanNotifications::digestPlan(), applyDigest() and
+    versionCheckPending()) runs in deploy-core-worker as the "image-scan-digest" kind of the server's Workflow, started
+    by the cron tick at Coolify's per-team slot, and sends VulnerabilityDigest; the emails.image-vulnerabilities view is
+    rendered for ExploitedProblemFound and VulnerabilityDigest, so the email channel sends both.
+  affects:
+    - packages/db/src/deploy/image-scan-digest.ts
+    - packages/db/src/deploy/image-scans.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/image-scan/**
+    - apps/deploy-core-worker/src/notifications/**
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/index.ts
+    - tests/deploy-core-worker/fixtures/image-scan-digest/**
+    - tests/deploy-core-worker/fixtures/notifications/**
+    - tests/deploy-core-worker/fixtures/image-scan-candidates/**
+    - tests/deploy-core-worker/src/image-scan-digest.test.ts
+    - tests/deploy-core-worker/src/notification-payloads.test.ts
+    - tests/deploy-core-worker/src/image-scan-run.test.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/image-scan-digest.test.ts replays Coolify's ImageScanDigestJob::handle() over thirteen worlds (the digest and the state row afterwards) and imageScanDigestCron() from fixtures/image-scan-digest/goldens.json"
+    - "tests/deploy-core-worker/src/notification-payloads.test.ts holds the HTML of ExploitedProblemFound's and VulnerabilityDigest's emails to Coolify's, why-rows included"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an org with a scanning server and a new fixable problem gets one daily digest at its slot on an enabled channel, the email included"
+  gates: []

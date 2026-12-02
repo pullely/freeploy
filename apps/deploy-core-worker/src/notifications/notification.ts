@@ -116,6 +116,20 @@ export interface VulnerabilityDigestResource {
   status: string;
   badge: string;
   action: string | null;
+  /** DP-218: the rows of its email (SecurityStatus's why entries); the chat channels never name them. */
+  why?: MailWhyEntry[];
+}
+
+/** One row of an image security email's why-list (SecurityStatus::whyFor()). */
+export interface MailWhyEntry {
+  title: string;
+  display_id: string;
+  score: number | null;
+  severity: string;
+  signal: string | null;
+  link?: string | null;
+  package?: string;
+  version?: string;
 }
 
 /** Helpers the class files share. */

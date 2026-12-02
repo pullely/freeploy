@@ -488,7 +488,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": "Update to 1.27.3.",
-                    "checkIncomplete": false
+                    "checkIncomplete": false,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -686,7 +698,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": true
+                    "checkIncomplete": true,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -807,7 +831,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": "Update to 1.2.4.",
-                    "checkIncomplete": false
+                    "checkIncomplete": false,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -934,7 +970,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": true
+                    "checkIncomplete": true,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1066,7 +1114,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": "Update to 1.27.3.",
-                    "checkIncomplete": false
+                    "checkIncomplete": false,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1262,7 +1322,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": false
+                    "checkIncomplete": false,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1410,7 +1482,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": "Change the base image to node:20.2.0 in your Dockerfile, then redeploy.",
-                    "checkIncomplete": false
+                    "checkIncomplete": false,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1508,7 +1592,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": true
+                    "checkIncomplete": true,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1546,7 +1642,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": true
+                    "checkIncomplete": true,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
@@ -1665,7 +1773,19 @@
                     "count": 1,
                     "exploited": true,
                     "action": null,
-                    "checkIncomplete": true
+                    "checkIncomplete": true,
+                    "why": [
+                        {
+                            "title": "openssl 3.0.1: critical vulnerability",
+                            "display_id": "CVE-2024-1000",
+                            "link": "https://nvd.nist.gov/vuln/detail/CVE-2024-1000",
+                            "score": 9.8,
+                            "severity": "critical",
+                            "signal": "exploited",
+                            "package": "openssl",
+                            "version": "3.0.1"
+                        }
+                    ]
                 }
             ],
             "jobs": []
