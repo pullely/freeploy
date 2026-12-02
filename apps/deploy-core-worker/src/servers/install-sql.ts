@@ -31,7 +31,8 @@ export type ServerWorkflowParams =
   | ServerCheckParams
   | import("./docker-cleanup.js").DockerCleanupParams
   | import("./cloud-validate-dispatch.js").CloudValidateParams
-  | import("../ssl/regenerate-job.js").RegenerateSslCertParams;
+  | import("../ssl/regenerate-job.js").RegenerateSslCertParams
+  | import("./delete-server-job.js").DeleteServerParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {

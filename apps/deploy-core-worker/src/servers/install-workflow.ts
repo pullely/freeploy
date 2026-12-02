@@ -12,7 +12,8 @@
 // servers/status-check.ts). DP-146: a "cleanup" instance is a Docker cleanup (DockerCleanupJob, or CleanupDocker after a
 // stop; runDockerCleanupJob(), servers/docker-cleanup.ts). DP-160: a "cloud" instance is ValidateNewCloudServerJob, an
 // attempt a step and the 30 seconds between them a sleep (runCloudValidateJob(), servers/cloud-validate.ts). DP-168: an
-// "ssl-regenerate" instance is RegenerateSslCertJob (ssl/regenerate-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// "ssl-regenerate" instance is RegenerateSslCertJob (ssl/regenerate-job.ts); DP-169: a "delete-server" instance is
+// DeleteServer (servers/delete-server-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
 // stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -27,6 +28,7 @@ import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInO
 import { enabledChannels } from "../notifications/delivery.js";
 import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js";
 import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerate-job.js";
+import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 
 /** DP-146: what a Docker cleanup reaches — the database, the server's SshSession, the org's notification channels. */
 export function dockerCleanupDeps(env: Env): DockerCleanupDeps {
@@ -63,6 +65,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
         const { orgId, serverId } = params;
         await runCloudValidateJob(steps, (n) => validateNewCloudServerAttempt(sqlCloudValidateStore(perStatement(db, orgId), orgId, this.env, serverId), n));
       } else if (params.kind === "ssl-regenerate") await runRegenerateSslCertJob(steps, regenerateSslCertDeps(this.env), params);
+      else if (params.kind === "delete-server") await runDeleteServerJob(steps, deleteServerDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {
       await db.dispose();
