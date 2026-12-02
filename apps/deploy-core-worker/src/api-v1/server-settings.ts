@@ -33,7 +33,7 @@ import { validateRules, type Rule, type Rules } from "./rules.js";
 import { normalizeSshHostKeys } from "./servers.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
-import { dispatchPrepareScanner, forgetPrepareState, markPreparing } from "../image-scan/scan-jobs.js";
+import { dispatchPrepareScanner, forgetPrepareState, markPreparing, readPrepareCache } from "../image-scan/scan-jobs.js";
 import { canQueueSentinel, queueSentinelRestart } from "../handlers/server-settings.js";
 import { dispatchLogDrain } from "../servers/log-drain-job.js";
 
@@ -583,18 +583,25 @@ function metadataNumber(f: Found, key: string): number {
   return castInt(v);
 }
 
-/** ServerImageScanningController::transform(): the scanner's cache entries are empty (no scanner was prepared). */
-function imageScanningPayload(f: Found): PhpObject {
+/** CarbonImmutable::parse($builtAt)->toIso8601String(): seconds precision with a +00:00 offset (UTC). */
+function iso8601(text: string): string | null {
+  const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(" ", "T")}Z`);
+  return Number.isNaN(t) ? null : new Date(t).toISOString().replace(/\.\d{3}Z$/, "+00:00");
+}
+
+/** ServerImageScanningController::transform(): the scanner's state from PrepareImageScannerJob's cache keys (DP-181). */
+async function imageScanningPayload(tx: SqlExecutor, f: Found): Promise<PhpObject> {
+  const cache = await readPrepareCache(tx, String(rowValue(f.server, "id")));
   return obj({
     is_image_scan_enabled: setting(f, "is_image_scan_enabled") === true,
     image_scan_memory_mb: castInt(setting(f, "image_scan_memory_mb")),
     image_scan_syft_timeout: castInt(setting(f, "image_scan_syft_timeout")),
     image_scan_grype_timeout: castInt(setting(f, "image_scan_grype_timeout")),
     image_scan_cpus: Number(setting(f, "image_scan_cpus")),
-    scanner_state: null,
-    scanner_failed_step: null,
-    scanner_built_at: null,
-    scanner_disk_used_bytes: null,
+    scanner_state: cache.state,
+    scanner_failed_step: cache.failedStep,
+    scanner_built_at: cache.builtAt === null ? null : iso8601(cache.builtAt),
+    scanner_disk_used_bytes: cache.diskUsed,
   });
 }
 
@@ -603,7 +610,7 @@ async function showImageScanning(c: ApiV1Context, uuid: string): Promise<Coolify
     const f = await findServer(tx, uuid);
     if (!f) return notFound();
     // viewSecurity: an admin of the team (policy-worker's write).
-    return (await denied(c, true)) ?? coolifyJson(imageScanningPayload(f));
+    return (await denied(c, true)) ?? coolifyJson(await imageScanningPayload(tx, f));
   });
 }
 
@@ -649,7 +656,7 @@ async function updateImageScanning(c: ApiV1Context, uuid: string): Promise<Cooli
       await markPreparing(tx, c.orgId, serverId);
       await dispatchPrepareScanner(workflow!, String(rowValue(f.server, "uuid")), { kind: "image-scan-prepare", orgId: c.orgId, serverId });
     } else if ("is_image_scan_enabled" in all) await forgetPrepareState(tx, serverId);
-    return coolifyJson(imageScanningPayload(await fresh(tx, f)));
+    return coolifyJson(await imageScanningPayload(tx, await fresh(tx, f)));
   });
 }
 
