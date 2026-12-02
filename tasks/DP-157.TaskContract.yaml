@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-157
+  title: "Preview deployments of an application with a pasted Dockerfile"
+spec:
+  goal: >-
+    A preview of an application with a pasted Dockerfile is no longer refused, when queued or when it starts. As
+    Coolify's deploy_pull_request() does, it clones the pull request's head of the application's repository (so the
+    Git source checks of a repository apply) and builds the repository's Dockerfile at the application's
+    dockerfile_location, with build_image()'s pure-Dockerfile build and the pasted Dockerfile's image names.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the preview-simple.* runs (goldens emitted with Coolify's PHP, also one step at a time): a first preview, one over a running production container, a registry image name, a failing build and build-time variables"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: a pasted-Dockerfile application whose repository has a Dockerfile deploys a preview for an open pull request (POST /api/v1/deploy with pull_request_id), and its container <uuid>-pr-<id> runs"
+  gates: []

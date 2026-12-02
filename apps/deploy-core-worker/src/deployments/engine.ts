@@ -56,6 +56,7 @@
 // start_docker_compose_services()): each content file of the application missing on its server is written
 // (EnsureContentFilesOnServer, databases/content-files.ts), a Compose application's `content:` mounts at the
 // administrator's host path and a Compose preview's at its `-pr-<id>` copy.
+// DP-157: a pasted Dockerfile's preview, which deploy_pull_request() builds from the repository's Dockerfile.
 // DP-155: a server reached as an SSH user that is not root: each instant_remote_process() list through
 // parseCommandsByLineForSudo(), each execute_remote_command() through parseLineForSudo() (`sudo docker exec` for
 // `docker exec`), root's Docker config after the user's, and the user's registry logins for a pull (helpers/sudo.ts).
@@ -693,6 +694,8 @@ export function buildUnavailableReason(
   application: Pick<DeployDeploymentApplicationRow, "build_pack" | "has_dockerfile">,
   build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "has_git_https_credentials" | "server_role"> & ComposeBuildColumns,
   restartOnly: boolean,
+  /** DP-157: a preview, which clones the repository whatever the build pack (deploy_pull_request()). */
+  pullRequest = false,
 ): string | null {
   if (application.build_pack === "dockercompose") return composeUnavailableReason(build);
   if (!BUILD_PACKS.includes(application.build_pack)) return `Deploying the ${application.build_pack} build pack is not available yet.`;
@@ -701,8 +704,8 @@ export function buildUnavailableReason(
   // mustBuildOnBuildServer(): a server for deployments only never builds.
   if (build.server_role === "deployment") return "The application's server is set to deployments only, so the application is built on a build server, which is not available yet.";
   if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
-  // A pasted Dockerfile needs no repository, unless a restart reads its commit.
-  if (application.has_dockerfile && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
+  // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
+  if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
   // DP-72: a deploy key and a GitHub App are deployed; a GitLab or Gitea App is not ported. A deploy key wins
   // over the source (deploymentType()), so its repository is cloned over SSH whatever the source.
   if (build.private_key_id === null && filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
@@ -917,6 +920,14 @@ class Job {
   private get simple(): boolean {
     return this.pack !== "dockerimage" && Boolean(this.ctx.application.has_dockerfile);
   }
+  /**
+   * DP-157: deploy_simple_dockerfile() — the pasted Dockerfile is the source. A preview of the same application goes
+   * through deploy_pull_request(), which clones the pull request and builds the repository's Dockerfile as the
+   * Dockerfile build pack does; only the image names and build_image()'s pure-Dockerfile build still read `simple`.
+   */
+  private get pastedDockerfile(): boolean {
+    return this.simple && this.pr === 0;
+  }
   /** $this->basedir: where the repository is cloned to in the helper container. */
   private get basedir(): string {
     return `/artifacts/${this.uuid}`;
@@ -924,7 +935,7 @@ class Job {
   /** $this->dockerfile_location: the Dockerfile build pack's own, "/Dockerfile" for every other build. */
   private get dockerfileLocation(): string {
     const location = this.build.dockerfile_location;
-    return !this.simple && this.pack === "dockerfile" && truthy(location) ? location : "/Dockerfile";
+    return !this.pastedDockerfile && this.pack === "dockerfile" && truthy(location) ? location : "/Dockerfile";
   }
   /** $application->source: the public GitHub source, the application's GitHub App (DP-72), or none (a repository by its URL). */
   private get gitSource(): ResolvedSource | null {
@@ -1412,7 +1423,7 @@ class Job {
   private refuseWhatIsNotPorted(): void {
     const app = this.app;
     const build = this.build;
-    const reason = buildUnavailableReason(app, build, this.state.restartOnly);
+    const reason = buildUnavailableReason(app, build, this.state.restartOnly, this.pr !== 0);
     if (reason !== null) throw deploymentException(reason);
     // The job's constructor: a base directory that is no safe path never starts a deployment.
     if (app.build_pack !== "dockerimage" && truthy(build.base_directory) && build.base_directory !== "/") {
@@ -1422,10 +1433,10 @@ class Job {
         throw e instanceof BuildError ? runtimeException(e.message) : e;
       }
     }
-    // DP-143: a preview of a pasted Dockerfile is not ported. DP-149: a Docker Compose application's preview is (its
-    // bind mounts get the "-pr-<id>" suffix). DP-154: the file storages of the other build packs' previews are
-    // (previewFileStoragePullRequestId() is 0 for them: a preview mounts the application's own files).
-    if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
+    // DP-149: a Docker Compose application's preview is deployed (its bind mounts get the "-pr-<id>" suffix). DP-154: the
+    // file storages of the other build packs' previews are (previewFileStoragePullRequestId() is 0 for them: a preview
+    // mounts the application's own files). DP-157: so is a pasted Dockerfile's (deploy_pull_request() builds the
+    // repository's Dockerfile).
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
     // DP-155: a non-root SSH user deploys with sudo (sudoUser).
   }
@@ -2420,7 +2431,7 @@ class Job {
    */
   async source(): Promise<void> {
     const s = this.state;
-    if (this.simple) {
+    if (this.pastedDockerfile) {
       // deploy_simple_dockerfile(): the pasted Dockerfile is the whole source.
       await this.exec({ command: executeInDocker(this.uuid, `echo '${base64Encode(this.build.dockerfile ?? "")}' | base64 -d | tee ${this.workdir}${this.dockerfileLocation} > /dev/null`) });
       s.next = "configure";
@@ -2725,7 +2736,7 @@ class Job {
   /** What each build pack does between its compose file and its .env file: the build. */
   async buildStep(): Promise<void> {
     const s = this.state;
-    if (this.simple) {
+    if (this.pastedDockerfile) {
       // The image has no commit tag, so only a restart reuses it. A deployment builds the Dockerfile again.
       if (this.ctx.deployment.restart_only && !s.forceRebuild) {
         await this.checkImageLocallyOrRemotely();

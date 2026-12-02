@@ -168,6 +168,14 @@ application, a preview and content files — with the server's user `deploy` and
 lines Coolify's helpers write and on the shapes they treat apart (comments, negations, keywords, `&&`, `||`, `$(`,
 backticks, quoted and unquoted pipes, `| sh`, `sh -c`, a line that is already one `sudo sh -c`).
 
+## Previews of a pasted Dockerfile (DP-157)
+
+`simple-preview-cases.py` writes the `preview-simple.*` runs (`python3 simple-preview-cases.py cases.json`): five
+`simple.*` runs deployed for pull request #7. `deploy_pull_request()` does not write the pasted Dockerfile: it clones the
+pull request's head of the application's repository and builds the repository's Dockerfile (at the application's
+`dockerfile_location`), with `build_image()`'s pure-Dockerfile build and the pasted Dockerfile's image names
+(`<name>:latest`, the production image's name).
+
 `merge.php` puts the runs of a partial emit (`php emit.php "$PWD" cases.json files.`) into the committed `goldens.json`
 (`php merge.php goldens.json partial.json > merged.json`), with emit.php's `strings` table and encoding, so the other
 runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
@@ -198,7 +206,7 @@ source only a public repository (the public GitHub source, or any host's reposit
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets, a build
-server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a
+server, additional servers, Docker Swarm, a
 Git source on GitLab or Gitea, HTTPS credentials,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot

@@ -149,7 +149,7 @@ export async function queueDeployment(
   // Freeploy's: what the engine cannot deploy yet (engine.ts says what) is refused before anything is queued.
   const build = await ctx.store.findBuild(application.id);
   if (!build) return null;
-  const unavailable = buildUnavailableReason(application, build, options.restartOnly ?? false) ?? ((options.pullRequestId ?? 0) !== 0 ? previewUnavailableReason(application) : null);
+  const unavailable = buildUnavailableReason(application, build, options.restartOnly ?? false, (options.pullRequestId ?? 0) !== 0);
   if (unavailable !== null) throw new DeploymentError(unavailable, 501);
   if (application.server_id === null || application.destination_id === null) throw new DeploymentError(DEPLOYMENT_MESSAGES.noServer, 422);
   if (!options.restartOnly && (application.server_is_swarm_manager || application.server_is_swarm_worker) && (application.docker_registry_image_name ?? "") === "") {
@@ -186,11 +186,6 @@ export async function queueDeployment(
   return { status: "queued", message: DEPLOYMENT_MESSAGES.queued, deploymentUuid, redirect, dispatch: result.started ? result.deployment : null };
 }
 
-/** DP-143: what the engine cannot deploy as a preview yet (its start says the same). DP-149: a Docker Compose application's previews are. */
-export function previewUnavailableReason(application: Pick<Application, "build_pack" | "has_dockerfile">): string | null {
-  if (application.build_pack !== "dockerimage" && application.has_dockerfile) return "Preview deployments of an application with a pasted Dockerfile are not available yet.";
-  return null;
-}
 
 async function secretsOf(ctx: DeploymentServiceContext, application: Application): Promise<LogRedactionSecrets> {
   return logRedactionSecretsFor(await ctx.store.variables(application), application.redact_all_env_values_in_logs !== false);

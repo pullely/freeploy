@@ -176,7 +176,8 @@ describe("the preview deployments (DP-143)", () => {
 
 describe("a build, one step at a time", () => {
   // DP-72: the private repositories (ghapp, deploykey) too. DP-154: the file storages. DP-155: a non-root SSH user.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot"].includes(packOf(run)));
+  // DP-157: a pasted Dockerfile's previews.
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot", "preview-simple"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
