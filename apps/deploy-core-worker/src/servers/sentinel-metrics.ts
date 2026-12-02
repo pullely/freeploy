@@ -186,3 +186,54 @@ export function chartSeries(output: string | null, mins: number, types: readonly
   };
   return { cpu: required.cpu ?? [], memory: required.memory ?? [], disk: optional("disk"), load: optional("load"), network: optional("network") };
 }
+
+// ---------------------------------------------------------------- DP-212: a resource's metrics and the canvas's usage
+
+/** Project/Shared/Metrics::loadData(): prefetchMetrics(['cpu', 'memory']) of the resource's container. */
+export const RESOURCE_METRIC_TYPES: readonly MetricType[] = ["cpu", "memory"];
+
+/**
+ * Metrics::loadData() over one batch's answers: the container's CPU (percent) and memory (megabytes); null when the
+ * answers do not split into two (fetchOverSsh()'s null). Throws Sentinel's error (MetricsError), as getCpuMetrics() does.
+ */
+export function resourceSeries(output: string | null, mins: number): { cpu: Point[]; memory: Point[] } | null {
+  if (output === null || output.trim() === "") return null;
+  const responses = output.split("\x1e").map((r) => r.trim());
+  if (responses.length !== RESOURCE_METRIC_TYPES.length) return null;
+  const s = seriesOf(RESOURCE_METRIC_TYPES, responses, mins, true);
+  return { cpu: s.cpu ?? [], memory: s.memory ?? [] };
+}
+
+/** ServerCanvas::usage(): prefetchMetrics(['cpu', 'memory', 'disk'], 1). */
+export const CANVAS_USAGE_TYPES: readonly MetricType[] = ["cpu", "memory", "disk"];
+export const CANVAS_USAGE_MINUTES = 1;
+
+export interface CanvasUsage {
+  cpu: number | null;
+  memory: number | null;
+  disk: number | null;
+}
+
+/** PHP's round($value, 1) of a non-negative number. */
+const round1 = (v: number): number => Math.round(Number((v * 10).toPrecision(15))) / 10;
+
+/**
+ * ServerCanvas::usage() over one batch's answers: each type's latest value rounded to one decimal, null when Sentinel
+ * did not answer, answered an error or had no rows ($latest()'s catch).
+ */
+export function canvasUsage(output: string | null): CanvasUsage {
+  const none: CanvasUsage = { cpu: null, memory: null, disk: null };
+  if (output === null || output.trim() === "") return none;
+  const responses = output.split("\x1e").map((r) => r.trim());
+  if (responses.length !== CANVAS_USAGE_TYPES.length) return none;
+  const latest = (type: "cpu" | "memory" | "disk", i: number): number | null => {
+    try {
+      const points = (seriesOf([type], [responses[i]!], CANVAS_USAGE_MINUTES)[type] ?? []) as Point[];
+      const value = points.at(-1)?.[1];
+      return typeof value === "number" && Number.isFinite(value) ? round1(value) : null;
+    } catch {
+      return null;
+    }
+  };
+  return { cpu: latest("cpu", 0), memory: latest("memory", 1), disk: latest("disk", 2) };
+}

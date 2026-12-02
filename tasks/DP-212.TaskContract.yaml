@@ -1,0 +1,44 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-212
+  title: "Metrics: the server's charts, a resource's Metrics page and the canvas's usage"
+spec:
+  goal: >-
+    The console's metrics, as Coolify 91b7e3e's Server/Charts, Project/Shared/Metrics and ServerCanvas::usage() show
+    them: /server/{uuid}/metrics with the Sentinel settings, Disable/Enable metrics, the live toggle, the time range and
+    the CPU, memory, network, load and disk charts in Coolify's layout; the Metrics page of an application and a
+    standalone database (metrics.blade.php's branches, the container's CPU and memory read from its server's Sentinel
+    over SSH as HasMetrics does for a resource); GET /servers/{uuid}/canvas/usage answered from Sentinel instead of 501;
+    a small SVG chart with no new dependency; and the status notes brought up to date.
+  affects:
+    - apps/deploy-core-worker/src/servers/sentinel-metrics.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/handlers/resource-metrics.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/handlers/canvas-views.ts
+    - apps/deploy-core-worker/src/applications/canvas-views.ts
+    - apps/deploy-web/src/components/MetricsChart.tsx
+    - apps/deploy-web/src/lib/metrics.ts
+    - apps/deploy-web/src/pages/ServerMetrics.tsx
+    - apps/deploy-web/src/pages/ResourceMetrics.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/test/metrics.test.ts
+    - apps/deploy-web/test/routes.test.ts
+    - tests/deploy-core-worker/fixtures/sentinel/emit.php
+    - tests/deploy-core-worker/fixtures/sentinel/goldens.json
+    - tests/deploy-core-worker/src/sentinel.test.ts
+    - tests/deploy-core-worker/src/resource-metrics.test.ts
+    - tests/deploy-core-worker/src/canvas-views.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker holds a container's batch and series and the canvas's usage to Coolify's own PHP (fixtures/sentinel/goldens.json), and the resource Metrics page's branches and routing"
+    - "apps/deploy-web/test/metrics.test.ts holds the routes, the time ranges, the live refresh rate and the formatters"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a server with metrics on shows its five charts refreshing live, a running application on it shows its CPU and memory, and the canvas's usage answers three numbers"
+  gates: []

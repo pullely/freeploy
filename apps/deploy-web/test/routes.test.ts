@@ -120,9 +120,9 @@ test("an application's configuration routes map to General, Domains, Advanced, H
   }
   // Every other entry of the configuration menu.
   for (const page of [
-    "files", "metrics", "analytics",
+    "files", "analytics",
     // (Preview Deployments and Backups are ported by DP-99, Maintenance Mode and Swarm by DP-102, Security by DP-114,
-    // the runtime Logs by DP-172, the Terminal by DP-193.)
+    // the runtime Logs by DP-172, the Terminal by DP-193, Metrics by DP-212.)
   ]) {
     assert.equal(pageFor(`${application}/${page}`), "not-ported", page);
   }
@@ -155,8 +155,8 @@ test("a database's configuration route maps to General, its shared pages to thei
   // routes/web.php's other project.database.* routes (the backups page is ported: see below).
   // (Healthcheck and Servers are ported by DP-97: see below.)
   // (Security is ported by DP-114: see below.)
-  // (The runtime Logs are ported by DP-172, the Terminal by DP-193.)
-  for (const page of ["import-backup", "metrics", "files"]) {
+  // (The runtime Logs are ported by DP-172, the Terminal by DP-193, Metrics by DP-212.)
+  for (const page of ["import-backup", "files"]) {
     assert.equal(pageFor(`${database}/${page}`), "not-ported", page);
   }
   // A database is not an application, whatever its uuid.

@@ -70,6 +70,7 @@ import { validateCreateDatabase } from "../databases/validation.js";
 import { handleDatabaseResources, isDatabaseResourceRoute } from "./database-resources.js";
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
+import { handleResourceMetrics, isResourceMetricsRoute } from "./resource-metrics.js";
 import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
 import { sqliteConnectedApplicationNames } from "../databases/sqlite.js";
 import {
@@ -220,6 +221,8 @@ export async function handleDatabases(
 ): Promise<Response> {
   // The runtime Logs page (…/logs, DP-172: runtime-logs.ts).
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "database", segments, request);
+  // The Metrics page (…/metrics, DP-212: resource-metrics.ts).
+  if (isResourceMetricsRoute(segments)) return handleResourceMetrics(env, requestId, actor, orgId, "database", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).
   if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "database", segments, request);
   // DP-64: the pages that are Coolify's shared components (environment variables, storage, tags, …).
