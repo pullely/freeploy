@@ -146,16 +146,18 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
         if (e.type === "job" && e.job === "GetContainersStatus") {
           // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
           // DP-155: a non-root SSH user reads the containers as root (one `sh -c` script, as the sudo parser leaves it).
-          const script = applicationContainersScript(ctx.application.uuid);
+          // DP-183: a Swarm server's services (Server::getContainers()'s Swarm branch).
+          const swarm = ctx.application.server_is_swarm_manager === true || ctx.application.server_is_swarm_worker === true;
+          const script = applicationContainersScript(ctx.application.uuid, swarm);
           const result = await executor.run({ script: isNonRootUser(ctx.application.server_user) ? `sudo sh -c ${escapeshellarg(script)}` : script });
           // DP-143: a preview deployment sets its preview's status.
           const pr = Number(ctx.deployment.pull_request_id) || 0;
           if (pr !== 0) {
-            const status = result.exitCode === 0 ? previewStatusFrom(result.stdout, ctx.application.uuid, pr) : null;
+            const status = result.exitCode === 0 ? previewStatusFrom(result.stdout, ctx.application.uuid, pr, swarm) : null;
             if (status !== null && ctx.preview) await store.updatePreview?.(ctx.preview.id, { status });
             return;
           }
-          const changes = result.exitCode === 0 ? applicationStatusChanges(result.stdout, ctx.application, now()) : null;
+          const changes = result.exitCode === 0 ? applicationStatusChanges(result.stdout, ctx.application, now(), swarm) : null;
           if (changes) await store.updateApplication(ctx.application.id, changes);
           return;
         }

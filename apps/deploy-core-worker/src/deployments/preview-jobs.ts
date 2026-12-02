@@ -66,8 +66,20 @@ export const PREVIEW_STOPPED_MESSAGE = "Preview Deployment stopped.";
 type Container = Record<string, unknown>;
 const nameOf = (c: Container): string | null => (typeof c.Names === "string" && c.Names !== "" ? c.Names : null);
 
-/** Previews::stopContainers(): each of the preview's containers stopped and removed, errors ignored. */
-export async function stopPreviewContainers(remote: InstantRemote, application: Pick<DeployDeploymentApplicationRow, "uuid" | "stop_grace_period" | "server_docker_version">, pullRequestId: number): Promise<void> {
+/** DP-183: Server::isSwarm() of the application's server. */
+type SwarmColumns = Partial<Pick<DeployDeploymentApplicationRow, "server_is_swarm_manager" | "server_is_swarm_worker">>;
+const onSwarm = (application: SwarmColumns): boolean => application.server_is_swarm_manager === true || application.server_is_swarm_worker === true;
+
+/**
+ * Previews::stop(): each of the preview's containers stopped and removed, errors ignored (stopContainers()). DP-183: on
+ * a Swarm server the stack `<uuid>-<pull request id>` is removed instead (unquoted, as Coolify writes it), and its error
+ * is the stop's.
+ */
+export async function stopPreviewContainers(remote: InstantRemote, application: Pick<DeployDeploymentApplicationRow, "uuid" | "stop_grace_period" | "server_docker_version"> & SwarmColumns, pullRequestId: number): Promise<void> {
+  if (onSwarm(application)) {
+    await remote([`docker stack rm ${application.uuid}-${pullRequestId}`]);
+    return;
+  }
   const containers = await currentApplicationContainers(remote, application.uuid, false, pullRequestId);
   const timeout = stopGracePeriodSeconds(application.stop_grace_period);
   for (const name of containers.map(nameOf).filter((n): n is string => n !== null)) {
@@ -85,7 +97,7 @@ async function stopAndRemoveAll(remote: InstantRemote, application: Pick<DeployD
 /** What a preview's cleanup does on its server, in Coolify's order. Answers the log lines of the cancelled deployments. */
 export async function cleanupPreviewOnServer(
   remote: InstantRemote,
-  application: Pick<DeployDeploymentApplicationRow, "uuid" | "server_docker_version">,
+  application: Pick<DeployDeploymentApplicationRow, "uuid" | "server_docker_version"> & SwarmColumns,
   input: {
     pullRequestId: number;
     cancelledDeploymentUuids: string[];
@@ -110,10 +122,13 @@ export async function cleanupPreviewOnServer(
       // Silently handle - container may already be gone
     }
   }
+  // DP-183: on a Swarm server the preview's stack, `docker stack rm '<uuid>-<pull request id>'`, stands for its containers.
+  const stack = `docker stack rm ${escapeshellarg(`${application.uuid}-${pr}`)}`;
   // CleanupPreviewDeployment::stopRunningContainers(): removed at once.
   if (input.closed) {
     try {
-      for (const name of (await currentApplicationContainers(remote, application.uuid, false, pr)).map(nameOf).filter((n): n is string => n !== null)) {
+      if (onSwarm(application)) await remote([stack]);
+      else for (const name of (await currentApplicationContainers(remote, application.uuid, false, pr)).map(nameOf).filter((n): n is string => n !== null)) {
         await remote([`docker rm -f ${escapeshellarg(name)}`]);
       }
     } catch {
@@ -122,8 +137,11 @@ export async function cleanupPreviewOnServer(
   }
   // DeleteResourceJob: the containers stopped and removed, then the preview's folder.
   try {
-    const names = (await currentApplicationContainers(remote, application.uuid, false, pr)).map(nameOf).filter((n): n is string => n !== null);
-    await stopAndRemoveAll(remote, application, names);
+    if (onSwarm(application)) await remote([stack]);
+    else {
+      const names = (await currentApplicationContainers(remote, application.uuid, false, pr)).map(nameOf).filter((n): n is string => n !== null);
+      await stopAndRemoveAll(remote, application, names);
+    }
   } catch {
     // Log the error but don't fail the job
   }

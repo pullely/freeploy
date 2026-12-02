@@ -28,6 +28,11 @@
 //     still exited, not deploying and not stopped by its restart limit, its team gets StatusChanged — at most once in
 //     STATUS_CHANGED_THROTTLE_MINUTES. A stop that Freeploy runs sets the status itself, so it is no change here.
 //
+// DP-183: on a Swarm manager the "containers" are its services, as Server::getContainers() reads them — `docker service
+// inspect` (name and Spec.Labels) and `docker service ls`'s replicas ("running:healthy" when every replica runs, else
+// "starting:unhealthy"), no restart count — and an application's service is named by its coolify.serviceName,
+// coolify.name or stack namespace (GetContainersStatus's Swarm fallback). A Swarm worker is not read (ServerCheckJob).
+//
 // Each read and each write is its own transaction; no step answers a secret.
 import {
   claimNotificationThrottle,
@@ -53,7 +58,7 @@ import { execBatch, instantRemoteProcess, type ExecutorConn, type ExecutorFetch 
 import { stopApplication, type InstantRemote } from "../applications/stop.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { isNonRootUser } from "../helpers/sudo.js";
-import { aggregateForCompose, containerStatus, ownsContainer } from "../deployments/containers-status.js";
+import { aggregateForCompose, applicationContainerName, containerStatus, ownsContainer, swarmServicesFrom, swarmServicesScript } from "../deployments/containers-status.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { buildNotification } from "../notifications/payloads.js";
 import type { PayloadContext } from "../notifications/messages.js";
@@ -83,7 +88,12 @@ const SERVER_CONTAINERS = "server_containers=";
  * ServerConnectionCheckJob::checkDockerAvailability() and Server::getContainers(): whether Docker answers, then every
  * container of the server inspected once (a container removed meanwhile is left out).
  */
-export function serverContainersScript(): string {
+export function serverContainersScript(swarm = false): string {
+  if (swarm) {
+    // DP-183: Server::getContainers() of a Swarm manager — every service inspected (its name and labels), then each
+    // service's replicas from `docker service ls`.
+    return [`if ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then echo ${DOCKER_UNAVAILABLE}; exit 0; fi`, swarmServicesScript()].join("\n");
+  }
   return [
     `if ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then echo ${DOCKER_UNAVAILABLE}; exit 0; fi`,
     `ids=$(docker ps -aq)`,
@@ -100,6 +110,8 @@ export interface ServerContainer {
   state: State;
   labels: Labels;
   restartCount: number;
+  /** DP-183: a Swarm service (Spec.Labels, its State from its replicas). */
+  swarm?: boolean;
 }
 
 export type ServerContainers = { dockerAvailable: false } | { dockerAvailable: true; containers: ServerContainer[] };
@@ -107,17 +119,22 @@ export type ServerContainers = { dockerAvailable: false } | { dockerAvailable: t
 /** The batch's output as containers. */
 export function parseServerContainers(stdout: string): ServerContainers {
   const containers: ServerContainer[] = [];
+  const swarmLines: string[] = [];
   for (const line of stdout.split("\n")) {
     const text = line.trim();
     if (text === DOCKER_UNAVAILABLE) return { dockerAvailable: false };
     if (text === "" || text.startsWith(SERVER_CONTAINERS)) continue;
     try {
       const c = JSON.parse(text) as { Name?: unknown; State?: State | null; Labels?: Labels | null; RestartCount?: unknown };
-      if (c && typeof c === "object") containers.push({ name: String(c.Name ?? "").replace(/^\//, ""), state: c.State ?? {}, labels: c.Labels ?? {}, restartCount: Number(c.RestartCount ?? 0) || 0 });
+      if (!c || typeof c !== "object") continue;
+      // DP-183: a Swarm service's line, or its replicas'.
+      if ("Service" in c || "ReplicasOf" in c) swarmLines.push(text);
+      else containers.push({ name: String(c.Name ?? "").replace(/^\//, ""), state: c.State ?? {}, labels: c.Labels ?? {}, restartCount: Number(c.RestartCount ?? 0) || 0 });
     } catch {
       // A line that is not a container's is none.
     }
   }
+  for (const s of swarmServicesFrom(swarmLines)) containers.push({ name: s.name, state: s.state, labels: s.labels, restartCount: 0, swarm: true });
   return { dockerAvailable: true, containers };
 }
 
@@ -223,7 +240,8 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
       }
       const application = applications.find((a) => ownsContainer(a.uuid, labels));
       if (!application) continue;
-      const name = labels["com.docker.compose.service"];
+      // DP-183: a Swarm service has no Compose service label: its serviceName, name or stack namespace.
+      const name = applicationContainerName(labels, container.swarm === true);
       const statuses = appStatuses.get(application.id) ?? new Map<string, string>();
       appStatuses.set(application.id, statuses);
       if (filled(name)) statuses.set(String(name), status);
@@ -391,11 +409,11 @@ async function inOrg<T>(deps: ServerCheckDeps, orgId: string, fn: (tx: SqlExecut
 type Read = { kind: "connection-failed" } | { kind: "answered"; containers: ServerContainers } | { kind: "error" };
 
 /** The one batch of a check. An error of the executor itself is no answer of the server's. */
-async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn): Promise<Read> {
+async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn, swarm: boolean): Promise<Read> {
   try {
     // DP-162: ServerConnectionCheckJob::runSsh() and GetContainersStatus read as root for a non-root SSH user: the one
     // script as one `sudo sh -c`, as the sudo parser leaves such a line (what the deployment's status read does, DP-155).
-    const script = serverContainersScript();
+    const script = serverContainersScript(swarm);
     const r = await execBatch(fetcher, conn, [isNonRootUser(conn.user) ? `sudo sh -c ${escapeshellarg(script)}` : script], CHECK_TIMEOUT_SECONDS);
     if (r.error !== null || r.exitCode === 255) return { kind: "connection-failed" };
     if (r.exitCode !== 0) return { kind: "answered", containers: { dockerAvailable: false } };
@@ -433,7 +451,8 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   });
   if (!loaded || !loaded.connection) return result;
   const { server, connection, notified } = loaded;
-  const read = await readServer(deps.executorFetch(connection.serverUuid), { ...connection.conn, connectTimeout: 10 });
+  // DP-183: a Swarm manager's containers are its services (a worker's are not read: see below).
+  const read = await readServer(deps.executorFetch(connection.serverUuid), { ...connection.conn, connectTimeout: 10 }, server.is_swarm_manager === true);
   if (read.kind === "error") return result;
 
   if (read.kind === "connection-failed") {

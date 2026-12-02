@@ -1,0 +1,325 @@
+{
+    "status.running": {
+        "case": {
+            "id": "status.running",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": [
+                "3/3"
+            ]
+        },
+        "application": {
+            "status": "running:healthy"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.partial": {
+        "case": {
+            "id": "status.partial",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": [
+                "1/3"
+            ]
+        },
+        "application": {
+            "status": "starting:unknown"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.none-running": {
+        "case": {
+            "id": "status.none-running",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": [
+                "0/1"
+            ]
+        },
+        "application": {
+            "status": "starting:unknown"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.max-per-node": {
+        "case": {
+            "id": "status.max-per-node",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": [
+                "2/2 (max 1 per node)"
+            ]
+        },
+        "application": {
+            "status": "starting:unknown"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.no-replicas-line": {
+        "case": {
+            "id": "status.no-replicas-line",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": []
+        },
+        "application": {
+            "status": "exited:unhealthy"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.compose-service": {
+        "case": {
+            "id": "status.compose-service",
+            "run": "status",
+            "services": [
+                {
+                    "name": "app0000000000000000000001_web",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001",
+                        "com.docker.compose.service": "web"
+                    }
+                }
+            ],
+            "replicas": [
+                "1/1"
+            ]
+        },
+        "application": {
+            "status": "running:healthy"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.other-app": {
+        "case": {
+            "id": "status.other-app",
+            "run": "status",
+            "appStatus": "running:healthy",
+            "services": [
+                {
+                    "name": "other_other",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.applicationUuid": "other000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.pullRequestId": "0"
+                    }
+                }
+            ],
+            "replicas": [
+                "1/1"
+            ]
+        },
+        "application": {
+            "status": "exited:unhealthy"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.no-services": {
+        "case": {
+            "id": "status.no-services",
+            "run": "status",
+            "appStatus": "running:healthy",
+            "services": [],
+            "replicas": []
+        },
+        "application": {
+            "status": "running:healthy"
+        },
+        "preview": null,
+        "processes": [],
+        "thrown": null
+    },
+    "status.preview": {
+        "case": {
+            "id": "status.preview",
+            "run": "status",
+            "preview": true,
+            "services": [
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-20261120T101112",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "0",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                },
+                {
+                    "name": "app0000000000000000000001_app0000000000000000000001-pr-7",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.version": "4.7.6",
+                        "coolify.applicationUuid": "app0000000000000000000001",
+                        "coolify.type": "application",
+                        "coolify.name": "app0000000000000000000001-pr-7",
+                        "coolify.resourceName": "app",
+                        "coolify.projectName": "proj",
+                        "coolify.serviceName": "app",
+                        "coolify.environmentName": "production",
+                        "coolify.pullRequestId": "7",
+                        "com.docker.stack.namespace": "app0000000000000000000001"
+                    }
+                }
+            ],
+            "replicas": [
+                "1/1",
+                "0/1"
+            ]
+        },
+        "application": {
+            "status": "running:healthy"
+        },
+        "preview": {
+            "status": "starting:unhealthy"
+        },
+        "processes": [],
+        "thrown": null
+    },
+    "cleanup.preview": {
+        "case": {
+            "id": "cleanup.preview",
+            "run": "cleanup",
+            "preview": true
+        },
+        "application": {
+            "status": "exited:unhealthy"
+        },
+        "preview": {
+            "status": "exited"
+        },
+        "processes": [
+            "docker stack rm 'app0000000000000000000001-7'"
+        ],
+        "thrown": null
+    },
+    "stop.application": {
+        "case": {
+            "id": "stop.application",
+            "run": "stop"
+        },
+        "application": {
+            "status": "exited:unhealthy"
+        },
+        "preview": null,
+        "processes": [
+            "docker stack rm 'app0000000000000000000001'"
+        ],
+        "thrown": null
+    }
+}
