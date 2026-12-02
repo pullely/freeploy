@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-230
+  title: "ensureRegistryImageIsNotShared(): a Docker image name two applications build"
+spec:
+  goal: >-
+    DP-207 left out ApplicationDeploymentJob::ensureRegistryImageIsNotShared() of Coolify 91b7e3e. A deployment that is
+    not a restart and not on an additional server is refused before anything runs with Application::sharedImageNameMessage()
+    when another application of the org builds and pushes the same Docker image name
+    (otherApplicationBuildingSameImage()), held to goldens Coolify's own PHP emitted.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployment-goldens.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the 6 sharedimage.* runs emitted by Coolify's PHP replay byte for byte in deployments-engine.test.ts (refused for another Dockerfile or Nixpacks application and a Dockerfile restart; deployed otherwise)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, deploying one of two Dockerfile applications with the same Docker image name fails before the build with the message naming the other"
+  gates: []

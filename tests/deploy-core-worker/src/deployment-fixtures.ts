@@ -395,7 +395,14 @@ export function contextOf(run: RunCase): DeploymentContext {
     gitHttpsCredential: typeof run.application.git_https_password === "string" && run.application.git_https_password.trim() !== "" ? { username: text(run.application.git_https_username), password: run.application.git_https_password } : null,
     // DP-143: the preview of a pull request's deployment, and its variables.
     ...(run.preview ? { preview: previewOf(run), previewVariables: previewVariablesOf(run) } : {}),
+    // DP-230: what findOtherApplicationBuildingSameImage() answers for the case's other applications (tests/db holds the SQL).
+    otherApplicationBuildingSameImage: otherApplicationBuildingSameImage(run, application.docker_registry_image_name),
   };
+}
+
+function otherApplicationBuildingSameImage(run: RunCase, imageName: string | null): { name: string } | null {
+  const other = (run.otherApplications ?? []).find((a) => imageName !== null && a.docker_registry_image_name === imageName && a.build_pack !== "dockerimage" && a.build_pack !== "dockercompose");
+  return other ? { name: other.name } : null;
 }
 
 /** DP-143: a case's preview as the job's constructor reads it (goldens.json's `preview.before`) and the application's preview settings. */
