@@ -13,6 +13,7 @@ import { escapeshellarg } from "@deploy-core-worker/deployments/php";
 import { escapeComposeEnvFileValue } from "@deploy-core-worker/deployments/runtime-env";
 import { PhpFloat, yamlDump, type YamlValue } from "@deploy-core-worker/deployments/yaml";
 import { dockerStopCommand } from "@deploy-core-worker/helpers/docker";
+import { parseCommandsByLineForSudo, parseLineForSudo } from "@deploy-core-worker/helpers/sudo";
 import { redactSensitiveText } from "@deploy-core-worker/helpers/remote-process";
 import type { DeploymentLogEntry } from "@saas/db/deploy";
 import { GOLDEN_NOW } from "./deployment-goldens";
@@ -93,6 +94,13 @@ describe("commands", () => {
   });
   it.each(cases("readme."))("generate_readme_file %s", (_, c) => {
     expect(generateReadmeFile(c.args[0] as string, c.args[1] as string)).toBe(goldenValue(c.id));
+  });
+  // DP-155: the sudo rules of a non-root SSH user.
+  it.each(cases("sudo.lines."))("parseCommandsByLineForSudo %s", (_, c) => {
+    expect(parseCommandsByLineForSudo(c.args[0] as string[], c.args[1] as string)).toEqual(goldenValue(c.id));
+  });
+  it.each(cases("sudo.line."))("parseLineForSudo %s", (_, c) => {
+    expect(parseLineForSudo(c.args[0] as string, c.args[1] as string)).toBe(goldenValue(c.id));
   });
 });
 

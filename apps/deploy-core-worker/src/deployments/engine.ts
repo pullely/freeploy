@@ -52,13 +52,21 @@
 // DP-149: a Docker Compose application's preview (deploy_docker_compose_buildpack with pull_request_id): its domains
 // from generate_preview_fqdn_compose(), the base branch's or the pull request's own Compose file, the pull request
 // parse, its project "<uuid>-pr-<id>" and network "<uuid>-<id>".
+// DP-154: write_missing_content_files() before `docker compose up` (start_by_compose_file() and
+// start_docker_compose_services()): each content file of the application missing on its server is written
+// (EnsureContentFilesOnServer, databases/content-files.ts), a Compose application's `content:` mounts at the
+// administrator's host path and a Compose preview's at its `-pr-<id>` copy.
+// DP-157: a pasted Dockerfile's preview, which deploy_pull_request() builds from the repository's Dockerfile.
+// DP-155: a server reached as an SSH user that is not root: each instant_remote_process() list through
+// parseCommandsByLineForSudo(), each execute_remote_command() through parseLineForSudo() (`sudo docker exec` for
+// `docker exec`), root's Docker config after the user's, and the user's registry logins for a pull (helpers/sudo.ts).
 //
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
 // additional servers, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
-// file storages with content, "Preserve repository", the configuration snapshot of a finished deployment (so a
+// "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
-// notifications and the container status check (both asked of `effects`), non-root servers (sudo), the retry
+// notifications and the container status check (both asked of `effects`), the retry
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
 // none: the executor owns the connection).
 import type { ApplicationHealthcheckChanges, DeployDeploymentApplicationRow, DeployDeploymentBuildRow, DeployDeploymentRow, DeployFileStorageRow, DeployPersistentStorageRow, NewDeploymentLogEntry } from "@saas/db/deploy";
@@ -115,6 +123,10 @@ import {
 } from "./build.js";
 import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetupCommand } from "./git-ssh.js";
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
+import { ensureContentFilesOnServer, type ContentFile } from "../databases/content-files.js";
+import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
+import { executeRemoteCommandForSudo, isNonRootUser, parseCommandsByLineForSudo } from "../helpers/sudo.js";
+import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { gitRepositorySlug } from "../sources/pr-updates.js";
 import { generatedPreviewDomain } from "../sources/preview-domain.js";
@@ -163,6 +175,7 @@ import {
   COMPOSE_TOO_LARGE_MARKER,
   isGeneratedComposeVariable,
   pullRequestComposeFileReadCommand,
+  isAdminControlledComposeMount,
   type ComposeVariablesInput,
   type ServerCheckoutInput,
 } from "./compose-buildpack.js";
@@ -189,6 +202,11 @@ export interface RemoteResult {
 export interface DeploymentExecutor {
   /** Runs the process on the deployment's server. `onOutput` gets each piece of output as it arrives. */
   run(process: RemoteProcess, onOutput?: (stream: "out" | "err", chunk: string) => Promise<void> | void): Promise<RemoteResult>;
+  /**
+   * DP-155: the SSH user, when it is not root: instantRemote() (databases/content-files.ts) puts sudo in front of each
+   * command of its list (parseCommandsByLineForSudo), as instant_remote_process() does for Server::isNonRoot().
+   */
+  nonRootUser?: string;
 }
 
 /** Everything a deployment reads, as plain row data. */
@@ -201,6 +219,11 @@ export interface DeploymentContext {
   variables: RuntimeVariable[];
   persistentStorages: DeployPersistentStorageRow[];
   fileStorages: DeployFileStorageRow[];
+  /**
+   * DP-154: $application->fileStorages()->get() with their content decrypted (oldest first), which
+   * write_missing_content_files() writes to the server before the containers start. Read again for every step.
+   */
+  contentFiles?: ContentFile[];
   /** generateLabelsApplication($application, $preview), with the decrypted Basic Authentication password; null: the application's own. */
   generateLabels: (preview?: LabelPreview | null) => string[];
   /** The Git and build columns of the application and its settings, which only a build reads. */
@@ -317,7 +340,8 @@ export type DeploymentEffect =
   | { type: "dispatch"; deploymentUuid: string }
   | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string }
   /** GetContainersStatus, CleanupHelperContainersJob (after `delayMinutes`), RemoveContainerJob (a container, after `delayMinutes`). */
-  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
+  /** DP-154: FileStorageChanged — a broadcast (queued as a job) after a content file replaced an empty directory. */
+  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob" | "FileStorageChanged" | "ServerStorageSaveJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
   /** DP-143: ApplicationPullRequestUpdateJob — the pull request comment of a GitHub source's preview, at this status. */
   | { type: "job"; job: "ApplicationPullRequestUpdateJob"; serverId: string | number | null; status: "in_progress" | "finished" | "error"; deploymentUuid: string; pullRequestId: number }
   | { type: "event"; event: "ServiceStatusChanged" | "ApplicationConfigurationChanged" };
@@ -670,6 +694,8 @@ export function buildUnavailableReason(
   application: Pick<DeployDeploymentApplicationRow, "build_pack" | "has_dockerfile">,
   build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "has_git_https_credentials" | "server_role"> & ComposeBuildColumns,
   restartOnly: boolean,
+  /** DP-157: a preview, which clones the repository whatever the build pack (deploy_pull_request()). */
+  pullRequest = false,
 ): string | null {
   if (application.build_pack === "dockercompose") return composeUnavailableReason(build);
   if (!BUILD_PACKS.includes(application.build_pack)) return `Deploying the ${application.build_pack} build pack is not available yet.`;
@@ -678,8 +704,8 @@ export function buildUnavailableReason(
   // mustBuildOnBuildServer(): a server for deployments only never builds.
   if (build.server_role === "deployment") return "The application's server is set to deployments only, so the application is built on a build server, which is not available yet.";
   if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
-  // A pasted Dockerfile needs no repository, unless a restart reads its commit.
-  if (application.has_dockerfile && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
+  // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
+  if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
   // DP-72: a deploy key and a GitHub App are deployed; a GitLab or Gitea App is not ported. A deploy key wins
   // over the source (deploymentType()), so its repository is cloned over SSH whatever the source.
   if (build.private_key_id === null && filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
@@ -894,6 +920,14 @@ class Job {
   private get simple(): boolean {
     return this.pack !== "dockerimage" && Boolean(this.ctx.application.has_dockerfile);
   }
+  /**
+   * DP-157: deploy_simple_dockerfile() — the pasted Dockerfile is the source. A preview of the same application goes
+   * through deploy_pull_request(), which clones the pull request and builds the repository's Dockerfile as the
+   * Dockerfile build pack does; only the image names and build_image()'s pure-Dockerfile build still read `simple`.
+   */
+  private get pastedDockerfile(): boolean {
+    return this.simple && this.pr === 0;
+  }
   /** $this->basedir: where the repository is cloned to in the helper container. */
   private get basedir(): string {
     return `/artifacts/${this.uuid}`;
@@ -901,7 +935,7 @@ class Job {
   /** $this->dockerfile_location: the Dockerfile build pack's own, "/Dockerfile" for every other build. */
   private get dockerfileLocation(): string {
     const location = this.build.dockerfile_location;
-    return !this.simple && this.pack === "dockerfile" && truthy(location) ? location : "/Dockerfile";
+    return !this.pastedDockerfile && this.pack === "dockerfile" && truthy(location) ? location : "/Dockerfile";
   }
   /** $application->source: the public GitHub source, the application's GitHub App (DP-72), or none (a repository by its URL). */
   private get gitSource(): ResolvedSource | null {
@@ -1046,6 +1080,15 @@ class Job {
     if (this.pr !== 0 && !this.simple) return `${name}:${previewImageTag(this.pr, this.ctx.deployment.commit ?? "HEAD", this.uuid, true)}`;
     return this.simple ? `${name}:build` : `${name}:${this.state.commit.slice(0, 128)}-build`;
   }
+  /** DP-155: the SSH user when it is not root (Server::isNonRoot()): every command runs with sudo. */
+  private get sudoUser(): string | null {
+    return isNonRootUser(this.app.server_user) ? this.app.server_user : null;
+  }
+  /** DP-155: the executor for instant_remote_process() outside the engine (content files), with the SSH user's sudo. */
+  private get instantExecutor(): DeploymentExecutor {
+    const user = this.sudoUser;
+    return user === null ? this.deps.executor : { run: (process, onOutput) => this.deps.executor.run(process, onOutput), nonRootUser: user };
+  }
   private get consistentName(): boolean {
     return Boolean(this.app.is_consistent_container_name_enabled) || Boolean(this.state.previewConsistent);
   }
@@ -1086,7 +1129,9 @@ class Job {
    * (or its exit code), unless `throwError` is false: then null.
    */
   private async instant(commands: string[], throwError = true): Promise<string | null> {
-    const result = await this.deps.executor.run({ script: commands.join("\n") });
+    // DP-155: Server::isNonRoot(): parseCommandsByLineForSudo().
+    const script = (this.sudoUser !== null ? parseCommandsByLineForSudo(commands, this.sudoUser) : commands).join("\n");
+    const result = await this.deps.executor.run({ script });
     if (result.exitCode !== 0) {
       if (!throwError) return null;
       // excludeCertainErrors()
@@ -1100,7 +1145,9 @@ class Job {
   private async exec(...commands: Command[]): Promise<void> {
     this.state.batch++;
     const batch = this.state.batch;
-    for (const c of commands) {
+    for (const given of commands) {
+      // DP-155: a non-root SSH user runs the command as root — what is logged and reported is the command with sudo.
+      const c = this.sudoUser !== null ? { ...given, command: executeRemoteCommandForSudo(given.command, this.sudoUser) } : given;
       // Check for cancellation before executing commands. Cleanup commands must also run after a cancel.
       if (!c.skipCancellationCheck && (await this.cancelled())) throw runtimeException("Deployment cancelled by user", CANCELLED);
 
@@ -1376,7 +1423,7 @@ class Job {
   private refuseWhatIsNotPorted(): void {
     const app = this.app;
     const build = this.build;
-    const reason = buildUnavailableReason(app, build, this.state.restartOnly);
+    const reason = buildUnavailableReason(app, build, this.state.restartOnly, this.pr !== 0);
     if (reason !== null) throw deploymentException(reason);
     // The job's constructor: a base directory that is no safe path never starts a deployment.
     if (app.build_pack !== "dockerimage" && truthy(build.base_directory) && build.base_directory !== "/") {
@@ -1386,13 +1433,54 @@ class Job {
         throw e instanceof BuildError ? runtimeException(e.message) : e;
       }
     }
-    // DP-143: a preview of a pasted Dockerfile, or with file storages is not ported. DP-149: a Docker Compose
-    // application's preview is (its bind mounts get the "-pr-<id>" suffix; content files are refused as in production).
-    if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
-    if (this.pr !== 0 && app.build_pack !== "dockercompose" && this.ctx.fileStorages.length > 0) throw deploymentException("Preview deployments of an application with file storages are not available yet.");
+    // DP-149: a Docker Compose application's preview is deployed (its bind mounts get the "-pr-<id>" suffix). DP-154: the
+    // file storages of the other build packs' previews are (previewFileStoragePullRequestId() is 0 for them: a preview
+    // mounts the application's own files). DP-157: so is a pasted Dockerfile's (deploy_pull_request() builds the
+    // repository's Dockerfile).
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
-    if ((app.server_user ?? "root") !== "root") throw deploymentException(`Deploying to a server with a non-root user (${app.server_user}) is not available yet.`);
-    if (app.build_pack !== "dockercompose" && this.ctx.fileStorages.some((storage) => !storage.is_directory && storage.has_content)) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
+    // DP-155: a non-root SSH user deploys with sudo (sudoUser).
+  }
+
+  /**
+   * DP-154: write_missing_content_files() — `docker compose up` creates a missing bind source as an empty directory, so
+   * each content file that is missing on the server is written first (EnsureContentFilesOnServer, over
+   * instant_remote_process). Its log lines never carry file content.
+   */
+  private async writeMissingContentFiles(files: ContentFile[] = this.ctx.contentFiles ?? []): Promise<void> {
+    // if ($this->preserveRepository) return; — "Preserve Repository" is refused before anything runs.
+    if (files.length === 0) return;
+    const ensured = await ensureContentFilesOnServer(this.instantExecutor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
+    for (const entry of ensured.log) await this.log(entry.message, entry.type);
+    for (let i = 0; i < ensured.replacedEmptyDirectories; i++) await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+  }
+
+  /**
+   * DP-154: a Docker Compose application's fileStorages()->get()->map->forPullRequest(previewFileStoragePullRequestId()):
+   * the rows as the parses left them, a preview's at its `-pr-<id>` path (parser version 3 and the storage's suffix on).
+   * The chown, chmod and Git columns, which the parse never sets, are the rows' as the step read them.
+   */
+  private async composeContentFiles(): Promise<ContentFile[]> {
+    const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+    const previewId = Math.trunc(Number(this.app.compose_parsing_version ?? 0)) >= 3 ? this.pr : 0;
+    const read = this.ctx.contentFiles ?? [];
+    const { rows, raw } = await this.composeRows((store) => ({ rows: store.fileVolumes().map((row) => ({ ...row })), raw: store.application.docker_compose_raw }));
+    return rows
+      .filter((row): row is typeof row & { fs_path: string } => row.fs_path !== null)
+      .map((row) => {
+        const known = read.find((file) => file.fs_path === row.fs_path && file.mount_path === row.mount_path);
+        return {
+          fs_path: row.fs_path,
+          mount_path: row.mount_path,
+          content: row.content,
+          is_directory: row.is_directory,
+          is_host_file: row.is_host_file,
+          is_based_on_git: known?.is_based_on_git ?? false,
+          chown: known?.chown ?? null,
+          chmod: known?.chmod ?? null,
+          previewPullRequestId: previewId !== 0 && row.is_preview_suffix_enabled ? previewId : 0,
+          adminControlled: isAdminControlledComposeMount(raw, { fs_path: row.fs_path, mount_path: row.mount_path }, workdir),
+        };
+      });
   }
 
   // ── handle(), its try ──
@@ -1544,9 +1632,14 @@ class Job {
     this.state.home = (await this.instant(["echo $HOME"])) ?? "";
     const home = this.state.home;
     await this.instant([`mkdir -p ${home}/.docker/buildx`]);
-    // dockerConfigPath(): the config of the SSH user.
-    const configPath = `${home}/.docker/config.json`;
-    this.state.dockerConfigPath = (await this.instant([`test -f ${configPath} && echo 'OK' || echo 'NOK'`])) === "OK" ? configPath : null;
+    // dockerConfigPath(): the config of the SSH user, then — for a non-root user (DP-155) — root's.
+    this.state.dockerConfigPath = null;
+    for (const configPath of [`${home}/.docker/config.json`, ...(this.sudoUser !== null ? ["/root/.docker/config.json"] : [])]) {
+      if ((await this.instant([`test -f ${configPath} && echo 'OK' || echo 'NOK'`])) === "OK") {
+        this.state.dockerConfigPath = configPath;
+        break;
+      }
+    }
     // Build secrets put user variables such as HOME or DOCKER_CONFIG into the helper environment. DOCKER_CONFIG
     // comes after them, so the Docker CLI keeps its plugins. Without build secrets the helper environment stays empty.
     const secretEnvFlags = await this.helperSecretEnvFlags();
@@ -1709,12 +1802,21 @@ class Job {
   private async composeRows<T>(fn: (store: ApplicationComposeStore) => T): Promise<T> {
     if (!this.deps.store.composeRows) throw deploymentException("Deploying a Docker Compose application is not available yet.");
     try {
+      // DP-154: LocalFileVolume's created hook queues ServerStorageSaveJob for each mount a parse adds inside the
+      // application's directory (not a host file).
+      const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+      let savedStorages = 0;
       const result = await this.deps.store.composeRows(this.app.id, (store) => {
+        const before = new Set(store.fileVolumes().map((row) => row.id));
         const value = fn(store);
+        savedStorages = store.fileVolumes().filter((row) => !before.has(row.id) && !row.is_host_file && row.fs_path !== null && !isOutsideResourceDirectory(row.fs_path, workdir)).length;
         this.composeColumns = { fqdn: store.application.fqdn, docker_compose_raw: store.application.docker_compose_raw, docker_compose: store.application.docker_compose, docker_compose_domains: store.application.docker_compose_domains };
         return value;
       });
       if (result === null) throw deploymentException("The application is gone.");
+      // ServerStorageSaveJob: asked for; nothing receives it — the deployment writes each missing content file itself
+      // before `docker compose up` (write_missing_content_files()), and Docker creates a missing directory.
+      for (let i = 0; i < savedStorages; i++) await this.deps.effect({ type: "job", job: "ServerStorageSaveJob", serverId: this.app.server_id });
       return result.value;
     } catch (e) {
       if (e instanceof ApplicationComposeError) throw new PhpException({ phpClass: e.phpClass, message: e.message, code: 0 });
@@ -1892,17 +1994,16 @@ class Job {
     // imageScan()->forgetStaleComposeImageOverrides(): not ported (Freeploy scans no Compose service images yet).
     // parseComposeFileForDeployment()
     const parsed = await this.composeRows((store) => {
-      const contentFiles = (): boolean => store.fileVolumes().some((file) => !file.is_directory && file.content !== null);
       if (this.pr !== 0) {
         // DP-149: the preview's parse; the preview's warnings read its Compose file and its preview variables.
         const result = this.previewParse(store);
         const raw = this.pullRequestCompose ?? store.application.docker_compose_raw;
         const sharedNetworkWarnings = previewSharedNetworkHostnameWarnings({ ...store.application, docker_compose_raw: raw }, store.settings, store.environmentVariables().filter((row) => row.is_preview));
         const serviceNames = previewComposeServiceNameVariables({ ...store.application, docker_compose_raw: raw }, store.settings, this.pr);
-        return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: result.preview, sharedNetworkWarnings, serviceNames };
+        return { compose: result.compose, warnings: result.warnings, preview: result.preview, sharedNetworkWarnings, serviceNames };
       }
       const result = parseApplicationCompose(store, this.composeParserContext(), { commit: this.state.commit });
-      return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: null, sharedNetworkWarnings: [] as string[], serviceNames: null };
+      return { compose: result.compose, warnings: result.warnings, preview: null, sharedNetworkWarnings: [] as string[], serviceNames: null };
     });
     const services = parsed.compose.get("services");
     if (!(services instanceof PhpArray) || services.size === 0) {
@@ -1917,7 +2018,6 @@ class Job {
       this.state.preview = { fqdn: parsed.preview.fqdn, domainPortOverrides: parsed.preview.domain_port_overrides, dockerComposeDomains: parsed.preview.docker_compose_domains };
       await this.deps.store.updatePreview?.(this.ctx.preview.id, { fqdn: parsed.preview.fqdn, domain_port_overrides: parsed.preview.domain_port_overrides });
     }
-    if (parsed.contentFiles) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
     const variables = await this.composeVariables();
     const input = this.pr === 0 ? this.composeVariablesInput(this.composeColumns, variables) : await this.previewComposeVariablesInput(variables, parsed.serviceNames ?? []);
 
@@ -2173,7 +2273,8 @@ class Job {
 
   /** start_docker_compose_services(): the containers that would keep a deleted volume removed, then `up -d`. */
   private async startComposeServices(yaml: string): Promise<void> {
-    // write_missing_content_files(): nothing to write, as a Compose application with content files is refused above.
+    // DP-154: write_missing_content_files(), with the file storages the parses left (a `content:` mount makes one).
+    await this.writeMissingContentFiles(await this.composeContentFiles());
     // remove_containers_with_removed_volumes()
     delete this.state.saved.compose_project_mounts;
     await this.exec({ command: composeProjectMountsCommand(this.app.uuid), hidden: true, ignoreErrors: true, save: "compose_project_mounts", append: false });
@@ -2330,7 +2431,7 @@ class Job {
    */
   async source(): Promise<void> {
     const s = this.state;
-    if (this.simple) {
+    if (this.pastedDockerfile) {
       // deploy_simple_dockerfile(): the pasted Dockerfile is the whole source.
       await this.exec({ command: executeInDocker(this.uuid, `echo '${base64Encode(this.build.dockerfile ?? "")}' | base64 -d | tee ${this.workdir}${this.dockerfileLocation} > /dev/null`) });
       s.next = "configure";
@@ -2555,7 +2656,8 @@ class Job {
     await this.exec({ command: `docker images -q ${image} 2>/dev/null`, hidden: true, save: "local_image_found" });
     if ((this.state.saved.local_image_found ?? "") === "" && truthy(this.app.docker_registry_image_name)) {
       await this.log(`Image (${image}) not found on the server. Pulling it from the Docker registry.`);
-      await this.exec({ command: `docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
+      // serverDockerConfigPrefix(): a non-root SSH user pulls with its own registry logins (DP-155).
+      await this.exec({ command: `${serverDockerConfigPrefix({ user: this.app.server_user ?? "root" })}docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
       await this.exec({ command: `docker images -q ${image} 2>/dev/null`, hidden: true, save: "local_image_found" });
     }
   }
@@ -2634,7 +2736,7 @@ class Job {
   /** What each build pack does between its compose file and its .env file: the build. */
   async buildStep(): Promise<void> {
     const s = this.state;
-    if (this.simple) {
+    if (this.pastedDockerfile) {
       // The image has no commit tag, so only a restart reuses it. A deployment builds the Dockerfile again.
       if (this.ctx.deployment.restart_only && !s.forceRebuild) {
         await this.checkImageLocallyOrRemotely();
@@ -2963,6 +3065,7 @@ class Job {
 
   /** start_by_compose_file() */
   private async startByComposeFile(): Promise<void> {
+    await this.writeMissingContentFiles();
     try {
       // Ensure .env file exists before docker compose tries to load it (defensive programming)
       await this.exec({ command: `touch ${this.configurationDir}/.env`, hidden: true }, { command: `docker network connect ${escapeshellarg(this.network)} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true });

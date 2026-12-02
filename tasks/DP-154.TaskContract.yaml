@@ -1,0 +1,38 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-154
+  title: "File storages written to the server: deployments and the storage page"
+spec:
+  goal: >-
+    An application's deployment writes its missing content files to the server before `docker compose up`, as
+    Coolify's write_missing_content_files() does (EnsureContentFilesOnServer and LocalFileVolume::saveStorageOnServer()
+    over instant_remote_process), for every build pack, their previews and a Docker Compose application's `content:`
+    mounts (the administrator's host path, a Compose preview's -pr-<id> copy); the engine no longer refuses an
+    application with file storages. Where SSH_SESSION is bound, the storage page of an application and of a standalone
+    database saves a file or directory mount on the server (FileStorage::submit(), the created hook's
+    ServerStorageSaveJob) and deletes one there (deleteStorageOnServer()); without it every route answers as before.
+  affects:
+    - apps/deploy-core-worker/src/databases/content-files.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/compose-buildpack.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/applications/storages.ts
+    - apps/deploy-core-worker/src/applications/resources.ts
+    - apps/deploy-core-worker/src/databases/resources.ts
+    - apps/deploy-core-worker/src/handlers/application-resources.ts
+    - apps/deploy-core-worker/src/handlers/database-resources.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/storage-on-server.test.ts
+    - tests/deploy-core-worker/src/application-resources.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the files.* runs (goldens emitted with Coolify's PHP, also one step at a time): the same processes, log, jobs and statuses — a missing file, one that is there, Docker's empty directory, a directory that is not empty, a symbolic link, an unknown state, chown and chmod, an empty file, mounts that are never written, a relative and an outside path, a path that escapes, shell characters, a failed write, a Dockerfile build, a preview, and a Docker Compose application's content mount with its preview"
+    - "tests/deploy-core-worker/src/storage-on-server.test.ts replays the storage.* runs: saveStorageOnServer() of files and directories (a file at a directory's path read into the row) and deleteStorageOnServer(), the same processes, messages and row changes as Coolify's LocalFileVolume"
+    - "tests/deploy-core-worker/src/application-resources.test.ts: with a fake SSH session, a new file is written, Save writes the file and puts the row back when the write fails, and a delete on the server deletes before the row goes; without one the 501s stay"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, on a validated server: a Docker image application with a content file mount deploys with 'Writing 1 missing configuration file.' and the file on the server; Save on the storage page changes the file; a permanent delete removes it from /data/coolify/applications/<uuid>/"
+  gates: []

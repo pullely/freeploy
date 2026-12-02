@@ -143,6 +143,44 @@ or the deployment fails). Regenerated in full for DP-153: the random values of t
 (`dockercompose.*`, `preview.dockercompose.*`) are not the same from one machine to the next, so those runs changed too;
 they are replayed with whatever values the file records.
 
+## File storages (DP-154)
+
+`files-cases.py` writes the `files.*` runs (`python3 files-cases.py cases.json`): the content files an application's
+deployment writes to the server before `docker compose up` (`write_missing_content_files()`: EnsureContentFilesOnServer
+and `LocalFileVolume::saveStorageOnServer()`, over `instant_remote_process()`) — a missing file, one that is there, an
+empty directory Docker made (replaced: `FileStorageChanged`), a directory that is not empty, a symbolic link, a state
+the server does not answer, a file with `chown` and `chmod`, an empty file, the mounts that are never written
+(directories, host files, files from the repository), a relative path, a path outside the application's directory
+(the symbolic link check) and one whose resolved path leaves it, a path with shell characters, a write that fails, a
+Dockerfile build, a preview (the application's own files), and a Docker Compose application's `content:` mount (the
+administrator's host path; a preview's `-pr-7` copy; the parse's `ServerStorageSaveJob`s). The case's file storages are
+inserted with their content encrypted as the model's `encrypted` cast stores it.
+
+## A non-root SSH user (DP-155)
+
+`nonroot-cases.py` writes the `nonroot.*` runs (`python3 nonroot-cases.py cases.json`): eighteen existing runs — Docker
+image deployments (a first one with root's Docker config, a rolling update, post-deployment commands, a failing `up`, a
+registry that refuses the pull), the builds of every build pack, a deploy key, a GitHub App, a Docker Compose
+application, a preview and content files — with the server's user `deploy` and its home `/home/deploy`: every
+`instant_remote_process()` list through `parseCommandsByLineForSudo()`, every `execute_remote_command()` through
+`parseLineForSudo()` or as `sudo docker exec`, the ownership step after `mkdir -p` of a Coolify directory, and the
+`DOCKER_CONFIG` prefix of a pull. It also writes the `sudo.lines.*` and `sudo.line.*` function cases: both rules on the
+lines Coolify's helpers write and on the shapes they treat apart (comments, negations, keywords, `&&`, `||`, `$(`,
+backticks, quoted and unquoted pipes, `| sh`, `sh -c`, a line that is already one `sudo sh -c`).
+
+## Previews of a pasted Dockerfile (DP-157)
+
+`simple-preview-cases.py` writes the `preview-simple.*` runs (`python3 simple-preview-cases.py cases.json`): five
+`simple.*` runs deployed for pull request #7. `deploy_pull_request()` does not write the pasted Dockerfile: it clones the
+pull request's head of the application's repository and builds the repository's Dockerfile (at the application's
+`dockerfile_location`), with `build_image()`'s pure-Dockerfile build and the pasted Dockerfile's image names
+(`<name>:latest`, the production image's name).
+
+`merge.php` puts the runs of a partial emit (`php emit.php "$PWD" cases.json files.`) into the committed `goldens.json`
+(`php merge.php goldens.json partial.json > merged.json`), with emit.php's `strings` table and encoding, so the other
+runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
+checkout to the next, so a full emit changes runs no case touched.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -163,14 +201,14 @@ they are replayed with whatever values the file records.
 ## Not covered
 
 Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
-application on one standalone Docker server reached as root is emitted and ported, and of a Git
+application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets or `content:` files, a build
-server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
-Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
-`preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the
+Compose, custom Compose commands, build secrets, a build
+server, additional servers, Docker Swarm, a
+Git source on GitLab or Gitea, HTTPS credentials,
+`preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
 `pendingDeploymentConfigurationDiff()` (no snapshot, nothing changed, the build changed), and the

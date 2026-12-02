@@ -73,6 +73,8 @@ export interface DatabaseResourcesContext {
   health?: DatabaseHealthStore;
   /** DP-161: the servers' instant_remote_process() over the SSH executor; absent or null without it. */
   remote?: import("../servers/remote.js").ServerRemoteOf | null;
+  /** DP-154: the SSH executor of a server of the org, where the SshSessions are bound; null without its key. */
+  serverExecutor?: (serverId: string | number) => Promise<import("../deployments/engine.js").DeploymentExecutor | null>;
 }
 
 /** A database's healthcheck columns. */
@@ -135,7 +137,11 @@ export function databaseResources(ctx: DatabaseResourcesContext): ResourcesConte
     content: ctx.content,
     load: async (uuid, canUpdate) => {
       const l = await loadDatabase(ctx, uuid, canUpdate);
-      return l ? databaseResource(l) : null;
+      if (!l) return null;
+      const resource = databaseResource(l);
+      const serverId = l.row.server_id;
+      // DP-154: the storage page's writes on the server.
+      return ctx.serverExecutor && serverId !== null ? { ...resource, executor: () => ctx.serverExecutor!(serverId) } : resource;
     },
     remote: ctx.remote ?? null,
   };

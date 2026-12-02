@@ -311,6 +311,17 @@ export function contextOf(run: RunCase): DeploymentContext {
     variables: variablesOf(run),
     persistentStorages: run.persistentStorages.map((storage, index) => ({ id: index + 1, name: text(storage.name)!, mount_path: text(storage.mount_path)!, host_path: text(storage.host_path), is_preview_suffix_enabled: storage.is_preview_suffix_enabled !== false })),
     fileStorages: run.fileStorages.map((storage, index) => ({ id: index + 1, fs_path: text(storage.fs_path)!, mount_path: text(storage.mount_path), is_directory: storage.is_directory === true, has_content: typeof storage.content === "string" })),
+    // DP-154: the same rows with their content, as write_missing_content_files() reads them.
+    contentFiles: run.fileStorages.map((storage) => ({
+      fs_path: text(storage.fs_path)!,
+      mount_path: text(storage.mount_path),
+      content: text(storage.content),
+      is_directory: storage.is_directory === true,
+      is_host_file: storage.is_host_file === true,
+      is_based_on_git: storage.is_based_on_git === true,
+      chown: text(storage.chown),
+      chmod: text(storage.chmod),
+    })),
     generateLabels: (preview) => generateLabelsApplication(labelApplication(application, null), preview ?? null),
     build: buildRow(run),
     // What Coolify's pendingDeploymentConfigurationDiff() answered for the rows of the case.
@@ -676,8 +687,9 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
     },
     // DP-136: the folder a Docker Compose file is read in, as the emitter's counted random strings named it.
     // DP-138: a deploy key's read that fails at ls-remote names it only in its SSH setup on the server.
+    // DP-155: a non-root SSH user's commands start with sudo.
     newUuid: () =>
-      (run ? goldenRun(run.id).processes : []).map((p) => /^rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
+      (run ? goldenRun(run.id).processes : []).map((p) => /^(?:sudo )?rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^(?:sudo )?trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
   };
 }

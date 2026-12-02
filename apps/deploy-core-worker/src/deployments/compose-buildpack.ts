@@ -26,7 +26,8 @@ import { PhpArray, deepClone, phpString, type PhpValue } from "../compose/php.js
 import { blank, collect, dataGet } from "../compose/support.js";
 import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
 import { phpJsonDecodeArray } from "../applications/compose-parser.js";
-import { extractDockerComposeEnvironmentVariableReferences, extractDockerComposePassthroughKeys, convertToKeyValueCollection, normalizeComposeServiceName } from "../services/compose-helpers.js";
+import { extractDockerComposeEnvironmentVariableReferences, extractDockerComposePassthroughKeys, convertToKeyValueCollection, legacyReplaceLocalSource, normalizeComposeServiceName, parseDockerVolumeString, replaceLocalSource, sourceIsLocal } from "../services/compose-helpers.js";
+import { normalizeUnixPath } from "../applications/storage-paths.js";
 import { isValidEnvironmentVariableKey } from "../environment-variables/validation.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 import { buildtimeVariables, escapeBashDoubleQuoted, rawValue, resolvedValue, usesRemoteSecretReferences, validatedBuildtimeKey } from "./build.js";
@@ -687,4 +688,48 @@ export function composeContainersWithRemovedVolumes(projectMounts: string, compo
     }
   }
   return [...containers];
+}
+
+// ── Content files (DP-154) ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * LocalFileVolume::isAdminControlledComposeMount() of an application's file storage: a bind mount of the Compose file
+ * (the mount's target, a local source that resolves to the storage's path) keeps the host path the administrator wrote.
+ * The Compose source directory of an application is its own directory (composeResourceDirectory()).
+ */
+export function isAdminControlledComposeMount(dockerComposeRaw: string | null, file: { fs_path: string; mount_path: string | null }, workdir: string): boolean {
+  if (typeof dockerComposeRaw !== "string" || dockerComposeRaw === "") return false;
+  try {
+    const services = dataGet(parseDockerComposeYaml(dockerComposeRaw), "services", new PhpArray());
+    if (!(services instanceof PhpArray)) return false;
+    for (const service of services.values()) {
+      const volumes = dataGet(service, "volumes", new PhpArray());
+      if (!(volumes instanceof PhpArray)) continue;
+      for (const volume of volumes.values()) {
+        let source: PhpValue;
+        let target: PhpValue;
+        if (typeof volume === "string") {
+          const parsed = parseDockerVolumeString(volume);
+          source = parsed.source;
+          target = parsed.target;
+        } else {
+          source = dataGet(volume, "source");
+          target = dataGet(volume, "target");
+        }
+        if (phpString(target) !== file.mount_path || !sourceIsLocal(phpString(source))) continue;
+        const fsPath = normalizeUnixPath(file.fs_path);
+        if (normalizeUnixPath(legacyReplaceLocalSource(phpString(source), workdir)) === fsPath) return true;
+        let resolved: string;
+        try {
+          resolved = replaceLocalSource(phpString(source), workdir);
+        } catch {
+          continue;
+        }
+        if (normalizeUnixPath(resolved) === fsPath) return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
