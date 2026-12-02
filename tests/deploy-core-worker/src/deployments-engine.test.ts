@@ -129,8 +129,10 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
       const asked = (list: Array<{ method: string; url: string }>) => list.filter((r) => !r.url.endsWith("/access_tokens")).map((r) => `${r.method} ${r.url}`);
       expect(asked(world.github)).toEqual(asked(golden.github));
       expect(world.github.some((r) => r.url.endsWith("/access_tokens"))).toBe(golden.github.some((r) => r.url.endsWith("/access_tokens")));
-      expect(world.repositoryProjectId).toBe(golden.repository_project_id ?? null);
+      if (run.oauthApp === undefined) expect(world.repositoryProjectId).toBe(golden.repository_project_id ?? null);
     }
+    // DP-176: the access token a GitLab or Gitea App has after the job (a refresh stored a new one).
+    if (golden.oauthAccessToken !== undefined) expect(world.oauthTokens?.access_token ?? run.oauthApp?.access_token ?? null).toBe(golden.oauthAccessToken);
   });
 
   it.each(["ghapp", "deploykey"])("has at least 15 golden runs of a private repository through %s, with builds that end well and builds that fail", (prefix) => {
@@ -317,11 +319,6 @@ describe("the engine, where no golden run reaches", () => {
   it.each([
     // DP-156: a build server builds it (the buildserver.* golden runs).
     ["a preserved repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.is_preserve_repository_enabled = true), "App\\Exceptions\\DeploymentException: Deploying with \"Preserve Repository During Deployment\" is not available yet."],
-    // DP-72: a deploy key and a GitHub App are deployed now (the ghapp.* and deploykey.* golden runs); a GitLab or
-    // Gitea App is still refused.
-    ["a GitLab App source", (ctx: ReturnType<typeof contextOf>) => void Object.assign(ctx.build, { source_id: 12, source_type: "App\\Models\\GitlabApp" }), "App\\Exceptions\\DeploymentException: Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
-    ["a Gitea App source", (ctx: ReturnType<typeof contextOf>) => void Object.assign(ctx.build, { source_id: 3, source_type: "App\\Models\\GiteaApp" }), "App\\Exceptions\\DeploymentException: Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
-    ["HTTPS credentials", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.has_git_https_credentials = true), "App\\Exceptions\\DeploymentException: Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed."],
     ["a base directory that is no safe path", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app; rm -rf /"), "RuntimeException: Invalid base_directory: contains forbidden characters."],
     ["a base directory that leaves the repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app/../.."), "RuntimeException: Invalid base_directory: path traversal detected."],
   ])("a build with %s is refused before anything runs on the server", async (_what, change, thrown) => {
@@ -334,6 +331,32 @@ describe("the engine, where no golden run reaches", () => {
     expect(world.processes).toHaveLength(1);
     expect(world.deployment.status).toBe("failed");
     expect(thrownText(state)).toBe(thrown);
+  });
+
+  it.each([
+    ["App\\Models\\GitlabApp", "GitLab App"],
+    ["App\\Models\\GiteaApp", "Gitea App"],
+  ])("DP-176: a %s that is gone fails the deployment before any git command (ensureGitSourceExists())", async (sourceType, name) => {
+    const run = runCases.find((r) => r.id === "oauth.gitlab")!;
+    const world = newWorld(run);
+    const ctx = { ...contextOf(run), oauthApp: null };
+    Object.assign(ctx.build, { source_id: 12, source_type: sourceType });
+    // Coolify's processes up to the git commands; failed()'s cleanup after them is answered as done.
+    const replay = replayExecutor(world, goldenRun(run.id).processes);
+    const executor: typeof replay = {
+      run: async (process, onOutput) => {
+        try {
+          return await replay.run(process, onOutput);
+        } catch {
+          world.mismatch = null;
+          return { exitCode: 0, stdout: "", stderr: "" };
+        }
+      },
+    };
+    const state = await runDeployment(depsOf(world, executor, run), ctx);
+    expect(world.deployment.status).toBe("failed");
+    expect(thrownText(state)).toBe(`RuntimeException: The Git source of this application (${name} with ID 12) does not exist. Select a Git source on the Source page of the application, then deploy again.`);
+    expect(world.processes.some((p) => p.script.includes("ls-remote") || p.script.includes(" clone "))).toBe(false);
   });
 
   it("is a list of steps: run one at a time, with the state kept between them, it does the same", async () => {
@@ -404,7 +427,8 @@ describe("the engine, where no golden run reaches", () => {
       "Deploying a Docker Compose application from a Git repository over SSH without a deploy key is not available yet: add a deploy key, or use the repository's HTTPS URL.",
       0,
     ],
-    ["another build pack", (run: RunCase): void => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet.", 1],
+    // DP-177: Railpack is deployed (the railpack.* golden runs); a build pack Coolify does not have is refused.
+    ["another build pack", (run: RunCase): void => void (run.application.build_pack = "heroku"), "Deploying the heroku build pack is not available yet.", 1],
   ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);

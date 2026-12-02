@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-177
+  title: "The Railpack build pack"
+spec:
+  goal: >-
+    A Railpack application deploys as Coolify 91b7e3e's deploy_railpack_buildpack() deploys it: buildx checked on the
+    server and in the helper, the build variables passed to `railpack prepare` and as BuildKit secrets, the repository's
+    railpack.json made into the generated config, `docker buildx build` with Railpack's frontend on the coolify-railpack
+    builder, and a static site's output served by the web server's image.
+  affects:
+    - apps/deploy-core-worker/src/deployments/build.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the twenty-six railpack.* golden runs of Coolify's ApplicationDeploymentJob (two on a build server) process by process, whole and step by step"
+    - "POST /applications/{uuid}/deploy queues a Railpack application instead of refusing it"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Node application of coollabsio/coolify-examples with the Railpack build pack builds and its container answers on the application's domain"
+  gates: []

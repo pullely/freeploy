@@ -181,7 +181,7 @@ function run(array $case): array
     // DP-72: a private Git source — a GitHub App (with its private key and installation), or a deploy key.
     // GitHub is Http::fake(): the case says what it answers, and every request is recorded.
     $githubRequests = [];
-    if (isset($case['githubApp']) || isset($case['deployKey'])) {
+    if (isset($case['githubApp']) || isset($case['deployKey']) || isset($case['oauthApp'])) {
         Http::swap(new Illuminate\Http\Client\Factory(app('events')));
         Http::fake(function (Illuminate\Http\Client\Request $request) use ($case, &$githubRequests) {
             $githubRequests[] = ['method' => $request->method(), 'url' => $request->url()];
@@ -199,6 +199,20 @@ function run(array $case): array
         $githubApp = make(App\Models\GithubApp::class, array_diff_key($case['githubApp'], ['privateKey' => 1]) + ['uuid' => 'gha0000000000000000000001', 'team_id' => $team->id, 'private_key_id' => $appKey->id]);
         $case['application']['source_id'] = $githubApp->id;
         $case['application']['source_type'] = App\Models\GithubApp::class;
+    }
+    // DP-176: a GitLab or Gitea App (`kind`), connected (its OAuth tokens) or with its own SSH key (`privateKey`).
+    if (isset($case['oauthApp'])) {
+        // The token refresh's SafeExternalUrl check: the instance's host as a public address, without asking DNS.
+        \App\Rules\SafeWebhookUrl::resolveHostsUsing(fn (string $host): array => ['93.184.216.34']);
+        $oauthClass = $case['oauthApp']['kind'] === 'gitea' ? App\Models\GiteaApp::class : App\Models\GitlabApp::class;
+        $oauthAttributes = array_diff_key($case['oauthApp'], ['kind' => 1, 'privateKey' => 1]) + ['uuid' => 'oau0000000000000000000001', 'team_id' => $team->id];
+        if (isset($case['oauthApp']['privateKey'])) {
+            $oauthKey = make(PrivateKey::class, ['uuid' => 'key0000000000000000000004', 'name' => 'oauth-app', 'team_id' => $team->id, 'private_key' => $case['oauthApp']['privateKey'], 'is_git_related' => true]);
+            $oauthAttributes['private_key_id'] = $oauthKey->id;
+        }
+        $oauthApp = make($oauthClass, $oauthAttributes);
+        $case['application']['source_id'] = $oauthApp->id;
+        $case['application']['source_type'] = $oauthClass;
     }
     if (isset($case['deployKey'])) {
         $deployKey = make(PrivateKey::class, ['uuid' => 'key0000000000000000000003', 'name' => 'deploy-key', 'team_id' => $team->id, 'private_key' => $case['deployKey'], 'is_git_related' => true]);
@@ -412,6 +426,10 @@ function run(array $case): array
         // DP-72: what the job asked of GitHub, and the repository id it stored (update_repository_project_id).
         'github' => $githubRequests,
         'repository_project_id' => $applicationRow->repository_project_id,
+    ] : []) + (isset($case['oauthApp']) ? [
+        // DP-176: what the job asked of the GitLab or Gitea instance (a token refresh), and the access token it left.
+        'github' => $githubRequests,
+        'oauthAccessToken' => $oauthApp->fresh()->access_token,
     ] : []) + (empty($case['view']) ? [] : [
         // The lines the deployment page shows (decode_remote_command_output): without the debug lines, and with them.
         'lines' => decode_remote_command_output(ApplicationDeploymentQueue::where('deployment_uuid', $case['deployment']['deployment_uuid'])->first())->values()->all(),

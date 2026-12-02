@@ -195,6 +195,44 @@ engine's second executor (`buildExecutor`), which must ask for each where Coolif
 runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
 checkout to the next, so a full emit changes runs no case touched.
 
+## HTTPS credentials (DP-175)
+
+`https-cases.py` writes the `https.*` runs (`python3 https-cases.py cases.json`, then a partial emit with the prefix
+`https.` merged with `merge.php`): a repository on a custom Git host cloned by its http(s) URL with `git_https_username`
+and `git_https_password` — the `git -c 'http.<origin>.extraHeader=Authorization: Basic …'` option of
+`gitHttpsCredentialConfigOption()` on the ls-remote, the clone and the later git commands (a pinned commit, a short commit
+of a shallow clone, submodules, Git LFS, a GitLab merge request's ref), a token without a username, an http URL with a
+port, an SSH URL (no header, the password still redacted), a Nixpacks build, a clone and an ls-remote the host refuses
+(the password and the header's value redacted from the log), and a Docker Compose application whose file is read on the
+server with the header on the ls-remote and the clone only.
+
+## GitLab and Gitea Apps (DP-176)
+
+`oauth-cases.py` writes the `oauth.*` runs (`python3 oauth-cases.py cases.json`, a partial emit with the prefix `oauth.`,
+then `merge.php`). A run's `oauthApp` is the GitLab or Gitea App the emitter makes (`kind`, the row with its OAuth tokens,
+and `privateKey`, the App's own SSH key — the deploy key runs' throwaway test key); the token refresh goes through
+`Http::fake()` with the case's `github` answers, and `SafeWebhookUrl::resolveHostsUsing()` answers a public address for
+the instance's host, so no DNS is asked. A run with an App records the requests (`github`) and the App's access token
+after the job (`oauthAccessToken`). The runs: a connected GitLab App (`oauth2:<token>@` in the URL, the token's `-c
+url.….insteadOf` options), with a pinned commit and no submodules, an expired token refreshed (and the refreshed token
+used) or refused, a connected Gitea App under a sub-path with a port, a merge request and a pull request, an App that is
+not connected with its own SSH key (and its port) and with a pull request, one with neither (a public repository), a
+clone that fails (the token redacted from the log), and a Docker Compose application's file read on the server through
+a connected App and with an App's key.
+
+## Railpack (DP-177)
+
+`railpack-cases.py` writes the `railpack.*` runs (`python3 railpack-cases.py cases.json`, a partial emit with the prefix
+`railpack.`, then `merge.php`): `deploy_railpack_buildpack()` and `build_railpack_image()` — a first build with
+build-time, literal and runtime-only variables, a rolling update, no variables and no domain, the application's own
+install, build and start commands with RAILPACK_* and NIXPACKS_* variables and apt packages (with and without Railpack's
+`...`), the repository's railpack.json made into `.coolify/railpack.generated.json` (with its own `$schema`, under a base
+directory, empty, no JSON, a JSON string), a forced rebuild, a dotted name and the Docker client's own variables
+(DOCKER_HOST, BUILDX_BUILDER) kept out of the build, build secrets, a static site (with a publish directory, a single
+page application, an unsupported web server image), buildx missing on the server or in the helper, `railpack prepare`
+and the build failing, a plan that is no JSON, a remote secret reference, a pull request, an image that exists, and a
+build (and a static site's) on a build server (DP-156: the `buildServers` of the build server runs).
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -214,14 +252,13 @@ checkout to the next, so a full emit changes runs no case touched.
 
 ## Not covered
 
-Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
+Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks`, `static` or `railpack` (DP-177)
 application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
-private one through a GitHub App, and one with a deploy key. A build server
-(DP-156) is emitted for the `buildserver.*` runs. No
-golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets, additional servers, Docker Swarm, a
-Git source on GitLab or Gitea, HTTPS credentials,
+private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
+GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs. No
+golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
+Compose, custom Compose commands, build secrets, additional servers, Docker Swarm,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

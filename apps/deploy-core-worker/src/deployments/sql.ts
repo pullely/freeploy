@@ -40,6 +40,10 @@ import {
   updateDeploymentStatus,
   findGithubAppById,
   findGithubAppPrivateKey,
+  findOauthSourceById,
+  updateOauthSource,
+  OAUTH_SOURCE_MORPH_CLASS,
+  type OauthSourceKind,
   setApplicationRepositoryProjectId,
   GITHUB_APP_MORPH_CLASS,
   PUBLIC_GITHUB_SOURCE,
@@ -62,7 +66,9 @@ import { columnCipher } from "../handlers/cloud-tokens.js";
 import { generateLabelsApplication } from "../labels/labels.js";
 import { ENVIRONMENT_VARIABLE_VERSION } from "../environment-variables/service.js";
 import { newPublicId } from "../helpers/names.js";
-import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore } from "./engine.js";
+import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore, type OauthGitApp } from "./engine.js";
+import { networkOf, refreshOauthToken, type OauthCredentials } from "../sources/oauth-git.js";
+import type { SourceHttp } from "../sources/github.js";
 import type { RuntimeVariable } from "./runtime-env.js";
 import type { ContentFile } from "../databases/content-files.js";
 import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
@@ -198,9 +204,10 @@ async function loadDeploymentPreview(tx: SqlExecutor, orgId: string, secret: str
 
 /**
  * DP-72: what a private repository is cloned with — the application's GitHub App (its row and its private key,
- * decrypted; the installation token is asked of GitHub at deploy time), and its deploy key (decrypted).
+ * decrypted; the installation token is asked of GitHub at deploy time), and its deploy key (decrypted). DP-175: and
+ * the HTTPS credential of a custom Git host's repository (its password decrypted).
  */
-export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId">> {
+export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId" | "gitHttpsCredential" | "oauthApp">> {
   const keyCipher = columnCipher(tx, orgId, secret, "private_keys.private_key");
   let githubApp: DeploymentContext["githubApp"] = null;
   if (build.source_type === GITHUB_APP_MORPH_CLASS && build.source_id !== null && String(build.source_id) !== String(PUBLIC_GITHUB_SOURCE.id)) {
@@ -222,13 +229,77 @@ export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secre
       };
     }
   }
+  // DP-176: a GitLab or Gitea App — its credentials (the OAuth tokens and the client secret decrypted) and its own key.
+  let oauthApp: DeploymentContext["oauthApp"] = null;
+  const oauthKind = (Object.keys(OAUTH_SOURCE_MORPH_CLASS) as OauthSourceKind[]).find((kind) => OAUTH_SOURCE_MORPH_CLASS[kind] === build.source_type);
+  if (oauthKind !== undefined && build.source_id !== null) {
+    const row = await findOauthSourceById(tx, oauthKind, build.source_id);
+    if (row) {
+      const decrypt = (column: string, stored: string | null): Promise<string | null> => (stored === null || stored === "" ? Promise.resolve(null) : columnCipher(tx, orgId, secret, `${oauthKind}_apps.${column}`).decrypt(stored));
+      const key = row.private_key_id === null ? null : await findGithubAppPrivateKey(tx, row.private_key_id);
+      oauthApp = {
+        kind: oauthKind,
+        source: { kind: oauthKind, id: String(row.id), name: row.name, htmlUrl: row.html_url, isPublic: Boolean(row.is_public), account: null, customUser: row.custom_user ?? "git", customPort: Number(row.custom_port ?? 22) },
+        credentials: {
+          html_url: row.html_url,
+          api_url: row.api_url,
+          client_id: row.client_id,
+          client_secret: await decrypt("client_secret", row.client_secret),
+          access_token: await decrypt("access_token", row.access_token),
+          refresh_token: await decrypt("refresh_token", row.refresh_token),
+          expires_at: row.expires_at === null ? null : Number(row.expires_at),
+          redirect_uri: row.redirect_uri,
+        },
+        privateKey: key ? await keyCipher.decrypt(key.private_key) : null,
+      };
+    }
+  }
   const deployKeyRow = build.private_key_id === null ? null : await findGithubAppPrivateKey(tx, build.private_key_id);
-  const projectId = await tx.execute<{ repository_project_id: number | null }>("SELECT repository_project_id FROM deploy.applications WHERE id = $1", [build.application_id]);
+  const projectId = await tx.execute<{ repository_project_id: number | null; git_https_username: string | null; git_https_password: string | null }>(
+    "SELECT repository_project_id, git_https_username, git_https_password FROM deploy.applications WHERE id = $1",
+    [build.application_id],
+  );
+  const row = projectId.rows[0];
+  // DP-175: the HTTPS credential of a custom Git host's repository, decrypted when a password is stored (filled()).
+  const password = row?.git_https_password ? await columnCipher(tx, orgId, secret, "applications.git_https_password").decrypt(row.git_https_password) : null;
   return {
     githubApp,
     deployKey: deployKeyRow ? await keyCipher.decrypt(deployKeyRow.private_key) : null,
-    repositoryProjectId: projectId.rows[0]?.repository_project_id ?? null,
+    repositoryProjectId: row?.repository_project_id ?? null,
+    gitHttpsCredential: password !== null && password.trim() !== "" ? { username: row?.git_https_username ?? null, password } : null,
+    oauthApp,
   };
+}
+
+/**
+ * DP-176: generateGitlabCloneToken() / generateGiteaCloneToken() — refreshGitlabToken() / refreshGiteaToken() under
+ * the source's lock (Coolify's cache lock: here the row's, so two deployments do not both spend the refresh token):
+ * the row read again, its token kept when it is good for more than a minute, else refreshed and the new tokens
+ * stored encrypted. Answers the access token; throws the refresh's RuntimeException message.
+ */
+export async function oauthCloneToken(db: TransactionalSqlExecutor, orgId: string, secret: string | undefined, http: SourceHttp, app: OauthGitApp): Promise<string> {
+  return withOrg(db, orgId, async (tx) => {
+    const cipher = (column: string) => columnCipher(tx, orgId, secret, `${app.kind}_apps.${column}`);
+    await tx.execute(`SELECT id FROM deploy.${app.kind}_apps WHERE id = $1 FOR UPDATE`, [app.source.id]);
+    const row = await findOauthSourceById(tx, app.kind, app.source.id);
+    const decrypt = async (stored: string | null | undefined, column: string): Promise<string | null> => (stored === null || stored === undefined || stored === "" ? null : cipher(column).decrypt(stored));
+    const credentials: OauthCredentials = row
+      ? {
+          ...app.credentials,
+          access_token: await decrypt(row.access_token, "access_token"),
+          refresh_token: await decrypt(row.refresh_token, "refresh_token"),
+          expires_at: row.expires_at === null ? null : Number(row.expires_at),
+        }
+      : app.credentials;
+    const tokens = await refreshOauthToken(networkOf(http), app.kind, credentials);
+    if (!tokens) return credentials.access_token ?? "";
+    await updateOauthSource(tx, app.kind, app.source.id, {
+      access_token: await cipher("access_token").encrypt(tokens.access_token),
+      refresh_token: await cipher("refresh_token").encrypt(tokens.refresh_token),
+      expires_at: tokens.expires_at,
+    });
+    return tokens.access_token;
+  });
 }
 
 /** The deployment's writes, each in a transaction of its own in the org. */

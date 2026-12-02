@@ -31,14 +31,14 @@ import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, s
 import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
-import { loadPrivateGitSource, loadServerConnection } from "./sql.js";
+import { loadPrivateGitSource, loadServerConnection, oauthCloneToken } from "./sql.js";
 import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { findDeploymentBuild } from "@saas/db/deploy";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { loadApplicationComposeFile } from "../applications/compose-parser.js";
 import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
-import { buildUnavailableReason, composeParserContextOf, composeServerGit } from "./engine.js";
+import { buildUnavailableReason, composeParserContextOf, composeServerGit, type OauthGitApp } from "./engine.js";
 import { readComposeFile } from "./compose-buildpack.js";
 
 /** An application job's Workflow parameters. */
@@ -127,7 +127,16 @@ async function loadCompose(deps: DeploymentJobDeps, params: ApplicationJobParams
   const remote = await remoteOf(deps, orgId, application);
   try {
     const github = deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) };
-    const git = await composeServerGit(build, application.git_ssh_known_hosts, privateSource, (credentials) => github.tokens.token(credentials));
+    // DP-176: a connected GitLab or Gitea App's clone token, refreshed and stored in a transaction of its own.
+    const oauthToken = async (app: OauthGitApp): Promise<string> => {
+      const db = deps.db();
+      try {
+        return await oauthCloneToken(db, orgId, deps.secret, github.http, app);
+      } finally {
+        await db.dispose();
+      }
+    };
+    const git = await composeServerGit(build, application.git_ssh_known_hosts, privateSource, (credentials) => github.tokens.token(credentials), oauthToken);
     const content = await readComposeFile(remote, { uuid: newPublicId(), ...git, branch: application.git_branch, commit: build.git_commit_sha, baseDirectory: build.base_directory ?? "", dockerComposeLocation: build.docker_compose_location ?? "/docker-compose.yaml", isShallowCloneEnabled: Boolean(build.is_git_shallow_clone_enabled), isSubmodulesEnabled: Boolean(build.is_git_submodules_enabled) });
     await inOrg(deps, orgId, async (tx) => {
       const ciphers = { variables: columnCipher(tx, orgId, deps.secret, "environment_variables.value"), content: columnCipher(tx, orgId, deps.secret, "local_file_volumes.content") };

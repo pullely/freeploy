@@ -20,7 +20,7 @@ import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js"
 import { sessionExecutor } from "./session-executor.js";
 import { isNonRootUser } from "../helpers/sudo.js";
 import { escapeshellarg } from "./php.js";
-import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
+import { loadDeploymentContext, loadServerConnection, oauthCloneToken, sqlDeploymentStore } from "./sql.js";
 import type { NotificationInput } from "../notifications/payloads.js";
 import { sendPullRequestComment } from "../sources/pr-comments.js";
 
@@ -190,6 +190,8 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: await buildSecretsHashKey(deps.secret, orgId) },
       // DP-72: a GitHub App application asks GitHub for an installation token (and its repository id) at deploy time.
       github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) },
+      // DP-176: a connected GitLab or Gitea App's clone token, refreshed and stored under the row's lock.
+      oauthCloneToken: (app) => oauthCloneToken(db, orgId, deps.secret, deps.github?.http ?? GITHUB_FETCH, app),
     };
     try {
       return await runStep(engine, ctx, state ?? initialState(ctx, now()));

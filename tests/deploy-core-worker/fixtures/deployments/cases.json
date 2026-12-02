@@ -22103,6 +22103,1870 @@
       "settings": {
         "is_build_server_enabled": true
       }
+    },
+    {
+      "id": "https.dockerfile",
+      "about": "HTTPS credentials: a Dockerfile in a private repository of a custom Git host, with a username and a token",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.token-only",
+      "about": "HTTPS credentials: a token without a username, a pinned commit, no shallow clone, no submodules, no Git LFS",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": null,
+        "git_https_password": "glpat-Abc123",
+        "git_commit_sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_git_shallow_clone_enabled": false,
+        "is_git_submodules_enabled": false,
+        "is_git_lfs_enabled": false
+      }
+    },
+    {
+      "id": "https.port",
+      "about": "HTTPS credentials: an http URL with a port, and a short commit fetched from a shallow clone",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "http://git.internal:3000/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "git_commit_sha": "0a1b2c3"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.ssh-url",
+      "about": "HTTPS credentials: a password with an SSH URL: no header is sent, the password is still redacted",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.nixpacks",
+      "about": "HTTPS credentials: a Nixpacks application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.clone-fails",
+      "about": "HTTPS credentials: the Git host refuses the clone, and its answer names the token",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "clone",
+          "errorOutput": "remote: HTTP Basic: Access denied. The token s3cr3t-T0ken has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.ls-remote-fails",
+      "about": "HTTPS credentials: the Git host refuses the ls-remote",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "errorOutput": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.preview.gitlab",
+      "about": "HTTPS credentials: a preview deployment of a GitLab merge request",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://gitlab.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.example.com/acme/app/-/merge_requests/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      }
+    },
+    {
+      "id": "https.dockercompose",
+      "about": "HTTPS credentials: a Docker Compose application: its file read on the server with the header",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.dockercompose.no-repository",
+      "about": "HTTPS credentials: a Docker Compose application whose repository the server cannot read",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote -- 'https",
+          "errorOutput": "fatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab",
+      "about": "a GitLab or Gitea App: a connected GitLab App, its access token in the clone URL and the -c options",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.no-submodules",
+      "about": "a GitLab or Gitea App: a connected GitLab App, a pinned commit, no shallow clone, no submodules, no Git LFS",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_commit_sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_git_shallow_clone_enabled": false,
+        "is_git_submodules_enabled": false,
+        "is_git_lfs_enabled": false
+      }
+    },
+    {
+      "id": "oauth.gitlab.refresh",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose token expired: refreshed, stored, then used",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 1
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "github": [
+        {
+          "match": "^POST https://gitlab\\.example\\.com/oauth/token$",
+          "body": {
+            "access_token": "glpat-Refreshed",
+            "refresh_token": "refresh-2",
+            "expires_in": 7200
+          }
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.refresh-fails",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose token refresh is refused",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 1
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "github": [
+        {
+          "match": "^POST https://gitlab\\.example\\.com/oauth/token$",
+          "status": 400,
+          "body": {
+            "error": "invalid_grant",
+            "error_description": "The provided authorization grant is invalid."
+          }
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea",
+      "about": "a GitLab or Gitea App: a connected Gitea App under a sub-path with a port",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": "gitea-access-1",
+        "refresh_token": "gitea-refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.preview",
+      "about": "a GitLab or Gitea App: a merge request of a connected GitLab App",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.example.com/acme/app/-/merge_requests/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      }
+    },
+    {
+      "id": "oauth.gitea.preview",
+      "about": "a GitLab or Gitea App: a pull request of a connected Gitea App",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": "gitea-access-1",
+        "refresh_token": "gitea-refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://git.example.com:3000/forge/acme/app/pulls/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      }
+    },
+    {
+      "id": "oauth.gitlab.key",
+      "about": "a GitLab or Gitea App: a GitLab App that is not connected, with its own SSH key and port",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@gitlab.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea.key.preview",
+      "about": "a GitLab or Gitea App: a pull request of a Gitea App that is not connected, with its own SSH key",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://git.example.com:3000/forge/acme/app/pulls/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      }
+    },
+    {
+      "id": "oauth.gitlab.public",
+      "about": "a GitLab or Gitea App: a GitLab App that is neither connected nor has a key: a public repository by its URL",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "https://gitlab.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.clone-fails",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose clone fails, its answer naming the URL with the token",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": " clone ",
+          "errorOutput": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://oauth2:glpat-Access%2FToken%2B1@gitlab.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.dockercompose",
+      "about": "a GitLab or Gitea App: a Docker Compose application of a connected GitLab App, its file read on the server",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea.key.dockercompose",
+      "about": "a GitLab or Gitea App: a Docker Compose application of a Gitea App with its own SSH key, its file read on the server",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.first",
+      "about": "a Railpack application: built for the first time, with build-time, literal and runtime-only variables",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "QUOTED",
+          "value": "it's literal",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": true,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "secret-at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.rolling",
+      "about": "a Railpack application: built, and a running container replaced by a rolling update",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.no-variables",
+      "about": "a Railpack application: without variables of its own, and without a domain",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "fqdn": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.commands",
+      "about": "a Railpack application: its own install, build and start commands, Railpack variables and apt packages",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "install_command": "pnpm install --frozen-lockfile",
+        "build_command": "pnpm run build --filter 'web'",
+        "start_command": "node dist/server.js"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "RAILPACK_NODE_VERSION",
+          "value": "22",
+          "is_runtime": false,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RAILPACK_DEPLOY_APT_PACKAGES",
+          "value": " ffmpeg  curl ",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "NIXPACKS_NODE_VERSION",
+          "value": "20",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.apt-own-list",
+      "about": "a Railpack application: RAILPACK_DEPLOY_APT_PACKAGES that already keeps Railpack's packages",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "RAILPACK_DEPLOY_APT_PACKAGES",
+          "value": "... wget",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.config",
+      "about": "a Railpack application: the repository's railpack.json, made into the generated config",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{\n  \"provider\": \"node\",\n  \"deploy\": {\"startCommand\": \"node /app/server.js\", \"variables\": {\"GREETING\": \"héllo\"}},\n  \"steps\": [{\"name\": \"build\", \"commands\": [\"npm run build\"]}]\n}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.schema",
+      "about": "a Railpack application: a railpack.json with its own $schema, under a base directory",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "base_directory": "/apps/web"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/apps/web/railpack.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com/v1\", \"provider\": \"node\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.empty",
+      "about": "a Railpack application: an empty railpack.json: no generated config",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.invalid",
+      "about": "a Railpack application: a railpack.json that is no JSON",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{\"provider\": node}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.scalar",
+      "about": "a Railpack application: a railpack.json that is a JSON string",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "\"node\"\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.force",
+      "about": "a Railpack application: a forced rebuild: no cache",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "deployment": {
+        "force_rebuild": true
+      }
+    },
+    {
+      "id": "railpack.dotted",
+      "about": "a Railpack application: a dotted name, and the Docker client's own variables kept out of the build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "spring.profile",
+          "value": "prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DOCKER_HOST",
+          "value": "tcp://10.0.0.9:2375",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "buildx_builder",
+          "value": "other",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.secrets",
+      "about": "a Railpack application: build secrets on: the helper gets the variables, but not the Docker client's own",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      },
+      "variables": [
+        {
+          "key": "DOCKER_CONFIG",
+          "value": "/tmp/docker",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.static",
+      "about": "a Railpack application: built, and its output served as a static site",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "publish_directory": "dist/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.static.spa",
+      "about": "a Railpack application: a single page application without a publish directory",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true,
+        "is_spa": true
+      }
+    },
+    {
+      "id": "railpack.static.unsupported-image",
+      "about": "a Railpack application: a static site whose web server image is not supported",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "static_image": "nginx:1.27-alpine"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true
+      }
+    },
+    {
+      "id": "railpack.no-buildx",
+      "about": "a Railpack application: the server has no buildx: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker buildx version >/dev/null 2>&1 && echo 'available'",
+          "output": "not-available\n"
+        },
+        {
+          "match": "docker build --help",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.helper-no-buildx",
+      "about": "a Railpack application: the helper has no buildx: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "DOCKER_CONFIG=/root/.docker docker buildx version",
+          "output": "not-available\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.prepare-fails",
+      "about": "a Railpack application: `railpack prepare` fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack prepare",
+          "errorOutput": "Error: no provider matched the app\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.build-fails",
+      "about": "a Railpack application: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to solve: process \"npm run build\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.plan-not-json",
+      "about": "a Railpack application: a plan that is no JSON is not logged",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "not json\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.vault",
+      "about": "a Railpack application: a remote secret reference without a secret manager",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "TOKEN",
+          "value": "{{vault.TOKEN}}",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.preview",
+      "about": "a Railpack application: a pull request of the public GitHub source",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "railpack.buildserver",
+      "about": "a Railpack application: built on a build server (DP-156), pushed to the registry and started on the application's server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ]
+    },
+    {
+      "id": "railpack.buildserver.static",
+      "about": "a Railpack application: a static site built on a build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "publish_directory": "dist"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true,
+        "is_static": true
+      },
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ]
+    },
+    {
+      "id": "railpack.image-exists",
+      "about": "a Railpack application: the image of the commit exists, and the last deployment stored no configuration: it is built again",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:1f2e3d4c5b6a\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
     }
   ],
   "functions": [
