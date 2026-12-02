@@ -6,7 +6,7 @@
 import type { Env } from "@deploy-core-worker/env";
 import { route } from "@deploy-core-worker/router";
 import { handleDeployments, isDeploymentRoute, DEPLOYMENT_HANDLER_MESSAGES, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
-import { undispatchableReason, deploymentListItem, type DeploymentServiceStore } from "@deploy-core-worker/deployments/service";
+import { undispatchableReason, deploymentListItem, queueDeployment, type DeploymentServiceStore } from "@deploy-core-worker/deployments/service";
 import type { DeploymentExecutor, RemoteProcess } from "@deploy-core-worker/deployments/engine";
 import { sessionExecutor, withStdin } from "@deploy-core-worker/deployments/session-executor";
 import type { RuntimeVariable } from "@deploy-core-worker/deployments/runtime-env";
@@ -609,5 +609,21 @@ describe("the engine's executor over ssh-executor", () => {
     const result = await executor.run({ script: "true" }, (stream, chunk) => void seen.push(`${stream}:${chunk}`));
     expect(result).toEqual({ exitCode: 255, stdout: "", stderr: "ssh: connect to host 10.0.0.5 port 22: Connection refused\n" });
     expect(seen).toEqual(["err:ssh: connect to host 10.0.0.5 port 22: Connection refused\n"]);
+  });
+});
+
+describe("queue_application_deployment() on one server (DP-225, the Servers page's redeploy())", () => {
+  it("queues on the server and network asked for, for that server only, whatever runs", async () => {
+    const { store } = setup({ ssh: true });
+    const seen: Array<Omit<NewDeployment, "orgId">> = [];
+    const enqueue = store.enqueue.bind(store);
+    store.enqueue = async (input) => (seen.push(input), enqueue(input));
+    const ctx = { store, executor: async () => null, now: () => NOW, newUuid: () => "dep1" };
+    const outcome = await queueDeployment(ctx, APP, { target: { serverId: 8, serverName: "edge", destinationId: 22 }, onlyThisServer: true, noQuestionsAsked: true });
+    expect(outcome).toMatchObject({ status: "queued", deploymentUuid: "dep1" });
+    expect(seen[0]).toMatchObject({ serverId: 8, serverName: "edge", destinationId: 22, onlyThisServer: true, noQuestionsAsked: true });
+    // Without a target: the application's own server and network, not only that server.
+    await queueDeployment({ ...ctx, newUuid: () => "dep2" }, APP, { forceRebuild: true });
+    expect(seen[1]).toMatchObject({ serverId: store.application.server_id, destinationId: store.application.destination_id, onlyThisServer: false });
   });
 });

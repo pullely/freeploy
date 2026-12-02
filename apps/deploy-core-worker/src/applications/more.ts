@@ -12,6 +12,7 @@ import type {
   DeployApplicationRollbackRow,
   DeployApplicationRow,
   DeployApplicationSourceRow,
+  DeployDeploymentRow,
   DeployDestinationServerRow,
   DeployGitSourceRow,
   DeployScheduledTaskExecutionRow,
@@ -96,7 +97,30 @@ export interface ApplicationMoreContext {
    * org's GitHub App of that id (a refusal throws githubApi()'s message).
    */
   githubRepositoryId?(sourceId: string | number, slug: string): Promise<number | null>;
+  /** DP-225: what the Servers page runs on the servers, where the SSH executor is bound (absent: those actions answer 501). */
+  servers?: ServersOnServer;
 }
+
+/** DP-225: the Servers page's work on the servers (Destination's stop, redeploy, removeServer and refreshServers). */
+export interface ServersOnServer {
+  /** StopApplicationOneServer::run($application, $server), over the request's SSH executor: the error, or null. */
+  stop(applicationId: Id, serverId: Id): Promise<string | null>;
+  /**
+   * refreshServers(): GetContainersStatus of the main server for this application (ComplexStatusCheck when it has
+   * additional servers). It writes over connections of its own: call it from a transaction that holds no row lock.
+   */
+  refresh(applicationUuid: string): Promise<void>;
+  /**
+   * queue_application_deployment($server, $destination, only_this_server: true, no_questions_asked: true), in the
+   * page's transaction; absent where the deployment Workflow is not bound.
+   */
+  queue?(applicationUuid: string, target: { serverId: Id; serverName: string; destinationId: Id }): Promise<QueuedOnServer | null>;
+}
+
+/** What queue_application_deployment() answers to redeploy(). */
+export type QueuedOnServer =
+  | { status: "queued"; message: string; deploymentUuid: string; redirect: string; /** Started: its job is dispatched once the transaction ends. */ dispatch: DeployDeploymentRow | null }
+  | { status: "skipped"; title: string; message: string; deploymentUuid: string };
 
 export interface LoadedApplication {
   /** The frame's row: status, build pack, the main destination. */
