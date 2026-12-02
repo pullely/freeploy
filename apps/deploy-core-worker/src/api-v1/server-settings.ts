@@ -12,7 +12,8 @@
 // setting and SSH host key (DP-88), on the server and server_settings rows the console's server pages write. Each is
 // rows only until Coolify runs something on the server; there Freeploy answers 501 in Coolify's envelope after Coolify's
 // own checks and before anything is stored: a proxy whose type changes on a server that would start it (StartProxy),
-// a redirect or certificate resolver change on a functional server (setupDefaultRedirect), restarting the proxy (DP-129:
+// a redirect or certificate resolver change on a functional server (setupDefaultRedirect; DP-209: written over the SSH
+// executor once the rows are saved, 501 only without it), restarting the proxy (DP-129:
 // with the SSH executor and the server's Workflow it is queued as Coolify queues it), a
 // Sentinel change while Sentinel is on (StartSentinel), a log drain change on a functional server (StartLogDrain /
 // StopLogDrain), turning image scanning on (PrepareImageScannerJob) and resetting the host key (ServerConnectionCheckJob).
@@ -33,6 +34,8 @@ import { validateRules, type Rule, type Rules } from "./rules.js";
 import { normalizeSshHostKeys } from "./servers.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
+import { proxyFilesDepsOf, sqlProxyDeps } from "../servers/proxy-sql.js";
+import { setupDefaultRedirect, setupDynamicProxyConfiguration } from "../servers/proxy-files.js";
 import { dispatchPrepareScanner, forgetPrepareState, markPreparing, readPrepareCache } from "../image-scan/scan-jobs.js";
 import { canQueueSentinel, queueSentinelRestart } from "../handlers/server-settings.js";
 import { dispatchLogDrain } from "../servers/log-drain-job.js";
@@ -268,6 +271,7 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
   // StartProxy::dispatch() once the new type is committed: the Workflow reads the server afresh.
   const queued: Array<{ id: string | number; uuid: string }> = [];
   let sentinelRestart: { serverId: string; serverUuid: string } | undefined;
+  let applyRedirect: { id: string | number; resolverChanged: boolean } | undefined;
   const startProxy = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
   const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
@@ -295,7 +299,11 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
       // DP-178: restartSentinel() once the new type is committed.
       if (restartsSentinel) sentinelRestart = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")) };
     }
-    if ((redirectChanged || resolverChanged) && functional(f)) return unavailable(SERVER_SETTINGS_API_MESSAGES.redirectUnavailable);
+    // DP-209: setupDefaultRedirect() (and setupDynamicProxyConfiguration() for a new resolver) once the rows are saved.
+    if ((redirectChanged || resolverChanged) && functional(f)) {
+      if (!c.env.SSH_SESSION) return unavailable(SERVER_SETTINGS_API_MESSAGES.redirectUnavailable);
+      applyRedirect = { id: rowValue(f.server, "id") as string | number, resolverChanged };
+    }
 
     if (redirectChanged) {
       if ("redirect_enabled" in all) proxy.redirect_enabled = toBool(all.redirect_enabled);
@@ -315,6 +323,22 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
     return coolifyJson(proxyPayload(c, await fresh(tx, f)));
   });
   for (const server of queued) await startProxy!(server, "start");
+  if (answer.status === 200 && applyRedirect) {
+    const target = applyRedirect;
+    try {
+      await c.sql(c.env, c.orgId, async (tx) => {
+        const deps = await sqlProxyDeps(tx, c.orgId, c.env, target.id);
+        if (!deps) throw new Error(SERVER_SETTINGS_API_MESSAGES.redirectUnavailable);
+        await setupDefaultRedirect(proxyFilesDepsOf(deps, tx, target.id));
+        // Coolify's own dashboard routes use the resolver too.
+        if (target.resolverChanged) await setupDynamicProxyConfiguration(deps);
+      });
+    } catch (e) {
+      // An exception of the controller: Laravel's answer without debug.
+      console.error(`setupDefaultRedirect failed: ${e instanceof Error ? e.message : String(e)}`);
+      return message("Server Error", 500);
+    }
+  }
   if (answer.status === 200) await queueSentinelRestart(c.env, c.orgId, sentinelRestart);
   return answer;
 }

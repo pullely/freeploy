@@ -8,8 +8,9 @@
 //
 //   GET   /applications/{uuid}/maintenance   Maintenance with the application as its resource
 //   PATCH /applications/{uuid}/maintenance   by `action`: toggle (toggleMaintenance), save { maintenancePage } (submit),
-//                                            reset (resetMaintenancePage); what writes the proxy's maintenance files on
-//                                            a functional server answers 501 and stores nothing
+//                                            reset (resetMaintenancePage); DP-209: syncMaintenancePage() writes the
+//                                            proxy's maintenance files on each functional server (servers/proxy-files.ts);
+//                                            without SSH_SESSION it answers 501 and stores nothing
 //   GET   /applications/{uuid}/swarm         Swarm (the settings only when the application's server is a Swarm one)
 //   PATCH /applications/{uuid}/swarm         Swarm::submit / instantSave { swarmReplicas, swarmPlacementConstraints,
 //                                            isSwarmOnlyWorkerNodes }; 404 when the server is not a Swarm one (the
@@ -55,7 +56,9 @@ import {
 import { errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { applicationShow } from "../applications/service.js";
-import { MAINTENANCE_MESSAGES, maintenanceState, maintenanceSyncRuns, SWARM_MESSAGES, swarmSettings, validateMaintenancePage, validateSwarm } from "../applications/config-subpages.js";
+import { isFunctionalServer, MAINTENANCE_MESSAGES, maintenanceState, maintenanceSyncRuns, SWARM_MESSAGES, swarmSettings, validateMaintenancePage, validateSwarm } from "../applications/config-subpages.js";
+import { proxyFilesDepsOf, sqlProxyDeps } from "../servers/proxy-sql.js";
+import { syncMaintenancePage } from "../servers/proxy-files.js";
 import { loadServiceInfo } from "../services/configuration.js";
 import {
   addServiceDomain,
@@ -152,31 +155,51 @@ async function maintenanceOf(tx: SqlExecutor, kind: ConfigSubpageKind, uuid: str
   return { row, servers };
 }
 
-/** toggleMaintenance(), submit() and resetMaintenancePage(). */
-async function saveMaintenance(tx: SqlExecutor, kind: ConfigSubpageKind, uuid: string, body: Body): Promise<{ message: string } | null> {
+/**
+ * toggleMaintenance(), submit() and resetMaintenancePage(). DP-209: syncMaintenancePage() writes the proxy's files on
+ * every functional server of the resource over the SSH executor (501 before anything is stored without it); when that
+ * fails the row stays saved and the answer carries handleError()'s toast as `syncError`.
+ */
+async function saveMaintenance(tx: SqlExecutor, env: Env, orgId: string, kind: ConfigSubpageKind, uuid: string, body: Body): Promise<{ message: string; syncError?: string } | null> {
   const m = await maintenanceOf(tx, kind, uuid);
   if (!m) return null;
   const { row, servers } = m;
-  // syncMaintenancePage() on a functional server writes the proxy's files over SSH.
   const unavailable = () => new PageError(MAINTENANCE_MESSAGES.unavailable, 501);
+  const canSync = Boolean(env.SSH_SESSION);
+  const sync = async (message: string): Promise<{ message: string; syncError?: string }> => {
+    try {
+      await syncMaintenancePage(
+        servers.map((s) => ({
+          functional: isFunctionalServer(s),
+          deps: async () => {
+            const deps = await sqlProxyDeps(tx, orgId, env, s.id);
+            return deps ? proxyFilesDepsOf(deps, tx, s.id) : null;
+          },
+        })),
+      );
+      return { message };
+    } catch (e) {
+      return { message, syncError: e instanceof Error ? e.message : String(e) };
+    }
+  };
   switch (body.action) {
     case "toggle": {
-      if (maintenanceSyncRuns(servers)) throw unavailable();
+      if (maintenanceSyncRuns(servers) && !canSync) throw unavailable();
       const enabled = !row.is_maintenance_enabled;
       await updateResourceMaintenance(tx, kind, row.id, { is_maintenance_enabled: enabled });
-      return { message: enabled ? MAINTENANCE_MESSAGES.enabled : MAINTENANCE_MESSAGES.disabled };
+      return sync(enabled ? MAINTENANCE_MESSAGES.enabled : MAINTENANCE_MESSAGES.disabled);
     }
     case "save": {
       const page = validateMaintenancePage(body.maintenancePage);
       if (!page.ok) throw new PageError(Object.values(page.errors).flat()[0]!, 422, page.errors);
-      if (row.is_maintenance_enabled && maintenanceSyncRuns(servers)) throw unavailable();
+      if (row.is_maintenance_enabled && maintenanceSyncRuns(servers) && !canSync) throw unavailable();
       await updateResourceMaintenance(tx, kind, row.id, { maintenance_page: page.page });
-      return { message: MAINTENANCE_MESSAGES.saved };
+      return row.is_maintenance_enabled ? sync(MAINTENANCE_MESSAGES.saved) : { message: MAINTENANCE_MESSAGES.saved };
     }
     case "reset": {
-      if (row.is_maintenance_enabled && maintenanceSyncRuns(servers)) throw unavailable();
+      if (row.is_maintenance_enabled && maintenanceSyncRuns(servers) && !canSync) throw unavailable();
       await updateResourceMaintenance(tx, kind, row.id, { maintenance_page: null });
-      return { message: MAINTENANCE_MESSAGES.reset };
+      return row.is_maintenance_enabled ? sync(MAINTENANCE_MESSAGES.reset) : { message: MAINTENANCE_MESSAGES.reset };
     }
     default:
       throw new PageError("The selected action is invalid.", 422, { action: ["The selected action is invalid."] });
@@ -261,6 +284,8 @@ export async function handleConfigSubpages(
   // DP-213: the service's URLs and hostnames before a save with a DNS step.
   const before = !read && dnsCtx && !dialogAction ? await dnsBefore(dnsCtx, "service", uuid, body.action) : null;
 
+  // A maintenance page saved whose proxy files could not be written (handleError()'s toast; the row stays saved).
+  let syncError: string | null = null;
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
       const frame = await frameOf(tx, env, orgId, kind, uuid, canWrite);
@@ -270,9 +295,13 @@ export async function handleConfigSubpages(
           const m = await maintenanceOf(tx, kind, uuid);
           return m ? { ...frame, maintenance: maintenanceState(m.row, m.servers) } : null;
         }
-        const saved = await saveMaintenance(tx, kind, uuid, body);
+        const saved = await saveMaintenance(tx, env, orgId, kind, uuid, body);
         if (!saved) return null;
         const m = (await maintenanceOf(tx, kind, uuid))!;
+        if (saved.syncError !== undefined) {
+          syncError = saved.syncError;
+          return {};
+        }
         return { ...saved, maintenance: maintenanceState(m.row, m.servers) };
       }
       if (page === "swarm") {
@@ -295,6 +324,7 @@ export async function handleConfigSubpages(
       return (await domainsAction(ctx, uuid, body)) ?? null;
     });
     if (!data) return notFound();
+    if (syncError !== null) return errorResponse("remote_failed", syncError, 422, requestId);
     if (dnsCtx && !read && page === "domains") return successResponse(await withServiceDns(env, orgId, uuid, body, dnsCtx, before, data as ServiceDomainsSaved, runner), requestId);
     return successResponse(data, requestId);
   } catch (e) {

@@ -11,7 +11,8 @@ import { sessionFetch } from "../deployments/session-executor.js";
 import { SSL_CERTIFICATE_COLUMN, SSL_PRIVATE_KEY_COLUMN } from "../ssl/ca-certificate.js";
 import { sqlServerSsh, type ProxyStarter } from "./connection-sql.js";
 import { proxyJobOps, startProxyAfterValidation, type ProxyJobOps } from "./proxy.js";
-import { proxyDepsOf, sqlProxyStore } from "./proxy-sql.js";
+import { proxyDepsOf, proxyFilesDepsOf, sqlProxyStore, sqlTraefikVersionStore } from "./proxy-sql.js";
+import { afterProxyRunning, checkTraefikVersionForServer, type TraefikOutdated } from "./proxy-files.js";
 import type { ServerProxyParams } from "./proxy-sql.js";
 import type { ServerCheckParams } from "./status-check.js";
 import { installFailureLog, installOnServer, validateAfterInstall, withoutLimiter, type InstallJob, type InstallJobOps, type InstallStore } from "./install.js";
@@ -36,7 +37,8 @@ export type ServerWorkflowParams =
   | import("../private-keys/rotate.js").RotateKeyParams
   | import("../image-scan/scan-jobs.js").ImageScanWorkflowParams
   | import("./sentinel-job.js").SentinelParams
-  | import("./log-drain-job.js").LogDrainParams;
+  | import("./log-drain-job.js").LogDrainParams
+  | import("./traefik-check-job.js").TraefikCheckParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
@@ -71,8 +73,11 @@ export function sqlInstallStore(tx: SqlExecutor, orgId: string, secret: string |
   };
 }
 
+/** DP-209: TraefikVersionOutdated for one server of the org (Team::notify()). */
+export type TraefikNotifier = (orgId: string, server: { uuid: string; name: string; outdatedInfo: TraefikOutdated }) => Promise<void>;
+
 /** What the installation Workflow runs in its steps, over the platform database and the server's SshSession. */
-export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerInstallParams): InstallJobOps {
+export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerInstallParams, notifyTraefik?: TraefikNotifier): InstallJobOps {
   const { orgId, serverId, flow } = params;
   const namespace = env.SSH_SESSION;
   if (!namespace) throw new Error("The installation Workflow needs SSH_SESSION.");
@@ -98,19 +103,28 @@ export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "S
         const { next } = await validateAfterInstall(ssh, flow, tries);
         return next ?? (proxyDispatched ? "proxy" : null);
       }),
-    proxy: sqlProxyJobOps(db, env, { kind: "proxy", orgId, serverId, action: "start" }),
+    proxy: sqlProxyJobOps(db, env, { kind: "proxy", orgId, serverId, action: "start" }, notifyTraefik),
     failed: (message) => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { validation_logs: installFailureLog(flow, message), is_validating: false })),
     finish: () => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { is_validating: false })),
   };
 }
 
-/** What the Workflow's proxy steps run (DP-129), each over fresh rows of the org, statement by statement. */
-export function sqlProxyJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerProxyParams): ProxyJobOps {
+/**
+ * What the Workflow's proxy steps run (DP-129), each over fresh rows of the org, statement by statement. DP-209: once
+ * the proxy runs, ProxyStatusChanged's files, and CheckTraefikVersionForServerJob (its notification by `notifyTraefik`).
+ */
+export function sqlProxyJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerProxyParams, notifyTraefik?: TraefikNotifier): ProxyJobOps {
   const { orgId, serverId } = params;
   const namespace = env.SSH_SESSION;
   if (!namespace) throw new Error("The proxy Workflow needs SSH_SESSION.");
-  return proxyJobOps(() => {
-    const tx = perStatement(db, orgId);
-    return proxyDepsOf(sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid))(serverId), tx, serverId);
-  });
+  return proxyJobOps(
+    () => {
+      const tx = perStatement(db, orgId);
+      return proxyDepsOf(sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid))(serverId), tx, serverId);
+    },
+    {
+      afterRunning: (deps) => afterProxyRunning(proxyFilesDepsOf(deps, perStatement(db, orgId), serverId)),
+      traefikVersion: (deps) => checkTraefikVersionForServer(deps, sqlTraefikVersionStore(perStatement(db, orgId), serverId), (server) => notifyTraefik?.(orgId, server) ?? Promise.resolve()),
+    },
+  );
 }

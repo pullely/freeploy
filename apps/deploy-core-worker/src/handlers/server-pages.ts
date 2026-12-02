@@ -15,7 +15,10 @@
 // where Coolify runs it and carries on whatever it answers, the change is stored and the answer carries `unavailable`.
 //
 //   GET   /proxy                          Proxy/Show (and the proxy submenu): the proxy's type and status
-//   POST  /proxy/dynamic                  DynamicConfigurations::loadDynamicConfigurations — reads over SSH (501)
+//   POST  /proxy/dynamic                  DynamicConfigurations::loadDynamicConfigurations (DP-209: over SSH; the
+//                                         contents only for writers; 501 without SSH_SESSION)
+//   POST  /proxy/dynamic/save             NewDynamicConfiguration::addDynamicConfiguration { fileName, value, newFile }
+//   POST  /proxy/dynamic/delete           DynamicConfigurationNavbar::delete { fileName } (dots as "|")
 //   POST  /proxy/certificates             Proxy/Certificates — reads acme.json over SSH (501)
 //   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else 501
 //   POST  /proxy/check                    Navbar::checkProxyStatus — CheckProxy over SSH (DP-129; 501 without SSH_SESSION)
@@ -62,6 +65,7 @@ import { definedResources, resourceStatus } from "../api-v1/servers.js";
 import { findServer, functional, isBuildServer, proxyOf, saveSettings, sentinelEnabled, setTunnel, transferredAway, type Found } from "../api-v1/server-settings.js";
 import { metadataOf, transferStartError } from "../api-v1/server-registries-transfer.js";
 import { checkProxy, prepareStartProxy } from "../servers/proxy.js";
+import { deleteDynamicConfiguration, DYNAMIC_CONFIGURATION_MESSAGES, loadDynamicConfigurations, saveDynamicConfiguration } from "../servers/proxy-files.js";
 import { sqlProxyDeps } from "../servers/proxy-sql.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { closeServerTerminals } from "../terminal/tokens.js";
@@ -206,7 +210,9 @@ export async function handleServerPages(
   type Op = { write: boolean; run: (canWrite: boolean) => Promise<Response> };
   const routes: Record<string, Partial<Record<string, Op>>> = {
     proxy: { GET: { write: false, run: proxyPage } },
-    "proxy/dynamic": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.dynamicUnavailable) } },
+    "proxy/dynamic": { POST: { write: false, run: (canWrite) => dynamicConfigurations("load", canWrite) } },
+    "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
+    "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
     "proxy/certificates": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.certificatesUnavailable) } },
     "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable) } },
     "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
@@ -305,6 +311,40 @@ export async function handleServerPages(
         const fresh = await deps.store.load();
         const proxy = fresh?.proxy ?? {};
         return { ...(message ? { message } : {}), proxy: { type: (proxy.type as string | undefined) ?? null, status: (proxy.status as string | undefined) ?? null } };
+      }),
+    );
+  }
+
+  /**
+   * DP-209: the proxy's dynamic configuration files over SSH (servers/proxy-files.ts), each as its Livewire action:
+   * handleError()'s toast for what fails. Without the SSH executor, 501.
+   */
+  async function dynamicConfigurations(action: "load" | "save" | "delete", canWrite: boolean): Promise<Response> {
+    const body = action === "load" ? {} : await readJson(request);
+    return ok(
+      await page(async (l, tx) => {
+        const deps = await sqlProxyDeps(tx, orgId, env, rowValue(l.f.server, "id") as string | number);
+        if (!deps) throw new PageError(SERVER_PAGE_MESSAGES.dynamicUnavailable, 501);
+        try {
+          if (action === "load") {
+            const loaded = await loadDynamicConfigurations(deps, canWrite);
+            return {
+              files: loaded.contents.map(([key, content]) => ({ key, name: key.replaceAll("|", "."), content })),
+              ...(loaded.warning ? { warning: loaded.warning } : {}),
+              ...(canWrite ? { message: DYNAMIC_CONFIGURATION_MESSAGES.loaded } : {}),
+              proxyType: (proxyOf(l.f).type as string | undefined) ?? null,
+              canUpdate: canWrite,
+            };
+          }
+          if (action === "save") {
+            const saved = await saveDynamicConfiguration(deps, { fileName: typeof body.fileName === "string" ? body.fileName : "", value: typeof body.value === "string" ? body.value : "", newFile: body.newFile === true });
+            return { message: DYNAMIC_CONFIGURATION_MESSAGES.saved, ...saved };
+          }
+          await deleteDynamicConfiguration(deps, typeof body.fileName === "string" ? body.fileName : "");
+          return { message: DYNAMIC_CONFIGURATION_MESSAGES.deleted };
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
       }),
     );
   }

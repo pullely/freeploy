@@ -13,8 +13,10 @@ import { sqlServerSsh } from "./connection-sql.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import type { ServerSsh } from "./connection.js";
 import { serviceNetworks, type NetworkSources, type ProxyAction, type ProxyDeps, type ProxyServer, type ProxyStore } from "./proxy.js";
+import { applicationMaintenance, serviceMaintenance, type MaintenanceResource, type ProxyFilesDeps, type TraefikVersionStore } from "./proxy-files.js";
 
 const STANDALONE_DOCKER = "App\\Models\\StandaloneDocker";
+const SWARM_DOCKER = "App\\Models\\SwarmDocker";
 /** Server::PLACEHOLDER_IPS */
 const PLACEHOLDER_IPS = ["1.2.3.4", "0.0.0.0", "::"];
 const rowValue = (row: ApiRow, column: string): unknown => row.find(([k]) => k === column)?.[1];
@@ -69,6 +71,8 @@ export function sqlProxyStore(tx: SqlExecutor, serverId: string | number): Proxy
         trafficAnalytics: s("is_traffic_analytics_enabled") === true,
         dockerVersion: (s("docker_version") as string | null) ?? null,
         destinationNetworks: destinations.map((d) => String(rowValue(d, "network"))),
+        proxyErrorPage: (rowValue(server, "proxy_error_page") as string | null) ?? null,
+        traefikCertificateResolver: (s("traefik_certificate_resolver") as string | null) ?? null,
       };
     },
     saveProxy: async (proxy) => {
@@ -102,6 +106,87 @@ export function sqlProxyStore(tx: SqlExecutor, serverId: string | number): Proxy
       return { services, composeApplications, composePreviews };
     },
   };
+}
+
+/**
+ * DP-209: Server::maintenanceResources() before its proxy checks — the server's applications (its destinations', then
+ * those it is an additional destination of) in maintenance mode, then its services in maintenance mode.
+ */
+export async function sqlMaintenanceResources(tx: SqlExecutor, serverId: string | number): Promise<MaintenanceResource[]> {
+  const rows = (table: ApiTable, where: string, params: unknown[]) => apiRows(tx, table, where, params, "id");
+  const standalone = (await rows("standalone_dockers", "t.server_id = $1", [serverId])).map((d) => rowValue(d, "id"));
+  const swarm = (await rows("swarm_dockers", "t.server_id = $1", [serverId])).map((d) => rowValue(d, "id"));
+  const primary = await rows(
+    "applications",
+    "t.deleted_at IS NULL AND ((t.destination_type = $1 AND t.destination_id = ANY($2)) OR (t.destination_type = $3 AND t.destination_id = ANY($4)))",
+    [STANDALONE_DOCKER, standalone, SWARM_DOCKER, swarm],
+  );
+  const extraIds = (await rows("additional_destinations", "t.server_id = $1", [serverId])).map((p) => rowValue(p, "application_id"));
+  const additional = extraIds.length ? await rows("applications", "t.deleted_at IS NULL AND t.id = ANY($1)", [extraIds]) : [];
+  const out: MaintenanceResource[] = [];
+  for (const app of [...primary, ...additional]) {
+    if (rowValue(app, "is_maintenance_enabled") !== true) continue;
+    const settings = (await rows("application_settings", "t.application_id = $1", [rowValue(app, "id")]))[0] ?? [];
+    const v = (k: string) => (rowValue(app, k) as string | null | undefined) ?? null;
+    out.push(
+      applicationMaintenance({
+        uuid: String(rowValue(app, "uuid")),
+        build_pack: v("build_pack"),
+        fqdn: v("fqdn"),
+        docker_compose_domains: v("docker_compose_domains"),
+        custom_labels: v("custom_labels"),
+        maintenance_page: v("maintenance_page"),
+        // data_get($this, 'settings.is_force_https_enabled', false)
+        is_force_https_enabled: rowValue(settings, "is_force_https_enabled") === true,
+        is_container_label_readonly_enabled: (rowValue(settings, "is_container_label_readonly_enabled") as boolean | undefined) ?? null,
+      }),
+    );
+  }
+  for (const service of await rows("services", "t.deleted_at IS NULL AND t.server_id = $1 AND t.is_maintenance_enabled", [serverId])) {
+    const parts = await rows("service_applications", "t.deleted_at IS NULL AND t.service_id = $1", [rowValue(service, "id")]);
+    out.push(
+      serviceMaintenance(
+        { uuid: String(rowValue(service, "uuid")), maintenance_page: (rowValue(service, "maintenance_page") as string | null) ?? null },
+        parts.map((p) => ({ fqdn: (rowValue(p, "fqdn") as string | null) ?? null, is_force_https_enabled: rowValue(p, "is_force_https_enabled") === true })),
+      ),
+    );
+  }
+  return out;
+}
+
+/** DP-209: the server's detected_traefik_version and traefik_outdated_info. */
+export function sqlTraefikVersionStore(tx: SqlExecutor, serverId: string | number): TraefikVersionStore {
+  return {
+    load: async () => {
+      const server = (await apiRows(tx, "servers", "t.deleted_at IS NULL AND t.id = $1", [serverId]))[0];
+      if (!server) return null;
+      const raw = rowValue(server, "traefik_outdated_info");
+      return {
+        uuid: String(rowValue(server, "uuid")),
+        name: String(rowValue(server, "name") ?? ""),
+        detected: (rowValue(server, "detected_traefik_version") as string | null) ?? null,
+        outdated: raw === null || raw === undefined ? null : proxyObject(raw),
+      };
+    },
+    save: async (changes) => {
+      const sets: string[] = [];
+      const params: unknown[] = [serverId];
+      if ("detected_traefik_version" in changes) {
+        params.push(changes.detected_traefik_version ?? null);
+        sets.push("detected_traefik_version = $" + params.length);
+      }
+      if ("traefik_outdated_info" in changes) {
+        params.push(changes.traefik_outdated_info ? JSON.stringify(changes.traefik_outdated_info) : null);
+        sets.push("traefik_outdated_info = $" + params.length + "::json");
+      }
+      if (sets.length) await tx.execute(`UPDATE deploy.servers SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = $1`, params);
+    },
+  };
+}
+
+/** DP-209: ProxyDeps with the server's maintenance resources. */
+export function proxyFilesDepsOf(deps: ProxyDeps, tx: SqlExecutor, serverId: string | number): ProxyFilesDeps {
+  return { ...deps, maintenanceResources: () => sqlMaintenanceResources(tx, serverId) };
 }
 
 /** The proxy's steps on a server of the org's transaction, reached through its SshSession; null when it is not the org's. */

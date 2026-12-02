@@ -32,6 +32,8 @@ import {
   type ProxyServer,
 } from "@deploy-core-worker/servers/proxy";
 import type { ServerProxyParams } from "@deploy-core-worker/servers/proxy-sql";
+import { runTraefikCheckJob } from "@deploy-core-worker/servers/traefik-check-job";
+import { handleConfigSubpages } from "@deploy-core-worker/handlers/config-subpages";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -157,6 +159,11 @@ function fakeServer(over: Partial<FakeServer> = {}): FakeServer {
 /** apps/ssh-executor's POST /exec for the fake server; every batch is recorded. */
 function fakeExecutor(server: FakeServer, batches: string[][]): ExecutorFetch {
   return async (path, init) => {
+    // DP-209: the proxy's files once it runs (servers/proxy-files.ts) are uploaded.
+    if (path === "/upload") {
+      batches.push([`upload ${(JSON.parse(init.body) as { path: string }).path}`]);
+      return new Response(JSON.stringify({ exit: 0 }), { headers: { "content-type": "application/json" } });
+    }
     expect(path).toBe("/exec");
     const commands = (JSON.parse(init.body) as { commands: string[] }).commands;
     batches.push(commands);
@@ -356,13 +363,14 @@ describe("the proxy after a validation (ValidateAndInstall → CheckProxy, Start
       const batches: string[][] = [];
       const inner = fakeExecutor(fake, batches);
       const fetcher: ExecutorFetch = async (path, init) => {
-        if ((JSON.parse(init.body) as { commands: string[] }).commands[0] === "echo 'Installing Prerequisites...'") fake.answers["command -v jq"] = { out: "/usr/bin/jq" };
+        if ((JSON.parse(init.body) as { commands?: string[] }).commands?.[0] === "echo 'Installing Prerequisites...'") fake.answers["command -v jq"] = { out: "/usr/bin/jq" };
         return inner(path, init);
       };
       const run = steps();
       const job: ServerInstallParams = { orgId: ORG, serverId: "1", flow: "job", step: "prerequisites", tries: 0 };
       await runInstallJob(run.s, sqlInstallJobOps(db, { SSH_SESSION: binding(fetcher), DEPLOY_ENCRYPTION_KEY: TEST_KEK }, job), job);
-      expect(run.names).toEqual(["install prerequisites 0", "validate 1", "finish", "prepare start", "start proxy", "proxy status"]);
+      // DP-209: Traefik runs, so CheckTraefikVersionForServerJob follows ProxyStatusChanged.
+      expect(run.names).toEqual(["install prerequisites 0", "validate 1", "finish", "prepare start", "start proxy", "proxy status", "traefik version"]);
       expect(await proxyRow(db)).toMatchObject({ status: "running", force_stop: false });
     });
   });
@@ -382,7 +390,7 @@ describe("the proxy's Workflow steps (StartProxy, RestartProxyJob, StopProxy, Pr
       await set(db, `UPDATE deploy.servers SET proxy = proxy::jsonb - 'force_stop' || '{}'::jsonb WHERE id = 1`);
       const job = proxyJob(db, fake, batches, "start");
       await job.done;
-      expect(job.run.names).toEqual(["prepare start", "start proxy", "proxy status"]);
+      expect(job.run.names).toEqual(["prepare start", "start proxy", "proxy status", "traefik version"]);
       // The start's batch is Coolify's StartProxy::startCommands() for this server (golden start.traefik).
       expect(batches).toContainEqual(GOLDENS["start.traefik"]!.value);
       const proxy = await proxyRow(db);
@@ -414,7 +422,7 @@ describe("the proxy's Workflow steps (StartProxy, RestartProxyJob, StopProxy, Pr
       const batches: string[][] = [];
       const job = proxyJob(db, fake, batches, "restart");
       await job.done;
-      expect(job.run.names).toEqual(["prepare restart", "start proxy", "proxy status"]);
+      expect(job.run.names).toEqual(["prepare restart", "start proxy", "proxy status", "traefik version"]);
       expect(await proxyRow(db)).toMatchObject({ status: "running", force_stop: false });
       // The configuration file cannot be written: RestartProxyJob's error status.
       const failing = proxyJob(db, fakeServer({ writeExit: 1 }), [], "restart");
@@ -530,6 +538,133 @@ describe("the API's proxy routes", () => {
       expect(r.status).toBe(200);
       expect(r.body).toMatchObject({ proxy_type: "TRAEFIK", configuration: DEFAULT_CONFIG, message: "Proxy configuration saved." });
       expect(api.batches).toContainEqual(["mkdir -p /data/coolify/proxy/", `echo '${base64Encode(DEFAULT_CONFIG)}' | base64 -d | tee /data/coolify/proxy//docker-compose.yml > /dev/null`]);
+    });
+  });
+});
+
+// ── DP-209: the proxy once it runs, the dynamic configuration files, the API's redirect, maintenance ───────────
+
+const TRAEFIK_VERSION_COMMAND = "timeout -k 5s 20s docker exec coolify-proxy traefik version 2>/dev/null | grep -oP 'Version:\\s+\\K\\d+\\.\\d+\\.\\d+'";
+const TRAEFIK_IMAGE_COMMAND = "timeout -k 5s 20s docker inspect coolify-proxy --format '{{.Config.Image}}' 2>/dev/null";
+const APP_UUID = "a1parityimageapp00000001";
+const MAINTENANCE_CLEANUP = `mkdir -p /data/coolify/proxy/error-pages\nfind /data/coolify/proxy/error-pages -maxdepth 1 -name 'maintenance-*.html' ! -name 'maintenance-${APP_UUID}.html' -delete`;
+const REDIRECT_WRITTEN = "| base64 -d | tee /data/coolify/proxy//dynamic/default_redirect_503.yaml > /dev/null";
+
+describe("DP-209: the proxy once it runs", () => {
+  it("the start's ProxyStatusChanged writes the default redirect, the maintenance pages and the dynamic configuration, then checks the Traefik version", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db);
+      await set(db, `UPDATE deploy.applications SET is_maintenance_enabled = true, fqdn = 'https://app.example.com' WHERE uuid = '${APP_UUID}'`);
+      const fake = fakeServer();
+      fake.answers[TRAEFIK_VERSION_COMMAND] = { out: "3.6.1" };
+      fake.answers[TRAEFIK_IMAGE_COMMAND] = { out: "traefik:v3.6" };
+      const batches: string[][] = [];
+      const notified: unknown[] = [];
+      const run = steps();
+      const ops = sqlProxyJobOps(db, { SSH_SESSION: binding(fakeExecutor(fake, batches)), DEPLOY_ENCRYPTION_KEY: TEST_KEK }, { kind: "proxy", orgId: ORG, serverId: "1", action: "start" }, async (orgId, server) => void notified.push({ orgId, ...server }));
+      await runProxyJob(run.s, ops, "start");
+      expect(run.names).toEqual(["prepare start", "start proxy", "proxy status", "traefik version"]);
+      const flat = batches.map((b) => b.join("\n"));
+      // setupDefaultRedirect(): the error page container, then the catch-all.
+      expect(flat).toContain("mkdir -p /data/coolify/proxy//dynamic\nrm -f /data/coolify/proxy//dynamic/default_redirect_404.yaml\nrm -f /data/coolify/proxy//dynamic/default_redirect_404.caddy");
+      expect(flat.some((b) => b.endsWith(REDIRECT_WRITTEN))).toBe(true);
+      // setupMaintenancePages(): the application's page and the Traefik routers.
+      expect(flat).toContain(MAINTENANCE_CLEANUP);
+      expect(flat.some((b) => b.includes(`/data/coolify/proxy/error-pages/maintenance-${APP_UUID}.html`))).toBe(true);
+      expect(flat.some((b) => b.includes("/data/coolify/proxy//dynamic/coolify-maintenance.yaml"))).toBe(true);
+      // setupDynamicProxyConfiguration(): not Coolify's own server.
+      expect(flat).toContain("rm -f /data/coolify/proxy//dynamic/coolify.yaml");
+      expect(await proxyRow(db)).toMatchObject({ status: "running", force_stop: false });
+      const [row] = await rows(db, "SELECT detected_traefik_version, traefik_outdated_info FROM deploy.servers WHERE id = 1");
+      expect(row).toMatchObject({ detected_traefik_version: "3.6.1", traefik_outdated_info: { current: "3.6.1", latest: "3.7.16", type: "minor_upgrade", upgrade_target: "v3.7" } });
+      expect(notified).toEqual([{ orgId: ORG, uuid: SERVER, name: expect.any(String), outdatedInfo: expect.objectContaining({ type: "minor_upgrade", upgrade_target: "v3.7" }) }]);
+    });
+  });
+
+  it("CheckTraefikVersionJob: stale info of a server without Traefik cleared, then each reachable Traefik server checked", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      await set(db, `UPDATE deploy.servers SET detected_traefik_version = '3.1.0', traefik_outdated_info = '{"type":"patch_update"}', proxy = '{"type":"CADDY"}' WHERE id <> 1`);
+      const fake = fakeServer({ container: "running" });
+      fake.answers[TRAEFIK_VERSION_COMMAND] = { out: "3.7.16" };
+      fake.answers[TRAEFIK_IMAGE_COMMAND] = { out: "traefik:v3.7" };
+      const batches: string[][] = [];
+      const names: string[] = [];
+      const deps = {
+        db: () => Object.assign(Object.create(db) as TransactionalSqlExecutor, { dispose: async () => undefined }),
+        env: { SSH_SESSION: binding(fakeExecutor(fake, batches)), DEPLOY_ENCRYPTION_KEY: TEST_KEK },
+        notify: async () => undefined,
+      };
+      const summary = await runTraefikCheckJob({ do: async (name, fn) => (names.push(name), fn()) }, deps);
+      expect(summary).toEqual({ checked: 1, failed: 0 });
+      expect(names).toEqual(["servers", "server 1"]);
+      const after = await withOrg(db, ORG, async (tx) => (await tx.execute("SELECT id::text AS id, detected_traefik_version, traefik_outdated_info FROM deploy.servers ORDER BY id")).rows as Array<Record<string, unknown>>);
+      expect(after.find((r) => r.id === "1")).toEqual({ id: "1", detected_traefik_version: "3.7.16", traefik_outdated_info: null });
+      for (const r of after.filter((x) => x.id !== "1")) expect([r.detected_traefik_version, r.traefik_outdated_info]).toEqual([null, null]);
+    });
+  });
+});
+
+describe("DP-209: the proxy page's dynamic configurations", () => {
+  it("load, save and delete over SSH; 501 without the SSH executor", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      const fake = fakeServer();
+      fake.answers["mkdir -p /data/coolify/proxy//dynamic && ls -1 /data/coolify/proxy//dynamic | head -n 101"] = { out: "my.yaml\ncoolify.yaml" };
+      fake.answers["head -c 1048577 '/data/coolify/proxy//dynamic/my.yaml'"] = { out: "a: 1" };
+      fake.answers["test -f '/data/coolify/proxy//dynamic/new.yaml' && echo 1 || echo 0"] = { out: "0" };
+      const t = consoleOf(db, fake);
+      const loaded = await t.call("POST", `${SERVER}/proxy/dynamic`);
+      expect(loaded.status).toBe(200);
+      expect(loaded.body.data).toMatchObject({
+        files: [
+          { key: "coolify|yaml", name: "coolify.yaml", content: "" },
+          { key: "my|yaml", name: "my.yaml", content: "a: 1" },
+        ],
+        message: "Dynamic configurations loaded.",
+        canUpdate: true,
+      });
+      const saved = await t.call("POST", `${SERVER}/proxy/dynamic/save`, { fileName: "new", value: "b: [1]", newFile: true });
+      expect([saved.status, saved.body.data]).toEqual([200, { message: "Dynamic configuration saved.", fileName: "new.yaml", value: "b:\n  - 1\n" }]);
+      expect(t.batches).toContainEqual([`echo '${base64Encode("b:\n  - 1\n")}' | base64 -d | tee '/data/coolify/proxy//dynamic/new.yaml' > /dev/null`]);
+      const reserved = await t.call("POST", `${SERVER}/proxy/dynamic/save`, { fileName: "coolify", value: "a: 1", newFile: true });
+      expect([reserved.status, reserved.body.error?.message]).toEqual([422, "File name is reserved."]);
+      const deleted = await t.call("POST", `${SERVER}/proxy/dynamic/delete`, { fileName: "my|yaml" });
+      expect([deleted.status, deleted.body.data]).toEqual([200, { message: "File deleted." }]);
+      expect(t.batches).toContainEqual(["rm -f '/data/coolify/proxy//dynamic/my.yaml'"]);
+      const none = consoleOf(db, null);
+      expect((await none.call("POST", `${SERVER}/proxy/dynamic`)).status).toBe(501);
+      expect((await none.call("POST", `${SERVER}/proxy/dynamic/save`, { fileName: "x", value: "a: 1", newFile: true })).status).toBe(501);
+    });
+  });
+});
+
+describe("DP-209: the API's redirect and the maintenance page over SSH", () => {
+  it("PATCH …/proxy with a redirect URL on a functional server: saved, then setupDefaultRedirect() on the server", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      const api = apiOf(db, fakeServer());
+      const r = await api.call("PATCH", `/servers/${SERVER}/proxy`, { redirect_url: "https://example.com" });
+      expect(r.status).toBe(200);
+      expect((await proxyRow(db)).redirect_url).toBe("https://example.com");
+      const flat = api.batches.map((b) => b.join("\n"));
+      expect(flat).toContain("docker rm -f coolify-proxy-error-pages >/dev/null 2>&1 || true");
+      expect(flat.some((b) => b.endsWith(REDIRECT_WRITTEN))).toBe(true);
+    });
+  });
+
+  it("turning maintenance mode on writes the proxy's maintenance files on the functional server", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { status: "running" });
+      await set(db, `UPDATE deploy.applications SET fqdn = 'https://app.example.com' WHERE uuid = '${APP_UUID}'`);
+      const batches: string[][] = [];
+      const env = envWith(fakeServer(), batches);
+      const res = await handleConfigSubpages(env, "req_1", actor, ORG, "application", [APP_UUID, "maintenance"], new Request("https://x/", { method: "PATCH", body: JSON.stringify({ action: "toggle" }) }), (_e, orgId, fn) => withOrg(db, orgId, fn));
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as Body).data).toMatchObject({ message: "Maintenance mode enabled." });
+      const flat = batches.map((b) => b.join("\n"));
+      expect(flat).toContain(MAINTENANCE_CLEANUP);
+      expect(flat.some((b) => b.includes("/data/coolify/proxy//dynamic/coolify-maintenance.yaml"))).toBe(true);
     });
   });
 });

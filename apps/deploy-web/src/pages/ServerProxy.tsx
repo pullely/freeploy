@@ -5,9 +5,10 @@
 // (Apache-2.0), modified.
 //
 // /server/{uuid}/proxy, /proxy/dynamic, /proxy/certificates and /proxy/logs. Each reads the server's proxy from its
-// row (GET …/proxy). What Coolify then reads on the server — the proxy's configuration file, the dynamic
-// configurations, Traefik's acme.json and the proxy container's logs — needs the SSH executor: those calls answer
-// that it is not available yet. A server that is not validated shows Coolify's "Server validation required" (the
+// row (GET …/proxy). DP-209: the dynamic configurations are read, added, edited and deleted on the server over the SSH
+// executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar). What else Coolify reads on the
+// server — the proxy's configuration file, Traefik's acme.json and the proxy container's logs — answers that it is not
+// available yet. A server that is not validated shows Coolify's "Server validation required" (the
 // logs page its empty log viewer, as GetLogs reads nothing from such a server).
 //
 // The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
@@ -17,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, Empty, FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
 import { headline, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning } from "../lib/server-pages";
 import { toast } from "../lib/toast";
@@ -173,6 +174,129 @@ function ProxyActions({ status, act, reload }: { status: string | null; act: <R 
   );
 }
 
+interface DynamicFile {
+  key: string;
+  name: string;
+  content: string | null;
+}
+
+/** dynamic-configurations.blade.php: the files Freeploy (Coolify) manages show a badge instead of Edit and Delete. */
+const MANAGED_CONFIGURATIONS = ["coolify.yaml", "Caddyfile", "coolify.caddy", "default_redirect_503.yaml", "default_redirect_503.caddy"];
+
+/** new-dynamic-configuration.blade.php: the filename and the configuration, saved over SSH. */
+function DynamicConfigurationForm(props: { initial?: { fileName: string; value: string }; newFile: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null>; onSaved: () => void }) {
+  const [fileName, setFileName] = useState(props.initial?.fileName ?? "");
+  const [value, setValue] = useState(props.initial?.value ?? "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-col w-full gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void props.act("proxy/dynamic/save", { fileName, value, newFile: props.newFile }).then((r) => {
+          setBusy(false);
+          if (r) props.onSaved();
+        });
+      }}
+    >
+      <FormInput id="fileName" label="Filename" required value={fileName} onChange={setFileName} />
+      <FormTextarea id="value" label="Configuration" required rows={20} value={value} onChange={setValue} />
+      <Button type="submit" disabled={busy}>
+        Save
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * DynamicConfigurations: Reload and + Add, then one section per file of the proxy's dynamic folder (its contents for
+ * members who may update the server), with Edit and Delete (DynamicConfigurationNavbar) for the files Coolify does not
+ * manage.
+ */
+function DynamicConfigurations({ canUpdate, act }: { canUpdate: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null> }) {
+  const [files, setFiles] = useState<DynamicFile[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const r = await act<{ files: DynamicFile[]; warning?: string }>("proxy/dynamic");
+    setLoading(false);
+    if (!r) return;
+    if (r.warning) toast(r.warning, { type: "warning" });
+    setFiles(r.files);
+  }, [act]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-end gap-3 px-1">
+        <div className="flex items-center gap-2">
+          <Button onClick={() => void load()} disabled={loading}>
+            <Reicon name="refresh" className="size-3.5" />
+            Reload
+          </Button>
+          {canUpdate ? (
+            <ModalInput title="New Dynamic Configuration" open={adding} onOpenChange={setAdding} trigger={<Button>+ Add</Button>}>
+              <DynamicConfigurationForm
+                newFile
+                act={act}
+                onSaved={() => {
+                  setAdding(false);
+                  void load();
+                }}
+              />
+            </ModalInput>
+          ) : null}
+        </div>
+      </div>
+      {loading && files === null ? <Loading text="Loading dynamic configurations" /> : null}
+      {files && files.length > 0 ? (
+        files.map((file) => (
+          <SettingsSection
+            key={file.key}
+            title={file.name}
+            actions={
+              MANAGED_CONFIGURATIONS.includes(file.name) ? (
+                <StatusBadge label="Managed" type="neutral" />
+              ) : canUpdate ? (
+                <div className="flex items-center gap-2">
+                  <ModalInput title="Edit Configuration" open={editing === file.key} onOpenChange={(open) => setEditing(open ? file.key : null)} trigger={<Button>Edit</Button>}>
+                    <DynamicConfigurationForm
+                      initial={{ fileName: file.name, value: file.content ?? "" }}
+                      newFile={false}
+                      act={act}
+                      onSaved={() => {
+                        setEditing(null);
+                        void load();
+                      }}
+                    />
+                  </ModalInput>
+                  <Button error onClick={() => void act("proxy/dynamic/delete", { fileName: file.key }).then((r) => r && load())}>
+                    Delete
+                  </Button>
+                </div>
+              ) : null
+            }
+          >
+            {canUpdate ? (
+              <FormTextarea id={`contents-${file.key}`} disabled rows={8} value={file.content ?? ""} onChange={() => undefined} />
+            ) : (
+              <p className="text-xs text-neutral-500 dark:text-fg-dim">You do not have permission to view the contents of this configuration.</p>
+            )}
+          </SettingsSection>
+        ))
+      ) : files !== null ? (
+        <SettingsSection title="Dynamic configurations">
+          <Empty size="sm" title="No dynamic configurations" description="Add a configuration file to extend the proxy at runtime." iconName="file-content" />
+        </SettingsSection>
+      ) : null}
+    </>
+  );
+}
+
 function ServerProxyContent({ page }: { page: ProxyPage }) {
   const title = useCallback(() => TITLES[page], [page]);
   const { me, data, act, reload } = useServerPage<ProxyData>("proxy", title);
@@ -182,7 +306,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
   const traefik = data?.proxy.type === "TRAEFIK";
   useEffect(() => {
     if (!functional) return;
-    if (page === "dynamic-confs") void act("proxy/dynamic");
+    // DynamicConfigurations loads its files itself (DP-209).
     if (page === "certificates" && traefik) void act("proxy/certificates");
   }, [functional, traefik, page, act]);
 
@@ -207,19 +331,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
     content = (
       <div className="application-settings-form flex w-full flex-col gap-6">
         {server.isFunctional ? (
-          <>
-            <div className="flex flex-wrap items-center justify-end gap-3 px-1">
-              <div className="flex items-center gap-2">
-                <Button onClick={() => void act("proxy/dynamic")}>
-                  <Reicon name="refresh" className="size-3.5" />
-                  Reload
-                </Button>
-              </div>
-            </div>
-            <SettingsSection title="Dynamic configurations">
-              <Empty size="sm" title="No dynamic configurations" description="Add a configuration file to extend the proxy at runtime." iconName="file-content" />
-            </SettingsSection>
-          </>
+          <DynamicConfigurations canUpdate={canUpdate} act={act} />
         ) : (
           <SettingsSection title="Dynamic configurations" helper="Manage additional runtime proxy configuration.">
             <Empty size="sm" title="Server validation required" description="Validate this server before loading proxy configuration." iconName="file-content" />

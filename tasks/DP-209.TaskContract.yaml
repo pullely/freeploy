@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-209
+  title: "The proxy after it runs: default redirect, maintenance pages, dynamic configuration files and the Traefik version check"
+spec:
+  goal: >-
+    What Coolify 91b7e3e's ProxyStatusChanged listener does once the proxy runs is ported over the SSH executor in
+    deploy-core-worker: Server::setupDefaultRedirect() with the error page container and its 503.html,
+    setupMaintenancePages() with HasMaintenancePage's routes for the applications and services in maintenance mode
+    (Traefik routers, the Caddy base Caddyfile), setupDynamicProxyConfiguration(), and CheckTraefikVersionForServerJob
+    with TraefikVersionOutdated through the org's channels; CheckTraefikVersionJob runs hourly as a Workflow instance.
+    The proxy page lists, adds, edits and deletes the files of the proxy's dynamic folder (DynamicConfigurations,
+    NewDynamicConfiguration, DynamicConfigurationNavbar), and the API's redirect change and Maintenance Mode's sync no
+    longer answer 501 where SSH_SESSION is bound.
+  affects:
+    - apps/deploy-core-worker/src/servers/proxy-files.ts
+    - apps/deploy-core-worker/src/servers/proxy-pages.ts
+    - apps/deploy-core-worker/src/servers/traefik-check-job.ts
+    - apps/deploy-core-worker/src/servers/proxy.ts
+    - apps/deploy-core-worker/src/servers/proxy-sql.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/handlers/config-subpages.ts
+    - apps/deploy-core-worker/src/applications/config-subpages.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - apps/deploy-core-worker/src/labels/labels.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - tests/deploy-core-worker/fixtures/proxy-files/**
+    - tests/deploy-core-worker/src/proxy-files.test.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/proxy-files.test.ts replays 75 cases emitted from Coolify's PHP (fixtures/proxy-files/goldens.json): every SSH script and upload of the default redirect, the maintenance pages, the dynamic configuration, the listener, the Traefik version check and the dynamic configuration actions byte for byte, the server's proxy and Traefik fields, the notifications and the toasts"
+    - "the proxy job's ProxyStatusChanged and traefik version steps, CheckTraefikVersionJob's SQL, the proxy page's dynamic configuration routes, the API's redirect change and the maintenance toggle are tested on the API fixture's database, and answer 501 without SSH_SESSION"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Traefik server answers 503 with the error page on its IP after Start Proxy, an application in Maintenance Mode answers 503 with Retry-After 300, and Dynamic Configurations lists, adds and deletes files in /data/coolify/proxy/dynamic"
+  gates: []
