@@ -24,6 +24,8 @@ import {
   listEndedImageScanIgnores,
   saveServerHostScan,
   recordServerHostScanFailure,
+  findServerPatchState,
+  saveServerPatchCheck,
   findRunningDeployment,
   findServerHostScan,
   findDigestState,
@@ -163,6 +165,21 @@ describe("the host scan and the rebuild's SQL (DP-217)", () => {
   it("reads the running deployment: the latest finished one that is not a preview, by id", async () => {
     expect(await withOrg(ex, A, (tx) => findRunningDeployment(tx, ids.app!))).toMatchObject({ id: Math.max(ids.d1!, ids.d1! + 1), commit: "c2", only_this_server: false });
     expect(await withOrg(ex, B, (tx) => findRunningDeployment(tx, ids.app!))).toBeNull();
+  });
+});
+
+describe("the patch check's SQL (DP-237)", () => {
+  it("saves a check (a result, an error, an empty array) and reads it back, in the org only", async () => {
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: null, patch_check_error: null });
+    await withOrg(ex, A, (tx) => saveServerPatchCheck(tx, ids.server!, '{"total_updates":1,"updates":[{"package":"curl"}],"osId":"ubuntu","package_manager":"apt"}', null));
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: { total_updates: 1, updates: [{ package: "curl" }], osId: "ubuntu", package_manager: "apt" }, patch_check_error: null });
+    await withOrg(ex, A, (tx) => saveServerPatchCheck(tx, ids.server!, "[]", "Server is not reachable or not ready."));
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: [], patch_check_error: "Server is not reachable or not ready." });
+    const at = await admin<{ checked: boolean }>("SELECT patch_checked_at IS NOT NULL AS checked FROM deploy.server_settings WHERE server_id = $1", [ids.server]);
+    expect(at[0]!.checked).toBe(true);
+    expect(await withOrg(ex, B, (tx) => findServerPatchState(tx, ids.server!))).toBeNull();
+    await withOrg(ex, B, (tx) => saveServerPatchCheck(tx, ids.server!, "{}", "other org"));
+    expect((await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!)))!.patch_check_error).toBe("Server is not reachable or not ready.");
   });
 });
 

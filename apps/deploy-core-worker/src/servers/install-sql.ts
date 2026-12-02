@@ -42,7 +42,8 @@ export type ServerWorkflowParams =
   | import("./sysbox-install-job.js").SysboxInstallParams
   | import("./github-runner-jobs.js").GithubRunnerJobParams
   | import("./github-runner-jobs.js").DeregisterParams
-  | import("./github-runner-reconcile.js").ReconcileParams;
+  | import("./github-runner-reconcile.js").ReconcileParams
+  | import("./package-update-jobs.js").PackageJobParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {

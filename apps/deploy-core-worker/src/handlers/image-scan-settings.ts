@@ -25,8 +25,10 @@
 // Every PATCH is { action, … }; saveRule { column, value } and removeIgnore { uuid } as DP-114's. A Livewire toast is
 // `toasts` of a 200, a ValidationException a 422 with the fields, an abort() its status. What runs on a server (getting
 // the scanner, deleting its data, a host scan, a package update, a reboot) answers 501 "… needs the SSH executor, which
-// is not available yet." after Coolify's checks, and stores nothing; turning scanning on gets the scanner, so it answers
-// that 501 and stores nothing too, as DP-88's PATCH /api/v1/servers/{uuid}/image-scanning does.
+// is not available yet." after Coolify's checks where SSH_SESSION and SERVER_INSTALL_WORKFLOW are not bound, and stores
+// nothing. DP-237: with them, updateVulnerablePackage and removeUnusedPackages start a "packages-update" instance of the
+// server's Workflow (servers/package-actions.ts; the page shows `packagesUpdateRunning`), and rebootServer runs
+// RebootServer's command and starts the patch check that follows it.
 //
 // Policy: the team page is a member's (deploy.resource.read), its changes team-wide write (deploy.resource.write; the
 // new-servers switch also membership-worker's team update, organization.settings.update); a server's page is
@@ -62,6 +64,8 @@ import { serverShow } from "../servers/service.js";
 import { findServer, functional, saveSettings, transferredAway, type Found } from "../api-v1/server-settings.js";
 import { dispatchHostScan, hostScanRunningKey } from "../image-scan/host-scan.js";
 import { lockTtl } from "../image-scan/scanner-commands.js";
+import { PACKAGE_ACTION_MESSAGES, rebootServer, removeUnusedPackages, runUpdate, type PackageActionAnswer, type PackageActionServer } from "../servers/package-actions.js";
+import { packagesUpdateRunningKey } from "../servers/package-update-jobs.js";
 import { rowValue } from "../api-v1/models.js";
 import { listResources, loadScanData, policyRowOf, refreshScanSummaries, type DecryptValue } from "../image-scan/data.js";
 import { MORPH, type IgnoreRow, type PolicyRow } from "../image-scan/model.js";
@@ -378,6 +382,13 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
   const query = new URL(request.url).searchParams;
   const body = method === "PATCH" ? await readJson(request) : {};
   let after: AfterCommit | null = null;
+  /** DP-237: a package action's answer — its toast, the 501 it needs the executor for, or what starts after the commit. */
+  const packageAnswer = (answer: PackageActionAnswer, unavailable: string, startedToast?: string): object => {
+    if (answer.kind === "toast") return toast(answer.type, answer.message);
+    if (answer.kind === "unavailable") refuse(unavailable);
+    after = { package: answer.after, reply: startedToast === undefined ? { toasts: [], packagesUpdateRunning: true } : toast("success", startedToast) };
+    return after.reply;
+  };
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
       const row = await findServerByUuid(tx, uuid);
@@ -417,6 +428,8 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
             // DP-217: Cache::has(ScanHostPackagesJob::runningCacheKey($server))
             hostScanRunning: (await getImageScanCache(tx, hostScanRunningKey(serverId))) !== null,
           }),
+          // DP-237: a package update of the server is running (the activity monitor's progress).
+          packagesUpdateRunning: (await getImageScanCache(tx, packagesUpdateRunningKey(serverId))) !== null,
         };
       }
 
@@ -486,18 +499,16 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
         case "updateVulnerablePackage": {
           const pkg = text(body.package);
           const isFinding = (scan?.findings ?? []).some((finding) => typeof finding === "object" && finding !== null && (finding as Record<string, unknown>).package === pkg);
-          const packages = fixingUpdates(pkg, patchResult).map((u) => u.package);
+          const packages = fixingUpdates(pkg, patchResult).map((u) => String(u.package));
           if (!isFinding || packages.length === 0) return toast("error", SERVER_SCANNING_MESSAGES.noPackageUpdate);
-          // runUpdate(): ensureManagedHere(), the saved check's package manager and OS, then UpdatePackage over SSH.
-          const elsewhere = managedElsewhere(f);
-          if (elsewhere) return elsewhere;
-          if (!patchResult?.package_manager || !patchResult?.osId) return toast("error", SERVER_SCANNING_MESSAGES.checkFirst);
-          return refuse(SERVER_SCANNING_MESSAGES.packageUpdateUnavailable);
+          // DP-237: runUpdate() — ensureManagedHere(), the saved check's package manager and OS, then UpdatePackage.
+          return packageAnswer(await runUpdate(tx, orgId, env, packageServer(f, patchResult), { all: false, packages }), SERVER_SCANNING_MESSAGES.packageUpdateUnavailable);
         }
         case "rebootServer":
-          return managedElsewhere(f) ?? refuse(SERVER_SCANNING_MESSAGES.rebootUnavailable);
+          // DP-237: RebootServer over SSH, then the patch check five minutes later.
+          return packageAnswer(await rebootServer(tx, orgId, env, packageServer(f, patchResult)), SERVER_SCANNING_MESSAGES.rebootUnavailable, PACKAGE_ACTION_MESSAGES.rebootStarted);
         case "removeUnusedPackages":
-          return managedElsewhere(f) ?? refuse(SERVER_SCANNING_MESSAGES.removeUnusedUnavailable);
+          return packageAnswer(await removeUnusedPackages(tx, orgId, env, packageServer(f, patchResult)), SERVER_SCANNING_MESSAGES.removeUnusedUnavailable);
         default:
           throw unknownAction();
       }
@@ -510,6 +521,8 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
       const workflow = env.SERVER_INSTALL_WORKFLOW!;
       await dispatchPrepareScanner(workflow, pending.prepare.serverUuid, { kind: "image-scan-prepare", orgId, serverId: pending.prepare.serverId }, now);
     }
+    // DP-237: the package update's instance, or the check after a reboot.
+    if (pending?.package) await pending.package();
     if (pending?.hostScan) {
       await dispatchHostScan(env.SERVER_INSTALL_WORKFLOW!, pending.hostScan.serverUuid, { kind: "host-scan", orgId, serverId: pending.hostScan.serverId }, now);
     }
@@ -536,8 +549,19 @@ interface AfterCommit {
   deleteScannerData?: { serverId: string };
   /** DP-217: ScanHostPackagesJob's instance. */
   hostScan?: { serverId: string; serverUuid: string };
+  /** DP-237: what a package action starts after the commit. */
+  package?: () => Promise<void>;
   reply: object;
 }
+
+/** DP-237: the server as the package actions read it. */
+const packageServer = (f: Found, patchResult: Record<string, unknown> | null): PackageActionServer => ({
+  id: String(rowValue(f.server, "id")),
+  uuid: String(rowValue(f.server, "uuid")),
+  transferredAway: transferredAway(f),
+  functional: functional(f),
+  patchResult,
+});
 
 /** Whether the worker can run the scanner on a server: the SSH executor and the server's Workflow are bound. */
 const canRunScanner = (env: Env): boolean => Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW && env.PLATFORM_DB);

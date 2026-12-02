@@ -1,0 +1,1594 @@
+{
+    "now": "2026-11-20T10:11:12+00:00",
+    "constants": {
+        "DNF_UPGRADES_COMMAND": "LANG=C dnf repoquery -q --refresh --upgrades --latest-limit 1 --qf \"%{name} %{arch} %{evr} %{repoid}\\n\"",
+        "APT_SIMULATE_UPGRADE_COMMAND": "LANG=C apt-get -s upgrade 2>/dev/null",
+        "APT_SIMULATE_PHASED_UPGRADE_COMMAND": "LANG=C apt-get -s -o APT::Get::Always-Include-Phased-Updates=true upgrade 2>/dev/null",
+        "APT_HELD_COMMAND": "apt-mark showhold 2>/dev/null",
+        "APK_SIMULATE_UPGRADE_COMMAND": "LANG=C apk upgrade -s 2>/dev/null",
+        "RPM_INSTALLED_COMMAND": "rpm -qa --qf \"%{NAME} %{ARCH} %{VERSION}-%{RELEASE}\\n\"",
+        "PACMAN_CHECK_COMMAND": "sh -c 'if command -v checkupdates >/dev/null 2>&1 && command -v fakeroot >/dev/null 2>&1; then checkupdates; rc=$?; if [ $rc -eq 2 ]; then exit 0; fi; exit $rc; fi; db=$(mktemp -d) || exit 1; chmod 755 \"$db\"; ln -s /var/lib/pacman/local \"$db/local\"; if ! LANG=C pacman -Sy --dbpath \"$db\" --logfile /dev/null >/dev/null; then rm -rf \"$db\"; exit 1; fi; pacman -Qu --dbpath \"$db\" 2>/dev/null; rm -rf \"$db\"; exit 0'",
+        "DNF_SECURITY_COMMAND": "sh -c 'LANG=C dnf updateinfo list --security -q 2>/dev/null; exit 0'",
+        "ZYPPER_SECURITY_COMMAND": "sh -c 'LANG=C zypper -n -x patch --dry-run --category security 2>/dev/null; exit 0'",
+        "REBOOT_CHECK_COMMAND": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+        "KERNELS_COMMAND": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+        "REBOOT_COMMAND": "sh -c 'if command -v systemd-run >/dev/null 2>&1; then systemd-run --on-active=5 --timer-property=AccuracySec=1s systemctl reboot >/dev/null 2>&1; else nohup sh -c \"sleep 5; reboot\" >/dev/null 2>&1 </dev/null & fi; echo REBOOT_SCHEDULED'"
+    },
+    "commands": {
+        "apt": {
+            "all": [
+                "env DEBIAN_FRONTEND=noninteractive apt-get update -qq",
+                "env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade"
+            ],
+            "some": [
+                "env DEBIAN_FRONTEND=noninteractive apt-get update -qq",
+                "env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install --only-upgrade 'curl' 'openssl'"
+            ],
+            "remove_unused": [
+                "env DEBIAN_FRONTEND=noninteractive apt-get -y autoremove"
+            ],
+            "remove_supported": true
+        },
+        "dnf": {
+            "all": [
+                "dnf upgrade -y"
+            ],
+            "some": [
+                "dnf upgrade -y 'curl' 'openssl'"
+            ],
+            "remove_unused": [
+                "dnf autoremove -y",
+                "sh -c 'dnf remove -y --oldinstallonly || true'"
+            ],
+            "remove_supported": true
+        },
+        "zypper": {
+            "all": [
+                "zypper --non-interactive update"
+            ],
+            "some": [
+                "zypper --non-interactive update 'curl' 'openssl'"
+            ],
+            "remove_unused": [
+                "zypper --non-interactive purge-kernels"
+            ],
+            "remove_supported": true
+        },
+        "pacman": {
+            "all": [
+                "pacman -Syu --noconfirm"
+            ],
+            "some": null,
+            "remove_unused": null,
+            "remove_supported": false
+        },
+        "apk": {
+            "all": [
+                "apk update",
+                "apk upgrade"
+            ],
+            "some": [
+                "apk update",
+                "apk upgrade 'curl' 'openssl'"
+            ],
+            "remove_unused": null,
+            "remove_supported": false
+        },
+        "brew": {
+            "all": null,
+            "some": null,
+            "remove_unused": null,
+            "remove_supported": false
+        },
+        "null": {
+            "all": null,
+            "some": null,
+            "remove_unused": null,
+            "remove_supported": false
+        }
+    },
+    "checks": {
+        "apt": {
+            "answer": {
+                "total_updates": 4,
+                "updates": [
+                    {
+                        "package": "curl",
+                        "repository": "noble-updates",
+                        "new_version": "8.5.0-2ubuntu10.6",
+                        "architecture": "amd64",
+                        "current_version": "8.5.0-2ubuntu10.5",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "openssl",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "3.0.13-0ubuntu3.5",
+                        "architecture": "amd64",
+                        "current_version": "3.0.13-0ubuntu3.4",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "docker-ce",
+                        "repository": "noble",
+                        "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                        "architecture": "amd64",
+                        "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "linux-image-generic",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "6.8.0-45.45",
+                        "architecture": "amd64",
+                        "current_version": "6.8.0-40.40",
+                        "security": true,
+                        "risk": "kernel"
+                    }
+                ],
+                "held_updates": [
+                    {
+                        "package": "systemd",
+                        "repository": "noble-updates",
+                        "new_version": "255.4-1ubuntu8.5",
+                        "architecture": "amd64",
+                        "current_version": "255.4-1ubuntu8.4",
+                        "held_reason": "phased"
+                    },
+                    {
+                        "package": "nginx",
+                        "repository": "noble-updates",
+                        "new_version": "1.24.0-2ubuntu7.2",
+                        "architecture": "amd64",
+                        "current_version": "1.24.0-2ubuntu7.1",
+                        "held_reason": "held"
+                    }
+                ],
+                "security_updates": 2,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.8.0-40-generic",
+                    "boot": "6.8.0-45-generic",
+                    "installed": [
+                        {
+                            "package": "linux-image-6.8.0-40-generic",
+                            "version": "6.8.0-40.40",
+                            "release": "6.8.0-40-generic"
+                        },
+                        {
+                            "package": "linux-image-6.8.0-45-generic",
+                            "version": "6.8.0-45.45",
+                            "release": "6.8.0-45-generic"
+                        }
+                    ]
+                },
+                "osId": "ubuntu",
+                "package_manager": "apt"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apt-get update -qq"
+                },
+                {
+                    "script": "LANG=C apt list --upgradable 2>/dev/null",
+                    "output": "Listing... Done\ncurl/noble-updates 8.5.0-2ubuntu10.6 amd64 [upgradable from: 8.5.0-2ubuntu10.5]\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.5 amd64 [upgradable from: 3.0.13-0ubuntu3.4]\ndocker-ce/noble 5:27.5.1-1~ubuntu.24.04~noble amd64 [upgradable from: 5:27.4.0-1~ubuntu.24.04~noble]\nlinux-image-generic/noble-updates,noble-security 6.8.0-45.45 amd64 [upgradable from: 6.8.0-40.40]\nsystemd/noble-updates 255.4-1ubuntu8.5 amd64 [upgradable from: 255.4-1ubuntu8.4]\nnginx/noble-updates 1.24.0-2ubuntu7.2 amd64 [upgradable from: 1.24.0-2ubuntu7.1]\nnot a package line"
+                },
+                {
+                    "script": "apt-mark showhold 2>/dev/null",
+                    "output": "nginx\n"
+                },
+                {
+                    "script": "LANG=C apt-get -s upgrade 2>/dev/null",
+                    "output": "Inst curl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst openssl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst docker-ce [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst linux-image-generic [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf curl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf openssl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf docker-ce (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf linux-image-generic (2.0 Ubuntu:24.04/noble-updates [amd64])\n4 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+                },
+                {
+                    "script": "LANG=C apt-get -s -o APT::Get::Always-Include-Phased-Updates=true upgrade 2>/dev/null",
+                    "output": "Inst curl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst openssl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst docker-ce [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst linux-image-generic [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst systemd [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf curl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf openssl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf docker-ce (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf linux-image-generic (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf systemd (2.0 Ubuntu:24.04/noble-updates [amd64])\n5 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=yes\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.8.0-40-generic\nKERNEL|linux-image-6.8.0-40-generic|6.8.0-40.40\nKERNEL|linux-image-6.8.0-45-generic|6.8.0-45.45\nBOOT|newest\n"
+                }
+            ]
+        },
+        "apt as a non-root user": {
+            "answer": {
+                "total_updates": 4,
+                "updates": [
+                    {
+                        "package": "curl",
+                        "repository": "noble-updates",
+                        "new_version": "8.5.0-2ubuntu10.6",
+                        "architecture": "amd64",
+                        "current_version": "8.5.0-2ubuntu10.5",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "openssl",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "3.0.13-0ubuntu3.5",
+                        "architecture": "amd64",
+                        "current_version": "3.0.13-0ubuntu3.4",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "docker-ce",
+                        "repository": "noble",
+                        "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                        "architecture": "amd64",
+                        "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "linux-image-generic",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "6.8.0-45.45",
+                        "architecture": "amd64",
+                        "current_version": "6.8.0-40.40",
+                        "security": true,
+                        "risk": "kernel"
+                    }
+                ],
+                "held_updates": [
+                    {
+                        "package": "systemd",
+                        "repository": "noble-updates",
+                        "new_version": "255.4-1ubuntu8.5",
+                        "architecture": "amd64",
+                        "current_version": "255.4-1ubuntu8.4",
+                        "held_reason": "phased"
+                    },
+                    {
+                        "package": "nginx",
+                        "repository": "noble-updates",
+                        "new_version": "1.24.0-2ubuntu7.2",
+                        "architecture": "amd64",
+                        "current_version": "1.24.0-2ubuntu7.1",
+                        "held_reason": "held"
+                    }
+                ],
+                "security_updates": 2,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.8.0-40-generic",
+                    "boot": "6.8.0-45-generic",
+                    "installed": [
+                        {
+                            "package": "linux-image-6.8.0-40-generic",
+                            "version": "6.8.0-40.40",
+                            "release": "6.8.0-40-generic"
+                        },
+                        {
+                            "package": "linux-image-6.8.0-45-generic",
+                            "version": "6.8.0-45.45",
+                            "release": "6.8.0-45-generic"
+                        }
+                    ]
+                },
+                "osId": "ubuntu",
+                "package_manager": "apt"
+            },
+            "processes": [
+                {
+                    "script": "sudo ls /"
+                },
+                {
+                    "script": "sudo cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "sudo apt-get update -qq"
+                },
+                {
+                    "script": "sudo LANG=C apt list --upgradable 2>/dev/null",
+                    "output": "Listing... Done\ncurl/noble-updates 8.5.0-2ubuntu10.6 amd64 [upgradable from: 8.5.0-2ubuntu10.5]\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.5 amd64 [upgradable from: 3.0.13-0ubuntu3.4]\ndocker-ce/noble 5:27.5.1-1~ubuntu.24.04~noble amd64 [upgradable from: 5:27.4.0-1~ubuntu.24.04~noble]\nlinux-image-generic/noble-updates,noble-security 6.8.0-45.45 amd64 [upgradable from: 6.8.0-40.40]\nsystemd/noble-updates 255.4-1ubuntu8.5 amd64 [upgradable from: 255.4-1ubuntu8.4]\nnginx/noble-updates 1.24.0-2ubuntu7.2 amd64 [upgradable from: 1.24.0-2ubuntu7.1]\nnot a package line"
+                },
+                {
+                    "script": "sudo apt-mark showhold 2>/dev/null",
+                    "output": "nginx\n"
+                },
+                {
+                    "script": "sudo LANG=C apt-get -s upgrade 2>/dev/null",
+                    "output": "Inst curl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst openssl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst docker-ce [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst linux-image-generic [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf curl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf openssl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf docker-ce (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf linux-image-generic (2.0 Ubuntu:24.04/noble-updates [amd64])\n4 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+                },
+                {
+                    "script": "sudo LANG=C apt-get -s -o APT::Get::Always-Include-Phased-Updates=true upgrade 2>/dev/null",
+                    "output": "Inst curl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst openssl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst docker-ce [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst linux-image-generic [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst systemd [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf curl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf openssl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf docker-ce (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf linux-image-generic (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf systemd (2.0 Ubuntu:24.04/noble-updates [amd64])\n5 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+                },
+                {
+                    "script": "sudo sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=yes\n"
+                },
+                {
+                    "script": "sudo sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.8.0-40-generic\nKERNEL|linux-image-6.8.0-40-generic|6.8.0-40.40\nKERNEL|linux-image-6.8.0-45-generic|6.8.0-45.45\nBOOT|newest\n"
+                }
+            ]
+        },
+        "apt, a failed simulation": {
+            "answer": {
+                "total_updates": 6,
+                "updates": [
+                    {
+                        "package": "curl",
+                        "repository": "noble-updates",
+                        "new_version": "8.5.0-2ubuntu10.6",
+                        "architecture": "amd64",
+                        "current_version": "8.5.0-2ubuntu10.5",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "openssl",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "3.0.13-0ubuntu3.5",
+                        "architecture": "amd64",
+                        "current_version": "3.0.13-0ubuntu3.4",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "docker-ce",
+                        "repository": "noble",
+                        "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                        "architecture": "amd64",
+                        "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "linux-image-generic",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "6.8.0-45.45",
+                        "architecture": "amd64",
+                        "current_version": "6.8.0-40.40",
+                        "security": true,
+                        "risk": "kernel"
+                    },
+                    {
+                        "package": "systemd",
+                        "repository": "noble-updates",
+                        "new_version": "255.4-1ubuntu8.5",
+                        "architecture": "amd64",
+                        "current_version": "255.4-1ubuntu8.4",
+                        "security": false,
+                        "risk": "system"
+                    },
+                    {
+                        "package": "nginx",
+                        "repository": "noble-updates",
+                        "new_version": "1.24.0-2ubuntu7.2",
+                        "architecture": "amd64",
+                        "current_version": "1.24.0-2ubuntu7.1",
+                        "security": false,
+                        "risk": null
+                    }
+                ],
+                "held_updates": [],
+                "security_updates": 2,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.8.0-40-generic",
+                    "boot": "6.8.0-45-generic",
+                    "installed": [
+                        {
+                            "package": "linux-image-6.8.0-40-generic",
+                            "version": "6.8.0-40.40",
+                            "release": "6.8.0-40-generic"
+                        },
+                        {
+                            "package": "linux-image-6.8.0-45-generic",
+                            "version": "6.8.0-45.45",
+                            "release": "6.8.0-45-generic"
+                        }
+                    ]
+                },
+                "osId": "ubuntu",
+                "package_manager": "apt"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apt-get update -qq"
+                },
+                {
+                    "script": "LANG=C apt list --upgradable 2>/dev/null",
+                    "output": "Listing... Done\ncurl/noble-updates 8.5.0-2ubuntu10.6 amd64 [upgradable from: 8.5.0-2ubuntu10.5]\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.5 amd64 [upgradable from: 3.0.13-0ubuntu3.4]\ndocker-ce/noble 5:27.5.1-1~ubuntu.24.04~noble amd64 [upgradable from: 5:27.4.0-1~ubuntu.24.04~noble]\nlinux-image-generic/noble-updates,noble-security 6.8.0-45.45 amd64 [upgradable from: 6.8.0-40.40]\nsystemd/noble-updates 255.4-1ubuntu8.5 amd64 [upgradable from: 255.4-1ubuntu8.4]\nnginx/noble-updates 1.24.0-2ubuntu7.2 amd64 [upgradable from: 1.24.0-2ubuntu7.1]\nnot a package line"
+                },
+                {
+                    "script": "apt-mark showhold 2>/dev/null"
+                },
+                {
+                    "script": "LANG=C apt-get -s upgrade 2>/dev/null",
+                    "output": "Inst curl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst openssl [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst docker-ce [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nInst linux-image-generic [1.0] (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf curl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf openssl (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf docker-ce (2.0 Ubuntu:24.04/noble-updates [amd64])\nConf linux-image-generic (2.0 Ubuntu:24.04/noble-updates [amd64])\n4 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+                },
+                {
+                    "script": "LANG=C apt-get -s -o APT::Get::Always-Include-Phased-Updates=true upgrade 2>/dev/null",
+                    "output": "E: Could not open lock file",
+                    "exitCode": 100
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=yes\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.8.0-40-generic\nKERNEL|linux-image-6.8.0-40-generic|6.8.0-40.40\nKERNEL|linux-image-6.8.0-45-generic|6.8.0-45.45\nBOOT|newest\n"
+                }
+            ]
+        },
+        "linuxmint, nothing to update": {
+            "answer": {
+                "total_updates": 0,
+                "updates": [],
+                "held_updates": [],
+                "security_updates": 0,
+                "reboot_required": null,
+                "kernels": null,
+                "osId": "linuxmint",
+                "package_manager": "apt"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=linuxmint\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apt-get update -qq"
+                },
+                {
+                    "script": "LANG=C apt list --upgradable 2>/dev/null",
+                    "output": "Listing... Done\n"
+                },
+                {
+                    "script": "apt-mark showhold 2>/dev/null"
+                },
+                {
+                    "script": "LANG=C apt-get -s upgrade 2>/dev/null",
+                    "output": "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."
+                },
+                {
+                    "script": "LANG=C apt-get -s -o APT::Get::Always-Include-Phased-Updates=true upgrade 2>/dev/null",
+                    "output": "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'"
+                }
+            ]
+        },
+        "dnf": {
+            "answer": {
+                "total_updates": 4,
+                "updates": [
+                    {
+                        "package": "openssl",
+                        "new_version": "1:3.0.7-28.el9_4",
+                        "repository": "baseos",
+                        "architecture": "x86_64",
+                        "current_version": "3.0.7-27.el9",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "kernel-core",
+                        "new_version": "5.14.0-503.15.1.el9_5",
+                        "repository": "baseos",
+                        "architecture": "x86_64",
+                        "current_version": "5.14.0-427.13.1.el9_4",
+                        "security": true,
+                        "risk": "kernel"
+                    },
+                    {
+                        "package": "curl",
+                        "new_version": "7.76.1-31.el9",
+                        "repository": "appstream",
+                        "architecture": "x86_64",
+                        "current_version": "7.76.1-29.el9_4.1",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "glibc-langpack-en",
+                        "new_version": "2.34-125.el9_5.1",
+                        "repository": "baseos",
+                        "architecture": "x86_64",
+                        "current_version": "2.34-100.el9_4.2",
+                        "security": false,
+                        "risk": "system"
+                    }
+                ],
+                "security_updates": 2,
+                "reboot_required": false,
+                "kernels": {
+                    "running": "5.14.0-427.13.1.el9_4.x86_64",
+                    "boot": "5.14.0-503.15.1.el9_5.x86_64",
+                    "installed": [
+                        {
+                            "package": "kernel-core",
+                            "version": "5.14.0-427.13.1.el9_4",
+                            "release": "5.14.0-427.13.1.el9_4.x86_64"
+                        },
+                        {
+                            "package": "kernel-core",
+                            "version": "5.14.0-503.15.1.el9_5",
+                            "release": "5.14.0-503.15.1.el9_5.x86_64"
+                        }
+                    ]
+                },
+                "osId": "rocky",
+                "package_manager": "dnf"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=rocky\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "LANG=C dnf repoquery -q --refresh --upgrades --latest-limit 1 --qf \"%{name} %{arch} %{evr} %{repoid}\\n\"",
+                    "output": "openssl x86_64 1:3.0.7-28.el9_4 baseos\nkernel-core x86_64 0:5.14.0-503.15.1.el9_5 baseos\n\ncurl x86_64 7.76.1-31.el9 baseos\ncurl x86_64 7.76.1-31.el9 appstream\nglibc-langpack-en x86_64 2.34-125.el9_5.1 baseos\nbad line"
+                },
+                {
+                    "script": "rpm -qa --qf \"%{NAME} %{ARCH} %{VERSION}-%{RELEASE}\\n\"",
+                    "output": "openssl x86_64 3.0.7-27.el9\nkernel-core x86_64 5.14.0-427.13.1.el9_4\ncurl x86_64 7.76.1-29.el9_4.1\nglibc-langpack-en x86_64 2.34-100.el9_4.2"
+                },
+                {
+                    "script": "sh -c 'LANG=C dnf updateinfo list --security -q 2>/dev/null; exit 0'",
+                    "output": "RLSA-2024:1234 Important/Sec. openssl-1:3.0.7-28.el9_4.x86_64\nRLSA-2024:2222 Important/Sec. kernel-core-5.14.0-503.15.1.el9_5.x86_64\nRLSA-2024:1234 Important/Sec. openssl-1:3.0.7-28.el9_4.x86_64\n"
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=no\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|5.14.0-427.13.1.el9_4.x86_64\nKERNEL|kernel-core|5.14.0-427.13.1.el9_4|x86_64\nKERNEL|kernel-core|5.14.0-503.15.1.el9_5|x86_64\nBOOT|5.14.0-503.15.1.el9_5.x86_64\n"
+                }
+            ]
+        },
+        "dnf5, the advisories failed": {
+            "answer": {
+                "total_updates": 1,
+                "updates": [
+                    {
+                        "package": "bash",
+                        "new_version": "5.2.26-3.fc40",
+                        "repository": "updates",
+                        "architecture": "x86_64",
+                        "current_version": "5.2.26-1.fc40",
+                        "security": false,
+                        "risk": null
+                    }
+                ],
+                "security_updates": 0,
+                "reboot_required": false,
+                "kernels": {
+                    "running": "6.11.4-201.fc40.x86_64",
+                    "boot": null,
+                    "installed": []
+                },
+                "osId": "fedora",
+                "package_manager": "dnf"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=fedora\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "LANG=C dnf repoquery -q --refresh --upgrades --latest-limit 1 --qf \"%{name} %{arch} %{evr} %{repoid}\\n\"",
+                    "output": "bash x86_64 5.2.26-3.fc40 updates"
+                },
+                {
+                    "script": "rpm -qa --qf \"%{NAME} %{ARCH} %{VERSION}-%{RELEASE}\\n\"",
+                    "output": "bash x86_64 5.2.26-1.fc40"
+                },
+                {
+                    "script": "sh -c 'LANG=C dnf updateinfo list --security -q 2>/dev/null; exit 0'",
+                    "exitCode": 1
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=no\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.11.4-201.fc40.x86_64\n"
+                }
+            ]
+        },
+        "zypper": {
+            "answer": {
+                "total_updates": 3,
+                "updates": [
+                    {
+                        "package": "openssl-3",
+                        "new_version": "3.1.4-150600.5.15.1",
+                        "current_version": "3.1.4-150600.5.12.1",
+                        "architecture": "x86_64",
+                        "repository": "repo-update",
+                        "summary": "Secure Sockets & Transport Layer Security",
+                        "description": "OpenSSL <3>",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "kernel-default",
+                        "new_version": "6.4.0-150600.23.25.1",
+                        "current_version": "6.4.0-150600.23.17.1",
+                        "architecture": "x86_64",
+                        "repository": "repo-update",
+                        "summary": "The Standard Kernel",
+                        "description": "",
+                        "security": false,
+                        "risk": "kernel"
+                    },
+                    {
+                        "package": "vim",
+                        "new_version": "9.1.0836-150500.20.15.1",
+                        "current_version": "9.1.0330-150500.20.9.1",
+                        "architecture": "x86_64",
+                        "repository": "repo-oss",
+                        "summary": "Vi IMproved",
+                        "description": "",
+                        "security": false,
+                        "risk": null
+                    }
+                ],
+                "security_updates": 1,
+                "reboot_required": null,
+                "kernels": {
+                    "running": "6.4.0-150600.23.17-default",
+                    "boot": null,
+                    "installed": [
+                        {
+                            "package": "kernel-default",
+                            "version": "6.4.0-150600.23.17.1",
+                            "release": "6.4.0-150600.23.17.1.x86_64"
+                        }
+                    ]
+                },
+                "osId": "opensuse-leap",
+                "package_manager": "zypper"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=opensuse-leap\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "LANG=C zypper -tx list-updates",
+                    "output": "<?xml version='1.0'?>\n<stream>\n<message type=\"info\">Loading repository data...</message>\n<update-status version=\"0.6\">\n<update-list>\n<update kind=\"package\" name=\"openssl-3\" edition=\"3.1.4-150600.5.15.1\" arch=\"x86_64\" edition-old=\"3.1.4-150600.5.12.1\" status=\"needed\" category=\"security\">\n<summary>Secure Sockets &amp; Transport Layer Security</summary>\n<description>OpenSSL &lt;3&gt;</description>\n<source url=\"http://download.opensuse.org/update/leap/15.6/oss\" alias=\"repo-update\"/>\n</update>\n<update kind=\"package\" name=\"kernel-default\" edition=\"6.4.0-150600.23.25.1\" arch=\"x86_64\" edition-old=\"6.4.0-150600.23.17.1\">\n<summary>The Standard Kernel</summary>\n<description/>\n<source url=\"http://download.opensuse.org/update/leap/15.6/oss\" alias=\"repo-update\"/>\n</update>\n<update kind=\"package\" name=\"vim\" edition=\"9.1.0836-150500.20.15.1\" arch=\"x86_64\" edition-old=\"9.1.0330-150500.20.9.1\"><summary><![CDATA[Vi IMproved]]></summary><source alias=\"repo-oss\"/></update>\n</update-list>\n</update-status>\n</stream>\n"
+                },
+                {
+                    "script": "sh -c 'LANG=C zypper -n -x patch --dry-run --category security 2>/dev/null; exit 0'",
+                    "output": "<?xml version='1.0'?>\n<stream>\n<install-summary download-size=\"1000\" space-usage-diff=\"0\" packages-to-change=\"2\">\n<to-upgrade>\n<solvable type=\"package\" kind=\"package\" name=\"openssl-3\" edition=\"3.1.4-150600.5.15.1\" arch=\"x86_64\" edition-old=\"3.1.4-150600.5.12.1\" repository=\"repo-update\"/>\n<solvable type=\"package\" kind=\"package\" name=\"libopenssl3\" edition=\"3.1.4-150600.5.15.1\" arch=\"x86_64\"/>\n<solvable type=\"patch\" kind=\"patch\" name=\"openSUSE-SLE-15.6-2024-1\" edition=\"1\" arch=\"noarch\"/>\n</to-upgrade>\n</install-summary>\n</stream>\n"
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=unknown"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.4.0-150600.23.17-default\nKERNEL|kernel-default|6.4.0-150600.23.17.1|x86_64\n"
+                }
+            ]
+        },
+        "zypper, output that is not XML": {
+            "answer": {
+                "total_updates": 0,
+                "updates": [],
+                "error": "Error parsing zypper output: simplexml_load_string(): Entity: line 1: parser error : Start tag expected, '<' not found",
+                "security_updates": 0,
+                "reboot_required": false,
+                "kernels": null,
+                "osId": "sles",
+                "package_manager": "zypper"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=sles\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "LANG=C zypper -tx list-updates",
+                    "output": "Repository 'x' is out of date."
+                },
+                {
+                    "script": "sh -c 'LANG=C zypper -n -x patch --dry-run --category security 2>/dev/null; exit 0'"
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=no\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "\n"
+                }
+            ]
+        },
+        "pacman on manjaro": {
+            "answer": {
+                "total_updates": 3,
+                "updates": [
+                    {
+                        "package": "linux",
+                        "current_version": "6.11.1.arch1-1",
+                        "new_version": "6.11.2.arch1-1",
+                        "architecture": "unknown",
+                        "repository": "unknown",
+                        "security": false,
+                        "risk": "kernel"
+                    },
+                    {
+                        "package": "docker",
+                        "current_version": "1:27.3.1-1",
+                        "new_version": "1:27.3.1-2",
+                        "architecture": "unknown",
+                        "repository": "unknown",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "openssl",
+                        "current_version": "3.3.2-1",
+                        "new_version": "3.4.0-1",
+                        "architecture": "unknown",
+                        "repository": "unknown",
+                        "security": false,
+                        "risk": null
+                    }
+                ],
+                "unparsed_lines": [
+                    ":: warning: something"
+                ],
+                "security_updates": null,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.11.1-arch1-1",
+                    "boot": null,
+                    "installed": []
+                },
+                "osId": "manjaro",
+                "package_manager": "pacman"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=manjaro\nID_LIKE=arch\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "sh -c 'if command -v checkupdates >/dev/null 2>&1 && command -v fakeroot >/dev/null 2>&1; then checkupdates; rc=$?; if [ $rc -eq 2 ]; then exit 0; fi; exit $rc; fi; db=$(mktemp -d) || exit 1; chmod 755 \"$db\"; ln -s /var/lib/pacman/local \"$db/local\"; if ! LANG=C pacman -Sy --dbpath \"$db\" --logfile /dev/null >/dev/null; then rm -rf \"$db\"; exit 1; fi; pacman -Qu --dbpath \"$db\" 2>/dev/null; rm -rf \"$db\"; exit 0'",
+                    "output": "linux 6.11.1.arch1-1 -> 6.11.2.arch1-1\ndocker 1:27.3.1-1 -> 1:27.3.1-2\n:: warning: something\nopenssl 3.3.2-1 -> 3.4.0-1\n"
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=yes\n"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.11.1-arch1-1\n"
+                }
+            ]
+        },
+        "apk": {
+            "answer": {
+                "total_updates": 2,
+                "updates": [
+                    {
+                        "package": "musl",
+                        "new_version": "1.2.5-r1",
+                        "architecture": "x86_64",
+                        "current_version": "1.2.5-r0",
+                        "security": false,
+                        "risk": "system"
+                    },
+                    {
+                        "package": "curl",
+                        "new_version": "8.11.0-r2",
+                        "architecture": "x86_64",
+                        "current_version": "8.11.0-r1",
+                        "security": false,
+                        "risk": null
+                    }
+                ],
+                "held_updates": [
+                    {
+                        "package": "docker-cli-compose",
+                        "new_version": "2.31.0-r5",
+                        "architecture": "x86_64",
+                        "current_version": "2.31.0-r4",
+                        "held_reason": "held"
+                    }
+                ],
+                "security_updates": null,
+                "reboot_required": null,
+                "kernels": {
+                    "running": "6.6.58-0-virt",
+                    "boot": null,
+                    "installed": []
+                },
+                "osId": "alpine",
+                "package_manager": "apk"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=alpine\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apk update -q"
+                },
+                {
+                    "script": "LANG=C apk list --upgradable 2>/dev/null",
+                    "output": "docker-cli-compose-2.31.0-r5 x86_64 {docker-cli-compose} (Apache-2.0) [upgradable from: docker-cli-compose-2.31.0-r4]\nmusl-1.2.5-r1 x86_64 {musl} (MIT) [upgradable from: musl-1.2.5-r0]\ncurl-8.11.0-r2 x86_64 {curl} (curl) [upgradable from: curl-8.11.0-r1]"
+                },
+                {
+                    "script": "LANG=C apk upgrade -s 2>/dev/null",
+                    "output": "(1/2) Upgrading musl (1.2.5-r0 -> 1.2.5-r1)\n(2/2) Upgrading curl (8.11.0-r1 -> 8.11.0-r2)\nOK: 300 MiB in 80 packages\n"
+                },
+                {
+                    "script": "sh -c 'if [ -f /var/run/reboot-required ]; then echo REBOOT=yes; exit 0; fi; if command -v needrestart >/dev/null 2>&1; then k=$(needrestart -b 2>/dev/null | sed -n \"s/^NEEDRESTART-KSTA: *//p\"); case \"$k\" in 2|3) echo REBOOT=yes; exit 0;; 1) echo REBOOT=no; exit 0;; esac; fi; if command -v dnf >/dev/null 2>&1; then o=$(LANG=C dnf needs-restarting -r 2>/dev/null); case \"$o\" in *\"Reboot is required\"*) echo REBOOT=yes; exit 0;; *\"should not be necessary\"*) echo REBOOT=no; exit 0;; esac; fi; if command -v zypper >/dev/null 2>&1; then zypper -q needs-rebooting >/dev/null 2>&1; rc=$?; if [ $rc -eq 102 ]; then echo REBOOT=yes; exit 0; fi; if [ $rc -eq 0 ]; then echo REBOOT=no; exit 0; fi; fi; if [ -d /var/lib/dpkg ]; then echo REBOOT=no; exit 0; fi; echo REBOOT=unknown'",
+                    "output": "REBOOT=unknown"
+                },
+                {
+                    "script": "sh -c 'echo \"RUNNING|$(uname -r)\"; if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f=\"\\${db:Status-Abbrev}|\\${Package}|\\${Version}\\n\" \"linux-image-[0-9]*\" 2>/dev/null | sed -n \"s/^ii *|/KERNEL|/p\"; fi; if command -v rpm >/dev/null 2>&1; then rpm -q --qf \"KERNEL|%{NAME}|%{VERSION}-%{RELEASE}|%{ARCH}\\n\" kernel-core kernel kernel-uek-core 2>/dev/null | grep \"^KERNEL|\"; fi; if command -v grubby >/dev/null 2>&1; then b=$(grubby --default-kernel 2>/dev/null); case \"$b\" in */vmlinuz-*) echo \"BOOT|${b##*/vmlinuz-}\";; esac; elif [ -f /etc/default/grub ]; then d=$(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | sed -n \"s/^[[:space:]]*GRUB_DEFAULT=//p\" | tail -n 1 | tr -d \"\\042\\047\"); if [ \"$d\" = saved ]; then d=$(grub-editenv list 2>/dev/null | sed -n \"s/^saved_entry=//p\"); fi; case \"$d\" in \"\"|0) echo \"BOOT|newest\";; *) r=$(printf \"%s\\n\" \"$d\" | sed -n -e \"s/.*with Linux \\([^ ]*\\).*/\\1/p\" -e \"s/.*gnulinux-\\([0-9][^>]*\\)-\\(advanced\\|recovery\\)-.*/\\1/p\" | head -n 1); if [ -n \"$r\" ]; then echo \"BOOT|$r\"; fi;; esac; fi; exit 0'",
+                    "output": "RUNNING|6.6.58-0-virt\n"
+                }
+            ]
+        },
+        "an unsupported system": {
+            "answer": {
+                "osId": "freebsd",
+                "error": "Unsupported package manager",
+                "package_manager": null
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=freebsd\nVERSION_ID=\"1\"\n"
+                }
+            ]
+        },
+        "no ID": {
+            "answer": {
+                "osId": "",
+                "error": "Unsupported package manager",
+                "package_manager": null
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "NAME=Something\n"
+                }
+            ]
+        },
+        "apt-get update fails": {
+            "answer": {
+                "osId": "debian",
+                "package_manager": "apt",
+                "error": "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1234 (apt-get)"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=debian\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apt-get update -qq",
+                    "errorOutput": "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1234 (apt-get)",
+                    "exitCode": 100
+                }
+            ]
+        },
+        "a command fails without a message": {
+            "answer": {
+                "osId": "alpine",
+                "package_manager": "apk",
+                "error": "SSH command failed with exit code: 2"
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\nboot\netc\n"
+                },
+                {
+                    "script": "cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Some Linux\"\nNAME=\"Some Linux\"\nID=alpine\nVERSION_ID=\"1\"\n"
+                },
+                {
+                    "script": "apk update -q",
+                    "exitCode": 2
+                }
+            ]
+        },
+        "not reachable": {
+            "answer": {
+                "error": "Server is not reachable or not ready."
+            },
+            "processes": [
+                {
+                    "script": "ls /",
+                    "errorOutput": "ssh: connect to host 203.0.113.10 port 22: Connection refused",
+                    "exitCode": 255
+                }
+            ]
+        }
+    },
+    "updates": {
+        "one apt package": {
+            "command": "env DEBIAN_FRONTEND=noninteractive apt-get update -qq\nenv DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install --only-upgrade 'openssl'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "several, repeated": {
+            "command": "env DEBIAN_FRONTEND=noninteractive apt-get update -qq\nenv DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install --only-upgrade 'curl' 'openssl' 'libc6:amd64' 'g++'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "all apt": {
+            "command": "env DEBIAN_FRONTEND=noninteractive apt-get update -qq\nenv DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "all, packages ignored": {
+            "command": "dnf upgrade -y",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "dnf": {
+            "command": "dnf upgrade -y 'kernel-core'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "zypper": {
+            "command": "zypper --non-interactive update 'openssl-3'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "zypper all": {
+            "command": "zypper --non-interactive update",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "apk": {
+            "command": "apk update\napk upgrade 'musl' 'curl'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "apk all": {
+            "command": "apk update\napk upgrade",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "pacman all": {
+            "command": "pacman -Syu --noconfirm",
+            "event": null,
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "pacman one": {
+            "error": "This operating system supports only a full system upgrade. Use \"Update all packages\".",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "none": {
+            "error": "Package name required when 'all' is false.",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "an option": {
+            "error": "Invalid package name. Package names can only contain alphanumeric characters, hyphens, underscores, periods, plus signs, and colons.",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "a shell": {
+            "error": "Invalid package name. Package names can only contain alphanumeric characters, hyphens, underscores, periods, plus signs, and colons.",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "unknown manager": {
+            "error": "OS not supported",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "unknown manager, all": {
+            "error": "OS not supported",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "not reachable": {
+            "error": "Server is not reachable or not ready.",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "errorOutput": "ssh: connect to host 203.0.113.10 port 22: Connection refused",
+                    "exitCode": 255
+                }
+            ]
+        },
+        "a non-root user": {
+            "command": "sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq\nsudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install --only-upgrade 'curl'",
+            "event": null,
+            "processes": [
+                {
+                    "script": "sudo ls /"
+                }
+            ]
+        }
+    },
+    "removals": {
+        "apt": {
+            "command": "env DEBIAN_FRONTEND=noninteractive apt-get -y autoremove",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "dnf": {
+            "command": "dnf autoremove -y\nsh -c 'dnf remove -y --oldinstallonly || true'",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "zypper": {
+            "command": "zypper --non-interactive purge-kernels",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "output": "bin\n"
+                }
+            ]
+        },
+        "apk": {
+            "error": "Coolify cannot remove unused packages on this operating system.",
+            "processes": []
+        },
+        "none": {
+            "error": "Coolify cannot remove unused packages on this operating system.",
+            "processes": []
+        },
+        "not reachable": {
+            "error": "Server is not reachable or not ready.",
+            "processes": [
+                {
+                    "script": "ls /",
+                    "errorOutput": "ssh: connect to host 203.0.113.10 port 22: Connection refused",
+                    "exitCode": 255
+                }
+            ]
+        }
+    },
+    "reboots": {
+        "scheduled": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "sh -c 'if command -v systemd-run >/dev/null 2>&1; then systemd-run --on-active=5 --timer-property=AccuracySec=1s systemctl reboot >/dev/null 2>&1; else nohup sh -c \"sleep 5; reboot\" >/dev/null 2>&1 </dev/null & fi; echo REBOOT_SCHEDULED'",
+                    "output": "REBOOT_SCHEDULED\n"
+                }
+            ],
+            "patch_checks": [
+                {
+                    "manual": true,
+                    "delay_seconds": 300
+                }
+            ]
+        },
+        "no marker": {
+            "thrown": "The reboot could not be started.",
+            "processes": [
+                {
+                    "script": "sh -c 'if command -v systemd-run >/dev/null 2>&1; then systemd-run --on-active=5 --timer-property=AccuracySec=1s systemctl reboot >/dev/null 2>&1; else nohup sh -c \"sleep 5; reboot\" >/dev/null 2>&1 </dev/null & fi; echo REBOOT_SCHEDULED'"
+                }
+            ],
+            "patch_checks": []
+        },
+        "the command fails": {
+            "thrown": "sudo: a password is required",
+            "processes": [
+                {
+                    "script": "sh -c 'if command -v systemd-run >/dev/null 2>&1; then systemd-run --on-active=5 --timer-property=AccuracySec=1s systemctl reboot >/dev/null 2>&1; else nohup sh -c \"sleep 5; reboot\" >/dev/null 2>&1 </dev/null & fi; echo REBOOT_SCHEDULED'",
+                    "errorOutput": "sudo: a password is required",
+                    "exitCode": 1
+                }
+            ],
+            "patch_checks": []
+        },
+        "not functional": {
+            "thrown": "Server is not reachable or not ready.",
+            "processes": [],
+            "patch_checks": []
+        },
+        "transferred away": {
+            "thrown": "This server is managed by another Coolify instance.",
+            "processes": [],
+            "patch_checks": []
+        }
+    },
+    "jobs": {
+        "scheduled, updates": {
+            "result": {
+                "total_updates": 4,
+                "updates": [
+                    {
+                        "package": "curl",
+                        "repository": "noble-updates",
+                        "new_version": "8.5.0-2ubuntu10.6",
+                        "architecture": "amd64",
+                        "current_version": "8.5.0-2ubuntu10.5",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "openssl",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "3.0.13-0ubuntu3.5",
+                        "architecture": "amd64",
+                        "current_version": "3.0.13-0ubuntu3.4",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "docker-ce",
+                        "repository": "noble",
+                        "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                        "architecture": "amd64",
+                        "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "linux-image-generic",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "6.8.0-45.45",
+                        "architecture": "amd64",
+                        "current_version": "6.8.0-40.40",
+                        "security": true,
+                        "risk": "kernel"
+                    }
+                ],
+                "held_updates": [
+                    {
+                        "package": "systemd",
+                        "repository": "noble-updates",
+                        "new_version": "255.4-1ubuntu8.5",
+                        "architecture": "amd64",
+                        "current_version": "255.4-1ubuntu8.4",
+                        "held_reason": "phased"
+                    },
+                    {
+                        "package": "nginx",
+                        "repository": "noble-updates",
+                        "new_version": "1.24.0-2ubuntu7.2",
+                        "architecture": "amd64",
+                        "current_version": "1.24.0-2ubuntu7.1",
+                        "held_reason": "held"
+                    }
+                ],
+                "security_updates": 2,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.8.0-40-generic",
+                    "boot": "6.8.0-45-generic",
+                    "installed": [
+                        {
+                            "package": "linux-image-6.8.0-40-generic",
+                            "version": "6.8.0-40.40",
+                            "release": "6.8.0-40-generic"
+                        },
+                        {
+                            "package": "linux-image-6.8.0-45-generic",
+                            "version": "6.8.0-45.45",
+                            "release": "6.8.0-45-generic"
+                        }
+                    ]
+                },
+                "osId": "ubuntu",
+                "package_manager": "apt"
+            },
+            "error": null,
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [
+                {
+                    "total_updates": 4,
+                    "updates": [
+                        {
+                            "package": "curl",
+                            "repository": "noble-updates",
+                            "new_version": "8.5.0-2ubuntu10.6",
+                            "architecture": "amd64",
+                            "current_version": "8.5.0-2ubuntu10.5",
+                            "security": false,
+                            "risk": null
+                        },
+                        {
+                            "package": "openssl",
+                            "repository": "noble-updates,noble-security",
+                            "new_version": "3.0.13-0ubuntu3.5",
+                            "architecture": "amd64",
+                            "current_version": "3.0.13-0ubuntu3.4",
+                            "security": true,
+                            "risk": null
+                        },
+                        {
+                            "package": "docker-ce",
+                            "repository": "noble",
+                            "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                            "architecture": "amd64",
+                            "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                            "security": false,
+                            "risk": "docker"
+                        },
+                        {
+                            "package": "linux-image-generic",
+                            "repository": "noble-updates,noble-security",
+                            "new_version": "6.8.0-45.45",
+                            "architecture": "amd64",
+                            "current_version": "6.8.0-40.40",
+                            "security": true,
+                            "risk": "kernel"
+                        }
+                    ],
+                    "held_updates": [
+                        {
+                            "package": "systemd",
+                            "repository": "noble-updates",
+                            "new_version": "255.4-1ubuntu8.5",
+                            "architecture": "amd64",
+                            "current_version": "255.4-1ubuntu8.4",
+                            "held_reason": "phased"
+                        },
+                        {
+                            "package": "nginx",
+                            "repository": "noble-updates",
+                            "new_version": "1.24.0-2ubuntu7.2",
+                            "architecture": "amd64",
+                            "current_version": "1.24.0-2ubuntu7.1",
+                            "held_reason": "held"
+                        }
+                    ],
+                    "security_updates": 2,
+                    "reboot_required": true,
+                    "kernels": {
+                        "running": "6.8.0-40-generic",
+                        "boot": "6.8.0-45-generic",
+                        "installed": [
+                            {
+                                "package": "linux-image-6.8.0-40-generic",
+                                "version": "6.8.0-40.40",
+                                "release": "6.8.0-40-generic"
+                            },
+                            {
+                                "package": "linux-image-6.8.0-45-generic",
+                                "version": "6.8.0-45.45",
+                                "release": "6.8.0-45-generic"
+                            }
+                        ]
+                    },
+                    "osId": "ubuntu",
+                    "package_manager": "apt"
+                }
+            ],
+            "processes": 9
+        },
+        "manual, updates": {
+            "result": {
+                "total_updates": 4,
+                "updates": [
+                    {
+                        "package": "curl",
+                        "repository": "noble-updates",
+                        "new_version": "8.5.0-2ubuntu10.6",
+                        "architecture": "amd64",
+                        "current_version": "8.5.0-2ubuntu10.5",
+                        "security": false,
+                        "risk": null
+                    },
+                    {
+                        "package": "openssl",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "3.0.13-0ubuntu3.5",
+                        "architecture": "amd64",
+                        "current_version": "3.0.13-0ubuntu3.4",
+                        "security": true,
+                        "risk": null
+                    },
+                    {
+                        "package": "docker-ce",
+                        "repository": "noble",
+                        "new_version": "5:27.5.1-1~ubuntu.24.04~noble",
+                        "architecture": "amd64",
+                        "current_version": "5:27.4.0-1~ubuntu.24.04~noble",
+                        "security": false,
+                        "risk": "docker"
+                    },
+                    {
+                        "package": "linux-image-generic",
+                        "repository": "noble-updates,noble-security",
+                        "new_version": "6.8.0-45.45",
+                        "architecture": "amd64",
+                        "current_version": "6.8.0-40.40",
+                        "security": true,
+                        "risk": "kernel"
+                    }
+                ],
+                "held_updates": [
+                    {
+                        "package": "systemd",
+                        "repository": "noble-updates",
+                        "new_version": "255.4-1ubuntu8.5",
+                        "architecture": "amd64",
+                        "current_version": "255.4-1ubuntu8.4",
+                        "held_reason": "phased"
+                    },
+                    {
+                        "package": "nginx",
+                        "repository": "noble-updates",
+                        "new_version": "1.24.0-2ubuntu7.2",
+                        "architecture": "amd64",
+                        "current_version": "1.24.0-2ubuntu7.1",
+                        "held_reason": "held"
+                    }
+                ],
+                "security_updates": 2,
+                "reboot_required": true,
+                "kernels": {
+                    "running": "6.8.0-40-generic",
+                    "boot": "6.8.0-45-generic",
+                    "installed": [
+                        {
+                            "package": "linux-image-6.8.0-40-generic",
+                            "version": "6.8.0-40.40",
+                            "release": "6.8.0-40-generic"
+                        },
+                        {
+                            "package": "linux-image-6.8.0-45-generic",
+                            "version": "6.8.0-45.45",
+                            "release": "6.8.0-45-generic"
+                        }
+                    ]
+                },
+                "osId": "ubuntu",
+                "package_manager": "apt"
+            },
+            "error": null,
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [],
+            "processes": 9
+        },
+        "scheduled, up to date": {
+            "result": {
+                "total_updates": 0,
+                "updates": [],
+                "held_updates": [],
+                "security_updates": 0,
+                "reboot_required": null,
+                "kernels": null,
+                "osId": "linuxmint",
+                "package_manager": "apt"
+            },
+            "error": null,
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [],
+            "processes": 9
+        },
+        "scheduled, a new error": {
+            "result": {
+                "osId": "debian",
+                "package_manager": "apt"
+            },
+            "error": "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1234 (apt-get)",
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [
+                {
+                    "osId": "debian",
+                    "package_manager": "apt",
+                    "error": "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1234 (apt-get)"
+                }
+            ],
+            "processes": 3
+        },
+        "scheduled, the same error again": {
+            "result": {
+                "osId": "debian",
+                "package_manager": "apt"
+            },
+            "error": "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1234 (apt-get)",
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [],
+            "processes": 3
+        },
+        "manual, an unsupported system": {
+            "result": {
+                "osId": "freebsd",
+                "package_manager": null
+            },
+            "error": "Unsupported package manager",
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [
+                {
+                    "osId": "freebsd",
+                    "error": "Unsupported package manager",
+                    "package_manager": null
+                }
+            ],
+            "processes": 2
+        },
+        "manual, not functional": {
+            "result": [],
+            "error": "Server is not reachable or not ready.",
+            "checked_now": true,
+            "running_mark": false,
+            "notified": [],
+            "processes": 0
+        },
+        "scheduled, not functional": {
+            "result": null,
+            "error": null,
+            "checked_now": false,
+            "running_mark": false,
+            "notified": [],
+            "processes": 0
+        },
+        "transferred away": {
+            "result": null,
+            "error": null,
+            "checked_now": false,
+            "running_mark": false,
+            "notified": [],
+            "processes": 0
+        }
+    }
+}

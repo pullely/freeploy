@@ -1884,6 +1884,8 @@ interface ServerScanningData {
   scanning: ServerScanning;
   settings: LevelSettings;
   host: HostData;
+  /** DP-237: a package update of the server runs (Update or Remove unused packages). */
+  packagesUpdateRunning?: boolean;
 }
 
 /** <x-checkpoint-item> with its status. */
@@ -2193,6 +2195,15 @@ function HostVulnerabilitiesSection({ data, state, setState, run, exportPath }: 
                 </>
               ) : null}
             </div>
+            {data.packagesUpdateRunning ? (
+              <Callout type="info" title="Updating packages">
+                The package manager runs on the server. Freeploy checks for updates and scans the packages again when it is done; the update&apos;s log is on the{" "}
+                <a className="font-medium underline" href={`/server/${server.uuid}/security/patches`}>
+                  Patching page
+                </a>
+                .
+              </Callout>
+            ) : null}
             {hasFindings && (scan?.findingsTruncated || !h.hasResult) ? (
               <p className="text-[12px] text-neutral-500 dark:text-fg-faint">
                 {scan?.findingsTruncated ? "Only the most important vulnerabilities of a larger result are shown. " : null}

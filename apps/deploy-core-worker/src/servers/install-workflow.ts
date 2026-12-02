@@ -25,7 +25,9 @@
 // (servers/sysbox-install-job.ts). DP-223: a "github-runner" instance is ProvisionGithubRunnerJob or
 // CleanupGithubRunnerJob (servers/github-runner-jobs.ts); DP-224: a "github-runners-reconcile" instance is
 // ReconcileGithubRunnersJob and a "github-runner-deregister" one DeregisterGithubRunnerJob
-// (servers/github-runner-reconcile.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
+// (servers/github-runner-reconcile.ts). DP-237: a "patch-check" instance is ServerPatchCheckJob and a "packages-update"
+// one the remote_process() of UpdatePackage or RemoveUnusedPackages with FinishServerPackagesUpdate
+// (servers/package-update-jobs.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
 // SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -56,6 +58,25 @@ import type { TraefikNotifier } from "./install-sql.js";
 import { runSysboxInstallJob } from "./sysbox-install-job.js";
 import { PROVISION_TIMEOUT_SECONDS, runGithubRunnerJob, type GithubRunnerJobDeps } from "./github-runner-jobs.js";
 import { deregisterRunner, runReconcileJob } from "./github-runner-reconcile.js";
+import { PACKAGES_UPDATE_TIMEOUT_SECONDS, runPackagesUpdateJob, runPatchCheckJob, type PackageJobDeps } from "./package-update-jobs.js";
+
+/** ServerPatchCheckJob's $timeout (600 seconds), and a little more. */
+const PATCH_CHECK_STEP_MINUTES = 15;
+
+/** DP-237: what the package jobs reach — the database, the server's SshSession, this Workflow, the org's channels. */
+export function packageJobDeps(env: Env): PackageJobDeps {
+  const hyperdrive = env.PLATFORM_DB!;
+  const sessions = env.SSH_SESSION;
+  if (!sessions) throw new Error("The package jobs need SSH_SESSION.");
+  const ctx = freeployContext(env);
+  return {
+    db: () => createSqlExecutor(hyperdrive),
+    executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid),
+    secret: env.DEPLOY_ENCRYPTION_KEY,
+    ...(env.SERVER_INSTALL_WORKFLOW ? { workflow: env.SERVER_INSTALL_WORKFLOW } : {}),
+    notify: async (orgId, input) => void (await notifyOrg(env, orgId, buildNotification(ctx, input))),
+  };
+}
 
 /** DP-223: what the GitHub runner jobs reach — the database, the servers' SshSessions, GitHub, this Workflow. */
 export function githubRunnerJobDeps(env: Env): GithubRunnerJobDeps {
@@ -163,6 +184,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "github-runners-reconcile") await runReconcileJob(this.scanSteps(step, 10), githubRunnerJobDeps(this.env));
       else if (params.kind === "github-runner-deregister") await this.scanSteps(step, 5).do("deregister", () => deregisterRunner(githubRunnerJobDeps(this.env), params));
       else if (params.kind === "github-runner") await runGithubRunnerJob(this.scanSteps(step, Math.ceil(PROVISION_TIMEOUT_SECONDS / 60) + 5), githubRunnerJobDeps(this.env), params);
+      else if (params.kind === "patch-check") await runPatchCheckJob(this.scanSteps(step, PATCH_CHECK_STEP_MINUTES), packageJobDeps(this.env), params);
+      else if (params.kind === "packages-update") await runPackagesUpdateJob(this.scanSteps(step, Math.ceil(PACKAGES_UPDATE_TIMEOUT_SECONDS / 60) + 5), packageJobDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);
     } finally {
       await db.dispose();

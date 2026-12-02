@@ -260,6 +260,121 @@ describe("Security", () => {
       expect([away.status, away.body.error?.message]).toEqual([422, "This server is managed by another Coolify instance."]);
     });
   });
+
+  describe("Patching with the SSH executor and the server's Workflow (DP-237)", () => {
+    /** A fake SSH_SESSION: every batch answered by `answer`, the scripts recorded. */
+    function executor(answer: (script: string) => { out?: string; exit?: number }) {
+      const scripts: string[] = [];
+      const binding = {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async (request: Request) => {
+            const { commands } = JSON.parse(await request.text()) as { commands: string[] };
+            const script = commands.join("\n");
+            scripts.push(script);
+            const a = answer(script);
+            const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+            return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n", { status: 200 });
+          },
+        }),
+      } as unknown as NonNullable<Env["SSH_SESSION"]>;
+      return { scripts, binding };
+    }
+    function withExecutor(db: TransactionalSqlExecutor, answer: (script: string) => { out?: string; exit?: number } = () => ({})) {
+      const ssh = executor(answer);
+      const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+      const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+      return { ...client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: workflow }), scripts: ssh.scripts, created };
+    }
+    const CHECK = `'{"total_updates":3,"updates":[{"package":"openssl","new_version":"3.0.2","current_version":"3.0.1","security":true,"risk":null},{"package":"curl","new_version":"8.1","risk":null,"security":false},{"package":"docker-ce","new_version":"27.5","risk":"docker","security":false}],"held_updates":[{"package":"nginx","new_version":"1.24.1","current_version":"1.24.0","held_reason":"held"}],"security_updates":1,"reboot_required":true,"osId":"ubuntu","package_manager":"apt"}'::json`;
+
+    it("Check for updates: the running mark, then a manual patch check instance", async () => {
+      await fixture.inCase(async (db) => {
+        const c = withExecutor(db);
+        const r = await c.call("POST", "security/patches/check");
+        expect([r.status, r.body.data]).toEqual([200, { checking: true }]);
+        expect(c.created.map((w) => w.params)).toEqual([{ kind: "patch-check", orgId: ORG1, serverId: expect.any(String), manual: true }]);
+        expect(c.created[0]!.id).toMatch(new RegExp(`^patch-check-${SERVER1}-`));
+        expect((await c.call("GET", "security/patches")).body.data).toMatchObject({ patches: { checking: true, packagesUpdateRunning: false } });
+        expect(c.scripts).toEqual([]);
+      });
+    });
+
+    it("the stored check's updates in render()'s order, the held ones, and the update's answers", async () => {
+      await fixture.inCase(async (db) => {
+        await makeFunctional(db);
+        await setSettings(db, `patch_checked_at = '2026-11-25 03:00:00', patch_check_result = ${CHECK}`);
+        const c = withExecutor(db, (script) => (script === "ls /" ? { out: "bin" } : { exit: 1 }));
+        const page = (await c.call("GET", "security/patches")).body.data as { patches: Record<string, unknown> };
+        expect((page.patches.updates as Array<{ package: string }>).map((u) => u.package)).toEqual(["openssl", "docker-ce", "curl"]);
+        expect(page.patches).toMatchObject({ riskyUpdates: 1, fullUpgradeOnly: false, removeUnusedSupported: true, heldUpdates: [{ package: "nginx", reason: "Held" }], checking: false });
+        // updatePackage(): only a package of the last check; updateSelectedPackages(): a selection.
+        expect(await c.call("POST", "security/patches/update", { package: "nginx" })).toMatchObject({ status: 422, body: { error: { message: "This package has no update in the last check." } } });
+        expect(await c.call("POST", "security/patches/update", { packages: ["nope"] })).toMatchObject({ status: 422, body: { error: { message: "Select the packages to update." } } });
+        expect(c.created).toEqual([]);
+        // UpdatePackage::handle(): serverStatus() (`ls /`), then the packages in the check's order.
+        const r = await c.call("POST", "security/patches/update", { packages: ["curl", "openssl", "nope"] });
+        expect([r.status, r.body.data]).toEqual([200, { packagesUpdateRunning: true }]);
+        expect(c.scripts).toEqual(["ls /"]);
+        expect(c.created.map((w) => w.params)).toEqual([{ kind: "packages-update", orgId: ORG1, serverId: expect.any(String), action: "update", packages: ["openssl", "curl"], all: false, packageManager: "apt" }]);
+        expect((await c.call("GET", "security/patches")).body.data).toMatchObject({ patches: { packagesUpdateRunning: true } });
+      });
+    });
+
+    it("Update all packages and Remove unused packages; a server that does not answer is not ready", async () => {
+      await fixture.inCase(async (db) => {
+        await makeFunctional(db);
+        await setSettings(db, `patch_check_result = ${CHECK}`);
+        let up = true;
+        const c = withExecutor(db, () => (up ? { out: "bin" } : { exit: 255 }));
+        expect((await c.call("POST", "security/patches/update", { all: true })).body.data).toEqual({ packagesUpdateRunning: true });
+        expect((await c.call("POST", "security/patches/remove-unused")).body.data).toEqual({ packagesUpdateRunning: true });
+        expect(c.created.map((w) => [w.params.action, w.params.all])).toEqual([
+          ["update", true],
+          ["remove_unused", false],
+        ]);
+        up = false;
+        expect(await c.call("POST", "security/patches/update", { all: true })).toMatchObject({ status: 422, body: { error: { message: "Server is not reachable or not ready." } } });
+        await setSettings(db, `patch_check_result = '{"osId":"alpine","package_manager":"apk"}'::json`);
+        expect(await c.call("POST", "security/patches/remove-unused")).toMatchObject({ status: 422, body: { error: { message: "Coolify cannot remove unused packages on this operating system." } } });
+        await setSettings(db, `patch_check_result = NULL`);
+        expect(await c.call("POST", "security/patches/update", { all: true })).toMatchObject({ status: 422, body: { error: { message: 'Run "Check for updates" first.' } } });
+      });
+    });
+
+    it("Reboot: RebootServer's command, its toast and the check five minutes later; the refusals", async () => {
+      await fixture.inCase(async (db) => {
+        const c = withExecutor(db, (script) => (script.includes("echo REBOOT_SCHEDULED") ? { out: "REBOOT_SCHEDULED" } : {}));
+        expect(await c.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "Server is not reachable or not ready." } } });
+        await makeFunctional(db);
+        const r = await c.call("POST", "security/patches/reboot");
+        expect([r.status, r.body.data]).toEqual([200, { message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]);
+        expect(c.scripts).toHaveLength(1);
+        expect(c.created.map((w) => w.params)).toEqual([{ kind: "patch-check", orgId: ORG1, serverId: expect.any(String), manual: true, delaySeconds: 300 }]);
+        expect(c.created[0]!.id).toMatch(/^patch-check-reboot-/);
+        const silent = withExecutor(db);
+        expect(await silent.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "The reboot could not be started." } } });
+        await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
+        expect(await c.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "This server is managed by another Coolify instance." } } });
+      });
+    });
+
+    it("without the executor every action is a 501 after Coolify's checks", async () => {
+      await fixture.inCase(async (db) => {
+        await makeFunctional(db);
+        await setSettings(db, `patch_check_result = ${CHECK}`);
+        const c = client(db);
+        for (const [path, text] of [
+          ["update", "Updating the packages of the server"],
+          ["reboot", "Rebooting the server"],
+          ["remove-unused", "Removing the unused packages of the server"],
+        ] as const) {
+          const r = await c.call("POST", `security/patches/${path}`, { all: true });
+          expect([r.status, r.body.error?.message]).toEqual([501, UNAVAILABLE(text)]);
+        }
+      });
+    });
+  });
 });
 
 describe("Cloudflare Tunnel", () => {
