@@ -156,6 +156,18 @@ Dockerfile build, a preview (the application's own files), and a Docker Compose 
 administrator's host path; a preview's `-pr-7` copy; the parse's `ServerStorageSaveJob`s). The case's file storages are
 inserted with their content encrypted as the model's `encrypted` cast stores it.
 
+## A non-root SSH user (DP-155)
+
+`nonroot-cases.py` writes the `nonroot.*` runs (`python3 nonroot-cases.py cases.json`): eighteen existing runs — Docker
+image deployments (a first one with root's Docker config, a rolling update, post-deployment commands, a failing `up`, a
+registry that refuses the pull), the builds of every build pack, a deploy key, a GitHub App, a Docker Compose
+application, a preview and content files — with the server's user `deploy` and its home `/home/deploy`: every
+`instant_remote_process()` list through `parseCommandsByLineForSudo()`, every `execute_remote_command()` through
+`parseLineForSudo()` or as `sudo docker exec`, the ownership step after `mkdir -p` of a Coolify directory, and the
+`DOCKER_CONFIG` prefix of a pull. It also writes the `sudo.lines.*` and `sudo.line.*` function cases: both rules on the
+lines Coolify's helpers write and on the shapes they treat apart (comments, negations, keywords, `&&`, `||`, `$(`,
+backticks, quoted and unquoted pipes, `| sh`, `sh -c`, a line that is already one `sudo sh -c`).
+
 `merge.php` puts the runs of a partial emit (`php emit.php "$PWD" cases.json files.`) into the committed `goldens.json`
 (`php merge.php goldens.json partial.json > merged.json`), with emit.php's `strings` table and encoding, so the other
 runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
@@ -181,12 +193,12 @@ checkout to the next, so a full emit changes runs no case touched.
 ## Not covered
 
 Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
-application on one standalone Docker server reached as root is emitted and ported, and of a Git
+application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets, a build
-server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
+server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a
 Git source on GitLab or Gitea, HTTPS credentials,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot

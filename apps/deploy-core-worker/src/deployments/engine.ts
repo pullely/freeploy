@@ -56,13 +56,16 @@
 // start_docker_compose_services()): each content file of the application missing on its server is written
 // (EnsureContentFilesOnServer, databases/content-files.ts), a Compose application's `content:` mounts at the
 // administrator's host path and a Compose preview's at its `-pr-<id>` copy.
+// DP-155: a server reached as an SSH user that is not root: each instant_remote_process() list through
+// parseCommandsByLineForSudo(), each execute_remote_command() through parseLineForSudo() (`sudo docker exec` for
+// `docker exec`), root's Docker config after the user's, and the user's registry logins for a pull (helpers/sudo.ts).
 //
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
 // additional servers, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
-// notifications and the container status check (both asked of `effects`), non-root servers (sudo), the retry
+// notifications and the container status check (both asked of `effects`), the retry
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
 // none: the executor owns the connection).
 import type { ApplicationHealthcheckChanges, DeployDeploymentApplicationRow, DeployDeploymentBuildRow, DeployDeploymentRow, DeployFileStorageRow, DeployPersistentStorageRow, NewDeploymentLogEntry } from "@saas/db/deploy";
@@ -121,6 +124,8 @@ import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetu
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
 import { ensureContentFilesOnServer, type ContentFile } from "../databases/content-files.js";
 import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
+import { executeRemoteCommandForSudo, isNonRootUser, parseCommandsByLineForSudo } from "../helpers/sudo.js";
+import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { gitRepositorySlug } from "../sources/pr-updates.js";
 import { generatedPreviewDomain } from "../sources/preview-domain.js";
@@ -196,6 +201,11 @@ export interface RemoteResult {
 export interface DeploymentExecutor {
   /** Runs the process on the deployment's server. `onOutput` gets each piece of output as it arrives. */
   run(process: RemoteProcess, onOutput?: (stream: "out" | "err", chunk: string) => Promise<void> | void): Promise<RemoteResult>;
+  /**
+   * DP-155: the SSH user, when it is not root: instantRemote() (databases/content-files.ts) puts sudo in front of each
+   * command of its list (parseCommandsByLineForSudo), as instant_remote_process() does for Server::isNonRoot().
+   */
+  nonRootUser?: string;
 }
 
 /** Everything a deployment reads, as plain row data. */
@@ -1059,6 +1069,15 @@ class Job {
     if (this.pr !== 0 && !this.simple) return `${name}:${previewImageTag(this.pr, this.ctx.deployment.commit ?? "HEAD", this.uuid, true)}`;
     return this.simple ? `${name}:build` : `${name}:${this.state.commit.slice(0, 128)}-build`;
   }
+  /** DP-155: the SSH user when it is not root (Server::isNonRoot()): every command runs with sudo. */
+  private get sudoUser(): string | null {
+    return isNonRootUser(this.app.server_user) ? this.app.server_user : null;
+  }
+  /** DP-155: the executor for instant_remote_process() outside the engine (content files), with the SSH user's sudo. */
+  private get instantExecutor(): DeploymentExecutor {
+    const user = this.sudoUser;
+    return user === null ? this.deps.executor : { run: (process, onOutput) => this.deps.executor.run(process, onOutput), nonRootUser: user };
+  }
   private get consistentName(): boolean {
     return Boolean(this.app.is_consistent_container_name_enabled) || Boolean(this.state.previewConsistent);
   }
@@ -1099,7 +1118,9 @@ class Job {
    * (or its exit code), unless `throwError` is false: then null.
    */
   private async instant(commands: string[], throwError = true): Promise<string | null> {
-    const result = await this.deps.executor.run({ script: commands.join("\n") });
+    // DP-155: Server::isNonRoot(): parseCommandsByLineForSudo().
+    const script = (this.sudoUser !== null ? parseCommandsByLineForSudo(commands, this.sudoUser) : commands).join("\n");
+    const result = await this.deps.executor.run({ script });
     if (result.exitCode !== 0) {
       if (!throwError) return null;
       // excludeCertainErrors()
@@ -1113,7 +1134,9 @@ class Job {
   private async exec(...commands: Command[]): Promise<void> {
     this.state.batch++;
     const batch = this.state.batch;
-    for (const c of commands) {
+    for (const given of commands) {
+      // DP-155: a non-root SSH user runs the command as root — what is logged and reported is the command with sudo.
+      const c = this.sudoUser !== null ? { ...given, command: executeRemoteCommandForSudo(given.command, this.sudoUser) } : given;
       // Check for cancellation before executing commands. Cleanup commands must also run after a cancel.
       if (!c.skipCancellationCheck && (await this.cancelled())) throw runtimeException("Deployment cancelled by user", CANCELLED);
 
@@ -1404,7 +1427,7 @@ class Job {
     // (previewFileStoragePullRequestId() is 0 for them: a preview mounts the application's own files).
     if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
-    if ((app.server_user ?? "root") !== "root") throw deploymentException(`Deploying to a server with a non-root user (${app.server_user}) is not available yet.`);
+    // DP-155: a non-root SSH user deploys with sudo (sudoUser).
   }
 
   /**
@@ -1415,7 +1438,7 @@ class Job {
   private async writeMissingContentFiles(files: ContentFile[] = this.ctx.contentFiles ?? []): Promise<void> {
     // if ($this->preserveRepository) return; — "Preserve Repository" is refused before anything runs.
     if (files.length === 0) return;
-    const ensured = await ensureContentFilesOnServer(this.deps.executor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
+    const ensured = await ensureContentFilesOnServer(this.instantExecutor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
     for (const entry of ensured.log) await this.log(entry.message, entry.type);
     for (let i = 0; i < ensured.replacedEmptyDirectories; i++) await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
   }
@@ -1598,9 +1621,14 @@ class Job {
     this.state.home = (await this.instant(["echo $HOME"])) ?? "";
     const home = this.state.home;
     await this.instant([`mkdir -p ${home}/.docker/buildx`]);
-    // dockerConfigPath(): the config of the SSH user.
-    const configPath = `${home}/.docker/config.json`;
-    this.state.dockerConfigPath = (await this.instant([`test -f ${configPath} && echo 'OK' || echo 'NOK'`])) === "OK" ? configPath : null;
+    // dockerConfigPath(): the config of the SSH user, then — for a non-root user (DP-155) — root's.
+    this.state.dockerConfigPath = null;
+    for (const configPath of [`${home}/.docker/config.json`, ...(this.sudoUser !== null ? ["/root/.docker/config.json"] : [])]) {
+      if ((await this.instant([`test -f ${configPath} && echo 'OK' || echo 'NOK'`])) === "OK") {
+        this.state.dockerConfigPath = configPath;
+        break;
+      }
+    }
     // Build secrets put user variables such as HOME or DOCKER_CONFIG into the helper environment. DOCKER_CONFIG
     // comes after them, so the Docker CLI keeps its plugins. Without build secrets the helper environment stays empty.
     const secretEnvFlags = await this.helperSecretEnvFlags();
@@ -2617,7 +2645,8 @@ class Job {
     await this.exec({ command: `docker images -q ${image} 2>/dev/null`, hidden: true, save: "local_image_found" });
     if ((this.state.saved.local_image_found ?? "") === "" && truthy(this.app.docker_registry_image_name)) {
       await this.log(`Image (${image}) not found on the server. Pulling it from the Docker registry.`);
-      await this.exec({ command: `docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
+      // serverDockerConfigPrefix(): a non-root SSH user pulls with its own registry logins (DP-155).
+      await this.exec({ command: `${serverDockerConfigPrefix({ user: this.app.server_user ?? "root" })}docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
       await this.exec({ command: `docker images -q ${image} 2>/dev/null`, hidden: true, save: "local_image_found" });
     }
   }

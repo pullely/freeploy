@@ -687,8 +687,9 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
     },
     // DP-136: the folder a Docker Compose file is read in, as the emitter's counted random strings named it.
     // DP-138: a deploy key's read that fails at ls-remote names it only in its SSH setup on the server.
+    // DP-155: a non-root SSH user's commands start with sudo.
     newUuid: () =>
-      (run ? goldenRun(run.id).processes : []).map((p) => /^rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
+      (run ? goldenRun(run.id).processes : []).map((p) => /^(?:sudo )?rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^(?:sudo )?trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
   };
 }

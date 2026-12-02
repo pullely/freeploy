@@ -497,6 +497,11 @@ function fn_case(array $case): mixed
             return App\Models\ApplicationSetting::parseGpuOptions(...$args);
         case 'generate_readme_file':
             return generate_readme_file(...$args);
+        // DP-155: the sudo rules of a non-root SSH user ($args[1]).
+        case 'parseCommandsByLineForSudo':
+            return parseCommandsByLineForSudo(collect($args[0]), (new Server)->forceFill(['user' => $args[1]]));
+        case 'parseLineForSudo':
+            return parseLineForSudo($args[0], (new Server)->forceFill(['user' => $args[1]]));
         default:
             throw new RuntimeException("Unknown function {$case['fn']}");
     }

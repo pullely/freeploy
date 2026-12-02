@@ -20558,6 +20558,546 @@
         }
       ],
       "responses": []
+    },
+    {
+      "id": "nonroot.first",
+      "about": "a non-root SSH user: a Docker image's first deployment; root's Docker config, as the SSH user has none",
+      "server": {
+        "user": "deploy"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        }
+      ]
+    },
+    {
+      "id": "nonroot.rolling",
+      "about": "a non-root SSH user: a rolling update over a running container",
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.post",
+      "about": "a non-root SSH user: a post-deployment command in the container",
+      "application": {
+        "post_deployment_command": "php artisan optimize"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"new1\",\"Names\":\"app0000000000000000000001-20261120T101112\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        },
+        {
+          "match": "php artisan optimize",
+          "output": "Caching done.\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.post.fails",
+      "about": "a non-root SSH user: a post-deployment command that fails",
+      "view": true,
+      "application": {
+        "post_deployment_command": "sh -c 'exit 3'"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"new1\",\"Names\":\"app0000000000000000000001-20261120T101112\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        },
+        {
+          "match": "exit 3",
+          "output": "half\n",
+          "errorOutput": "boom\n",
+          "exitCode": 3
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.up-fails",
+      "about": "a non-root SSH user: `docker compose up` fails: the failure names the command with sudo",
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        },
+        {
+          "match": "up --build -d",
+          "output": " Container starting\n",
+          "errorOutput": "Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated\n",
+          "exitCode": 1
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.pull-fails.registry",
+      "about": "a non-root SSH user: the registry refuses the pull: the hint names the SSH user",
+      "view": true,
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "pull'",
+          "output": "",
+          "errorOutput": "Error response from daemon: Head \"https://ghcr.io/v2/acme/app/manifests/1\": unauthorized\n",
+          "exitCode": 1
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.dockerfile",
+      "about": "a non-root SSH user: a Dockerfile build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.dockerfile.build-fails",
+      "about": "a non-root SSH user: a Dockerfile build that fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "output": "#5 [2/4] RUN npm ci\n",
+          "errorOutput": "ERROR: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.dockerfile.registry",
+      "about": "a non-root SSH user: a Dockerfile build pushed to the registry",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.simple",
+      "about": "a non-root SSH user: a pasted Dockerfile",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.nixpacks",
+      "about": "a non-root SSH user: a Nixpacks build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY .nixpacks/nixpkgs-ffeebf0.nix .nixpacks/nixpkgs-ffeebf0.nix\nRUN nix-env -if .nixpacks/nixpkgs-ffeebf0.nix && nix-collect-garbage -d\n\nARG CI NIXPACKS_METADATA NODE_ENV NPM_CONFIG_PRODUCTION\nENV CI=$CI NIXPACKS_METADATA=$NIXPACKS_METADATA NODE_ENV=$NODE_ENV NPM_CONFIG_PRODUCTION=$NPM_CONFIG_PRODUCTION\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-/root/npm,target=/root/.npm npm ci\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-node_modules/cache,target=/app/node_modules/.cache npm run build\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.static",
+      "about": "a non-root SSH user: a static site",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.deploykey",
+      "about": "a non-root SSH user: a private repository with a deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_repository": "git@github.com:acme/private-app.git"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----",
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.ghapp",
+      "about": "a non-root SSH user: a private repository through a GitHub App",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_repository": "acme/private-app"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-app$",
+          "body": {
+            "id": 987654,
+            "full_name": "acme/private-app"
+          }
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.dockercompose",
+      "about": "a non-root SSH user: a Docker Compose application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.preview",
+      "about": "a non-root SSH user: a Docker image application's preview",
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "server": {
+        "user": "deploy"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        }
+      ]
+    },
+    {
+      "id": "nonroot.files",
+      "about": "a non-root SSH user: a content file written before the container starts",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
+    },
+    {
+      "id": "nonroot.files.empty-directory",
+      "about": "a non-root SSH user: Docker's empty directory replaced by a content file",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:empty-directory\n"
+            },
+            {
+              "output": "1:empty-directory\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      }
     }
   ],
   "functions": [
@@ -22002,6 +22542,651 @@
       "args": [
         "My App: #1 \"quoted\" & 'single' <b> $x `y`",
         "2026-11-20 10:11:12"
+      ]
+    },
+    {
+      "id": "sudo.lines.01",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "docker ps -a"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.01",
+      "fn": "parseLineForSudo",
+      "args": [
+        "docker ps -a",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.02",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "  docker ps"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.02",
+      "fn": "parseLineForSudo",
+      "args": [
+        "  docker ps",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.03",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "# a comment"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.03",
+      "fn": "parseLineForSudo",
+      "args": [
+        "# a comment",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.04",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "! test -f /x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.04",
+      "fn": "parseLineForSudo",
+      "args": [
+        "! test -f /x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.05",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "!  ! test -f /x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.05",
+      "fn": "parseLineForSudo",
+      "args": [
+        "!  ! test -f /x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.06",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "if ! test -f /x; then echo no; fi"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.06",
+      "fn": "parseLineForSudo",
+      "args": [
+        "if ! test -f /x; then echo no; fi",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.07",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "if test -d /x; then"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.07",
+      "fn": "parseLineForSudo",
+      "args": [
+        "if test -d /x; then",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.08",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "ifconfig eth0"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.08",
+      "fn": "parseLineForSudo",
+      "args": [
+        "ifconfig eth0",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.09",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "cd /data/coolify"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.09",
+      "fn": "parseLineForSudo",
+      "args": [
+        "cd /data/coolify",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.10",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "command -v docker"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.10",
+      "fn": "parseLineForSudo",
+      "args": [
+        "command -v docker",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.11",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "echo $HOME"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.11",
+      "fn": "parseLineForSudo",
+      "args": [
+        "echo $HOME",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.12",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "export A=1"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.12",
+      "fn": "parseLineForSudo",
+      "args": [
+        "export A=1",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.13",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "true"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.13",
+      "fn": "parseLineForSudo",
+      "args": [
+        "true",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.14",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "done"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.14",
+      "fn": "parseLineForSudo",
+      "args": [
+        "done",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.15",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "docker version >/dev/null 2>&1 && echo 'ok' || echo 'no'"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.15",
+      "fn": "parseLineForSudo",
+      "args": [
+        "docker version >/dev/null 2>&1 && echo 'ok' || echo 'no'",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.16",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /data/coolify/applications/x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.16",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /data/coolify/applications/x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.17",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /data/coolify/applications/x && chmod 700 /data/coolify/applications/x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.17",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /data/coolify/applications/x && chmod 700 /data/coolify/applications/x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.18",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /data/coolify/a; touch /data/coolify/a/b"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.18",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /data/coolify/a; touch /data/coolify/a/b",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.19",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /etc/coolify"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.19",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /etc/coolify",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.20",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /tmp/coolify-x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.20",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /tmp/coolify-x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.21",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p /data/coolify/a /data/coolify/b"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.21",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p /data/coolify/a /data/coolify/b",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.22",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "mkdir -p '/data/coolify/quoted'"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.22",
+      "fn": "parseLineForSudo",
+      "args": [
+        "mkdir -p '/data/coolify/quoted'",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.23",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "echo 'YQ==' | base64 -d | tee /data/coolify/x > /dev/null"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.23",
+      "fn": "parseLineForSudo",
+      "args": [
+        "echo 'YQ==' | base64 -d | tee /data/coolify/x > /dev/null",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.24",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "cat /x | grep 'a | b' | wc -l"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.24",
+      "fn": "parseLineForSudo",
+      "args": [
+        "cat /x | grep 'a | b' | wc -l",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.25",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "docker inspect --format '{{.State.Status}} | {{.Name}}' x | head -1"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.25",
+      "fn": "parseLineForSudo",
+      "args": [
+        "docker inspect --format '{{.State.Status}} | {{.Name}}' x | head -1",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.26",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "printf \"%s | %s\" a b | sudo tee /x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.26",
+      "fn": "parseLineForSudo",
+      "args": [
+        "printf \"%s | %s\" a b | sudo tee /x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.27",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "curl -fsSL https://get.docker.com | sh"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.27",
+      "fn": "parseLineForSudo",
+      "args": [
+        "curl -fsSL https://get.docker.com | sh",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.28",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "curl -fsSL https://x | bash -s -- --flag"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.28",
+      "fn": "parseLineForSudo",
+      "args": [
+        "curl -fsSL https://x | bash -s -- --flag",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.29",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "sh -c 'echo it'\\''s'"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.29",
+      "fn": "parseLineForSudo",
+      "args": [
+        "sh -c 'echo it'\\''s'",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.30",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "sudo sh -c 'docker ps'"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.30",
+      "fn": "parseLineForSudo",
+      "args": [
+        "sudo sh -c 'docker ps'",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.31",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "sudo bash -c 'a && b'"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.31",
+      "fn": "parseLineForSudo",
+      "args": [
+        "sudo bash -c 'a && b'",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.32",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "x=$(docker ps -q) && docker rm $x"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.32",
+      "fn": "parseLineForSudo",
+      "args": [
+        "x=$(docker ps -q) && docker rm $x",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.33",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "docker ps | grep a || echo none"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.33",
+      "fn": "parseLineForSudo",
+      "args": [
+        "docker ps | grep a || echo none",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.34",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "test -f /x && echo `date`"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.34",
+      "fn": "parseLineForSudo",
+      "args": [
+        "test -f /x && echo `date`",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.35",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "a \\| b | c"
+        ],
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.line.35",
+      "fn": "parseLineForSudo",
+      "args": [
+        "a \\| b | c",
+        "deploy"
+      ]
+    },
+    {
+      "id": "sudo.lines.list",
+      "fn": "parseCommandsByLineForSudo",
+      "args": [
+        [
+          "docker ps -a",
+          "  docker ps",
+          "# a comment",
+          "! test -f /x",
+          "!  ! test -f /x",
+          "if ! test -f /x; then echo no; fi"
+        ],
+        "ubuntu"
       ]
     }
   ]

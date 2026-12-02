@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-155
+  title: "Deployments to a server reached as a non-root SSH user"
+spec:
+  goal: >-
+    The engine no longer refuses a server whose SSH user is not root. As Coolify does for Server::isNonRoot(), each
+    instant_remote_process() list of the deployment (and of its content files) goes through
+    parseCommandsByLineForSudo(), each execute_remote_command() through parseLineForSudo() (`sudo docker exec` for a
+    `docker exec`), the helper container mounts root's Docker config when the SSH user has none, a pull of the
+    application's image uses the SSH user's registry logins (serverDockerConfigPrefix()), and the container status
+    check after a deployment reads the containers as root. The sudo rules are ported once (helpers/sudo.ts).
+  affects:
+    - apps/deploy-core-worker/src/helpers/sudo.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/databases/content-files.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-functions.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the nonroot.* runs (goldens emitted with Coolify's PHP for a server user `deploy`, also one step at a time): Docker image deployments, every build pack, a deploy key, a GitHub App, a Docker Compose application, a preview and content files — the same processes with sudo, the same log and failure messages"
+    - "tests/deploy-core-worker/src/deployments-functions.test.ts compares parseCommandsByLineForSudo() and parseLineForSudo() with Coolify's on the sudo.lines.* and sudo.line.* function cases"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, on a validated server reached as a user with passwordless sudo who is in the docker group: a Docker image application and a Dockerfile application deploy and run, the deployment log shows `sudo` in front of the commands, and /data/coolify/applications/<uuid> belongs to that user"
+  gates: []

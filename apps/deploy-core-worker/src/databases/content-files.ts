@@ -22,6 +22,7 @@ import { StoragePathError, normalizeUnixPath, resolveHostPath, resolvedFsPath, v
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import { base64Encode, escapeshellarg, phpTrim } from "../deployments/php.js";
 import { sanitize_utf8_text } from "../helpers/remote-process.js";
+import { parseCommandsByLineForSudo } from "../helpers/sudo.js";
 
 /** A RuntimeException of instant_remote_process(): the failed batch's error text and exit code. */
 export class RemoteCommandError extends Error {
@@ -38,7 +39,9 @@ export class RemoteCommandError extends Error {
  * its exit code), unless `throwError` is false: then null.
  */
 export async function instantRemote(executor: DeploymentExecutor, commands: string[], throwError = true): Promise<string | null> {
-  const result = await executor.run({ script: commands.join("\n") });
+  // DP-155: Server::isNonRoot(): parseCommandsByLineForSudo().
+  const script = (executor.nonRootUser !== undefined ? parseCommandsByLineForSudo(commands, executor.nonRootUser) : commands).join("\n");
+  const result = await executor.run({ script });
   if (result.exitCode !== 0) {
     if (!throwError) return null;
     // excludeCertainErrors()

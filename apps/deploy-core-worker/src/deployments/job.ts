@@ -18,6 +18,8 @@ import { DEFAULT_ENGINE_CONFIG, initialState, runStep, type DeploymentContext, t
 import { buildLogEntry } from "./logs.js";
 import { bufferedDeploymentStore, type LogBufferOptions } from "./log-buffer.js";
 import { sessionExecutor } from "./session-executor.js";
+import { isNonRootUser } from "../helpers/sudo.js";
+import { escapeshellarg } from "./php.js";
 import { loadDeploymentContext, loadServerConnection, sqlDeploymentStore } from "./sql.js";
 import type { NotificationInput } from "../notifications/payloads.js";
 import { sendPullRequestComment } from "../sources/pr-comments.js";
@@ -135,7 +137,9 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
         // GetContainersStatus, for the deployed application (containers-status.ts).
         if (e.type === "job" && e.job === "GetContainersStatus") {
           // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
-          const result = await executor.run({ script: applicationContainersScript(ctx.application.uuid) });
+          // DP-155: a non-root SSH user reads the containers as root (one `sh -c` script, as the sudo parser leaves it).
+          const script = applicationContainersScript(ctx.application.uuid);
+          const result = await executor.run({ script: isNonRootUser(ctx.application.server_user) ? `sudo sh -c ${escapeshellarg(script)}` : script });
           // DP-143: a preview deployment sets its preview's status.
           const pr = Number(ctx.deployment.pull_request_id) || 0;
           if (pr !== 0) {
