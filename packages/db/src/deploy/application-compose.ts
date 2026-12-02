@@ -249,12 +249,14 @@ export interface DeployApplicationComposeFileRow extends SqlRow {
   variable_fs_path: string | null;
   /** scheduledBackups()->exists(): a directory with a backup schedule is kept. */
   has_backups: boolean;
+  /** DP-203: a file of the repository (a preserved repository's deployment sets it). */
+  is_based_on_git: boolean;
 }
 
 /** $application->fileStorages(), oldest first. */
 export async function listApplicationComposeFiles(tx: SqlExecutor, applicationId: string | number): Promise<DeployApplicationComposeFileRow[]> {
   const r = await tx.execute<DeployApplicationComposeFileRow>(
-    `SELECT f.id, f.fs_path, f.mount_path, f.content, f.is_directory, f.is_host_file, f.is_preview_suffix_enabled, f.variable_fs_path,
+    `SELECT f.id, f.fs_path, f.mount_path, f.content, f.is_directory, f.is_host_file, f.is_preview_suffix_enabled, f.variable_fs_path, f.is_based_on_git,
             EXISTS (SELECT 1 FROM deploy.scheduled_volume_backups b WHERE b.backupable_type = $3 AND b.backupable_id = f.id) AS has_backups
        FROM deploy.local_file_volumes f WHERE f.resource_type = $1 AND f.resource_id = $2 ORDER BY f.id`,
     [APPLICATION_MORPH_CLASS, applicationId, FILE_VOLUME_MORPH_CLASS],
@@ -269,14 +271,17 @@ export interface ApplicationComposeFileValues {
   /** The ciphertext of the content, or null. */
   content: string | null;
   isDirectory: boolean;
+  /** DP-203: kept as stored when left out. */
+  isBasedOnGit?: boolean;
 }
 
 /** LocalFileVolume::updateOrCreate(): the mount's new values. */
 export async function updateApplicationComposeFile(tx: SqlExecutor, applicationId: string | number, id: string | number, values: ApplicationComposeFileValues): Promise<boolean> {
   const r = await tx.execute(
-    `UPDATE deploy.local_file_volumes SET fs_path = $4, variable_fs_path = $5, mount_path = $6, content = $7, is_directory = $8, updated_at = ${NOW}
+    `UPDATE deploy.local_file_volumes SET fs_path = $4, variable_fs_path = $5, mount_path = $6, content = $7, is_directory = $8,
+            is_based_on_git = COALESCE($9::boolean, is_based_on_git), updated_at = ${NOW}
       WHERE resource_type = $1 AND resource_id = $2 AND id = $3 RETURNING id`,
-    [APPLICATION_MORPH_CLASS, applicationId, id, values.fsPath, values.variableFsPath, values.mountPath, values.content, values.isDirectory],
+    [APPLICATION_MORPH_CLASS, applicationId, id, values.fsPath, values.variableFsPath, values.mountPath, values.content, values.isDirectory, values.isBasedOnGit ?? null],
   );
   return r.rows.length > 0;
 }

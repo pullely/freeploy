@@ -74,10 +74,21 @@
 // getCurrentApplicationContainerStatus(), and no network step before a Docker Compose application's `up`. A build server
 // for a Swarm server is refused (SWARM_BUILD_SERVER_UNAVAILABLE).
 //
+// DP-203: "Preserve Repository During Deployment" — write_deployment_configurations() copies the checkout into the
+// application's folder on the server and writes its file storages there, write_missing_content_files() writes nothing,
+// and a Docker Compose application's storages follow the checkout before its services start from that folder.
+//
+// DP-204: "Raw Compose Deployment" — the Compose file deployed as written (oldRawParser(), raw-compose.ts), started on the
+// server from the application's folder.
+//
+// DP-205: the custom Docker Compose build and start commands (compose-commands.ts), validated when the job starts.
+//
+// DP-206: a Docker Compose application's build secrets (add_build_secrets_to_compose(), the helper's values unset before
+// a Compose command that pulls or starts services).
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
-// additional servers (and their "not supported in swarm mode" line), Railpack, raw Compose, custom
-// Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
-// "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
+// additional servers (and their "not supported in swarm mode" line), Railpack, private Git sources of GitLab and Gitea, the image scan gate,
+// the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), the retry
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
@@ -147,10 +158,12 @@ import {
   wrapBuildCommand,
   type BuildInput,
 } from "./build.js";
+import { oldRawParser, RawComposeError } from "./raw-compose.js";
+import { injectDockerComposeBuildArgs, injectDockerComposeFlags, shellSafeCommandError, withProjectDirectory } from "./compose-commands.js";
 import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetupCommand } from "./git-ssh.js";
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
-import { ensureContentFilesOnServer, type ContentFile } from "../databases/content-files.js";
-import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
+import { deleteStorageOnServer, ensureContentFilesOnServer, saveStorageOnServer, type ContentFile } from "../databases/content-files.js";
+import { isOutsideResourceDirectory, resolvedFsPath } from "../applications/storage-paths.js";
 import { executeRemoteCommandForSudo, isNonRootUser, parseCommandsByLineForSudo } from "../helpers/sudo.js";
 import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
@@ -173,7 +186,7 @@ import {
   type ApplicationComposeStore,
 } from "../applications/compose-parser.js";
 import { validateDockerComposeForInjection } from "../services/compose-validation.js";
-import { PhpArray } from "../compose/php.js";
+import { PhpArray, deepClone, type PhpValue } from "../compose/php.js";
 import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
 import { ComposeError as ComposeParserError } from "../services/compose-helpers.js";
 import { EnvFormatError } from "../environment-variables/env-format.js";
@@ -561,6 +574,8 @@ export interface EngineState {
   skipBuild: boolean;
   /** $this->useBuildtimeEnvironmentLauncher */
   useLauncher: boolean;
+  /** DP-206, $this->helperBuildSecretEnvironmentKeys: the names (never the values) of the build secrets the helper holds. */
+  helperSecretKeys?: string[];
   /** $this->nixpacks_plan (the plan the build is given) and $this->nixpacks_type */
   nixpacksPlan: string | null;
   nixpacksType: string | null;
@@ -578,7 +593,7 @@ export interface EngineState {
    * (write_deployment_configurations()): the env files of the repository it kept, and the build fingerprint. The file
    * itself is not kept, as it holds values of variables, but made again from the stored docker_compose.
    */
-  compose?: { envFiles: string[]; fingerprint: string; /** DP-149: the pull request's own Compose file (repository content, no values). */ pullRequestCompose?: string | null } | null;
+  compose?: { envFiles: string[]; fingerprint: string; /** DP-149: the pull request's own Compose file (repository content, no values). */ pullRequestCompose?: string | null; /** DP-204: the file deployed as written. */ raw?: boolean; /** DP-206: the build secrets' names and their hash (no value). */ secrets?: { keys: string[]; hash: string } } | null;
   /** DP-143: the preview's domains, as generate_preview_fqdn() left them in the job's constructor. */
   preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null; dockerComposeDomains?: string | null } | null;
   /** DP-143: rolling_update() of a preview turned consistent container names on for the rest of the job. */
@@ -838,7 +853,7 @@ export function buildUnavailableReason(
   if (!BUILD_PACKS.includes(application.build_pack)) return `Deploying the ${application.build_pack} build pack is not available yet.`;
   if (application.build_pack === "dockerimage") return null;
   // DP-156: a build server ("Use a Build Server", or a server for deployments only) builds it: selectBuildServer().
-  if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
+  // DP-203: "Preserve Repository During Deployment" is deployed (write_deployment_configurations()).
   // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
   if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
   // DP-72: a deploy key and a GitHub App are deployed; DP-176: a GitLab or Gitea App too.
@@ -856,9 +871,9 @@ function composeUnavailableReason(
   build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "server_role"> & ComposeBuildColumns,
 ): string | null {
   // DP-156: Compose does not use build servers (supportsBuildServer()): the setting and a deployments-only server do not count.
-  if (build.is_preserve_repository_enabled) return 'Deploying with "Preserve Repository During Deployment" is not available yet.';
-  if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
-  if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
+  // DP-203: "Preserve Repository" is deployed (its services start from the application's folder on the server).
+  // DP-204: "Raw Compose Deployment" is deployed (the file as written, oldRawParser()).
+  // DP-205: custom Docker Compose build and start commands are deployed (validateShellSafeCommand() when the job starts).
   // DP-138: a deploy key (which wins over the source) and a GitHub App are read on the server as the other build packs
   // clone, and so are HTTPS credentials (DP-175) and a GitLab or Gitea App (DP-176).
   if (build.private_key_id !== null) return null;
@@ -1229,6 +1244,14 @@ class Job {
   /** deploymentWorkdir(): a preview's folder has the `-pr-<id>` suffix. */
   private get configurationDir(): string {
     return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}${this.pr !== 0 ? `-pr-${this.pr}` : ""}`;
+  }
+  /** DP-203, $this->preserveRepository: the checkout is kept in the application's folder on the server. */
+  private get preserveRepository(): boolean {
+    return Boolean(this.build.is_preserve_repository_enabled);
+  }
+  /** Application::workdir(): the application's own folder on the server, a preview's too. */
+  private get applicationWorkdir(): string {
+    return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
   }
   /** composeProjectName(): a preview is a Docker Compose project of its own. */
   private get composeProject(): string {
@@ -1690,11 +1713,71 @@ class Job {
    * instant_remote_process). Its log lines never carry file content.
    */
   private async writeMissingContentFiles(files: ContentFile[] = this.ctx.contentFiles ?? []): Promise<void> {
-    // if ($this->preserveRepository) return; — "Preserve Repository" is refused before anything runs.
-    if (files.length === 0) return;
+    // DP-203: a preserved repository's deployment writes its file storages in write_deployment_configurations().
+    if (this.preserveRepository || files.length === 0) return;
     const ensured = await ensureContentFilesOnServer(this.instantExecutor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
     for (const entry of ensured.log) await this.log(entry.message, entry.type);
     for (let i = 0; i < ensured.replacedEmptyDirectories; i++) await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+  }
+
+  /** DP-203: LocalFileVolume::saveStorageOnServer($this->mainServer); an empty directory it replaced is FileStorageChanged. */
+  private async saveFileStorage(file: ContentFile): Promise<void> {
+    if ((await saveStorageOnServer(this.instantExecutor, file, this.applicationWorkdir)).replacedEmptyDirectory) {
+      await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+    }
+  }
+
+  /**
+   * DP-203, copyRepositoryFilesToPreviewMounts(): a Compose preview mounts its own `-pr-<id>` copies of the file storages
+   * in the application's folder; with the repository preserved, each copy is the preview's checkout of that file. A
+   * symbolic link, or a path that leaves the checkout, is not copied.
+   */
+  private async copyRepositoryFilesToPreviewMounts(files: ContentFile[]): Promise<void> {
+    if (this.pr === 0) return;
+    const workdir = this.applicationWorkdir;
+    for (const file of files) {
+      const applicationPath = resolvedFsPath(file.fs_path, workdir);
+      if (file.is_host_file || !file.previewPullRequestId || !applicationPath.startsWith(`${workdir}/`)) continue;
+      const source = `${this.configurationDir}${applicationPath.slice(workdir.length)}`;
+      const destination = `${applicationPath}-pr-${file.previewPullRequestId}`;
+      await this.exec({ command: `sh -c ${escapeshellarg(PREVIEW_REPOSITORY_FILE_COPY_SCRIPT)} sh ${escapeshellarg(this.configurationDir)} ${escapeshellarg(source)} ${escapeshellarg(destination)}`, hidden: true });
+    }
+  }
+
+  /**
+   * DP-203, syncPreservedStorageTypesWithRepository(): a file storage that is a directory in the checkout becomes a
+   * directory storage, and a directory storage that is a file there a file of the repository. A preview changes only its
+   * own copy on the server and never saves the row; a preview storage without its own path is skipped.
+   */
+  private async syncPreservedStorageTypesWithRepository(): Promise<void> {
+    if (!this.preserveRepository) return;
+    const isPreview = this.pr !== 0;
+    const workdir = this.applicationWorkdir;
+    for (const storage of await this.composeContentFiles()) {
+      if (isPreview && !storage.previewPullRequestId) continue;
+      const save = `file_stat_${storage.id}`;
+      const realPathInGit = storage.fs_path.split(workdir).join(this.workdir);
+      delete this.state.saved[save];
+      await this.exec({ command: executeInDocker(this.uuid, `stat -c '%F' ${escapeshellarg(realPathInGit)}`), hidden: true, ignoreErrors: true, save });
+      if (this.state.saved[save] === undefined) continue;
+      const fileStat = phpTrim(this.state.saved[save]);
+      delete this.state.saved[save];
+      let changed: ContentFile;
+      if (fileStat === "directory" && !storage.is_directory) changed = { ...storage, is_directory: true, content: null };
+      else if (fileStat === "regular file" && storage.is_directory) changed = { ...storage, is_directory: false, is_based_on_git: true };
+      else continue;
+      if (!isPreview) {
+        await this.composeRows((store) => {
+          const row = store.fileVolumes().find((r) => r.id === storage.id);
+          if (!row) return;
+          row.is_directory = changed.is_directory;
+          row.content = changed.content;
+          row.is_based_on_git = changed.is_based_on_git;
+        });
+      }
+      await deleteStorageOnServer(this.instantExecutor, changed, workdir);
+      await this.saveFileStorage(changed);
+    }
   }
 
   /**
@@ -1702,8 +1785,8 @@ class Job {
    * the rows as the parses left them, a preview's at its `-pr-<id>` path (parser version 3 and the storage's suffix on).
    * The chown, chmod and Git columns, which the parse never sets, are the rows' as the step read them.
    */
-  private async composeContentFiles(): Promise<ContentFile[]> {
-    const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+  private async composeContentFiles(): Promise<Array<ContentFile & { id: number }>> {
+    const workdir = this.applicationWorkdir;
     const previewId = Math.trunc(Number(this.app.compose_parsing_version ?? 0)) >= 3 ? this.pr : 0;
     const read = this.ctx.contentFiles ?? [];
     const { rows, raw } = await this.composeRows((store) => ({ rows: store.fileVolumes().map((row) => ({ ...row })), raw: store.application.docker_compose_raw }));
@@ -1712,12 +1795,14 @@ class Job {
       .map((row) => {
         const known = read.find((file) => file.fs_path === row.fs_path && file.mount_path === row.mount_path);
         return {
+          id: row.id,
           fs_path: row.fs_path,
           mount_path: row.mount_path,
           content: row.content,
           is_directory: row.is_directory,
           is_host_file: row.is_host_file,
-          is_based_on_git: known?.is_based_on_git ?? false,
+          // DP-203: syncPreservedStorageTypesWithRepository() sets it on the row.
+          is_based_on_git: row.is_based_on_git ?? known?.is_based_on_git ?? false,
           chown: known?.chown ?? null,
           chmod: known?.chmod ?? null,
           previewPullRequestId: previewId !== 0 && row.is_preview_suffix_enabled ? previewId : 0,
@@ -1874,6 +1959,12 @@ class Job {
     if (this.pack === "dockercompose") {
       // deploy_docker_compose_buildpack(): the Compose file's location is part of shell commands.
       if (truthy(this.build.docker_compose_location)) await this.guard(() => validatePathField(this.build.docker_compose_location!, "docker_compose_location"));
+      // DP-205: validateShellSafeCommand() of the custom start and build commands.
+      for (const field of ["docker_compose_custom_start_command", "docker_compose_custom_build_command"] as const) {
+        const command = this.build[field];
+        const error = truthy(command) ? shellSafeCommandError(command, field) : null;
+        if (error !== null) throw runtimeException(error);
+      }
       if (this.pr === 0) await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
       else await this.log(`Starting pull request (#${this.pr}) deployment of ${this.repository.name}:${app.git_branch} to ${app.server_name ?? ""}.`);
     } else if (this.pr !== 0) {
@@ -1924,15 +2015,26 @@ class Job {
 
   /** generate_docker_env_flags_for_secrets(): the build-time variables in the helper's environment, for --secret. */
   private async helperSecretEnvFlags(): Promise<string> {
+    // DP-206: the names of the values the helper holds, unset before a Compose command that pulls or starts services.
+    this.state.helperSecretKeys = [];
     if (!this.app.use_build_secrets || this.pack === "dockerimage") return "";
+    // DP-206: a Docker Compose application's build arguments read the Compose columns as they are now.
+    if (this.pack === "dockercompose") await this.composeRows(() => undefined);
     return this.guard(() => {
       // Invalid names stay out of the helper container: a build fails on them before it starts.
       // DP-177: a Railpack build keeps the Docker client's own variables out of the helper.
-      const variables = [...generateEnvVariables(this.buildInput)].filter(([key]) => isValidEnvironmentVariableKey(key) && !(this.pack === "railpack" && isReservedDockerClientEnvKey(key)));
-      return this.withRawBuildSecretValues(variables)
-        .map(([key, value]) => `-e ${escapeshellarg(`${validatedBuildtimeKey(key, "the build secret environment")}=${value}`)}`)
-        .join(" ");
+      const given = this.pack === "dockercompose" ? this.buildVariables() : [...generateEnvVariables(this.buildInput)];
+      const variables = given.filter(([key]) => isValidEnvironmentVariableKey(key) && !(this.pack === "railpack" && isReservedDockerClientEnvKey(key)));
+      const flags = this.withRawBuildSecretValues(variables).map(([key, value]) => [validatedBuildtimeKey(key, "the build secret environment"), value] as const);
+      this.state.helperSecretKeys = flags.map(([key]) => key);
+      return flags.map(([key, value]) => `-e ${escapeshellarg(`${key}=${String(value)}`)}`).join(" ");
     });
+  }
+
+  /** DP-206, withoutHelperBuildSecretEnvironment(): Compose prefers the process environment over --env-file. */
+  private withoutHelperSecrets(command: string): string {
+    const keys = this.state.helperSecretKeys ?? [];
+    return keys.length === 0 ? command : `unset ${keys.join(" ")}; ${command}`;
   }
 
   /** prepare_builder_image(), with the pre-deployment command. */
@@ -2203,8 +2305,10 @@ class Job {
       return;
     }
     if (this.pr !== 0) {
-      const reason = this.ctx.preview?.public_enabled
-        ? "public PR deployments are on, and a pull request from a fork could add host mounts to it"
+      const reason = this.rawCompose
+        ? "raw Compose deployments are on"
+        : this.ctx.preview?.public_enabled
+        ?"public PR deployments are on, and a pull request from a fork could add host mounts to it"
         : "Freeploy does not know that the branch of the pull request is in this repository. A pull request from a fork could add host mounts to it";
       await this.log(`This preview uses the Docker Compose file of the ${this.app.git_branch ?? ""} branch, because ${reason}.`);
     }
@@ -2313,7 +2417,6 @@ class Job {
   /** deploy_docker_compose_buildpack(), from generate_build_env_variables() to the started services. */
   private async composeDeploy(): Promise<void> {
     const app = this.app;
-    if (app.use_build_secrets) throw deploymentException("Build secrets for a Docker Compose application are not available yet: turn off \"Use Docker Build Secrets\".");
     // generate_build_env_variables() reads the Compose columns as they are before this deployment reads the file again.
     await this.composeRows(() => undefined);
     // DP-149: a preview reads its preview variables as they are now (the constructor's pull request parse adds some).
@@ -2321,6 +2424,145 @@ class Job {
     await this.generateBuildEnvVariables();
     await this.loadComposeFileForDeployment();
     // imageScan()->forgetStaleComposeImageOverrides(): not ported (Freeploy scans no Compose service images yet).
+    const { yaml, composeFile, buildEnvironment, input, fingerprint } = this.rawCompose ? await this.rawComposeFile() : await this.parsedComposeFile();
+    await this.syncPreservedStorageTypesWithRepository();
+    this.state.composeGenerated = true;
+    await this.exec(
+      { command: `docker exec ${this.uuid} rm -f ${this.workdir}${this.composeLocation}`, hidden: true },
+      { command: `docker exec -i ${this.uuid} tee ${this.workdir}${this.composeLocation} > /dev/null`, input: yaml, hidden: true },
+    );
+
+    if (composeFile !== null && (await this.canReuseComposeImages(composeFile, fingerprint))) {
+      this.state.skipBuild = true;
+    } else {
+      // A restart keeps the cache on to reuse the images, so set it again for the build.
+      this.state.forceRebuild = this.state.forceRebuild || Boolean(this.build.disable_build_cache);
+      await this.buildComposeImages(composeFile, buildEnvironment, input, yaml);
+    }
+    // DP-149: from here on a preview's log also hides the values of the variables its parses created.
+    if (this.pr !== 0) this.secrets = logRedactionSecretsFor(this.composeAllVariables, this.ctx.application.redact_all_env_values_in_logs !== false);
+    // save_runtime_environment_variables(): after the build, with every runtime variable.
+    await this.saveComposeRuntimeEnvironmentVariables(input);
+    await this.pullComposeImages(yaml);
+    // imageScan()->applyComposeStartPins() and checkComposeGate(): not ported.
+
+    // startDeployPhase()
+    await this.deps.store.markDeployStarted(this.id);
+    await this.checkForCancellation();
+    await this.stopRunningContainer(true);
+    await this.log("Starting new application.");
+    const networkId = this.pr !== 0 ? `${app.uuid}-${this.pr}` : app.uuid;
+    // DP-182: on a Swarm server Coolify leaves the network step out (its `// TODO`) and starts the services as they are.
+    if (!this.swarm) {
+      await this.exec(
+        { command: `docker network inspect '${networkId}' >/dev/null 2>&1 || docker network create --attachable '${networkId}' >/dev/null || true`, hidden: true, ignoreErrors: true },
+        { command: `docker network connect ${networkId} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true },
+      );
+    }
+    await this.startComposeServices(yaml);
+    await this.log("New container started.");
+  }
+
+  /** DP-204, is_raw_compose_deployment_enabled: the Compose file is deployed as written. */
+  private get rawCompose(): boolean {
+    return Boolean(this.build.is_raw_compose_deployment_enabled);
+  }
+
+  /** DP-206: $this->dockerSecretsSupported && ! empty($this->build_secrets). */
+  private get hasComposeBuildSecrets(): boolean {
+    return this.state.secretsSupported && this.buildSecrets !== "" && this.buildSecrets !== "0";
+  }
+
+  /**
+   * DP-206, add_build_secrets_to_compose(): each built service's build gets every build-time variable as a secret and
+   * the secrets' hash as a build argument (Docker ignores secret values for the build cache); the file's top-level
+   * secrets take them from the environment.
+   */
+  private async addBuildSecretsToCompose(composeFile: PhpArray): Promise<{ compose: PhpArray; secrets: { keys: string[]; hash: string } | null }> {
+    const variables = await this.guard(() => this.buildVariables());
+    if (variables.length === 0) return { compose: composeFile, secrets: null };
+    const keys = await this.guard(() => variables.map(([key]) => validatedBuildtimeKey(key, "the Compose build secret environment")));
+    const hash = await secretsHash(this.hashKey, await this.guard(() => this.withRawBuildSecretValues(variables)));
+    const compose = this.withComposeBuildSecrets(composeFile, keys, hash);
+    await this.log("Added build secrets configuration to docker-compose file (using environment variables).");
+    return { compose, secrets: { keys, hash } };
+  }
+
+  /** DP-206: the Compose file of add_build_secrets_to_compose(), for the secrets' names and hash. */
+  private withComposeBuildSecrets(composeFile: PhpArray, keys: string[], hash: string): PhpArray {
+    const out = deepClone(composeFile) as PhpArray;
+    const services = out.get("services");
+    for (const [, service] of services instanceof PhpArray ? services.entries() : []) {
+      const given = service instanceof PhpArray ? service.get("build") : undefined;
+      if (!(service instanceof PhpArray) || given === undefined || given === null) continue;
+      const build = typeof given === "string" ? PhpArray.from<PhpValue>([["context", given]]) : given;
+      if (!(build instanceof PhpArray)) continue;
+      const current = build.get("secrets");
+      const secrets = current instanceof PhpArray ? current : new PhpArray();
+      for (const key of keys) if (!secrets.values().some((secret) => secret === key)) secrets.push(key);
+      build.set("secrets", secrets);
+      const args = build.get("args");
+      if (args instanceof PhpArray && args.size > 0 && args.isList()) args.push(`COOLIFY_BUILD_SECRETS_HASH=${hash}`);
+      else {
+        const map = args instanceof PhpArray ? args : new PhpArray();
+        map.set("COOLIFY_BUILD_SECRETS_HASH", hash);
+        build.set("args", map);
+      }
+      service.set("build", build);
+    }
+    const existing = out.get("secrets");
+    const topLevel = existing instanceof PhpArray ? existing : new PhpArray();
+    for (const key of keys) topLevel.set(key, PhpArray.from<PhpValue>([["environment", key]]));
+    out.set("secrets", topLevel);
+    return out;
+  }
+
+  /** DP-205, $this->docker_compose_custom_start_command: with the project directory (the application's folder when preserved). */
+  private get customStartCommand(): string | null {
+    const command = this.build.docker_compose_custom_start_command;
+    return truthy(command) ? withProjectDirectory(command, this.preserveRepository ? this.configurationDir : this.workdir) : null;
+  }
+
+  /** DP-205, $this->docker_compose_custom_build_command: with the project directory of the checkout. */
+  private get customBuildCommand(): string | null {
+    const command = this.build.docker_compose_custom_build_command;
+    return truthy(command) ? withProjectDirectory(command, this.workdir) : null;
+  }
+
+  /**
+   * DP-204: Application::oldRawParser() of the stored file — Coolify's labels added; on the server (`serverCommands`), the
+   * directory of each bind mount made, with instant_remote_process($commands, $server, false), also when there is none.
+   */
+  private async oldRawParser(serverCommands: boolean): Promise<string> {
+    const raw = await this.composeRows((store) => store.application.docker_compose_raw);
+    let parsed: { yaml: string; commands: string[] };
+    try {
+      parsed = oldRawParser(raw, this.applicationWorkdir, this.app.uuid);
+    } catch (e) {
+      if (e instanceof RawComposeError) throw new PhpException({ phpClass: e.phpClass, message: e.message, code: 0 });
+      if (e instanceof ComposeParserError) throw new PhpException({ phpClass: "Exception", message: e.message, code: 0 });
+      throw e;
+    }
+    if (serverCommands) await this.instant(parsed.commands, false);
+    return parsed.yaml;
+  }
+
+  /** DP-204: deploy_docker_compose_buildpack()'s raw branch — the file as written; no parse, env files or fingerprint. */
+  private async rawComposeFile(): Promise<{ yaml: string; composeFile: PhpArray | null; buildEnvironment: string[] | null; input: ComposeVariablesInput; fingerprint: string }> {
+    const yaml = await this.oldRawParser(true);
+    // DP-206: Freeploy does not add the secrets to a file it deploys as written.
+    if (this.hasComposeBuildSecrets) await this.log("Build secrets are configured. Ensure your docker-compose file includes build.secrets configuration for services that need them.");
+    const variables = await this.composeVariables();
+    const serviceNames = this.pr === 0 ? [] : await this.composeRows((store) => previewComposeServiceNameVariables({ ...store.application, docker_compose_raw: yaml }, store.settings, this.pr));
+    const input = this.pr === 0 ? this.composeVariablesInput(this.composeColumns, variables) : await this.previewComposeVariablesInput(variables, serviceNames);
+    this.state.compose = { envFiles: [], fingerprint: "", raw: true };
+    // The SERVICE_NAME_* variables come from the raw file (the application's docker_compose_raw, as the parser left it).
+    return { yaml, composeFile: null, buildEnvironment: null, input: { ...input, docker_compose_raw: yaml, docker_compose: yaml }, fingerprint: "" };
+  }
+
+  /** parseComposeFileForDeployment(), withRepositoryEnvFiles() and the build fingerprint: the Compose file Freeploy writes. */
+  private async parsedComposeFile(): Promise<{ yaml: string; composeFile: PhpArray | null; buildEnvironment: string[] | null; input: ComposeVariablesInput; fingerprint: string }> {
+    const app = this.app;
     // parseComposeFileForDeployment()
     const parsed = await this.composeRows((store) => {
       if (this.pr !== 0) {
@@ -2364,47 +2606,16 @@ class Job {
     }
     const withEnvFiles = withRepositoryEnvFiles(parsed.compose, composeDirectory, existing);
     for (const warning of withEnvFiles.warnings) await this.log(warning, "stderr");
+    // DP-206: add_build_secrets_to_compose(), with BuildKit's secrets.
+    let secrets: { keys: string[]; hash: string } | null = null;
+    if (this.hasComposeBuildSecrets) ({ compose: withEnvFiles.compose, secrets } = await this.addBuildSecretsToCompose(withEnvFiles.compose));
 
     const buildEnvironment = await this.guard(() => composeBuildtimeEnvironmentVariables(input));
     const fingerprint = await composeBuildFingerprint(this.buildFingerprintSettings(), buildEnvironment, this.state.coolifyVariables);
     const composeFile = withBuildFingerprint(withEnvFiles.compose, fingerprint);
     const yaml = dumpYaml(composeFile, 10, 4);
-    this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}) };
-    this.state.composeGenerated = true;
-    await this.exec(
-      { command: `docker exec ${this.uuid} rm -f ${this.workdir}${this.composeLocation}`, hidden: true },
-      { command: `docker exec -i ${this.uuid} tee ${this.workdir}${this.composeLocation} > /dev/null`, input: yaml, hidden: true },
-    );
-
-    if (await this.canReuseComposeImages(composeFile, fingerprint)) {
-      this.state.skipBuild = true;
-    } else {
-      // A restart keeps the cache on to reuse the images, so set it again for the build.
-      this.state.forceRebuild = this.state.forceRebuild || Boolean(this.build.disable_build_cache);
-      await this.buildComposeImages(composeFile, buildEnvironment, input);
-    }
-    // DP-149: from here on a preview's log also hides the values of the variables its parses created.
-    if (this.pr !== 0) this.secrets = logRedactionSecretsFor(this.composeAllVariables, this.ctx.application.redact_all_env_values_in_logs !== false);
-    // save_runtime_environment_variables(): after the build, with every runtime variable.
-    await this.saveComposeRuntimeEnvironmentVariables(input);
-    await this.pullComposeImages(yaml);
-    // imageScan()->applyComposeStartPins() and checkComposeGate(): not ported.
-
-    // startDeployPhase()
-    await this.deps.store.markDeployStarted(this.id);
-    await this.checkForCancellation();
-    await this.stopRunningContainer(true);
-    await this.log("Starting new application.");
-    const networkId = this.pr !== 0 ? `${app.uuid}-${this.pr}` : app.uuid;
-    // DP-182: on a Swarm server Coolify leaves the network step out (its `// TODO`) and starts the services as they are.
-    if (!this.swarm) {
-      await this.exec(
-        { command: `docker network inspect '${networkId}' >/dev/null 2>&1 || docker network create --attachable '${networkId}' >/dev/null || true`, hidden: true, ignoreErrors: true },
-        { command: `docker network connect ${networkId} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true },
-      );
-    }
-    await this.startComposeServices(yaml);
-    await this.log("New container started.");
+    this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}), ...(secrets ? { secrets } : {}) };
+    return { yaml, composeFile, buildEnvironment, input, fingerprint };
   }
 
   /** The build columns the fingerprint covers: a change of any of them builds the images again. */
@@ -2437,7 +2648,7 @@ class Job {
   /** can_reuse_docker_compose_images() */
   private async canReuseComposeImages(composeFile: PhpArray, fingerprint: string): Promise<boolean> {
     const commit = this.state.commit;
-    if (this.state.forceRebuild || this.pr !== 0 || fingerprint === "" || phpTrim(commit) === "" || commit === "HEAD") return false;
+    if (this.state.forceRebuild || this.pr !== 0 || this.customBuildCommand !== null || fingerprint === "" || phpTrim(commit) === "" || commit === "HEAD") return false;
     const images = reusableComposeImages(composeFile, this.app.uuid, commit);
     if (images === null) return false;
     const format = escapeshellarg('{{ index .Config.Labels "coolify.build-fingerprint" }}');
@@ -2452,19 +2663,39 @@ class Job {
   }
 
   /** build_docker_compose_images() */
-  private async buildComposeImages(composeFile: PhpArray, buildEnvironment: string[], input: ComposeVariablesInput): Promise<void> {
-    const outside = composeBuildContextOutsideMessage(composeFile, this.build.base_directory, this.composeLocation);
+  private async buildComposeImages(composeFile: PhpArray | null, given: string[] | null, input: ComposeVariablesInput, yaml: string): Promise<void> {
+    // DP-204: a raw Compose file is a string to Coolify's job here: no services to check or Dockerfiles to change, and
+    // the build-time variables made now; only the interpolation parses it.
+    const services = composeFile ?? PhpArray.from<PhpValue>([["services", new PhpArray()]]);
+    // A custom build command with its own project directory resolves the contexts from there.
+    const outside = (this.build.docker_compose_custom_build_command ?? "").includes("--project-directory") ? null : composeBuildContextOutsideMessage(services, this.build.base_directory, this.composeLocation);
     if (outside !== null) throw deploymentException(outside);
-    await this.modifyDockerfilesForCompose(composeFile, input);
+    await this.modifyDockerfilesForCompose(services, input);
     await this.log("Pulling & building required images.");
-    const interpolation = await this.guard(() => composeBuildInterpolationLines(composeFile, buildEnvironment, () => composeRuntimeEnvironmentVariables(input)));
+    const buildEnvironment = given ?? (await this.guard(() => composeBuildtimeEnvironmentVariables(input)));
+    const interpolated = composeFile ?? this.parsedYaml(yaml);
+    const interpolation = await this.guard(() => composeBuildInterpolationLines(interpolated, buildEnvironment, () => composeRuntimeEnvironmentVariables(input)));
     await this.saveComposeBuildtimeEnvironmentVariables([...buildEnvironment, ...interpolation]);
+    const custom = this.customBuildCommand;
+    if (custom !== null) {
+      // DP-205: the application's build command, with -f and --env-file unless it has them, run in the checkout.
+      let build = injectDockerComposeFlags(custom, `${this.workdir}${this.composeLocation}`, BUILD_TIME_ENV_PATH);
+      if (this.state.buildkit) build = `DOCKER_BUILDKIT=1 ${build}`;
+      if (!this.app.use_build_secrets && this.buildArgs.length > 0) {
+        const original = build;
+        build = injectDockerComposeBuildArgs(build, this.buildArgs.join(" "));
+        if (build !== original) await this.log("Adding build arguments to custom Docker Compose build command.");
+      }
+      if (this.state.forceRebuild && !/(?:^|\s)--no-cache(?=[\s=]|$)/.test(build)) build = injectDockerComposeBuildArgs(build, "--no-cache");
+      await this.exec({ command: executeInDocker(this.uuid, `cd ${this.basedir} && ${build}`), hidden: true });
+      return;
+    }
     let command = `${this.state.coolifyVariables ?? ""} docker compose`;
     if (this.state.buildkit) command = `DOCKER_BUILDKIT=1 ${command}`;
     // The build-time .env file from /artifacts, outside the Docker context, so it never ends up in an image.
     command += ` --env-file ${BUILD_TIME_ENV_PATH}`;
     command += ` --project-name ${this.composeProject} --project-directory ${this.workdir} -f ${this.workdir}${this.composeLocation} build --pull${this.state.forceRebuild ? " --no-cache" : ""}`;
-    if (this.buildArgs.length > 0) {
+    if (!this.app.use_build_secrets && this.buildArgs.length > 0) {
       command += ` ${this.buildArgs.join(" ")}`;
       await this.log("Adding build arguments to Docker Compose build command.");
     }
@@ -2563,6 +2794,11 @@ class Job {
       } else {
         await this.log(`Service ${String(serviceName)}: All required ARG declarations already exist.`);
       }
+      // DP-206: the secret mounts on the RUN lines of the service's Dockerfile.
+      if (this.hasComposeBuildSecrets) {
+        await this.modifyDockerfileForSecrets(resolvedPath);
+        await this.log(`Modified Dockerfile for service ${String(serviceName)} to use build secrets.`);
+      }
     }
   }
 
@@ -2587,8 +2823,23 @@ class Job {
     await this.exec({ command: `rm -f ${this.configurationDir}/.env`, hidden: true }, { command: `echo '${encoded}' | base64 -d | tee ${this.configurationDir}/.env > /dev/null`, skipCommandLog: true });
   }
 
+  /** parseDockerComposeYaml() of a written file; one that does not parse is an empty one. */
+  private parsedYaml(yaml: string): PhpArray {
+    try {
+      const parsed = parseDockerComposeYaml(yaml);
+      return parsed instanceof PhpArray ? parsed : new PhpArray();
+    } catch {
+      return new PhpArray();
+    }
+  }
+
   /** pull_docker_compose_images(): the registry images, before the running services stop. */
   private async pullComposeImages(yaml: string): Promise<void> {
+    // DP-205: a Docker Compose application never builds on a build server (supportsBuildServer()).
+    if (this.customBuildCommand !== null) {
+      await this.log("Skipping the image pull before stopping the current deployment, because the custom build command can build images outside of Docker Compose.");
+      return;
+    }
     let compose: unknown = null;
     try {
       compose = parseDockerComposeYaml(yaml);
@@ -2600,7 +2851,7 @@ class Job {
     await this.log("Pulling image-based services before stopping the current deployment.");
     const quoted = services.map((service) => escapeshellarg(service)).join(" ");
     const workdir = this.workdir;
-    await this.exec({ command: executeInDocker(this.uuid, `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`), hidden: true });
+    await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(`${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`)), hidden: true });
   }
 
   /** start_docker_compose_services(): the containers that would keep a deleted volume removed, then `up -d`. */
@@ -2623,9 +2874,43 @@ class Job {
       await this.exec({ command: `docker stop ${escapeshellarg(containerName)}`, hidden: true, ignoreErrors: true });
       await this.removeContainerWithTimeout(containerName);
     }
+    const dir = this.configurationDir;
+    const customStart = this.customStartCommand;
+    if (customStart !== null) {
+      // DP-205: the application's start command, with -f and --env-file unless it has them. A raw Compose file and the
+      // checkout start in the helper; a preserved repository on the server from the application's folder.
+      const onServer = this.preserveRepository && !this.rawCompose;
+      const path = this.rawCompose || this.preserveRepository ? dir : this.workdir;
+      const start = injectDockerComposeFlags(customStart, `${path}${this.composeLocation}`, `${path}/.env`);
+      await this.writeDeploymentConfigurations(yaml);
+      if (onServer) {
+        // A non-root SSH user cannot cd into the application's folder: as one `sh -c` script, sudo runs the cd and the command.
+        const inFolder = `cd ${dir} && ${start}`;
+        await this.exec({ command: this.sudoUser !== null ? `sh -c ${escapeshellarg(inFolder)}` : inFolder, hidden: false, type: "stdout", commandHidden: true });
+      } else {
+        await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(`cd ${this.rawCompose ? this.workdir : this.basedir} && ${start}`)), hidden: false, type: "stdout", commandHidden: true });
+      }
+      return;
+    }
+    if (this.rawCompose) {
+      // DP-204: the file written to the application's folder, then `up` there on the server (the job's location is
+      // /docker-compose.yaml from here on, also for a preview, whose file has its pull request in its name).
+      await this.writeDeploymentConfigurations(yaml);
+      const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${dir}/.env --project-directory ${dir} -f ${dir}/docker-compose.yaml up -d`;
+      await this.exec({ command, hidden: false, type: "stdout", commandHidden: true });
+      return;
+    }
+    if (this.preserveRepository) {
+      // DP-203: the services start on the server from the application's folder, after the checkout is copied there.
+      const dir = this.configurationDir;
+      const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${dir}/.env --project-name ${this.composeProject} --project-directory ${dir} -f ${dir}${this.composeLocation} up -d`;
+      await this.writeDeploymentConfigurations(this.pr !== 0 ? yaml : undefined);
+      await this.exec({ command, hidden: false, type: "stdout", commandHidden: true });
+      return;
+    }
     const workdir = this.workdir;
     const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} up -d`;
-    await this.exec({ command: executeInDocker(this.uuid, command), hidden: false, type: "stdout", commandHidden: true });
+    await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(command)), hidden: false, type: "stdout", commandHidden: true });
     await this.writeDeploymentConfigurations(this.pr !== 0 ? yaml : undefined);
   }
 
@@ -2635,6 +2920,8 @@ class Job {
    */
   private async storedComposeYaml(): Promise<string> {
     const kept = this.state.compose;
+    // DP-204: the raw file with Coolify's labels, made again from the stored file (no command on the server).
+    if (kept?.raw) return this.oldRawParser(false);
     // DP-149: a preview's file is not stored: its pull request parse runs again (with the pull request's file, if it had one).
     if (this.pr !== 0) this.pullRequestCompose = kept?.pullRequestCompose ?? null;
     const stored = this.pr !== 0 ? dumpYaml(await this.composeRows((store) => this.previewParse(store).compose), 10, 2) : await this.composeRows((store) => store.application.docker_compose);
@@ -2646,7 +2933,8 @@ class Job {
     }
     const parsed = compose instanceof PhpArray ? compose : new PhpArray();
     const withEnvFiles = withRepositoryEnvFiles(parsed, composeDirectoryOf(this.composeLocation), kept?.envFiles ?? []).compose;
-    return dumpYaml(withBuildFingerprint(withEnvFiles, kept?.fingerprint ?? ""), 10, 4);
+    const withSecrets = kept?.secrets ? this.withComposeBuildSecrets(withEnvFiles, kept.secrets.keys, kept.secrets.hash) : withEnvFiles;
+    return dumpYaml(withBuildFingerprint(withSecrets, kept?.fingerprint ?? ""), 10, 4);
   }
 
   /** create_workdir() */
@@ -3917,8 +4205,23 @@ class Job {
 
   /** write_deployment_configurations(): the compose file and a README in the application's folder on the server. */
   private async writeDeploymentConfigurations(composeYaml?: string): Promise<void> {
-    if (!this.state.composeGenerated) return;
     const dir = this.configurationDir;
+    if (this.preserveRepository) {
+      // DP-203: the checkout copied from the helper into the application's folder, a Compose preview's repository files
+      // into its own mounts, and each file storage that is no host file, no file of the repository and no directory
+      // written (saveStorageOnServer()) — on the deployment server, whatever server the job is on.
+      const preserve = async (): Promise<void> => {
+        await this.exec({ command: `mkdir -p ${dir}` }, { command: `docker cp ${this.uuid}:${this.workdir}/. ${dir}` });
+        const files = this.pack === "dockercompose" ? await this.composeContentFiles() : (this.ctx.contentFiles ?? []);
+        await this.copyRepositoryFilesToPreviewMounts(files);
+        for (const file of files) {
+          if (!file.is_host_file && !file.is_based_on_git && !file.is_directory) await this.saveFileStorage(file);
+        }
+      };
+      if (this.useBuildServer) await this.onMainServer(preserve);
+      else await preserve();
+    }
+    if (!this.state.composeGenerated) return;
     const composeFile = `${dir}/${this.pr !== 0 ? `docker-compose-pr-${this.pr}` : "docker-compose"}.yaml`;
     // The deployment's updated_at: finished_at was written to it just before.
     const readme = generateReadmeFile(this.app.name, dateTimeString(this.deps.now()));
@@ -3937,7 +4240,22 @@ class Job {
   }
 }
 
-const UNFINISHED_PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z ]*PRIVATE KEY-----)[\s\S]*/;
+/** DP-203, ApplicationDeploymentJob::PREVIEW_REPOSITORY_FILE_COPY_SCRIPT: copies a file of the checkout to a preview's mount. */
+const PREVIEW_REPOSITORY_FILE_COPY_SCRIPT =
+  'base=$1; src=$2; dest=$3; ' +
+  '[ -e "$src" ] && [ ! -L "$src" ] || exit 0; ' +
+  'real=$(readlink -f "$src") && root=$(readlink -f "$base") || exit 0; ' +
+  'case "$real" in "$root"/*) ;; *) exit 0 ;; esac; ' +
+  'if [ -L "$dest" ]; then rm -f "$dest"; fi; ' +
+  'if [ -d "$src" ]; then ' +
+  'if [ -e "$dest" ] && [ ! -d "$dest" ]; then exit 0; fi; ' +
+  'mkdir -p "$dest" && cp -a "$src/." "$dest/"; ' +
+  'else ' +
+  'if [ -d "$dest" ]; then rmdir "$dest" 2>/dev/null || exit 0; fi; ' +
+  'mkdir -p "${dest%/*}" && cp -f "$src" "$dest"; ' +
+  'fi';
+
+const UNFINISHED_PRIVATE_KEY =/-----BEGIN [A-Z ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z ]*PRIVATE KEY-----)[\s\S]*/;
 
 /** RunRemoteProcess::takeCompleteOutput(): the complete lines, without the start of an unfinished private key. */
 function takeLines(waiting: string, end: number): { taken: string; rest: string } {

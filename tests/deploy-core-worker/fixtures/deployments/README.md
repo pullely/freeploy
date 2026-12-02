@@ -247,6 +247,54 @@ preview's single replica, GPU devices, a log drain, custom Docker options, a con
 Railpack pushed to the registry, a restart, a preview, and a Docker Compose application started without the network step.
 `Str::random()` is counted for `swarm.dockercompose.*` as for `dockercompose.*`.
 
+## Preserve Repository (DP-203)
+
+`preserve-cases.py` writes the `preserve.*` runs (`python3 preserve-cases.py cases.json`, a partial emit with the prefix
+`preserve.`, then `merge.php`): existing runs with "Preserve Repository During Deployment" on. write_deployment_configurations()
+copies the checkout from the helper into the application's folder (`docker cp`, on the deployment server also for a build
+on a build server, as Coolify does) and writes the file storages that are no host file, no file of the repository and no
+directory; write_missing_content_files() writes nothing — a Dockerfile, Nixpacks, a static site, a pasted Dockerfile, a
+Docker image, a failing build (the copy in the job's finally), a preview, an SSH user that is not root and a build server.
+A Docker Compose application starts from its folder on the server (the file written before `up`), its storages follow the
+checkout (syncPreservedStorageTypesWithRepository(): `stat -c '%F'` in the helper, a directory storage that is a file of
+the repository and a file storage that is a directory, each deleted and written again on the server), and a Compose
+preview copies its pull request's files into its own `-pr-7` mounts (copyRepositoryFilesToPreviewMounts()) without saving
+the rows.
+
+## Raw Compose Deployment (DP-204)
+
+`rawcompose-cases.py` writes the `rawcompose.*` runs (`python3 rawcompose-cases.py cases.json`, a partial emit with the
+prefix `rawcompose.`, then `merge.php`): existing Docker Compose runs with "Raw Compose Deployment" on. The file is deployed
+as written: `Application::oldRawParser()` adds Coolify's labels to each service and runs the `mkdir -p` of each bind mount on
+the server (one process, empty when there is no bind mount), there is no deployment parse, no env file of the repository and
+no build fingerprint, the build is never skipped, and the services start on the server from the application's folder
+(`--project-directory`, no `--project-name`) — a built service and an image, images only, a running application, build-time
+variables, a failing build, bind mounts of every kind, a bind mount Coolify refuses, a preserved repository, a preview, an
+SSH user that is not root and a GitHub App.
+
+## Custom Compose commands (DP-205)
+
+`composecmd-cases.py` writes the `composecmd.*` runs (`python3 composecmd-cases.py cases.json`, a partial emit with the
+prefix `composecmd.`, then `merge.php`): existing Docker Compose runs with `docker_compose_custom_build_command` or
+`docker_compose_custom_start_command`. The build command gets `--project-directory`, `-f` and `--env-file` unless it has its
+own (injectDockerComposeFlags()), `DOCKER_BUILDKIT=1`, the build arguments and a forced rebuild's `--no-cache` after `build`
+(injectDockerComposeBuildArgs()), and runs in the checkout; the image pull before the stop is skipped. The start command
+runs in the helper, or on the server from the application's folder with the repository preserved (one `sh -c` script for
+an SSH user that is not root), or in the helper with the server's paths for a raw Compose file. Also: commands with their
+own flags, a failing build and start, commands Coolify refuses (validateShellSafeCommand()), both commands, and a preview.
+
+## Compose build secrets (DP-206)
+
+`composesecrets-cases.py` writes the `composesecrets.*` runs (`python3 composesecrets-cases.py cases.json`, a partial emit
+with the prefix `composesecrets.`, then `merge.php`): existing Docker Compose runs with "Use Docker Build Secrets" on. The
+helper holds the build-time values (`-e`), each built service's `build` gets them as `secrets` and their hash as a build
+argument, the file's top-level `secrets` read them from the environment (add_build_secrets_to_compose()), the Dockerfiles
+get secret mounts on their RUN lines, `docker compose build` gets no build arguments, and the commands in the helper that
+pull or start services first unset the values (withoutHelperBuildSecretEnvironment()) — a built service, build-time
+variables, a file with its own build secrets, args and top-level secrets, images only, Docker without build secrets, no
+variable of the user's, a raw Compose file (only a log line), custom build and start commands, a raw file's custom start
+and a preview.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -271,9 +319,8 @@ application on one standalone Docker server (reached as root, or as another user
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
-(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
-`preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
+(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, additional servers, a build server for a Swarm server,
+the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
 `pendingDeploymentConfigurationDiff()` (no snapshot, nothing changed, the build changed), and the

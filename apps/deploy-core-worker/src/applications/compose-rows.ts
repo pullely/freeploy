@@ -53,7 +53,7 @@ const numeric = (id: string | number): number => Number(id);
 
 const APPLICATION_COLUMNS = ["fqdn", "docker_compose_raw", "docker_compose", "docker_compose_domains", "domain_port_overrides", "noindex_domains"] as const;
 const VARIABLE_COLUMNS = ["value", "is_preview", "is_required", "is_shared", "preserve_compose_null"] as const;
-const FILE_COLUMNS = ["fs_path", "variable_fs_path", "mount_path", "content", "is_directory"] as const;
+const FILE_COLUMNS = ["fs_path", "variable_fs_path", "mount_path", "content", "is_directory", "is_based_on_git"] as const;
 
 /** The application's rows as the parser reads them; null when the application is gone. */
 export async function loadApplicationComposeRows(tx: SqlExecutor, applicationId: string | number, ciphers: ApplicationComposeCiphers): Promise<LoadedApplicationComposeRows | null> {
@@ -136,6 +136,7 @@ export async function loadApplicationComposeRows(tx: SqlExecutor, applicationId:
       is_preview_suffix_enabled: file.is_preview_suffix_enabled,
       variable_fs_path: file.variable_fs_path,
       has_scheduled_backups: file.has_backups,
+      is_based_on_git: file.is_based_on_git,
     };
     snapshot.fileVolumes.push(loaded);
     remember("file", loaded.id, loaded, FILE_COLUMNS);
@@ -212,6 +213,7 @@ export async function writeApplicationComposeRows(tx: SqlExecutor, orgId: string
       mountPath: file.mount_path,
       content: file.content === null ? null : await ciphers.content.encrypt(file.content),
       isDirectory: file.is_directory,
+      isBasedOnGit: file.is_based_on_git ?? false,
     });
     if (knownFiles.has(String(file.id))) {
       keptFiles.add(String(file.id));

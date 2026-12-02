@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-206
+  title: "Build secrets of a Docker Compose application (BuildKit --secret, add_build_secrets_to_compose)"
+spec:
+  goal: >-
+    The engine refused a Docker Compose application with "Use Docker Build Secrets". Coolify 91b7e3e's Compose parts of
+    the BuildKit build secrets are ported: the helper's environment of a Compose application's build-time variables
+    (generate_docker_env_flags_for_secrets()), add_build_secrets_to_compose() (build.secrets and the secrets' hash in
+    build.args of each built service, the file's top-level secrets from the environment), the secret mounts in each
+    service's Dockerfile, no build arguments on the Compose build when the setting is on, the helper's values unset
+    before a Compose command that pulls or starts services (withoutHelperBuildSecretEnvironment()), and the log line of
+    a raw Compose file. No secret value is kept in the Workflow state or a step's answer: only names and the hash.
+    Held to Coolify's PHP by the composesecrets.* golden runs.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - tests/deploy-core-worker/fixtures/deployments/composesecrets-cases.py
+    - tests/deploy-core-worker/fixtures/deployments/cases.json
+    - tests/deploy-core-worker/fixtures/deployments/goldens.json
+    - tests/deploy-core-worker/fixtures/deployments/README.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the 10 composesecrets.* runs byte for byte (a built service, build-time variables, a file with its own secrets, images only, Docker without secrets, no variables, a raw file, custom commands, a raw file's custom start, a preview)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Compose build that reads a secret with RUN --mount=type=secret,id=NAME gets its value, and the image history shows no build argument with it"
+  gates: []

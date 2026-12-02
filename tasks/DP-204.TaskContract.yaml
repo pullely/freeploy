@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-204
+  title: "Raw Compose Deployment of a Docker Compose application (is_raw_compose_deployment_enabled)"
+spec:
+  goal: >-
+    The engine refused a Docker Compose application with "Raw Compose Deployment". Coolify 91b7e3e's raw branch of
+    deploy_docker_compose_buildpack() is ported: Application::oldRawParser() (Coolify's labels on each service, the
+    directory of each bind mount made on the server with rawComposeBindMkdirCommand()), the file deployed as written —
+    no deployment parse, no env files of the repository, no build fingerprint and no image reuse — SERVICE_NAME_* read
+    from the raw file, and start_docker_compose_services()'s raw branch (the configurations written, then up -d on the
+    server from the application's folder). Held to Coolify's PHP by the rawcompose.* golden runs.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/raw-compose.ts
+    - tests/deploy-core-worker/fixtures/deployments/rawcompose-cases.py
+    - tests/deploy-core-worker/fixtures/deployments/cases.json
+    - tests/deploy-core-worker/fixtures/deployments/goldens.json
+    - tests/deploy-core-worker/fixtures/deployments/README.md
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the 11 rawcompose.* runs byte for byte (a build, images only, a running application, build-time variables, a failing build, bind mounts, a refused bind mount, a preserved repository, a preview, a non-root user, a GitHub App)"
+    - "the API queues a raw Compose deployment (deployments-api.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a raw Compose application starts with its own file in /data/coolify/applications/<uuid>/docker-compose.yaml"
+  gates: []

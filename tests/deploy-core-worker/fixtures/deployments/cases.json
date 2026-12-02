@@ -24795,6 +24795,2171 @@
         "name": "coolify-overlay",
         "network": "coolify-overlay"
       }
+    },
+    {
+      "id": "preserve.dockerfile",
+      "about": "Preserve Repository: a Dockerfile build: the checkout copied into the application's folder",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockerfile.storages",
+      "about": "Preserve Repository: file storages: the content file written by write_deployment_configurations(), the others not",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "output": "1:missing\n"
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      },
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        },
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        },
+        {
+          "fs_path": "/etc/hosts",
+          "mount_path": "/etc/hosts.host",
+          "is_host_file": true
+        },
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/from-git.conf",
+          "mount_path": "/app/from-git.conf",
+          "is_based_on_git": true,
+          "content": "git"
+        }
+      ]
+    },
+    {
+      "id": "preserve.dockerfile.build-fails",
+      "about": "Preserve Repository: a failing build: the checkout is copied in the job's finally",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "output": "#5 [2/4] RUN npm ci\n",
+          "errorOutput": "ERROR: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.nixpacks",
+      "about": "Preserve Repository: a Nixpacks build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY .nixpacks/nixpkgs-ffeebf0.nix .nixpacks/nixpkgs-ffeebf0.nix\nRUN nix-env -if .nixpacks/nixpkgs-ffeebf0.nix && nix-collect-garbage -d\n\nARG CI NIXPACKS_METADATA NODE_ENV NPM_CONFIG_PRODUCTION\nENV CI=$CI NIXPACKS_METADATA=$NIXPACKS_METADATA NODE_ENV=$NODE_ENV NPM_CONFIG_PRODUCTION=$NPM_CONFIG_PRODUCTION\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-/root/npm,target=/root/.npm npm ci\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-node_modules/cache,target=/app/node_modules/.cache npm run build\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.static",
+      "about": "Preserve Repository: a static site",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.simple",
+      "about": "Preserve Repository: a pasted Dockerfile: no repository, the helper's folder copied all the same",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockerimage",
+      "about": "Preserve Repository: a Docker image: no clone, the helper's empty folder copied",
+      "settings": {
+        "is_preserve_repository_enabled": true
+      },
+      "responses": []
+    },
+    {
+      "id": "preserve.not-functional",
+      "about": "Preserve Repository: a server that is not functional: the copy in the job's finally fails, a warning",
+      "serverSettings": {
+        "is_reachable": true,
+        "is_usable": false
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      },
+      "responses": []
+    },
+    {
+      "id": "preserve.preview",
+      "about": "Preserve Repository: a preview: its own folder, the application's content file",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "output": "1:missing\n"
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      },
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "preserve.nonroot",
+      "about": "Preserve Repository: an SSH user that is not root: the copy with sudo",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.buildserver",
+      "about": "Preserve Repository: a build on a build server: the copy runs on the deployment server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true,
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockercompose",
+      "about": "Preserve Repository: a Docker Compose application started from the application's folder on the server",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockercompose.images",
+      "about": "Preserve Repository: a Compose application of images only",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockercompose.build-fails",
+      "about": "Preserve Repository: a Compose build fails: the checkout copied in the job's finally",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        },
+        {
+          "match": "build --pull",
+          "errorOutput": "failed to solve: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockercompose.storages",
+      "about": "Preserve Repository: the storages of the parse follow the checkout: a directory and a file of the repository",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "stat -c '\\''%F'\\'' '\\''/artifacts/dep0000000000000000000001/config'",
+          "output": "directory\n"
+        },
+        {
+          "match": "stat -c '\\''%F'\\'' '\\''/artifacts/dep0000000000000000000001/site/index.html'",
+          "output": "regular file\n"
+        },
+        {
+          "match": "stat -c '\\''%F'\\'' '\\''/artifacts/dep0000000000000000000001/nginx/extra.conf'",
+          "output": "directory\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "output": "1:missing\n"
+        },
+        {
+          "match": "test -f '",
+          "output": "NOK\n"
+        },
+        {
+          "match": "test -d '",
+          "output": "NOK\n"
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - ./config:/etc/nginx/conf.d\n      - ./site/index.html:/usr/share/nginx/html/index.html\n      - type: bind\n        source: ./nginx/extra.conf\n        target: /etc/nginx/extra.conf\n        content: |\n          gzip on;\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.preview.dockercompose",
+      "about": "Preserve Repository: a Compose preview started from its own folder",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n",
+        "docker_compose_domains": "{\"web\":{\"domain\":\"https://web.example.com:3000\"}}"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.preview.dockercompose.storages",
+      "about": "Preserve Repository: a Compose preview: its own copies of the repository's files, a directory of the application that is a file in the pull request",
+      "fileStorages": [],
+      "responses": [
+        {
+          "match": "stat -c '\\''%F'\\'' '\\''/artifacts/dep0000000000000000000001/nginx/default.conf'",
+          "output": "regular file\n"
+        },
+        {
+          "match": "stat -c '\\''%F'\\'' '\\''/artifacts/dep0000000000000000000001/static'",
+          "output": "regular file\n"
+        },
+        {
+          "match": "test -f '",
+          "output": "NOK\n"
+        },
+        {
+          "match": "test -d '",
+          "output": "OK\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n",
+        "docker_compose_domains": "{\"web\": {\"domain\": \"https://web.example.com\"}}"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.dockercompose.content",
+      "about": "Preserve Repository: a `content:` file written by write_deployment_configurations(), not before `up`",
+      "fileStorages": [],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "preserve.nonroot.dockercompose",
+      "about": "Preserve Repository: a Compose application with an SSH user that is not root",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.first",
+      "about": "Raw Compose Deployment: a built service and an image, deployed as written",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.images",
+      "about": "Raw Compose Deployment: images only: the generated password is not in the file, its variable is in .env",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.running",
+      "about": "Raw Compose Deployment: a running application: the old containers go before `up`",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"whoami-app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"traefik/whoami:v1.10\"}\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.args",
+      "about": "Raw Compose Deployment: build-time variables: the Dockerfiles are not changed, the env files are the file's own",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.build-fails",
+      "about": "Raw Compose Deployment: a failing build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        },
+        {
+          "match": "build --pull",
+          "errorOutput": "failed to solve: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.binds",
+      "about": "Raw Compose Deployment: bind mounts: a directory made on the server for each, the labels kept",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    labels:\n      - coolify.managed=true\n      - traefik.enable=false\n    environment:\n      - SERVICE_FQDN_WEB_80\n      - GREETING=${GREETING:-hello}\n    volumes:\n      - ./site:/usr/share/nginx/html\n      - /srv/shared/conf:/etc/nginx/conf.d:ro\n      - ~/cache:/var/cache/nginx\n      - /var/run/docker.sock:/var/run/docker.sock\n      - type: bind\n        source: ./certs\n        target: /certs\n      - ${DATA_DIR:-/srv/data}:/data\n      - logs:/var/log/nginx\n  worker-1:\n    build: ./worker\n    depends_on:\n      - web\nvolumes:\n  logs:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.unsafe-bind",
+      "about": "Raw Compose Deployment: a bind mount whose source has shell characters",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    volumes:\n      - \"/srv/a b;c:/data\"\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.preserve",
+      "about": "Raw Compose Deployment: with the repository preserved",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true,
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.preview",
+      "about": "Raw Compose Deployment: a preview: the base branch's file, deployed as written",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n",
+        "docker_compose_domains": "{\"web\":{\"domain\":\"https://web.example.com:3000\"}}"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.nonroot",
+      "about": "Raw Compose Deployment: an SSH user that is not root",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      },
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "rawcompose.ghapp",
+      "about": "Raw Compose Deployment: a private repository through a GitHub App",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "acme/private-compose",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "githubApp": {
+        "name": "freeploy-test",
+        "organization": "acme",
+        "api_url": "https://api.github.com",
+        "html_url": "https://github.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 4242,
+        "installation_id": 777,
+        "is_public": false,
+        "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA27bzbeBtRNtHsyI1cnnu69igRHkYsu9R0YcvkBdiVt6IY3AT\nStirGL9kSTi2w76JcGlcjKuXSgiERx8dI3BR+gPp9aESnQbscnUyooVN2xQ9PfzQ\nK7+Cn1FyWi2NR5FHx5dj9ipMP00JphasQwNOvYiZAPzinyNtq65yjaD/Jv3z8GiH\n7MIvx+4WFFLMhbKIGATx15tZnrBiKY44Lu5ysX3M0t+6s1ozXLOX2LKQ4iF9XZ2g\nhravID+3uv9hJWeGw8jdGHcTSI+n2t1izCRkuTdU7QvvmqZOOeaNTV76dWWAqq8Y\nX9fnzmtwARkuKKIH7b4yVzNIYbdwtaXmVOLdbQIDAQABAoIBAFWeWQUXwCzlcG7P\nZVl7R43zaBzWvbe4x77pObEiU6l7ZVWujm4LubzWlFtuNNZZkRBTloOguD9ay0U1\nzDKLqf5N+SVFQ84aLRi7L+SiIsE9BVJ7CpoJsnqoD/IxLw1VAU43YfZC7Fx8hkaJ\nLk6c4tm7+benVB5kfW+59pzXQKat9V0I+ZbGja9s6+IcORXHNtAYAdE2OaKV1Bn7\npKd6IqEdPPseTEjqZ99ko7swPXIIqGmFQ/favIeTv4V7J/RBQlNTj1HsP/bctlLO\nhQFrgX+1LzO5kmsl9IPOzuLhykql1KGwziC8VX1LMgFUH0+zjhm1SFIKobu7PVX2\nHfwgW8cCgYEA/T8mWuF+LiVflpUn1ovCtDM8ZNOfPNZBXue3WDyFtIlEVJCyOUul\n1//AACgMHwh8UaKLNIu4yxgukW0arHlU/gdNWf/yfeRQWtPJd8YH3Vi23GRrTboo\nKz3PPfEQJjmwfofLwcFWYNxaxM6/FKJIgOCWsuROUFIGcQfV/ppGB+8CgYEA3hp5\nDnpi3GQGfPr6rEJbmcfvlyw7J8lJOucamyukzQ94qmaAki2iEzjHjjV/5ppY26gW\n7siRjoC+fr1LUqroT9f+pUnAH2rEI14MXeaD8rUp1B6gBPkIbqitbHat9LEbnfcm\nClhz+3qvvOYjOLJKp18Tx7qtZdJDnDuoiomi9GMCgYBvYJGm0JtlAizbFjhSJF96\nTzpVgbj70aMocTJyjROkxeYWZxjrF/kVWTaBGxvRnjLG2HzunDCmqbj5XomnpykZ\nG+8KEQX+Fia8+34UvjSBRd4Oad/DbIb0FZgKvvWCSkb0LxcO3M/3g5IsEl15XrIS\ndDPy83P54UlR9sdH1WPNYwKBgBztpcbU+ftqq82rgurc2cF14Sb3g9zywq8BWt3L\nGXP8B+Np5mUjvHB0fMlw/m+yutAhXJtNVGgTLLylOyJRUGDV6TzuFjABX/qbTVEN\nrTH3lrMiKgV7yjVfkvcFnjK4vrgccL/4NWMT37/i2cOQtViHcbQaBGu2r0eyHYmt\n06OxAoGBAMBrUl57xG9x1FY28OqIneLf4jYs+fjxy/EpF9aMB8Hj2UX5oTjumifr\nUPxUNv0L7YbsUc8WGAIGUhJFFyWxBjgbOvutOjfGX5BUg+T4qjLwD6+gcFG0/Nas\nntA5sjOttA5YgLKVcn0rs9YYbW9VVjE6qFZZy6nHIQMp5DUNG9Hx\n-----END RSA PRIVATE KEY-----\n"
+      },
+      "github": [
+        {
+          "match": "^POST https://api\\.github\\.com/app/installations/777/access_tokens$",
+          "status": 201,
+          "body": {
+            "token": "ghs_TestInstallationToken0123456789"
+          }
+        },
+        {
+          "match": "^GET https://api\\.github\\.com/repos/acme/private-compose$",
+          "body": {
+            "id": 987655,
+            "full_name": "acme/private-compose"
+          }
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "composecmd.build",
+      "about": "custom Compose commands: a custom build command: -f, --env-file and --project-directory added",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.build.args",
+      "about": "custom Compose commands: build arguments added after `build`",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.build.own-flags",
+      "about": "custom Compose commands: a build command with its own flags: none added, --no-cache kept once",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose --project-directory /artifacts/dep0000000000000000000001 -f /artifacts/dep0000000000000000000001/docker-compose.yaml --env-file /artifacts/build-time.env build --no-cache web"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.build.force",
+      "about": "custom Compose commands: a forced rebuild: --no-cache after `build`",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build web"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "deployment": {
+        "force_rebuild": true
+      }
+    },
+    {
+      "id": "composecmd.build.images",
+      "about": "custom Compose commands: images only: the pull before the stop is skipped",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.build.syntax",
+      "about": "custom Compose commands: the build command fails with a shell syntax error",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build"
+      },
+      "responses": [
+        {
+          "match": "&& DOCKER_BUILDKIT=1 docker compose",
+          "errorOutput": "bash: -c: line 1: unexpected EOF while looking for matching `''\n",
+          "exitCode": 2
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.build.unsafe",
+      "about": "custom Compose commands: a build command with shell characters is refused",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build; rm -rf /"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.start",
+      "about": "custom Compose commands: a custom start command in the helper",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.start.own-flags",
+      "about": "custom Compose commands: a start command with its own flags",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose --project-directory /srv/app -f /srv/app/compose.yaml --env-file=/srv/app/.env up -d web"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.start.syntax",
+      "about": "custom Compose commands: the start command fails with a shell syntax error",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "--env-file /artifacts/dep0000000000000000000001/.env --project-directory /artifacts/dep0000000000000000000001 up -d",
+          "errorOutput": "bash: -c: line 1: unexpected EOF while looking for matching `''\n",
+          "exitCode": 2
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.start.unsafe",
+      "about": "custom Compose commands: a start command with shell characters is refused",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d `id`"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.start.preserve",
+      "about": "custom Compose commands: with the repository preserved: started on the server from the application's folder",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "composecmd.start.preserve.nonroot",
+      "about": "custom Compose commands: preserved, with an SSH user that is not root: one `sh -c` script",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      },
+      "settings": {
+        "is_preserve_repository_enabled": true
+      }
+    },
+    {
+      "id": "composecmd.start.raw",
+      "about": "custom Compose commands: a raw Compose deployment's start command",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "composecmd.both",
+      "about": "custom Compose commands: both commands",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composecmd.preview",
+      "about": "custom Compose commands: both commands in a preview",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n",
+        "docker_compose_domains": "{\"web\":{\"domain\":\"https://web.example.com:3000\"}}",
+        "docker_compose_custom_build_command": "docker compose build",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n"
+        }
+      ]
+    },
+    {
+      "id": "composesecrets.first",
+      "about": "Compose build secrets: a built service: its build gets the secrets and their hash, the helper the values",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      }
+    },
+    {
+      "id": "composesecrets.args",
+      "about": "Compose build secrets: build-time variables: ARG lines and secret mounts in the Dockerfile, the helper's values unset before `up`",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      }
+    },
+    {
+      "id": "composesecrets.file",
+      "about": "Compose build secrets: a file with its own build secrets, args and top-level secrets: merged",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": ""
+        },
+        {
+          "match": "realpath '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nRUN echo done\n"
+        },
+        {
+          "match": "realpath '/artifacts/dep0000000000000000000001/web/Dockerfile'",
+          "output": "/artifacts/dep0000000000000000000001/web/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/web/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nRUN echo done\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      args:\n        - MODE=production\n      secrets:\n        - API_TOKEN\n    environment:\n      - API_TOKEN=${API_TOKEN}\n  web:\n    build: ./web\n  cache:\n    image: redis:7-alpine\nsecrets:\n  own:\n    file: ./own.txt\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token",
+          "is_runtime": true,
+          "is_buildtime": true
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ]
+    },
+    {
+      "id": "composesecrets.images",
+      "about": "Compose build secrets: images only: no service to give the secrets, the top-level secrets all the same",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true,
+        "is_env_sorting_enabled": true
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token",
+          "is_runtime": true,
+          "is_buildtime": true
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ]
+    },
+    {
+      "id": "composesecrets.unsupported",
+      "about": "Compose build secrets: Docker without build secrets: no build arguments either",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "not-supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      }
+    },
+    {
+      "id": "composesecrets.no-variables",
+      "about": "Compose build secrets: no build-time variable of the user's",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      },
+      "variables": []
+    },
+    {
+      "id": "composesecrets.raw",
+      "about": "Compose build secrets: a raw Compose file: the file is not changed, a log line says so",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true,
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "composesecrets.custom",
+      "about": "Compose build secrets: custom build and start commands: no build arguments, the start without the helper's values",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_build_command": "docker compose build",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      }
+    },
+    {
+      "id": "composesecrets.raw.custom-start",
+      "about": "Compose build secrets: a raw file's custom start without the helper's values",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "variables": [
+        {
+          "key": "API_TOKEN",
+          "value": "secret-token"
+        },
+        {
+          "key": "PUBLIC_NAME",
+          "value": "demo",
+          "is_runtime": true,
+          "is_buildtime": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  api:\n    build:\n      context: ./api\n      dockerfile: Dockerfile\n    env_file:\n      - ./api/.env.defaults\n      - ./missing.env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n      - SERVICE_URL_API_8080\n  worker:\n    build:\n      context: ./worker\n      dockerfile_inline: |\n        FROM alpine\n"
+        },
+        {
+          "match": "readlink -f",
+          "output": "api/.env.defaults\n"
+        },
+        {
+          "match": "realpath",
+          "output": "/artifacts/dep0000000000000000000001/api/Dockerfile"
+        },
+        {
+          "match": "cat '/artifacts/dep0000000000000000000001/api/Dockerfile'",
+          "output": "FROM node:22-alpine AS build\nARG API_TOKEN\nRUN npm ci\nFROM node:22-alpine\nCOPY --from=build /app /app\nCMD [\"node\", \"/app/server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true,
+        "is_raw_compose_deployment_enabled": true
+      }
+    },
+    {
+      "id": "composesecrets.preview",
+      "about": "Compose build secrets: a preview's build secrets",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n",
+        "docker_compose_domains": "{\"web\":{\"domain\":\"https://web.example.com:3000\"}}"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "grep -q 'secret'",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n      - DB_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - uploads:/app/uploads\n    depends_on:\n      - cache\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  uploads:\n  cache-data:\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      }
     }
   ],
   "functions": [

@@ -301,11 +301,15 @@ describe("Deploy and Restart", () => {
 
   it.each([
     // DP-136: a Docker Compose application from a public repository is queued (below), and DP-138 one with a deploy key or
-    // through a GitHub App; these are not ported.
-    ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
-    ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
-    // DP-156: a build server, and a server for deployments only (which builds on one), are queued (below).
-    ["a preserved repository", { build_pack: "nixpacks" }, { is_preserve_repository_enabled: true }, "Deploying with \"Preserve Repository During Deployment\" is not available yet."],
+    // through a GitHub App; one over SSH without a deploy key is not ported.
+    [
+      "a Docker Compose application over SSH without a deploy key",
+      { build_pack: "dockercompose" },
+      { source_id: null, source_type: null, private_key_id: null, git_repository: "ssh://deploy@git.example.com/acme/app.git" },
+      "Deploying a Docker Compose application from a Git repository over SSH without a deploy key is not available yet: add a deploy key, or use the repository's HTTPS URL.",
+    ],
+    // DP-156: a build server, and a server for deployments only (which builds on one), are queued (below); DP-203: a
+    // preserved repository too; DP-204 and DP-205: raw Compose and custom Compose commands.
   ])("%s is refused with its reason, and nothing is queued", async (_what, application, build, message) => {
     const t = setup({ ssh: true });
     t.store.application = { ...t.store.application, ...application };
@@ -323,6 +327,14 @@ describe("Deploy and Restart", () => {
     ["HTTPS credentials", { build_pack: "nixpacks" }, { source_id: null, source_type: null, has_git_https_credentials: true }],
     // DP-177: Railpack.
     ["a public repository with Railpack", { build_pack: "railpack" }, {}],
+    // DP-203: "Preserve Repository During Deployment".
+    ["a preserved repository", { build_pack: "nixpacks" }, { is_preserve_repository_enabled: true }],
+    ["a Docker Compose application with a preserved repository", { build_pack: "dockercompose" }, { is_preserve_repository_enabled: true, private_key_id: 4 }],
+    // DP-204: "Raw Compose Deployment".
+    ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true, private_key_id: 4 }],
+    // DP-205: custom Docker Compose build and start commands.
+    ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web", private_key_id: 4 }],
+    ["a custom Docker Compose build command", { build_pack: "dockercompose" }, { docker_compose_custom_build_command: "docker compose build web", private_key_id: 4 }],
     // DP-176: GitLab and Gitea Apps.
     ["a GitLab App", { build_pack: "static" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }],
     ["a Gitea App", { build_pack: "nixpacks" }, { source_id: 2, source_type: "App\\Models\\GiteaApp" }],

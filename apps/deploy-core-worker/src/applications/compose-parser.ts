@@ -183,6 +183,8 @@ export interface ApplicationFileVolumeRow {
   variable_fs_path: string | null;
   /** Coolify keeps a directory that has backup schedules; the caller says whether this one has. */
   has_scheduled_backups?: boolean;
+  /** DP-203: a file of the repository (syncPreservedStorageTypesWithRepository()); the parser never sets it. */
+  is_based_on_git?: boolean;
 }
 
 export interface ApplicationComposeSnapshot {
