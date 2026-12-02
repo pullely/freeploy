@@ -18,8 +18,9 @@
 // cron expression, isBackupSolutionAvailable). DP-140: where the SSH executor and the deployment Workflow are bound,
 // what Coolify queues on a server — StartDatabase (an instant deploy, start), RestartDatabase (restart, an update's
 // instant deploy), StopDatabase, StartDatabaseProxy / StopDatabaseProxy (an update of is_public) and DeleteResourceJob —
-// is queued in the Workflow after the request's transaction commits (deployments/resource-jobs.ts). Without them, and
-// for a backup that runs now and the files of a backup, 501 in Coolify's envelope (DP-70's convention).
+// is queued in the Workflow after the request's transaction commits (deployments/resource-jobs.ts); DP-145: so is a
+// schedule's `backup_now` (DatabaseBackupJob, databases/backup-job.ts). Without them, and for the files of a backup,
+// 501 in Coolify's envelope (DP-70's convention).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import {
   DATABASE_ENGINES,
@@ -63,6 +64,7 @@ import { deleteOptions } from "../applications/danger.js";
 import { newPublicId } from "../helpers/names.js";
 import { nestedServer, requestBoolean as inputBoolean } from "./applications.js";
 import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
+import { dispatchBackupJob } from "../databases/backup-job.js";
 import { inCoolifyOrder, type CoolifyTable } from "./columns.js";
 import { decryptColumn, hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { DESTINATION, rowValue, toModel, type ModelShape } from "./models.js";
@@ -883,7 +885,8 @@ async function createBackup(c: ApiV1Context, routeUuid: string): Promise<Coolify
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queued: string[] = [];
+  return afterBackupCommit(c, queued, await c.sql(c.env, c.orgId, async (tx) => {
     const errors: Errors = [];
     await validateRules(errors, all, backupRules(true, storageExists(tx)));
     if (errors.length) return validationFailed(errors);
@@ -916,8 +919,9 @@ async function createBackup(c: ApiV1Context, routeUuid: string): Promise<Coolify
     if (refused) return refused;
     if (!("enabled" in data)) data.enabled = true;
     data.save_s3 ??= false;
-    // DatabaseBackupJob: the dump runs on the server (Freeploy's convention: refused before anything is stored).
-    if (phpTruthy(all.backup_now)) return unavailable(DATABASES_API_MESSAGES.backupNowUnavailable);
+    // DatabaseBackupJob: the dump runs on the server — queued after the commit (DP-145) where the SSH executor and the
+    // Workflow are bound; else refused before anything is stored (Freeploy's convention).
+    if (phpTruthy(all.backup_now) && !canRunResourceJobs(c.env)) return unavailable(DATABASES_API_MESSAGES.backupNowUnavailable);
 
     const created = await insertDatabaseBackup(tx, { orgId: c.orgId, uuid: newPublicId(), frequency: String(data.frequency), databaseType: morphOf(f), databaseId: rowValue(f.row, "id") as string | number, databasesToBackup: (data.databases_to_backup as string | null | undefined) ?? null });
     await updateDatabaseBackup(tx, created.id, backupChanges(created, data));
@@ -925,8 +929,9 @@ async function createBackup(c: ApiV1Context, routeUuid: string): Promise<Coolify
       await setDatabaseBackupPrimaryStorage(tx, created.id, storages[0] ? (rowValue(storages[0], "id") as string | number) : null);
       await syncScheduleS3Storages(tx, "database", created.id, storages.map((s) => rowValue(s, "id") as string | number), c.orgId);
     }
+    if (phpTruthy(all.backup_now)) queued.push(created.uuid);
     return coolifyJson(obj({ uuid: created.uuid, message: "Backup configuration created successfully." }), 201);
-  });
+  }));
 }
 
 /** update_backup() */
@@ -934,7 +939,8 @@ async function updateBackup(c: ApiV1Context, routeUuid: string, routeBackup: str
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const queued: string[] = [];
+  return afterBackupCommit(c, queued, await c.sql(c.env, c.orgId, async (tx) => {
     const errors: Errors = [];
     await validateRules(errors, all, backupRules(false, storageExists(tx)));
     if (errors.length) return validationFailed(errors);
@@ -975,14 +981,21 @@ async function updateBackup(c: ApiV1Context, routeUuid: string, routeBackup: str
       const currentIds = pivots.map((p) => rowValue(p, "s3_storage_id") as string | number);
       if (currentIds.some((id) => String(id) === String(storageIds![0]))) storageIds = currentIds;
     }
-    if (phpTruthy(data.backup_now)) return unavailable(DATABASES_API_MESSAGES.backupNowUnavailable);
+    if (phpTruthy(data.backup_now) && !canRunResourceJobs(c.env)) return unavailable(DATABASES_API_MESSAGES.backupNowUnavailable);
 
     const found = (await findDatabaseBackup(tx, morphOf(f), rowValue(f.row, "id") as string | number, String(current.uuid)))!;
     await updateDatabaseBackup(tx, found.id, backupChanges(found, changes));
     if (storages !== null) await setDatabaseBackupPrimaryStorage(tx, found.id, storages[0] ? (rowValue(storages[0], "id") as string | number) : null);
     if (storageIds !== null) await syncScheduleS3Storages(tx, "database", found.id, storageIds, c.orgId);
+    if (phpTruthy(data.backup_now)) queued.push(found.uuid);
     return message("Database backup configuration updated", 200);
-  });
+  }));
+}
+
+/** DP-145: `backup_now` — dispatch(new DatabaseBackupJob($backupConfig)) once the schedule is committed. */
+async function afterBackupCommit(c: ApiV1Context, queued: readonly string[], answer: CoolifyAnswer): Promise<CoolifyAnswer> {
+  if (answer.status < 300) for (const backup of queued) await dispatchBackupJob(c.env, { orgId: c.orgId, backup, trigger: "manual" });
+  return answer;
 }
 
 /** Server::isFunctional() of the database's server: only then are a backup's local files deleted. */

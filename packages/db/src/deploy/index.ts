@@ -776,3 +776,5 @@ export * from "./image-scan-settings.js";
 export * from "./server-validation-limits.js";
 // DP-142: the scheduled status check — the servers to check, their resources, status changes, notification throttles.
 export * from "./monitoring.js";
+// DP-145: a database backup's runs — the schedules the cron finds due, the executions, their S3 replicas, the retention.
+export * from "./database-backup-runs.js";

@@ -1,0 +1,1268 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "runs": {
+        "postgresql.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/postgresql-database-db0000000000000000000001-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/postgresql-database-db0000000000000000000001-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/postgresql-database-db0000000000000000000001-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/postgresql-database-db0000000000000000000001-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.named": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''app'\\'' > '\\''/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-app-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-app-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''analytics'\\'' > '\\''/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-analytics-1795169472-{{execution:2}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-analytics-1795169472-{{execution:2}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "app",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-app-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "analytics",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/my-postgres-db0000000000000000000001/pg-dump-analytics-1795169472-{{execution:2}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "app"
+                },
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "analytics"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.dump-all": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'status=$( { { docker exec '\\''db0000000000000000000001'\\'' pg_dumpall --username '\\''postgres'\\''; echo $? >&3; } | docker run --rm -i '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 50 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); exec $compressor'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-all-1795169472-{{execution:1}}.gz'\\''; } 3>&1 ) && [ \"$status\" -eq 0 ]'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-all-1795169472-{{execution:1}}.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "all",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-all-1795169472-{{execution:1}}.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "all"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.supabase": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/supa-db0000000000000000000001'\nsh -c 'docker exec -e PGHOST='\\''127.0.0.1'\\'' '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''supabase_admin'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/supa-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/supa-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/supa-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.one-fails": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''good'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-good-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-good-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''bad'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-bad-1795169472-{{execution:2}}.dmp'\\'''",
+                    "errorOutput": "pg_dump: error: connection to server failed: FATAL:  database \"bad\" does not exist\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-bad-1795169472-{{execution:2}}.dmp'",
+                    "errorOutput": "pg_dump: error: connection to server failed: FATAL:  database \"bad\" does not exist\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "good",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-good-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "bad",
+                    "status": "failed",
+                    "message": "pg_dump: error: connection to server failed: FATAL:  database \"bad\" does not exist",
+                    "size": "0",
+                    "filename": null,
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "good"
+                },
+                {
+                    "class": "BackupFailed",
+                    "database_name": "bad",
+                    "output": "pg_dump: error: connection to server failed: FATAL:  database \"bad\" does not exist"
+                }
+            ],
+            "throttles": [
+                "BackupFailed"
+            ],
+            "sleeps": []
+        },
+        "postgresql.oom": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''",
+                    "errorOutput": "Killed\n",
+                    "exitCode": 137
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "failed",
+                    "message": "The backup stopped with exit code 137: the dump process or the database container was killed (SIGKILL). This is usually the out-of-memory killer: the dump runs inside the database container and shares its memory limit. Check the memory limit of the database and the kernel log (dmesg) on the server.\n\nKilled",
+                    "size": "0",
+                    "filename": null,
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupFailed",
+                    "database_name": "postgres",
+                    "output": "The backup stopped with exit code 137: the dump process or the database container was killed (SIGKILL). This is usually the out-of-memory killer: the dump runs inside the database container and shares its memory limit. Check the memory limit of the database and the kernel log (dmesg) on the server.\n\nKilled"
+                }
+            ],
+            "throttles": [
+                "BackupFailed"
+            ],
+            "sleeps": []
+        },
+        "postgresql.empty-file": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "0\n"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "empty\n"
+                },
+                {
+                    "script": "rmdir '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "empty\n"
+                },
+                {
+                    "script": "rmdir '/data/coolify/backups/databases/{{team}}'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "failed",
+                    "message": "Local backup file is empty or was not created",
+                    "size": "0",
+                    "filename": null,
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupFailed",
+                    "database_name": "postgres",
+                    "output": "Local backup file is empty or was not created"
+                }
+            ],
+            "throttles": [
+                "BackupFailed"
+            ],
+            "sleeps": []
+        },
+        "postgresql.not-running": {
+            "thrown": null,
+            "processes": [],
+            "executions": [],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.unsafe-name": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-a-b-1795169472-{{execution:1}}.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "a;b",
+                    "status": "failed",
+                    "message": "Invalid database name: contains forbidden character ';' (command separator). Shell metacharacters are not allowed for security reasons.",
+                    "size": "0",
+                    "filename": null,
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupFailed",
+                    "database_name": "a;b",
+                    "output": "Invalid database name: contains forbidden character ';' (command separator). Shell metacharacters are not allowed for security reasons."
+                }
+            ],
+            "throttles": [
+                "BackupFailed"
+            ],
+            "sleeps": []
+        },
+        "postgresql.retention": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1763200000-ex0000000000000000000001.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "ex0000000000000000000002",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "100",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1763300000-ex0000000000000000000002.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "ex0000000000000000000003",
+                    "database_name": "postgres",
+                    "status": "failed",
+                    "message": null,
+                    "size": "0",
+                    "filename": null,
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.retention-days": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/old.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "ex0000000000000000000002",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "100",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/recent.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.s3": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "docker rm -f backup-of-{{execution:1}} >/dev/null 2>&1 || true\ndocker run -d --network 'coolify' --name backup-of-{{execution:1}} --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,target=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,readonly' docker.io/coollabsio/coolify-helper:1.0.19"
+                },
+                {
+                    "script": "docker exec -i 'backup-of-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'"
+                },
+                {
+                    "script": "bash -c 'output=$(docker rm -f '\\''backup-of-{{execution:1}}'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": true,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "backup": {
+                "save_s3": true,
+                "s3_storage": "st0000000000000000000001"
+            },
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.s3-only": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "docker rm -f backup-of-{{execution:1}} >/dev/null 2>&1 || true\ndocker run -d --network 'coolify' --name backup-of-{{execution:1}} --rm -e 'MC_REGION=eu-central-1' -e MC_INSECURE=true --mount 'type=bind,source=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,target=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,readonly' docker.io/coollabsio/coolify-helper:1.0.19"
+                },
+                {
+                    "script": "docker exec -i 'backup-of-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 --path off temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'"
+                },
+                {
+                    "script": "bash -c 'output=$(docker rm -f '\\''backup-of-{{execution:1}}'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": true,
+                    "local_storage_deleted": true,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "backup": {
+                "save_s3": true,
+                "s3_storage": "st0000000000000000000001"
+            },
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "postgresql.s3-fails": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "docker rm -f backup-of-{{execution:1}} >/dev/null 2>&1 || true\ndocker run -d --network 'coolify' --name backup-of-{{execution:1}} --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,target=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,readonly' docker.io/coollabsio/coolify-helper:1.0.19"
+                },
+                {
+                    "script": "docker exec -i 'backup-of-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Failed to copy. Access Denied.\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Failed to copy. Access Denied.\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Failed to copy. Access Denied.\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "bash -c 'output=$(docker rm -f '\\''backup-of-{{execution:1}}'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": "Warning: Storage upload failed: Backups: mc: <ERROR> Failed to copy. Access Denied.",
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": false,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": false,
+                    "message": "mc: <ERROR> Failed to copy. Access Denied."
+                }
+            ],
+            "backup": {
+                "save_s3": true,
+                "s3_storage": "st0000000000000000000001"
+            },
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "BackupSuccessWithS3Warning",
+                    "database_name": "postgres",
+                    "s3_error": "Backups: mc: <ERROR> Failed to copy. Access Denied."
+                }
+            ],
+            "throttles": [
+                "BackupSuccessWithS3Warning"
+            ],
+            "sleeps": [
+                10000,
+                30000
+            ]
+        },
+        "postgresql.s3-retention": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "docker rm -f backup-of-{{execution:1}} >/dev/null 2>&1 || true\ndocker run -d --network 'coolify' --name backup-of-{{execution:1}} --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,target=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,readonly' docker.io/coollabsio/coolify-helper:1.0.19"
+                },
+                {
+                    "script": "docker exec -i 'backup-of-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 backup-of-{{execution:1}} mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' 'temporary/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/'"
+                },
+                {
+                    "script": "bash -c 'output=$(docker rm -f '\\''backup-of-{{execution:1}}'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": true,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "backup": {
+                "save_s3": true,
+                "s3_storage": "st0000000000000000000001"
+            },
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                },
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/old.dmp"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mysql.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mysql-database-db0000000000000000000001-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mysqldump -u root -p'\\''R00t'\\''\\'\\'''\\''Pass'\\'' '\\''default'\\'' > '\\''/data/coolify/backups/databases/{{team}}/mysql-database-db0000000000000000000001-db0000000000000000000001/mysql-dump-default-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mysql-database-db0000000000000000000001-db0000000000000000000001/mysql-dump-default-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "default",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mysql-database-db0000000000000000000001-db0000000000000000000001/mysql-dump-default-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "default"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mysql.dump-all": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/my-db0000000000000000000001'\nsh -c 'status=$( { { docker exec '\\''db0000000000000000000001'\\'' mysqldump -u root -p'\\''R00tPass'\\'' --all-databases --single-transaction --quick --lock-tables=false; echo $? >&3; } | docker run --rm -i '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); exec $compressor'\\'' > '\\''/data/coolify/backups/databases/{{team}}/my-db0000000000000000000001/mysql-dump-all-1795169472-{{execution:1}}.gz'\\''; } 3>&1 ) && [ \"$status\" -eq 0 ]'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/my-db0000000000000000000001/mysql-dump-all-1795169472-{{execution:1}}.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "all",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/my-db0000000000000000000001/mysql-dump-all-1795169472-{{execution:1}}.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "all"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mariadb.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mariadb-dump -u root -p'\\''R00tPass'\\'' '\\''default'\\'' > '\\''/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-default-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-default-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mariadb-dump -u root -p'\\''R00tPass'\\'' '\\''shop'\\'' > '\\''/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-shop-1795169472-{{execution:2}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-shop-1795169472-{{execution:2}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "default",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-default-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "shop",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-shop-1795169472-{{execution:2}}.dmp",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "default"
+                },
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "shop"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mariadb.dump-all": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001'\nsh -c 'status=$( { { docker exec '\\''db0000000000000000000001'\\'' mariadb-dump -u root -p'\\''R00tPass'\\'' --all-databases --single-transaction --quick --lock-tables=false; echo $? >&3; } | docker run --rm -i '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); exec $compressor'\\'' > '\\''/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-all-1795169472-{{execution:1}}.gz'\\''; } 3>&1 ) && [ \"$status\" -eq 0 ]'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-all-1795169472-{{execution:1}}.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "all",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/maria-db0000000000000000000001/mariadb-dump-all-1795169472-{{execution:1}}.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "all"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mongodb.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mongodump --authenticationDatabase=admin --uri='\\''mongodb://root:S3cret%2FPass@db0000000000000000000001:27017/?directConnection=true'\\'' --gzip --archive > '\\''/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-all-1795169472-{{execution:1}}.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-all-1795169472-{{execution:1}}.tar.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "all",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-all-1795169472-{{execution:1}}.tar.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "all"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mongodb.collections": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mongodump --authenticationDatabase=admin --uri='\\''mongodb://root:S3cretPass@db0000000000000000000001:27017/?directConnection=true'\\'' --db '\\''shop'\\'' --gzip --excludeCollection '\\''logs'\\'' --excludeCollection '\\''cache'\\'' --archive > '\\''/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mongodump --authenticationDatabase=admin --uri='\\''mongodb://root:S3cretPass@db0000000000000000000001:27017/?directConnection=true'\\'' --db '\\''crm'\\'' --gzip --archive > '\\''/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "shop",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "crm",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "shop:logs,cache"
+                },
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "crm"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "mongodb.v4": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mongodump --uri='\\''mongodb://root:S3cretPass@db0000000000000000000001:27017/?directConnection=true'\\'' --gzip --excludeCollection '\\''logs'\\'' --archive > '\\''/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' mongodump --uri='\\''mongodb://root:S3cretPass@db0000000000000000000001:27017/?directConnection=true'\\'' --gzip --archive > '\\''/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "shop",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-shop-1795169472-{{execution:1}}.tar.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "crm",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/mongo-db0000000000000000000001/mongo-dump-crm-1795169472-{{execution:2}}.tar.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "shop:logs"
+                },
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "crm"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "clickhouse.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/ch-db0000000000000000000001'\nmkdir -p '/data/coolify/backups/databases/{{team}}/ch-db0000000000000000000001'\ndocker exec 'db0000000000000000000001' clickhouse-client --query 'BACKUP DATABASE `default` TO File('\\''clickhouse-backup-1795169472-{{execution:1}}.zip'\\'')'\ndocker cp 'db0000000000000000000001:/var/lib/clickhouse/backups/clickhouse-backup-1795169472-{{execution:1}}.zip' '/data/coolify/backups/databases/{{team}}/ch-db0000000000000000000001/clickhouse-backup-1795169472-{{execution:1}}.zip'"
+                },
+                {
+                    "script": "docker exec 'db0000000000000000000001' rm -f '/var/lib/clickhouse/backups/clickhouse-backup-1795169472-{{execution:1}}.zip'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/ch-db0000000000000000000001/clickhouse-backup-1795169472-{{execution:1}}.zip' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "default",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/ch-db0000000000000000000001/clickhouse-backup-1795169472-{{execution:1}}.zip",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "default"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
+        "sqlite.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001'\nsh -c 'status=$( { { docker exec '\\''db0000000000000000000001'\\'' sh -c '\\''f=$(mktemp) && sqlite3 -readonly '\\''\\'\\'''\\''/var/lib/sqlite/app.db'\\''\\'\\'''\\'' '\\''\\'\\'''\\''.timeout 10000'\\''\\'\\'''\\'' \"VACUUM INTO '\\''\\'\\'''\\''$f'\\''\\'\\'''\\''\" && cat \"$f\"; s=$?; rm -f \"$f\"; exit $s'\\''; echo $? >&3; } | docker run --rm -i '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); exec $compressor'\\'' > '\\''/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-app.db-1795169472-{{execution:1}}.gz'\\''; } 3>&1 ) && [ \"$status\" -eq 0 ]'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-app.db-1795169472-{{execution:1}}.gz' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001'\nsh -c 'status=$( { { docker exec '\\''db0000000000000000000001'\\'' sh -c '\\''f=$(mktemp) && sqlite3 -readonly '\\''\\'\\'''\\''/var/lib/sqlite/other.db'\\''\\'\\'''\\'' '\\''\\'\\'''\\''.timeout 10000'\\''\\'\\'''\\'' \"VACUUM INTO '\\''\\'\\'''\\''$f'\\''\\'\\'''\\''\" && cat \"$f\"; s=$?; rm -f \"$f\"; exit $s'\\''; echo $? >&3; } | docker run --rm -i '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); exec $compressor'\\'' > '\\''/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-other.db-1795169472-{{execution:2}}.gz'\\''; } 3>&1 ) && [ \"$status\" -eq 0 ]'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-other.db-1795169472-{{execution:2}}.gz' | cut -f1",
+                    "output": "4096\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "app.db",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-app.db-1795169472-{{execution:1}}.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:2}}",
+                    "database_name": "other.db",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/lite-db0000000000000000000001/sqlite-backup-other.db-1795169472-{{execution:2}}.gz",
+                    "s3_uploaded": null,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "backup": {
+                "save_s3": false,
+                "s3_storage": null
+            },
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "app.db"
+                },
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "other.db"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        }
+    }
+}

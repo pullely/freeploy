@@ -1,0 +1,91 @@
+{
+  "defaults": {
+    "engine": "postgresql",
+    "server": { "name": "srv", "ip": "10.0.0.5", "user": "root", "port": 22 },
+    "serverSettings": { "is_reachable": true, "is_usable": true, "backup_compression_cpu_percentage": 25 },
+    "destination": { "name": "coolify", "network": "coolify" },
+    "project": { "name": "My Project" },
+    "environment": { "name": "production" },
+    "database": { "uuid": "db0000000000000000000001", "status": "running:healthy" },
+    "backup": { "uuid": "bk0000000000000000000001", "frequency": "0 0 * * *", "enabled": true, "save_s3": false, "dump_all": false, "databases_to_backup": null, "timeout": 3600 },
+    "storages": [],
+    "executions": [],
+    "responses": [
+      { "match": "du -b ", "output": "4096\n" },
+      { "match": "ls -A", "output": "not empty\n" }
+    ]
+  },
+  "runs": [
+    { "id": "postgresql.default", "database": { "name": "postgresql-database-db0000000000000000000001", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" } },
+    { "id": "postgresql.named", "database": { "name": "My Postgres!", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" }, "backup": { "databases_to_backup": "app, analytics" } },
+    { "id": "postgresql.dump-all", "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" }, "serverSettings": { "backup_compression_cpu_percentage": 50 }, "backup": { "dump_all": true } },
+    { "id": "postgresql.supabase", "database": { "name": "supa", "postgres_password": "S3cretPass", "postgres_user": "supabase_admin", "image": "supabase/postgres:15.8.1.048" } },
+    {
+      "id": "postgresql.one-fails",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "databases_to_backup": "good,bad" },
+      "responses": [{ "match": "pg-dump-bad-", "errorOutput": "pg_dump: error: connection to server failed: FATAL:  database \"bad\" does not exist\n", "exitCode": 1 }]
+    },
+    { "id": "postgresql.oom", "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" }, "responses": [{ "match": "pg_dump", "errorOutput": "Killed\n", "exitCode": 137 }] },
+    { "id": "postgresql.empty-file", "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" }, "responses": [{ "match": "du -b ", "output": "0\n" }, { "match": "ls -A", "output": "empty\n" }] },
+    { "id": "postgresql.not-running", "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine", "status": "exited" } },
+    { "id": "postgresql.unsafe-name", "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" }, "backup": { "databases_to_backup": "a;b" } },
+    {
+      "id": "postgresql.retention",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "database_backup_retention_amount_locally": 2 },
+      "executions": [
+        { "uuid": "ex0000000000000000000001", "database_name": "postgres", "status": "success", "size": "100", "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763200000-ex0000000000000000000001.dmp", "created_at": "2026-11-15 10:00:00" },
+        { "uuid": "ex0000000000000000000002", "database_name": "postgres", "status": "success", "size": "100", "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763300000-ex0000000000000000000002.dmp", "created_at": "2026-11-16 10:00:00" },
+        { "uuid": "ex0000000000000000000003", "database_name": "postgres", "status": "failed", "size": "0", "filename": null, "created_at": "2026-11-17 10:00:00" }
+      ]
+    },
+    {
+      "id": "postgresql.retention-days",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "database_backup_retention_days_locally": 3 },
+      "executions": [
+        { "uuid": "ex0000000000000000000001", "database_name": "postgres", "status": "success", "size": "100", "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/old.dmp", "created_at": "2026-11-10 10:00:00" },
+        { "uuid": "ex0000000000000000000002", "database_name": "postgres", "status": "success", "size": "100", "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/recent.dmp", "created_at": "2026-11-19 10:00:00" }
+      ],
+      "responses": [{ "match": "ls -A", "sequence": [{ "output": "not empty\n" }, { "output": "not empty\n" }] }]
+    },
+    {
+      "id": "postgresql.s3",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }]
+    },
+    {
+      "id": "postgresql.s3-only",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "save_s3": true, "disable_local_backup": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766", "use_path_style_endpoint": false, "skip_tls_verification": true }]
+    },
+    {
+      "id": "postgresql.s3-fails",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "save_s3": true, "disable_local_backup": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "responses": [{ "match": "mc cp", "errorOutput": "mc: <ERROR> Failed to copy. Access Denied.\n", "exitCode": 1 }]
+    },
+    {
+      "id": "postgresql.s3-retention",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "save_s3": true, "database_backup_retention_amount_s3": 1 },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "executions": [
+        { "uuid": "ex0000000000000000000001", "database_name": "postgres", "status": "success", "size": "100", "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/old.dmp", "created_at": "2026-11-15 10:00:00", "local_storage_deleted": true, "replica": true }
+      ]
+    },
+    { "id": "mysql.default", "engine": "mysql", "database": { "name": "mysql-database-db0000000000000000000001", "mysql_root_password": "R00t'Pass", "mysql_password": "S3cretPass", "image": "mysql:8" } },
+    { "id": "mysql.dump-all", "engine": "mysql", "database": { "name": "my", "mysql_root_password": "R00tPass", "mysql_password": "S3cretPass", "image": "mysql:8" }, "backup": { "dump_all": true } },
+    { "id": "mariadb.default", "engine": "mariadb", "database": { "name": "maria", "mariadb_root_password": "R00tPass", "mariadb_password": "S3cretPass", "image": "mariadb:11" }, "backup": { "databases_to_backup": "default,shop" } },
+    { "id": "mariadb.dump-all", "engine": "mariadb", "database": { "name": "maria", "mariadb_root_password": "R00tPass", "mariadb_password": "S3cretPass", "image": "mariadb:11" }, "backup": { "dump_all": true } },
+    { "id": "mongodb.default", "engine": "mongodb", "database": { "name": "mongo", "mongo_initdb_root_password": "S3cret/Pass", "image": "mongo:8" } },
+    { "id": "mongodb.collections", "engine": "mongodb", "database": { "name": "mongo", "mongo_initdb_root_password": "S3cretPass", "image": "mongo:8" }, "backup": { "databases_to_backup": "shop:logs,cache|crm" } },
+    { "id": "mongodb.v4", "engine": "mongodb", "database": { "name": "mongo", "mongo_initdb_root_password": "S3cretPass", "image": "mongo:4.4" }, "backup": { "databases_to_backup": "shop:logs|crm" } },
+    { "id": "clickhouse.default", "engine": "clickhouse", "database": { "name": "ch", "clickhouse_admin_password": "S3cretPass", "image": "clickhouse/clickhouse-server:25.11" } },
+    { "id": "sqlite.default", "engine": "sqlite", "database": { "name": "lite", "image": "peakimages/sqlite:3.54.1-v0.2.0", "sqlite_databases": "app.db,other.db" } }
+  ]
+}

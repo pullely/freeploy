@@ -6,7 +6,8 @@
 // `step.sleep` for each of its waits. DP-134: an instance whose parameters name a `job` runs an application's stop or
 // the server side of its delete instead (runApplicationJob(), application-jobs.ts); DP-140: one whose parameters name a
 // `resource` runs a database's or a service's start, restart, stop or delete (runResourceJob(), resource-jobs.ts); DP-143:
-// one whose `job` is "cleanup-preview" removes a preview from its server (runPreviewJob(), preview-jobs.ts).
+// one whose `job` is "cleanup-preview" removes a preview from its server (runPreviewJob(), preview-jobs.ts); DP-145: one
+// whose parameters name a `backup` runs a database backup (DatabaseBackupJob; runBackupJob(), databases/backup-job.ts).
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -15,13 +16,15 @@ import { runDeploymentJob, type DeploymentWorkflowParams } from "./job.js";
 import { isApplicationJob, runApplicationJob, type ApplicationJobParams, type ApplicationJobResult } from "./application-jobs.js";
 import { isResourceJob, runResourceJob, type ResourceJobParams, type ResourceJobResult } from "./resource-jobs.js";
 import { isPreviewJob, runPreviewJob, type PreviewJobParams } from "./preview-jobs.js";
-import { freeployContext, notifyOrg } from "../handlers/notifications.js";
+import { isBackupJob, runBackupJob, type BackupJobParams, type BackupJobResult } from "../databases/backup-job.js";
+import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
+import { enabledChannels } from "../notifications/delivery.js";
 import { buildNotification } from "../notifications/payloads.js";
 
 export type { DeploymentWorkflowParams } from "./job.js";
 
 /** What an instance runs: a deployment, an application job (DP-134), or a database's or service's job (DP-140). */
-export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams;
+export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams;
 
 /** What the Workflow can start: another instance of itself. */
 export interface DeploymentWorkflowBinding {
@@ -32,7 +35,7 @@ export interface DeploymentWorkflowBinding {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as const;
 
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
-  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult> {
+  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult> {
     const env = this.env;
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
@@ -54,6 +57,16 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       consoleUrl: freeployContext(env).baseUrl,
     };
     const params = event.payload;
+    if (isBackupJob(params)) {
+      return runBackupJob(steps, {
+        db: deps.db,
+        executorFetch: deps.executorFetch,
+        secret: deps.secret,
+        ctx: freeployContext(env),
+        notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
+        enabledChannels: async (orgId, e) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), e),
+      }, params);
+    }
     if (isResourceJob(params)) return runResourceJob(steps, deps, params);
     if (isPreviewJob(params)) return runPreviewJob(steps, deps, params);
     const other = params as Readonly<DeploymentWorkflowParams | ApplicationJobParams>;

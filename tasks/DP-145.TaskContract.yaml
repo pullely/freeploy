@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-145
+  title: "Database backups: the backup job, the schedule, Back up now, retention and S3 uploads"
+spec:
+  goal: >-
+    Coolify's DatabaseBackupJob for the standalone PostgreSQL (one database with pg_dump, or pg_dumpall), MySQL,
+    MariaDB, MongoDB, ClickHouse and SQLite databases, as an instance of the deployment Workflow: the dump inside the
+    database's container into /data/coolify/backups/databases/<team>/<database>-<uuid>/ on the server, its size, the
+    execution rows (status, message, size, filename), the upload to each S3 destination with the helper image's MinIO
+    client (the storage's key and secret on the alias command's stdin only), the retention of local files and S3 copies
+    (amount, days, storage limit; removeOldBackups), and BackupSuccess, BackupSuccessWithS3Warning, BackupFailed and
+    ScheduledJobRecovered through notifyOrg with Coolify's throttles. The cron that runs the status check (every 2
+    minutes) also finds the schedules that are due — the last occurrence of the frequency in the server's timezone,
+    within Coolify's 10-minute catch-up window — and starts one run per schedule and occurrence (the Workflow
+    instance's id names both, so later ticks start none). Back up now in the console and the API's backup_now start a
+    run at once. Without SSH_SESSION and the deployment Workflow (local, dev) nothing changes: Back up now answers 501.
+  affects:
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-core-worker/src/databases/backup-schedule.ts
+    - apps/deploy-core-worker/src/databases/backups.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/helpers/cron.ts
+    - apps/deploy-core-worker/src/s3-storages/objects.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-web/src/pages/DatabaseBackups.tsx
+    - packages/db/src/deploy/database-backup-runs.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/database-backup-job.test.ts
+    - tests/deploy-core-worker/fixtures/database-backups/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/database-backup-job.test.ts passes: 23 runs of Coolify's own DatabaseBackupJob (fixtures/database-backups, emitted from its PHP) replayed through the Workflow job over the API fixture's database and a fake SSH executor give the same SSH processes, execution rows, S3 replicas, schedule, notifications, throttles, retry sleeps and S3 deletes; SQLite's dumps are Coolify's; no step answers a password or a storage key; the cron's due-time math in a timezone and one run per occurrence"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker; packages/contracts and packages/db build; the new SQL runs against a real Postgres with the migrations applied; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Back up now of a running PostgreSQL database writes a success execution with the dump's size and filename, the file is on the server under /data/coolify/backups/databases/, and a schedule due at the next minute runs once"
+  gates: []
