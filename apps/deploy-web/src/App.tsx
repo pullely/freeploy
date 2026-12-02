@@ -90,6 +90,8 @@ const ServerProxyPage = lazy(() => import("./pages/ServerProxy").then((m) => ({ 
 const ServerSecurityPage = lazy(() => import("./pages/ServerSecurity").then((m) => ({ default: m.ServerSecurityPage })));
 const ServerCloudflareTunnelPage = lazy(() => import("./pages/ServerCloudflareTunnel").then((m) => ({ default: m.ServerCloudflareTunnelPage })));
 const RuntimeLogsPage = lazy(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
+const ServerTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
+const ResourceTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
 const ServerSentinelLogsPage = lazy(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
 const ServerTransferPage = lazy(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
 const ServerResourcesPage = lazy(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
@@ -1052,6 +1054,31 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <RuntimeLogsPage kind="service" />
+        </Suspense>
+      );
+    // DP-193: the Terminal pages.
+    case "server.command":
+      return (
+        <Suspense fallback={null}>
+          <ServerTerminalPage />
+        </Suspense>
+      );
+    case "project.application.command":
+      return (
+        <Suspense fallback={null}>
+          <ResourceTerminalPage kind="application" />
+        </Suspense>
+      );
+    case "project.database.command":
+      return (
+        <Suspense fallback={null}>
+          <ResourceTerminalPage kind="database" />
+        </Suspense>
+      );
+    case "project.service.command":
+      return (
+        <Suspense fallback={null}>
+          <ResourceTerminalPage kind="service" />
         </Suspense>
       );
     // DP-114: the Security pages.

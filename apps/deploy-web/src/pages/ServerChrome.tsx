@@ -53,7 +53,7 @@ export const SERVER_ROLE_OPTIONS = [
   { value: "both", label: "Deployments and builds", description: "Builds and runs your resources on this server. Can also run GitHub Actions runners." },
 ];
 
-export type ServerMenu = "general" | "advanced" | "private-key" | "cloud-provider-token" | "ca-certificate" | "sentinel" | "destinations" | "swarm" | "docker-cleanup" | "registries" | "log-drains" | "danger" | "security" | "cloudflare-tunnel" | "proxy" | "resources" | "docker-images" | "transfer";
+export type ServerMenu = "general" | "advanced" | "private-key" | "cloud-provider-token" | "ca-certificate" | "sentinel" | "destinations" | "swarm" | "docker-cleanup" | "registries" | "log-drains" | "danger" | "security" | "cloudflare-tunnel" | "proxy" | "resources" | "docker-images" | "transfer" | "terminal";
 
 /** The sidebar's activeSubMenu (DP-96): the child of the active item that is current. */
 export type ServerSubMenu = "configuration" | "dynamic-confs" | "certificates" | "logs" | "overview" | "patches" | "vulnerabilities";
@@ -279,7 +279,7 @@ export function ServerSidebar({ server, active, activeSub, canUpdate, proxy }: {
       ],
     },
     { label: "Resources", path: "/resources", icon: "projects", group: "Platform", active: active === "resources", disabled: off },
-    { label: "Terminal", path: "/terminal", icon: "browser-terminal", group: "Operations", visible: canUpdate, disabled: off },
+    { label: "Terminal", path: "/terminal", icon: "browser-terminal", group: "Operations", active: active === "terminal", visible: canUpdate, disabled: off },
     { label: "Destinations", path: "/destinations", icon: "destinations", group: "Networking", active: active === "destinations", disabled: off },
     { label: "Swarm", path: "/swarm", icon: "layers", group: "Networking", active: active === "swarm", visible: server.usesSwarm && server.serverRole !== "build" && !server.isCloudflareTunnel },
     { label: "Images", path: "/images", icon: "layers", group: "Operations", active: active === "docker-images", disabled: off },

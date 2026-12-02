@@ -1,7 +1,7 @@
 // The URL structure is routes/web.php's, one to one (design §3.1). A route
 // whose page is not ported yet renders NotPorted, which the parity harness
 // reports as a failing (not missing) route once deploy-web is the target.
-export type PageKey = "login" | "register" | "forgot-password" | "reset-password" | "profile.appearance" | "profile" | "profile.passkeys.confirm" | "password.confirm" | "verify.email" | "two-factor.required" | "verify.verify" | "two-factor.login" | "security.private-key.index" | "security.private-key.show" | "security.cloud-tokens" | "security.cloud-tokens.show" | "security.cloud-init-scripts" | "security.cloud-init-scripts.show" | "server.index" | "server.create" | "server.create.manual" | "server.show" | "server.advanced" | "server.private-key" | "server.cloud-provider-token" | "server.ca-certificate" | "server.sentinel" | "server.swarm" | "server.docker-cleanup" | "server.log-drains" | "server.destinations" | "server.delete" | "server.registries" | "registries.index" | "project.index" | "project.show" | "project.edit" | "project.resource.index" | "project.environment.edit" | "project.environment.canvas" | "deploy-canvas" | "project.resource.create" | "project.application.configuration" | "project.application.environment-variables" | "project.application.domains" | "project.application.advanced" | "project.application.healthcheck" | "project.application.resource-limits" | "project.application.persistent-storage" | "project.application.tags" | "project.application.resource-operations" | "project.application.danger" | "project.database.configuration" | "project.application.source" | "project.application.servers" | "project.application.webhooks" | "project.application.scheduled-tasks" | "project.application.rollback" | "project.service.configuration" | "project.application.deployment.index" | "project.application.deployment.show" | "destination.index" | "destination.show" | "destination.danger" | "destination.resources" | "not-ported" | SharedVariablesPageKey | DatabaseSharedPageKey | StoragePageKey | NotificationsPageKey | ServicePageKey | TeamPageKey | ApiTokensPageKey | SourcesPageKey | BoardingPageKey | PlatformPageKey | SubscriptionPageKey | ServerMorePageKey | ResourcePagesKey | CanvasViewsPageKey | BackupPagesKey | DashboardClonePageKey | InstanceSettingsMorePageKey | ConfigSubpagesPageKey | IntegrationTokensPageKey | GitSourcesPageKey | ImageScanPageKey | ImageScanSettingsPageKey | CloudServerPageKey | OAuthLoginPageKey | RuntimeLogsPageKey;
+export type PageKey = "login" | "register" | "forgot-password" | "reset-password" | "profile.appearance" | "profile" | "profile.passkeys.confirm" | "password.confirm" | "verify.email" | "two-factor.required" | "verify.verify" | "two-factor.login" | "security.private-key.index" | "security.private-key.show" | "security.cloud-tokens" | "security.cloud-tokens.show" | "security.cloud-init-scripts" | "security.cloud-init-scripts.show" | "server.index" | "server.create" | "server.create.manual" | "server.show" | "server.advanced" | "server.private-key" | "server.cloud-provider-token" | "server.ca-certificate" | "server.sentinel" | "server.swarm" | "server.docker-cleanup" | "server.log-drains" | "server.destinations" | "server.delete" | "server.registries" | "registries.index" | "project.index" | "project.show" | "project.edit" | "project.resource.index" | "project.environment.edit" | "project.environment.canvas" | "deploy-canvas" | "project.resource.create" | "project.application.configuration" | "project.application.environment-variables" | "project.application.domains" | "project.application.advanced" | "project.application.healthcheck" | "project.application.resource-limits" | "project.application.persistent-storage" | "project.application.tags" | "project.application.resource-operations" | "project.application.danger" | "project.database.configuration" | "project.application.source" | "project.application.servers" | "project.application.webhooks" | "project.application.scheduled-tasks" | "project.application.rollback" | "project.service.configuration" | "project.application.deployment.index" | "project.application.deployment.show" | "destination.index" | "destination.show" | "destination.danger" | "destination.resources" | "not-ported" | SharedVariablesPageKey | DatabaseSharedPageKey | StoragePageKey | NotificationsPageKey | ServicePageKey | TeamPageKey | ApiTokensPageKey | SourcesPageKey | BoardingPageKey | PlatformPageKey | SubscriptionPageKey | ServerMorePageKey | ResourcePagesKey | CanvasViewsPageKey | BackupPagesKey | DashboardClonePageKey | InstanceSettingsMorePageKey | ConfigSubpagesPageKey | IntegrationTokensPageKey | GitSourcesPageKey | ImageScanPageKey | ImageScanSettingsPageKey | CloudServerPageKey | OAuthLoginPageKey | RuntimeLogsPageKey | TerminalPageKey;
 
 /** DP-122: routes/web.php auth.redirect and auth.callback — sign in with GitHub or Google. */
 export type OAuthLoginPageKey = "auth.redirect" | "auth.callback";
@@ -13,6 +13,9 @@ export type OAuthLoginPageKey = "auth.redirect" | "auth.callback";
  */
 /** DP-172: the runtime Logs page of an application, a standalone database and a service (Project\Shared\Logs). */
 export type RuntimeLogsPageKey = "project.application.logs" | "project.database.logs" | "project.service.logs";
+
+/** DP-193: the Terminal pages of a server and of an application, a standalone database and a service (ExecuteContainerCommand). */
+export type TerminalPageKey = "server.command" | "project.application.command" | "project.database.command" | "project.service.command";
 
 export type ImageScanPageKey =
   | "project.application.vulnerabilities"
@@ -276,6 +279,10 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/logs\/?$/, "project.application.logs"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/database\/[^/]+\/logs\/?$/, "project.database.logs"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/service\/[^/]+\/logs\/?$/, "project.service.logs"],
+  // DP-193: the Terminal pages.
+  [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/terminal\/?$/, "project.application.command"],
+  [/^\/project\/[^/]+\/environment\/[^/]+\/database\/[^/]+\/terminal\/?$/, "project.database.command"],
+  [/^\/project\/[^/]+\/environment\/[^/]+\/service\/[^/]+\/terminal\/?$/, "project.service.command"],
   // DP-114: the Security page and its SBOM downloads ({scan_uuid}/{format}).
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/vulnerabilities\/?$/, "project.application.vulnerabilities"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/vulnerabilities\/sbom\/[^/]+\/[^/]+\/?$/, "project.application.vulnerabilities.sbom"],
@@ -379,6 +386,8 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/server\/[^/]+\/transfer\/?$/, "server.transfer"],
   [/^\/server\/[^/]+\/resources\/?$/, "server.resources"],
   [/^\/server\/[^/]+\/images\/?$/, "server.docker-images"],
+  // DP-193: the server's Terminal page.
+  [/^\/server\/[^/]+\/terminal\/?$/, "server.command"],
   [/^\/registries\/?$/, "registries.index"],
   // Integrations → Storage: New storage is a dialog of the list (no /storages/new page).
   [/^\/storages\/?$/, "storage.index"],
