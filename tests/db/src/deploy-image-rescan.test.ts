@@ -26,6 +26,11 @@ import {
   recordServerHostScanFailure,
   findServerPatchState,
   saveServerPatchCheck,
+  updateApplicationImageTag,
+  updateDatabaseImage,
+  findServiceComposeRaw,
+  updateServiceComposeRaw,
+  updateServicePartImage,
   findRunningDeployment,
   findServerHostScan,
   findDigestState,
@@ -180,6 +185,22 @@ describe("the patch check's SQL (DP-237)", () => {
     expect(await withOrg(ex, B, (tx) => findServerPatchState(tx, ids.server!))).toBeNull();
     await withOrg(ex, B, (tx) => saveServerPatchCheck(tx, ids.server!, "{}", "other org"));
     expect((await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!)))!.patch_check_error).toBe("Server is not reachable or not ready.");
+  });
+});
+
+describe("Update image's SQL (DP-238)", () => {
+  it("changes an app's tag in the org only; a missing service has no compose file", async () => {
+    await withOrg(ex, B, (tx) => updateApplicationImageTag(tx, ids.app!, "9.9"));
+    await withOrg(ex, A, (tx) => updateApplicationImageTag(tx, ids.app!, "1.27.4"));
+    expect((await admin<{ tag: string }>("SELECT docker_registry_image_tag AS tag FROM deploy.applications WHERE id = $1", [ids.app]))[0]!.tag).toBe("1.27.4");
+    await withOrg(ex, A, (tx) => updateApplicationImageTag(tx, ids.app!, "1.27.1"));
+    expect(await withOrg(ex, A, (tx) => findServiceComposeRaw(tx, 999999))).toBeUndefined();
+    await withOrg(ex, A, async (tx) => {
+      await updateServiceComposeRaw(tx, 999999, "services: {}");
+      await updateServicePartImage(tx, "application", 999999, "nginx:1");
+      await updateServicePartImage(tx, "database", 999999, "postgres:16");
+      await updateDatabaseImage(tx, "postgresql", 999999, "postgres:16");
+    });
   });
 });
 

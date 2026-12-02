@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-238
+  title: "Update image: UpdateResourceImage behind the Security page's Update image"
+spec:
+  goal: >-
+    Coolify 91b7e3e's UpdateResourceImage (handle and handleParts) runs in deploy-core-worker behind a resource Security
+    page's Update image and a service's merged update: the tag of a Docker image app, a Compose app's image override or
+    variable, a standalone database's image, a service's compose file, part images or variable, or a start pin for a
+    newer build of the same tag, then the deploy or the restart, with Coolify's refusals and the old configuration put
+    back when the deploy or the restart cannot start.
+  affects:
+    - packages/db/src/deploy/image-update.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/image-scan/update-image.ts
+    - apps/deploy-core-worker/src/image-scan/update-image-sql.ts
+    - apps/deploy-core-worker/src/image-scan/model.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-pages.ts
+    - tests/deploy-core-worker/fixtures/update-image/**
+    - tests/deploy-core-worker/src/update-image.test.ts
+    - tests/deploy-core-worker/src/image-scan-pages.test.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/update-image.test.ts replays fixtures/update-image/goldens.json (Coolify's own UpdateResourceImage over 34 resources): the refusals word for word and every change it writes, pins and restarts"
+    - "tests/deploy-core-worker/src/image-scan-pages.test.ts runs Update image in PGlite: a queued deploy refused with the tag put back, then the tag changed and the deployment started"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Update image on a scanned Docker image app changes its tag and deploys it, and on a scanned database changes its image and restarts it"
+  gates: []

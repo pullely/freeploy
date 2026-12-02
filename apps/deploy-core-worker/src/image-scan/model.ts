@@ -86,6 +86,8 @@ export interface ServiceModel extends ModelBase {
   applications: ServicePartModel[];
   databases: ServicePartModel[];
   variables: ReadonlyMap<string, string | null>;
+  /** DP-238: docker_compose_raw, where the caller loaded it (Update image rewrites it). */
+  dockerComposeRaw?: string | null;
 }
 
 export interface DatabaseModel extends ModelBase {

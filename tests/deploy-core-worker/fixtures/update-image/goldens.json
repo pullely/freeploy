@@ -1,0 +1,354 @@
+{
+    "now": "2026-11-20T10:11:12+00:00",
+    "runs": {
+        "app: a newer tag": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": "1.27.3",
+            "overrides": null,
+            "deployments": 1,
+            "variables": [],
+            "pins": []
+        },
+        "app: a newer build of the same tag": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": "1.27",
+            "overrides": null,
+            "deployments": 1,
+            "variables": [],
+            "pins": {
+                "docker.io/library/nginx:1.27": {
+                    "ref": "nginx:1.27",
+                    "pull": "docker.io/library/nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            }
+        },
+        "app: the same tag without a digest": {
+            "thrown": "ImageUpdateRefused: Coolify does not know the digest of the newer build. Check for newer versions again.",
+            "restarts": 0,
+            "tag": "1.27",
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "app: not a candidate": {
+            "thrown": "ImageUpdateRefused: This version is not one that fixes vulnerabilities of the current image.",
+            "restarts": 0,
+            "tag": "1.27",
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "app: a major version is never offered": {
+            "thrown": "ImageUpdateRefused: This version is not one that fixes vulnerabilities of the current image.",
+            "restarts": 0,
+            "tag": "1.27",
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "app: built by Coolify": {
+            "thrown": "ImageUpdateRefused: Coolify builds the image of this app, so there is no image to update.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": {
+                "NIXPACKS_NODE_VERSION": "22"
+            },
+            "pins": []
+        },
+        "app: runs another image": {
+            "thrown": "ImageUpdateRefused: The running image is not the scanned image. Scan it again to check for newer versions.",
+            "restarts": 0,
+            "tag": "1.28",
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "app: the server is transferred": {
+            "thrown": "ImageUpdateRefused: Another Coolify instance manages this server now.",
+            "restarts": 0,
+            "tag": "1.27",
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "database: a newer tag": {
+            "thrown": null,
+            "restarts": 1,
+            "image": "postgres:15.15-alpine",
+            "pins": []
+        },
+        "database: the name as written": {
+            "thrown": null,
+            "restarts": 1,
+            "image": "docker.io/library/postgres:15.15-alpine",
+            "pins": []
+        },
+        "database: the restart refuses": {
+            "thrown": "ImageUpdateRefused: Server is not functional",
+            "restarts": 1,
+            "image": "postgres:15.0-alpine",
+            "pins": []
+        },
+        "database: the restart throws": {
+            "thrown": "ImageUpdateRefused: The restart failed. Coolify kept the old image.",
+            "restarts": 1,
+            "image": "postgres:15.0-alpine",
+            "pins": []
+        },
+        "database: the same tag": {
+            "thrown": null,
+            "restarts": 1,
+            "image": "postgres:15.0-alpine",
+            "pins": {
+                "docker.io/library/postgres:15.0-alpine": {
+                    "ref": "postgres:15.0-alpine",
+                    "pull": "docker.io/library/postgres@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            }
+        },
+        "database: the same tag, the restart refuses": {
+            "thrown": "ImageUpdateRefused: Server is not functional",
+            "restarts": 1,
+            "image": "postgres:15.0-alpine",
+            "pins": []
+        },
+        "compose: an override": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": null,
+            "overrides": {
+                "web": {
+                    "from": "nginx:1.27",
+                    "to": "nginx:1.27.3"
+                }
+            },
+            "deployments": 1,
+            "variables": [],
+            "pins": []
+        },
+        "compose: two services of the image": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": null,
+            "overrides": {
+                "web": {
+                    "from": "nginx:1.27",
+                    "to": "nginx:1.27.3"
+                },
+                "proxy": {
+                    "from": "docker.io/library/nginx:1.27",
+                    "to": "docker.io/library/nginx:1.27.3"
+                }
+            },
+            "deployments": 1,
+            "variables": [],
+            "pins": []
+        },
+        "compose: a variable with a default": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 1,
+            "variables": {
+                "NGINX_IMAGE": "nginx:1.27.3"
+            },
+            "pins": []
+        },
+        "compose: a tag variable that is set": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 1,
+            "variables": {
+                "NGINX_TAG": "1.27.3"
+            },
+            "pins": []
+        },
+        "compose: a locked variable": {
+            "thrown": "ImageUpdateRefused: The variable NGINX_TAG is locked, so Coolify does not change it.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": {
+                "NGINX_TAG": "1.27"
+            },
+            "pins": []
+        },
+        "compose: a variable that refers to another": {
+            "thrown": "ImageUpdateRefused: No service of the compose file runs this image in a way Coolify can change. Change the version in the compose file.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": {
+                "NGINX_TAG": "{{ project.TAG }}"
+            },
+            "pins": []
+        },
+        "compose: the variable is used elsewhere": {
+            "thrown": "ImageUpdateRefused: The compose file uses the variable NGINX_TAG in another place too. Change the version in the compose file.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": {
+                "NGINX_TAG": "1.27"
+            },
+            "pins": []
+        },
+        "compose: the variable sets another service's image": {
+            "thrown": "ImageUpdateRefused: The variable TAG also sets the image of api. Change the versions in the compose file.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": {
+                "TAG": "1.27"
+            },
+            "pins": []
+        },
+        "compose: deployed as written": {
+            "thrown": "ImageUpdateRefused: This app deploys its compose file as written. Change the version in the compose file, then redeploy.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "compose: an old parser": {
+            "thrown": "ImageUpdateRefused: Change the version in the compose file of this app, then redeploy.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "compose: a custom start command": {
+            "thrown": "ImageUpdateRefused: This app uses a custom start command, so Coolify cannot choose the image. Change the image in your compose file.",
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 0,
+            "variables": [],
+            "pins": []
+        },
+        "compose: the same tag": {
+            "thrown": null,
+            "restarts": 0,
+            "tag": null,
+            "overrides": null,
+            "deployments": 1,
+            "variables": [],
+            "pins": {
+                "docker.io/library/nginx:1.27": {
+                    "ref": "nginx:1.27",
+                    "pull": "docker.io/library/nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            }
+        },
+        "service: an application's image": {
+            "thrown": null,
+            "restarts": 1,
+            "compose": "services:\n  web:\n    image: 'nginx:1.27.3'\n  db:\n    image: 'postgres:15'\n",
+            "images": {
+                "web": "nginx:1.27.3",
+                "db": "postgres:15"
+            },
+            "variables": [],
+            "pins": []
+        },
+        "service: a database's image, by the part": {
+            "thrown": null,
+            "restarts": 1,
+            "compose": "services:\n  web:\n    image: 'nginx:1.27'\n  db:\n    image: 'postgres:15.8'\n",
+            "images": {
+                "web": "nginx:1.27",
+                "db": "postgres:15.8"
+            },
+            "variables": [],
+            "pins": []
+        },
+        "service: a variable sets the image": {
+            "thrown": null,
+            "restarts": 1,
+            "compose": "services:\n  web:\n    image: 'nginx:${NGINX_TAG:-1.27}'\n",
+            "images": {
+                "web": "nginx:${NGINX_TAG:-1.27}"
+            },
+            "variables": {
+                "NGINX_TAG": "1.27.3"
+            },
+            "pins": []
+        },
+        "service: the restart throws": {
+            "thrown": "ImageUpdateRefused: The restart failed. Coolify kept the old image.",
+            "restarts": 1,
+            "compose": "services:\n  web:\n    image: 'nginx:1.27'\n",
+            "images": {
+                "web": "nginx:1.27"
+            },
+            "variables": [],
+            "pins": []
+        },
+        "service: the compose file names another image": {
+            "thrown": "ImageUpdateRefused: The compose file sets the image of web in another way. Change it in the compose file.",
+            "restarts": 0,
+            "compose": "services:\n  web:\n    image: 'nginx:latest'\n",
+            "images": {
+                "web": "nginx:1.27"
+            },
+            "variables": [],
+            "pins": []
+        },
+        "service: the same tag": {
+            "thrown": null,
+            "restarts": 1,
+            "compose": "services:\n  web:\n    image: 'nginx:1.27'\n",
+            "images": {
+                "web": "nginx:1.27"
+            },
+            "variables": [],
+            "pins": {
+                "docker.io/library/nginx:1.27": {
+                    "ref": "nginx:1.27",
+                    "pull": "docker.io/library/nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            }
+        },
+        "service: a merged update of two parts": {
+            "thrown": null,
+            "restarts": 1,
+            "compose": "services:\n  n8n:\n    image: 'n8nio/n8n:2.10.4'\n  runners:\n    image: 'n8nio/runners:2.10.4'\n",
+            "images": {
+                "n8n": "n8nio/n8n:2.10.4",
+                "runners": "n8nio/runners:2.10.4"
+            },
+            "variables": [],
+            "pins": []
+        },
+        "service: a merged update without parts": {
+            "thrown": "ImageUpdateRefused: This update has no images.",
+            "restarts": 0,
+            "compose": "services:\n  web:\n    image: 'nginx:1.27'\n",
+            "images": {
+                "web": "nginx:1.27"
+            },
+            "variables": [],
+            "pins": []
+        }
+    }
+}
