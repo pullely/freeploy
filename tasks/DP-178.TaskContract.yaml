@@ -1,0 +1,45 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-178
+  title: "Sentinel: start, stop, the push endpoint and the metrics"
+spec:
+  goal: >-
+    Sentinel runs as Coolify 91b7e3e runs it: StartSentinel and StopSentinel on the server (a "sentinel" instance of the
+    server's Workflow), restarted after the settings Coolify restarts it for, started again by the scheduled check when it
+    is missing, unhealthy or stalled; its pushes accepted at POST /api/v1/sentinel/push with Coolify's token
+    authentication and answers, each push recording the heartbeat and the container statuses; and the server's metrics
+    charts read from Sentinel over SSH.
+  affects:
+    - apps/api-edge/src/api-v1/index.ts
+    - apps/deploy-core-worker/src/servers/sentinel.ts
+    - apps/deploy-core-worker/src/servers/sentinel-job.ts
+    - apps/deploy-core-worker/src/servers/sentinel-push.ts
+    - apps/deploy-core-worker/src/servers/sentinel-metrics.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/servers/settings-validation.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/handlers/sentinel-push.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - apps/deploy-core-worker/src/api-v1/servers-update.ts
+    - apps/deploy-core-worker/src/router.ts
+    - packages/db/src/deploy/sentinel.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/sentinel.test.ts
+    - tests/deploy-core-worker/src/server-settings.test.ts
+    - tests/deploy-core-worker/fixtures/sentinel/**
+    - tests/api-edge/src/sentinel-push.test.ts
+    - tests/db/src/deploy-sentinel.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/sentinel.test.ts holds StartSentinel's five batches (one for a non-root SSH user), StopSentinel's and the metrics batches and series to fixtures/sentinel/goldens.json, emitted by Coolify's own PHP"
+    - "POST /api/v1/sentinel/push answers 401 without a token, 401 with Retry-After 3600 for a token this instance did not seal, 410 for a server that is gone, 401 for a server that is not functional or a token that is not the stored one, 422 without a containers array, and otherwise records the heartbeat and writes the containers' statuses"
+    - "saving the Sentinel page while Sentinel is on, Regenerate, Restore defaults, Restart / Sync and the metrics toggle queue a sentinel Workflow instance; without the Workflow they answer as before"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/api-edge, tests/deploy-core-worker, tests/api-edge and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a validated server runs coolify-sentinel within one check, its Sentinel page reads In sync, and its metrics page shows CPU and memory once metrics are enabled"
+  gates: []

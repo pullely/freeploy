@@ -308,6 +308,24 @@ export function validateSwarm(body: Body): Result<SwarmInput> {
   return done(errors, { isSwarmManager: booleanRule(errors, body, "isSwarmManager"), isSwarmWorker: booleanRule(errors, body, "isSwarmWorker") });
 }
 
+// ---------------------------------------------------------------- Metrics (DP-178)
+
+export interface MetricsSettingsInput {
+  sentinelMetricsRefreshRateSeconds: number;
+  sentinelMetricsHistoryDays: number;
+  sentinelPushIntervalSeconds: number;
+}
+
+/** Charts's #[Validate] rules: required, integer, min 1 / 1 / 10. */
+export function validateMetricsSettings(body: Body): Result<MetricsSettingsInput> {
+  const errors: FieldErrors = {};
+  return done(errors, {
+    sentinelMetricsRefreshRateSeconds: integerRule(errors, body, "sentinelMetricsRefreshRateSeconds", { required: true, min: 1 }) ?? 0,
+    sentinelMetricsHistoryDays: integerRule(errors, body, "sentinelMetricsHistoryDays", { required: true, min: 1 }) ?? 0,
+    sentinelPushIntervalSeconds: integerRule(errors, body, "sentinelPushIntervalSeconds", { required: true, min: 10 }) ?? 0,
+  });
+}
+
 // ---------------------------------------------------------------- Sentinel
 
 /** ServerSetting::isValidSentinelToken()'s pattern. */

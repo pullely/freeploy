@@ -20,6 +20,7 @@ import { generateRequestId, parseOrgPublicId } from "./ids.js";
 import { API_V1_INTERNAL_RE, handleApiV1 } from "./api-v1/handler.js";
 import { handleSources } from "./handlers/sources.js";
 import { GIT_WEBHOOK_INTERNAL_RE, handleGitWebhook } from "./handlers/git-webhooks.js";
+import { SENTINEL_PUSH_INTERNAL_PATH, handleSentinelPush } from "./handlers/sentinel-push.js";
 import { PLATFORM_RE, handlePlatform } from "./handlers/platform.js";
 import { ORG_DEPLOY_CANVAS_RE, handleDeployCanvas } from "./handlers/deploy-canvas.js";
 import { handleCanvasApi } from "./handlers/canvas-api.js";
@@ -97,6 +98,9 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // The Git webhooks (DP-72), from api-edge's public /webhooks/source/*: no actor, the signature is the authentication.
     const gitWebhook = url.pathname.match(GIT_WEBHOOK_INTERNAL_RE);
     if (gitWebhook) return await handleGitWebhook(request, env, requestId, gitWebhook[1]!, gitWebhook[2] === "/manual");
+
+    // Sentinel's push (DP-178), from api-edge's public /api/v1/sentinel/push: no actor, the Sentinel token is the authentication.
+    if (url.pathname === SENTINEL_PUSH_INTERNAL_PATH) return await handleSentinelPush(request, env);
 
     // The platform operator's pages (DP-79): no org; policy-worker's platform actions decide, a denial is a 404.
     const platform = url.pathname.match(PLATFORM_RE);

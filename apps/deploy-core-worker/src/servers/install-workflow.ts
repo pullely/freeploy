@@ -15,7 +15,8 @@
 // "ssl-regenerate" instance is RegenerateSslCertJob (ssl/regenerate-job.ts); DP-169: a "delete-server" instance is
 // DeleteServer (servers/delete-server-job.ts); DP-170: a "rotate-key" instance is RotatePrivateKeyJob and
 // RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts); DP-181: an "image-scan" instance is ScanResourceImagesJob and
-// an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts); DP-178: a "sentinel" instance is
+// StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
 // stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -32,6 +33,7 @@ import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js
 import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerate-job.js";
 import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
+import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sentinel-job.js";
 import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps } from "../image-scan/scan-jobs.js";
 
 /** DP-181: what an image scan reaches — the database and the server's SshSession. */
@@ -81,6 +83,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "rotate-key") await runRotateKeyJob(steps, rotateKeyDeps(this.env), params);
       else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
+      else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {
       await db.dispose();
@@ -109,6 +112,16 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       ctx: freeployContext(env),
       notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
       enabledChannels: async (orgId, event) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), event),
+      // DP-178: CheckAndStartSentinelJob after a check that read the containers.
+      checkSentinel: (orgId, serverId, state) => checkAndStartSentinel(sentinelDeps(env), orgId, serverId, state).then(() => undefined),
     };
   }
+}
+
+/** DP-178: what Sentinel's start and stop reach — the database, the server's SshSession, the push endpoint's base. */
+export function sentinelDeps(env: Env): SentinelDeps {
+  const hyperdrive = env.PLATFORM_DB!;
+  const sessions = env.SSH_SESSION;
+  if (!sessions) throw new Error("Sentinel needs SSH_SESSION.");
+  return { db: () => createSqlExecutor(hyperdrive), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL };
 }

@@ -33,6 +33,7 @@ import { addError, descriptionRules, extraFields, nameRules, readApiBody, valida
 import { validateRules } from "./rules.js";
 import { legacyRoleConflict, notRegex, primaryResources, PROXY_TYPES, SERVER_NAME_CONTROL_CHARACTERS, SERVER_ROLES } from "./servers.js";
 import { findServer, forgetSshHostKey, functional, isBuildServer, isLocalhost, proxyOf, saveSettings, sentinelEnabled, transferredAway, type Found } from "./server-settings.js";
+import { canQueueSentinel, queueSentinelRestart } from "../handlers/server-settings.js";
 
 export const SERVER_UPDATE_MESSAGES = {
   notFound: "Server not found.",
@@ -195,6 +196,7 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
   // committed, where the SSH executor and the Workflow are bound.
   const startProxy = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
   const queued: Array<{ id: string | number; uuid: string }> = [];
+  let sentinelRestart: { serverId: string; serverUuid: string } | undefined;
   const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
     if (!f) return message(SERVER_UPDATE_MESSAGES.notFound, 404);
@@ -255,7 +257,11 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
       // proxySet(): a type that is not NONE, on a functional server that is not a Swarm worker or a build server.
       startsProxy = requestedProxy!.toUpperCase() !== "NONE" && functional(f) && rowValue(f.settings, "is_swarm_worker") !== true && !buildAfter;
       if (startsProxy && !startProxy) return unavailable(SERVER_UPDATE_MESSAGES.startProxyUnavailable);
-      if (rowValue(f.settings, "is_sentinel_enabled") === true && sentinelEnabled(f) && rowValue(f.settings, "is_traffic_analytics_enabled") === true) return unavailable(SERVER_UPDATE_MESSAGES.sentinelRestartUnavailable);
+      if (rowValue(f.settings, "is_sentinel_enabled") === true && sentinelEnabled(f) && rowValue(f.settings, "is_traffic_analytics_enabled") === true) {
+        if (!canQueueSentinel(c.env)) return unavailable(SERVER_UPDATE_MESSAGES.sentinelRestartUnavailable);
+        // DP-178: restartSentinel() once the new type is committed.
+        sentinelRestart = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")) };
+      }
     }
 
     // $server->update($updateFields): the saving hook trims ip and user and keeps the previous ip; the saved hook forgets
@@ -295,5 +301,6 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
     return coolifyJson(obj({ uuid: String(rowValue(server, "uuid")) }), 201);
   });
   for (const server of queued) await startProxy!(server, "start");
+  if (answer.status === 201) await queueSentinelRestart(c.env, c.orgId, sentinelRestart);
   return answer;
 }

@@ -789,3 +789,5 @@ export * from "./docker-cleanup.js";
 export * from "./build-servers.js";
 // DP-181: an image scan's writes — the scanner's cache entries and the per-server lease (migration 790), SBOM and scan rows.
 export * from "./image-scan-run.js";
+// DP-178: Sentinel — the push endpoint's server lookup across orgs, the heartbeat, the token, the metrics settings.
+export * from "./sentinel.js";

@@ -200,7 +200,7 @@ export const restartLimitReached = (observed: number, max: number | null | undef
  * GetContainersStatus::handle() over the server's containers and its resources (the applications on several servers
  * and the previews left out). Pure: the caller writes the updates.
  */
-export function containersStatusChanges(containers: readonly ServerContainer[], resources: readonly MonitoredResourceRow[], now: Date = new Date()): StatusChanges {
+export function containersStatusChanges(containers: readonly ServerContainer[], resources: readonly MonitoredResourceRow[], now: Date = new Date(), complete = true): StatusChanges {
   const updates: StatusUpdate[] = [];
   const applications = resources.filter((r) => r.kind === "application" && !r.additional_servers);
   // DP-143: the previews, found by their application (any of the server's) and pull request.
@@ -281,6 +281,9 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
     change(database, changes);
   }
 
+  // DP-178: PushServerUpdateJob of a partial Sentinel snapshot (snapshot.complete false) stops after the containers it
+  // has: nothing is marked exited for a missing container, and nothing is aggregated.
+  if (!complete) return { updates: updates.filter((u) => u.resource.kind === "database" || u.resource.kind === "preview"), stopped: [], restartLimited: [] };
   const noContainers = containers.length === 0;
   // The service parts without a container.
   for (const part of parts) {
@@ -368,6 +371,8 @@ export interface ServerCheckParams {
   /** The org's uuid. */
   orgId: string;
   serverId: string;
+  /** DP-178: only the confirmation of what a Sentinel push found stopped (no check of its own first). */
+  stopped?: ServerCheckResult["stopped"];
 }
 
 /** The Workflow's steps: each runs once and keeps its JSON answer. */
@@ -385,6 +390,11 @@ export interface ServerCheckDeps {
   notify(orgId: string, notification: Notification): Promise<void>;
   /** getEnabledChannels($event) of the org. */
   enabledChannels(orgId: string, event: string): Promise<Channel[]>;
+  /**
+   * DP-178: ServerCheckJob's CheckAndStartSentinelJob::dispatch() — coolify-sentinel's State as this check read it (null
+   * when it has no container); servers/sentinel-job.ts decides and starts it. Absent: Sentinel is not checked.
+   */
+  checkSentinel?(orgId: string, serverId: string, state: ServerContainer["state"] | null): Promise<void>;
   now?: () => Date;
 }
 
@@ -495,6 +505,8 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   result.stopped = changes.stopped.map((r) => ({ kind: r.kind, id: r.id }));
   // DP-147: the resources that reached their restart limit are stopped, and their team told once.
   for (const limited of changes.restartLimited) result.notified.push(...(await enforceRestartLimit(deps, orgId, connection, limited)));
+  // DP-178: CheckAndStartSentinelJob (it checks isSentinelEnabled() itself), over the container this read found.
+  if (deps.checkSentinel) await deps.checkSentinel(orgId, server.id, read.containers.containers.find((c) => c.name === "coolify-sentinel")?.state ?? null);
   return result;
 }
 
@@ -557,7 +569,14 @@ export async function confirmStopped(deps: ServerCheckDeps, params: Pick<ServerC
 
 /** One "check" instance of the server's Workflow: the check, then — when something stopped — the delay and its confirmation. */
 export async function runServerCheckJob(steps: ServerCheckSteps, deps: ServerCheckDeps, params: ServerCheckParams): Promise<ServerCheckResult> {
-  const first = JSON.parse(await steps.do("check", async () => JSON.stringify(await checkServerOnce(deps, params)))) as ServerCheckResult;
+  // DP-178: NotifyResourceStoppedJob::dispatchForStopped() after a Sentinel push — the resources the push found stopped,
+  // confirmed after the delay as a check's are.
+  if (params.stopped?.length) {
+    await steps.sleep("confirmation delay", CONFIRMATION_DELAY_SECONDS);
+    const notified = JSON.parse(await steps.do("confirm stopped", async () => JSON.stringify(await confirmStopped(deps, params, params.stopped!)))) as string[];
+    return { reachable: true, updated: 0, stopped: params.stopped, notified };
+  }
+  const first =JSON.parse(await steps.do("check", async () => JSON.stringify(await checkServerOnce(deps, params)))) as ServerCheckResult;
   if (first.stopped.length === 0) return first;
   await steps.sleep("confirmation delay", CONFIRMATION_DELAY_SECONDS);
   const notified = JSON.parse(await steps.do("confirm stopped", async () => JSON.stringify(await confirmStopped(deps, params, first.stopped)))) as string[];
