@@ -13,7 +13,8 @@
 //
 // DNS checks: as the application's Domains page (applications/domains-page.ts), a check Coolify would queue is stored
 // as the job could not be queued — "DNS check could not be started." — except an sslip.io host, which the check
-// accepts without asking DNS, and a service without a server. Managed DNS (Cloudflare Domain Connect, DNS providers),
+// accepts without asking DNS, and a service without a server. Managed DNS at the org's DNS provider follows a save in
+// the handler (DP-213, managed-dns/domains-dns-route.ts); Cloudflare Domain Connect,
 // the suggested www rows (buildSuggestedWwwRows(), which buildDomainRows() never calls) and toggleNoindexDomain()
 // (the page sets indexing in the edit dialog) are not ported.
 import type { DeployMaintenanceServerRow, DeployServiceApplicationDnsRow } from "@saas/db/deploy";

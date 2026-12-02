@@ -16,7 +16,20 @@ import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChange
 import type { ServerRemoteOf } from "./remote.js";
 import { isFunctional, isSentinelEnabled, ServerError, serverShow, type ServerShow } from "./service.js";
 import { generateSentinelToken as sealSentinelToken, sentinelPushUrl } from "./sentinel.js";
-import { chartSeries, metricsCommand, MetricsError, SERVER_METRIC_TYPES, type MetricSeries } from "./sentinel-metrics.js";
+import {
+  CANVAS_USAGE_MINUTES,
+  CANVAS_USAGE_TYPES,
+  canvasUsage,
+  chartSeries,
+  metricsCommand,
+  MetricsError,
+  RESOURCE_METRIC_TYPES,
+  resourceSeries,
+  SERVER_METRIC_TYPES,
+  type CanvasUsage,
+  type MetricSeries,
+  type MetricType,
+} from "./sentinel-metrics.js";
 import { startLogDrainPlan, STOP_LOG_DRAIN_COMMAND } from "./log-drain.js";
 import { LOG_DRAIN_TIMEOUT_SECONDS } from "./log-drain-job.js";
 import {
@@ -602,6 +615,8 @@ export const METRICS_MAX_INTERVAL_MINUTES = 30 * 24 * 60;
 export interface MetricsPage {
   server: ServerShow;
   isMetricsEnabled: boolean;
+  /** DP-212: Server::isSentinelEnabled() — the view's "Metrics are disabled" (with Enable) or "Metrics unavailable". */
+  isSentinelEnabled: boolean;
   settings: { sentinelMetricsRefreshRateSeconds: number; sentinelMetricsHistoryDays: number; sentinelPushIntervalSeconds: number };
   interval: number;
   /** loadData()'s refreshChartData: null without metrics, or when Sentinel could not be asked. */
@@ -621,28 +636,79 @@ export async function showMetrics(ctx: ServerSettingsContext, uuid: string, inte
   const page: MetricsPage = {
     server: serverShow(l.server),
     isMetricsEnabled: Boolean(s.is_metrics_enabled),
+    isSentinelEnabled: isSentinelEnabled(l.server),
     settings: { sentinelMetricsRefreshRateSeconds: num(s.sentinel_metrics_refresh_rate_seconds), sentinelMetricsHistoryDays: num(s.sentinel_metrics_history_days), sentinelPushIntervalSeconds: num(s.sentinel_push_interval_seconds) },
     interval,
     series: null,
     error: null,
   };
   if (!page.isMetricsEnabled) return page;
-  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
-  if (!remote) return { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsUnavailable };
-  const token = await ensureSentinelToken(ctx, l);
-  let output: string | null;
-  try {
-    // SentinelMetricsClient::fetchOverSsh(): timeout 8, a failure is no answer.
-    output = await remote.run([metricsCommand(SERVER_METRIC_TYPES, token, now, interval)], true, 8);
-  } catch {
-    output = null;
-  }
+  const output = await askSentinel(ctx, l, SERVER_METRIC_TYPES, interval, now);
+  if (output === undefined) return { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsUnavailable };
   try {
     const series = chartSeries(output, interval);
     return series ? { ...page, series } : { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
   } catch (e) {
     return { ...page, error: e instanceof MetricsError ? e.message : SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
   }
+}
+
+/**
+ * HasMetrics::prefetchMetrics(): one batch to Sentinel over SSH (SentinelMetricsClient::fetchOverSsh(): timeout 8, a
+ * failure is no answer, null); undefined without the SSH executor. A container's history with `containerUuid`. The
+ * token is decrypted here and travels only in the batch.
+ */
+async function askSentinel(ctx: ServerSettingsContext, l: Loaded, types: readonly MetricType[], interval: number, now: Date, containerUuid: string | null = null): Promise<string | null | undefined> {
+  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
+  if (!remote) return undefined;
+  const token = await ensureSentinelToken(ctx, l);
+  try {
+    return await remote.run([metricsCommand(types, token, now, interval, containerUuid)], true, 8);
+  } catch {
+    return null;
+  }
+}
+
+/** DP-212: what Project/Shared/Metrics shows for a resource on `serverUuid`. */
+export interface ResourceMetrics {
+  serverUuid: string;
+  /** $resource->destination->server->isMetricsEnabled() */
+  isMetricsEnabled: boolean;
+  interval: number;
+  /** loadData()'s refreshChartData: the container's CPU (%) and memory (MB); null when not read or not answered. */
+  series: { cpu: Array<[number, number]>; memory: Array<[number, number]> } | null;
+  error: string | null;
+}
+
+/**
+ * DP-212: Project/Shared/Metrics::loadData() — the container `containerUuid`'s CPU and memory over `interval` minutes,
+ * read from the Sentinel of its server when metrics are on and `read` (the view's x-init: a running container that is
+ * not a Compose application). Null: the server is not the org's.
+ */
+export async function showResourceMetrics(ctx: ServerSettingsContext, serverUuid: string, containerUuid: string, interval: number, read: boolean, now = new Date()): Promise<ResourceMetrics | null> {
+  const l = await load(ctx, serverUuid);
+  if (!l) return null;
+  const page: ResourceMetrics = { serverUuid, isMetricsEnabled: Boolean(l.settings.is_metrics_enabled), interval, series: null, error: null };
+  if (!page.isMetricsEnabled || !read) return page;
+  const output = await askSentinel(ctx, l, RESOURCE_METRIC_TYPES, interval, now, containerUuid);
+  if (output === undefined) return { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsUnavailable };
+  try {
+    const series = resourceSeries(output, interval);
+    return series ? { ...page, series } : { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
+  } catch (e) {
+    return { ...page, error: e instanceof MetricsError ? e.message : SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
+  }
+}
+
+/**
+ * DP-212: ServerCanvas::usage() for a server with metrics on — the latest CPU, memory and disk of the last minute, each
+ * null when Sentinel did not give it. Undefined without the SSH executor; null when the server is not the org's.
+ */
+export async function serverUsage(ctx: ServerSettingsContext, serverUuid: string, now = new Date()): Promise<CanvasUsage | null | undefined> {
+  const l = await load(ctx, serverUuid);
+  if (!l) return null;
+  const output = await askSentinel(ctx, l, CANVAS_USAGE_TYPES, CANVAS_USAGE_MINUTES, now);
+  return output === undefined ? undefined : canvasUsage(output);
 }
 
 /** Charts::saveMetricsSettings(): saved; the updated hook restarts Sentinel while it is on. */

@@ -328,6 +328,18 @@ describe("GET /servers/canvas, /servers/{uuid}/canvas and /dashboard/canvas (Ser
     expect(usage.body.error?.message).toBe("Reading the server's usage from Sentinel needs the SSH executor, which is not available yet.");
     expect((await t.send("GET", "servers/srv-b/canvas/usage")).body.data).toEqual({ cpu: null, memory: null, disk: null });
   });
+
+  it("DP-212: with the SSH executor, the usage is Sentinel's latest numbers (ServerCanvas::usage)", async () => {
+    const t = setup();
+    const asked: string[] = [];
+    t.a.store.usage = async (uuid) => (asked.push(uuid), { cpu: 18.5, memory: null, disk: 65.3 });
+    const usage = await t.send("GET", "servers/srv-a/canvas/usage");
+    expect(usage.status).toBe(200);
+    expect(usage.body.data).toEqual({ cpu: 18.5, memory: null, disk: 65.3 });
+    // Metrics off: Sentinel is not asked.
+    expect((await t.send("GET", "servers/srv-b/canvas/usage")).body.data).toEqual({ cpu: null, memory: null, disk: null });
+    expect(asked).toEqual(["srv-a"]);
+  });
 });
 
 describe("PATCH /projects/canvas/positions, /servers/canvas/positions and /dashboard/canvas/positions (updatePositions)", () => {

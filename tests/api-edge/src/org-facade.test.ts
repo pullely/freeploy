@@ -1334,6 +1334,8 @@ describe("api-edge org facade: the team routes", () => {
     ["/v1/organizations/org_abc/team", ["GET", "PATCH", "DELETE"]],
     // The Danger Zone (DP-75): its state; DELETE …/team deletes the team.
     ["/v1/organizations/org_abc/team/danger", ["GET"]],
+    // The team avatar (DP-214).
+    ["/v1/organizations/org_abc/team/avatar", ["POST", "DELETE"]],
     ["/v1/organizations/org_abc/team/members", ["GET"]],
     ["/v1/organizations/org_abc/team/members/mem_abc", ["PATCH", "DELETE"]],
     ["/v1/organizations/org_abc/team/invitations", ["GET", "POST"]],

@@ -87,21 +87,30 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
   };
 }
 
+/** One org's server settings context over its transaction (DP-212: also the resource metrics' and the canvas usage's). */
+export function serverSettingsContextOf(tx: SqlExecutor, orgId: string, env: Env): ServerSettingsContext {
+  return {
+    store: sqlStore(tx),
+    cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
+    remote: serverRemoteOf(tx, orgId, env),
+    sentinel: { secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL, canRestart: canQueueSentinel(env) },
+  };
+}
+
 export const runServerSettingsInOrg: ServerSettingsRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) =>
-      fn({
-        store: sqlStore(tx),
-        cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
-        remote: serverRemoteOf(tx, orgId, env),
-        sentinel: { secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL, canRestart: canQueueSentinel(env) },
-      }),
-    );
+    return await withOrg(db, orgId, (tx) => fn(serverSettingsContextOf(tx, orgId, env)));
   } finally {
     await db.dispose();
   }
 };
+
+/** Charts::$interval and Metrics::$interval: minutes, 5 unless the page asks for another (1 to 30 days). */
+export function metricsInterval(query: URLSearchParams | undefined): number {
+  const asked = Number(query?.get("interval") ?? "5");
+  return Number.isInteger(asked) && asked >= 1 && asked <= METRICS_MAX_INTERVAL_MINUTES ? asked : 5;
+}
 
 /** DP-178: a Sentinel start, restart or stop can be queued (the SSH executor and the server's Workflow are bound). */
 export const canQueueSentinel = (env: Pick<Env, "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW">): boolean => Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW);
@@ -211,9 +220,7 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
     }
     case "metrics": {
       if (read) {
-        // Charts::$interval: minutes, 5 unless the page asks for another.
-        const asked = Number(c.query?.get("interval") ?? "5");
-        const interval = Number.isInteger(asked) && asked >= 1 && asked <= METRICS_MAX_INTERVAL_MINUTES ? asked : 5;
+        const interval = metricsInterval(c.query);
         return ok(await run((ctx) => showMetrics(ctx, uuid, interval)), { canUpdate: c.canWrite });
       }
       const v = validateMetricsSettings(body);

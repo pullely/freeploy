@@ -4,14 +4,13 @@
 // and app/Livewire/Team/{Index,Member,Invitations,InviteLink}.php (Apache-2.0), modified.
 //
 // The team pages, in the Team submenu of the sidebar:
-//   /team            General: the team's name and description (Team\Index)
+//   /team            General: the team's avatar, name and description, and its MCP server, build server fallback and
+//                    two-factor requirement listboxes (Team\Index; DP-214)
 //   /team/members    Members, and for who can manage invitations "Invite a member" and "Pending invitations"
 //   /invitations/{id}  showInvitation / acceptInvitation: the invited user's page
 // Every action is the component's, run by membership-worker (handlers/team.ts): the page sends it and
 // shows the answer's toast or the fields' errors. Not ported (see IMPLEMENTATION-STATUS.md, Notes on
-// DP10): the team avatar upload, the MCP server, build server fallback and two-factor requirement
-// listboxes, a member's access scopes (Edit access, Scopes, "Access: …"), and sending an invitation by
-// email (Freeploy delivers no email yet, so "Send email" stays hidden as Coolify hides it).
+// DP10): a member's access scopes (Edit access, Scopes, "Access: …"), and the avatar in the team switcher.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, sessionToken, summarize } from "../lib/api";
@@ -27,6 +26,60 @@ export interface TeamData {
   name: string;
   slug: string;
   description: string | null;
+  /** DP-214: Team\Index's listboxes and the avatar (a data URL, null without one). */
+  isMcpServerEnabled?: boolean;
+  isBuildServerFallbackEnabled?: boolean;
+  isTwoFactorRequired?: boolean;
+  avatar?: string | null;
+}
+
+interface TeamForm {
+  name: string;
+  description: string;
+  isMcpServerEnabled: boolean;
+  isBuildServerFallbackEnabled: boolean;
+  isTwoFactorRequired: boolean;
+}
+
+const formOf = (t: TeamData): TeamForm => ({
+  name: t.name,
+  description: t.description ?? "",
+  isMcpServerEnabled: t.isMcpServerEnabled ?? true,
+  isBuildServerFallbackEnabled: t.isBuildServerFallbackEnabled ?? true,
+  isTwoFactorRequired: t.isTwoFactorRequired ?? false,
+});
+
+const yesNo = (v: boolean): string => (v ? "true" : "false");
+
+/**
+ * index.blade.php's prepareAvatar(): the image cropped to its centre square, drawn on white at 256 × 256 and compressed
+ * to a JPEG of quality 0.8, base64.
+ */
+async function compressAvatar(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = reject;
+      element.src = url;
+    });
+    const crop = Math.min(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, 256, 256);
+    context.drawImage(image, (image.naturalWidth - crop) / 2, (image.naturalHeight - crop) / 2, crop, crop, 0, 0, 256, 256);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((v) => (v ? resolve(v) : reject(new Error("JPEG compression failed"))), "image/jpeg", 0.8));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 interface MemberRow {
@@ -97,11 +150,13 @@ function TeamGeneral() {
   const base = teamApi(me.team?.id);
   const [team, setTeam] = useState<TeamData | null>(null);
   const [canUpdate, setCanUpdate] = useState(false);
-  const [form, setForm] = useState({ name: "", description: "" });
-  const [saved, setSaved] = useState({ name: "", description: "" });
+  const [form, setForm] = useState<TeamForm>(() => formOf({ id: "", name: "", slug: "", description: null }));
+  const [saved, setSaved] = useState<TeamForm>(() => formOf({ id: "", name: "", slug: "", description: null }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [role, setRole] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -110,11 +165,10 @@ function TeamGeneral() {
         if (r.status !== 401) notify.error("Failed to load the team.");
         return;
       }
-      const details = { name: r.data.team.name, description: r.data.team.description ?? "" };
       setTeam(r.data.team);
       setCanUpdate(r.data.canUpdate);
-      setForm(details);
-      setSaved(details);
+      setForm(formOf(r.data.team));
+      setSaved(formOf(r.data.team));
       setRole(members.data?.role ?? null);
     })();
   }, [base]);
@@ -122,27 +176,58 @@ function TeamGeneral() {
   /** Team\Index::submit(): validate, authorize update, save, dispatch('success', 'Team updated.'). */
   const submit = useCallback(async () => {
     setSaving(true);
-    const r = await postJson<{ team: TeamData; message: string }>(base, { name: form.name, description: form.description }, "PATCH");
+    const r = await postJson<{ team: TeamData; message: string }>(base, form, "PATCH");
     setSaving(false);
     if (!r.ok) {
       const inline: Record<string, string> = {};
-      for (const f of ["name", "description"]) if (r.error.fields?.[f]?.[0]) inline[f] = r.error.fields[f][0];
+      for (const f of ["name", "description", "isMcpServerEnabled", "isBuildServerFallbackEnabled", "isTwoFactorRequired"]) if (r.error.fields?.[f]?.[0]) inline[f] = r.error.fields[f][0];
       setErrors(inline);
+      // "Enable two-factor authentication on your profile …": the listbox goes back to Optional.
+      if (r.error.status === 422 && !Object.keys(inline).length) setForm((f) => ({ ...f, isTwoFactorRequired: saved.isTwoFactorRequired }));
       if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
       return;
     }
     setErrors({});
-    const details = { name: r.data.team.name, description: r.data.team.description ?? "" };
     setTeam(r.data.team);
-    setForm(details);
-    setSaved(details);
+    setForm(formOf(r.data.team));
+    setSaved(formOf(r.data.team));
     // refreshSession() and 'team-updated': the team switcher shows the new name.
     if (me.team) setMe({ ...me, team: { ...me.team, name: r.data.team.name } });
     notify.success(r.data.message);
-  }, [base, form, me, setMe]);
+  }, [base, form, saved, me, setMe]);
+
+  /** uploadAvatar() / removeAvatar(): Coolify's toasts; the image as the answer has it. */
+  async function avatarAction(body: { contentType: string; data: string } | null) {
+    const r = await postJson<{ team: TeamData; message: string }>(`${base}/avatar`, body ?? {}, body ? "POST" : "DELETE");
+    if (!r.ok) {
+      const message = r.error.fields?.avatar?.[0];
+      if (message) setUploadError(message);
+      else notify.error(summarize(r.error.messages));
+      return;
+    }
+    setUploadError(null);
+    setTeam((t) => (t ? { ...t, avatar: r.data.team.avatar ?? null } : t));
+    notify.success(r.data.message);
+  }
+
+  async function prepareAvatar(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
+    let data: string;
+    try {
+      data = await compressAvatar(file);
+    } catch {
+      setUploading(false);
+      setUploadError("The image could not be processed in this browser.");
+      return;
+    }
+    await avatarAction({ contentType: "image/jpeg", data });
+    setUploading(false);
+  }
 
   if (!team) return null;
-  const dirty = form.name !== saved.name || form.description !== saved.description;
+  const dirty = (Object.keys(form) as Array<keyof TeamForm>).some((k) => form[k] !== saved[k]);
   return (
     <TeamLayout role={role}>
       <div className="flex flex-col gap-6">
@@ -159,11 +244,81 @@ function TeamGeneral() {
               <div className="lg:col-span-2">
                 <div className="mb-2 text-sm font-medium leading-4">Avatar</div>
                 <div className="flex items-center gap-4">
-                  <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-16 rounded-xl! text-2xl">{initial(team.name)}</span>
+                  {team.avatar ? (
+                    <img src={team.avatar} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-16 rounded-xl! text-2xl">{initial(team.name)}</span>
+                  )}
+                  {canUpdate ? (
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <label className={`button ${uploading ? "pointer-events-none opacity-50" : "cursor-pointer"}`}>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading} onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            void prepareAvatar(file);
+                          }} />
+                          {uploading ? "Uploading…" : "Browse…"}
+                        </label>
+                        {team.avatar ? (
+                          <button type="button" className="button button-error" disabled={uploading} onClick={() => void avatarAction(null)}>
+                            Remove
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-neutral-500 dark:text-fg-dim">JPG, PNG, or WebP. Shown in the team switcher.</p>
+                      {uploadError ? <p className="text-xs text-red-500">{uploadError}</p> : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
               <FormInput id="name" label="Name" required value={form.name} onChange={(name) => setForm({ ...form, name })} disabled={!canUpdate} error={errors.name} />
               <FormInput id="description" label="Description" value={form.description} onChange={(description) => setForm({ ...form, description })} disabled={!canUpdate} error={errors.description} />
+              <div className="lg:col-span-2">
+                <Listbox
+                  id="is_mcp_server_enabled"
+                  label="MCP server"
+                  helper="Controls whether this team's API tokens can use the instance MCP endpoint."
+                  disabled={!canUpdate}
+                  options={[
+                    { value: "false", label: "Disabled for this team" },
+                    { value: "true", label: "Enabled for this team" },
+                  ]}
+                  value={yesNo(form.isMcpServerEnabled)}
+                  onChange={(v) => setForm({ ...form, isMcpServerEnabled: v === "true" })}
+                  error={errors.isMcpServerEnabled}
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <Listbox
+                  id="is_build_server_fallback_enabled"
+                  label="Build server fallback"
+                  helper="Controls what happens when an application is configured to use a dedicated build server, but no usable build server is available."
+                  disabled={!canUpdate}
+                  options={[
+                    { value: "true", label: "Build on the deployment server" },
+                    { value: "false", label: "Fail the deployment" },
+                  ]}
+                  value={yesNo(form.isBuildServerFallbackEnabled)}
+                  onChange={(v) => setForm({ ...form, isBuildServerFallbackEnabled: v === "true" })}
+                  error={errors.isBuildServerFallbackEnabled}
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <Listbox
+                  id="is_two_factor_required"
+                  label="Two-factor authentication"
+                  helper="When required, members without two-factor authentication must configure it before they can use this team."
+                  disabled={!canUpdate}
+                  options={[
+                    { value: "false", label: "Optional for members" },
+                    { value: "true", label: "Required for all members" },
+                  ]}
+                  value={yesNo(form.isTwoFactorRequired)}
+                  onChange={(v) => setForm({ ...form, isTwoFactorRequired: v === "true" })}
+                  error={errors.isTwoFactorRequired}
+                />
+              </div>
             </div>
           </SettingsSection>
         </form>

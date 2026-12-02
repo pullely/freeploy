@@ -83,6 +83,11 @@ export interface CanvasViewsStore {
   deleteVariables(ids: ReadonlyArray<string | number>): Promise<void>;
   /** The resource's Compose file (an application's or a service's), or null. */
   dockerCompose(resource: { type: EnvironmentVariableResourceType; uuid: string }): Promise<string | null>;
+  /**
+   * DP-212: ServerCanvas::usage() — the server's latest CPU, memory and disk from its Sentinel, over SSH; undefined
+   * without the SSH executor (absent: the same).
+   */
+  usage?(serverUuid: string): Promise<{ cpu: number | null; memory: number | null; disk: number | null } | null | undefined>;
 }
 
 // ── Resources (ServerCanvas::loadResources()) ─────────────────────────
@@ -455,12 +460,19 @@ export async function serverCanvasContainers(store: CanvasViewsStore, uuid: stri
   return failed(501, CANVAS_VIEW_MESSAGES.containersUnavailable);
 }
 
-/** GET /servers/{uuid}/canvas/usage — ServerCanvasController::usage(): no data without metrics; Sentinel's numbers need the SSH executor (501). */
+/**
+ * GET /servers/{uuid}/canvas/usage — ServerCanvasController::usage(): no data without metrics, else ServerCanvas::usage()
+ * (DP-212: read from Sentinel over SSH; without the SSH executor 501). Coolify caches the answer for 30 seconds;
+ * Freeploy asks every time.
+ */
 export async function serverCanvasUsage(store: CanvasViewsStore, uuid: string): Promise<CanvasAnswer> {
   const server = (await store.servers()).find((s) => s.uuid === uuid);
   if (!server) return failed(404, "Server not found.");
   if (!server.is_metrics_enabled) return { ok: true, status: 200, data: { cpu: null, memory: null, disk: null } };
-  return failed(501, CANVAS_VIEW_MESSAGES.usageUnavailable);
+  const usage = store.usage ? await store.usage(uuid) : undefined;
+  if (usage === undefined) return failed(501, CANVAS_VIEW_MESSAGES.usageUnavailable);
+  if (usage === null) return failed(404, "Server not found.");
+  return { ok: true, status: 200, data: usage };
 }
 
 /**

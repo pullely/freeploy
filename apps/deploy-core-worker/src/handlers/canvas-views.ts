@@ -13,7 +13,7 @@
 //   PATCH  /dashboard/canvas/positions                               ServerCanvasController::updatePositions
 //   GET    /servers/{uuid}/canvas                                    ServerCanvasController::show
 //   GET    /servers/{uuid}/canvas/containers                         ServerCanvasController::containers (SSH: 501 on a functional server)
-//   GET    /servers/{uuid}/canvas/usage                              ServerCanvasController::usage (SSH: 501 with metrics on)
+//   GET    /servers/{uuid}/canvas/usage                              ServerCanvasController::usage (DP-212: Sentinel over SSH)
 //   GET    /tags/canvas                                              TagCanvasController::show
 //   POST   /tags/canvas/links                                        TagCanvasController::storeLink
 //   DELETE /tags/canvas/links/{link_id}                              TagCanvasController::destroyLink
@@ -58,6 +58,8 @@ import { environmentVariableContext } from "./environment-variables.js";
 import { createVariable } from "../environment-variables/service.js";
 import { withoutEdgeLineBreaks } from "../environment-variables/env-format.js";
 import type { CanvasAnswer } from "../applications/canvas.js";
+import { serverUsage } from "../servers/settings.js";
+import { serverSettingsContextOf } from "./server-settings.js";
 import {
   dashboardCanvas,
   destroyTagLink,
@@ -82,7 +84,7 @@ import {
 /** Runs fn with one org's canvas store, in one transaction confined to that org. Replaceable for tests. */
 export type CanvasViewsRunner = <T>(env: Env, orgId: string, fn: (store: CanvasViewsStore) => Promise<T>) => Promise<T>;
 
-export function canvasViewsSqlStore(tx: SqlExecutor, orgId: string, secret: string | undefined): CanvasViewsStore {
+export function canvasViewsSqlStore(tx: SqlExecutor, orgId: string, secret: string | undefined, env?: Env): CanvasViewsStore {
   const cipher = columnCipher(tx, orgId, secret, "environment_variables.value");
   return {
     environments: () => listCanvasEnvironments(tx),
@@ -126,13 +128,15 @@ export function canvasViewsSqlStore(tx: SqlExecutor, orgId: string, secret: stri
       await deleteEnvironmentVariables(tx, [...ids]);
     },
     dockerCompose: async (resource) => (await findEnvironmentVariableResource(tx, resource.type, resource.uuid))?.docker_compose ?? null,
+    // DP-212: the canvas's usage, read from Sentinel as the Metrics page reads it.
+    ...(env ? { usage: (serverUuid: string) => serverUsage(serverSettingsContextOf(tx, orgId, env), serverUuid) } : {}),
   };
 }
 
 export const runCanvasViewsInOrg: CanvasViewsRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn(canvasViewsSqlStore(tx, orgId, env.DEPLOY_ENCRYPTION_KEY)));
+    return await withOrg(db, orgId, (tx) => fn(canvasViewsSqlStore(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env)));
   } finally {
     await db.dispose();
   }

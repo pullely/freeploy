@@ -92,6 +92,8 @@ const ServerCloudflareTunnelPage = lazy(() => import("./pages/ServerCloudflareTu
 const RuntimeLogsPage = lazy(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
 const ServerTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
 const ResourceTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
+const ServerMetricsPage = lazy(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
+const ResourceMetricsPage = lazy(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
 const ServerSentinelLogsPage = lazy(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
 const ServerTransferPage = lazy(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
 const ServerResourcesPage = lazy(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
@@ -1054,6 +1056,25 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <RuntimeLogsPage kind="service" />
+        </Suspense>
+      );
+    // DP-212: the Metrics pages.
+    case "server.metrics":
+      return (
+        <Suspense fallback={null}>
+          <ServerMetricsPage />
+        </Suspense>
+      );
+    case "project.application.metrics":
+      return (
+        <Suspense fallback={null}>
+          <ResourceMetricsPage kind="application" />
+        </Suspense>
+      );
+    case "project.database.metrics":
+      return (
+        <Suspense fallback={null}>
+          <ResourceMetricsPage kind="database" />
         </Suspense>
       );
     // DP-193: the Terminal pages.

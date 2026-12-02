@@ -197,5 +197,51 @@ try {
     $out['metrics']['error'] = $e->getMessage();
 }
 
+// DP-212: a resource's metrics (Project/Shared/Metrics::loadData(): its container's CPU and memory) and the canvas's
+// usage (ServerCanvas::usage(): the latest CPU, memory and disk over one minute).
+$destination = App\Models\StandaloneDocker::where('server_id', $metricsServer->id)->firstOrFail();
+$project = make(App\Models\Project::class, ['uuid' => 'prj0000000000000000000001', 'team_id' => $team->id, 'name' => 'P']);
+$application = make(App\Models\Application::class, [
+    'uuid' => 'app0000000000000000000001', 'name' => 'app', 'environment_id' => $project->environments()->first()->id, 'destination_id' => $destination->id,
+    'destination_type' => $destination->getMorphClass(), 'git_repository' => 'coollabsio/coolify', 'git_branch' => 'main', 'build_pack' => 'dockerfile', 'ports_exposes' => '80',
+]);
+foreach (['r5' => [5, 30, 10_000], 'r1440' => [1440, 1100, 60_000]] as $id => [$mins, $count, $step]) {
+    Carbon::setTestNow(Carbon::parse(NOW, 'UTC'));
+    Cache::flush();
+    $start = $nowMs - $mins * 60_000;
+    $answer = function (string $script) use ($count, $step, $start) {
+        $parts = [];
+        foreach (['cpu', 'memory'] as $type) {
+            if (str_contains($script, "/container/app0000000000000000000001/{$type}/history")) {
+                $parts[] = json_encode(rows($count, $step, $start));
+            }
+        }
+
+        return implode("\x1e", $parts);
+    };
+    $batches = [];
+    $resource = App\Models\Application::findOrFail($application->id);
+    $resource->prefetchMetrics(['cpu', 'memory'], $mins);
+    $out['resourceMetrics'][$id] = ['mins' => $mins, 'count' => $count, 'stepMs' => $step, 'startMs' => $start, 'batches' => $batches, 'cpu' => $resource->getCpuMetrics($mins), 'memory' => $resource->getMemoryMetrics($mins)];
+}
+foreach (['ok' => 'rows', 'error' => 'error', 'none' => 'none'] as $id => $kind) {
+    Cache::flush();
+    $start = $nowMs - 60_000;
+    $answer = function (string $script) use ($kind, $start) {
+        if ($kind === 'none') {
+            return '';
+        }
+        $parts = [];
+        foreach (['cpu', 'memory', 'disk'] as $type) {
+            $parts[] = $kind === 'error' && $type === 'memory' ? '{"error":"database is locked"}' : json_encode(rows(6, 10_000, $start, $type === 'disk'));
+        }
+
+        return implode("\x1e", $parts);
+    };
+    $batches = [];
+    $usage = app(App\Services\ServerCanvas::class)->usage(Server::findOrFail($metricsServer->id));
+    $out['usage'][$id] = ['startMs' => $start, 'batches' => $batches, 'usage' => $usage];
+}
+
 // One line: the series are long.
 echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION)."\n";

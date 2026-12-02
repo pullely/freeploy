@@ -41,6 +41,8 @@ export async function handleListOrganizations(
       slug: org.slug,
       status: org.status,
       createdAt: org.createdAt.toISOString(),
+      // DP-214: RequireTeamTwoFactor reads it (the console sends a member without 2FA to /two-factor-required).
+      isTwoFactorRequired: org.isTwoFactorRequired === true,
     }));
 
     const cursorToken = nextCursor ? encodeCursor(nextCursor.createdAt, nextCursor.id) : null;

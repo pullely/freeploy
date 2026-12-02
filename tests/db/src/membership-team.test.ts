@@ -7,6 +7,9 @@ import { manifest } from "@saas/db";
 import {
   findTeam,
   updateTeam,
+  findTeamAvatar,
+  putTeamAvatar,
+  deleteTeamAvatar,
   listTeamMembers,
   findTeamMember,
   findTeamMemberBySubject,
@@ -54,9 +57,24 @@ const MEMBER_A = "00000000-0000-4000-8000-0000000000a1";
 const MEMBER_B = "00000000-0000-4000-8000-0000000000a2";
 
 describe("membership team queries", () => {
+  test("840: the MCP server, build server fallback and two-factor listboxes, and the team avatar", async () => {
+    const t = await updateTeam(ex, ORG, "Acme", null, NOW, { isMcpServerEnabled: false, isBuildServerFallbackEnabled: false, isTwoFactorRequired: true });
+    expect(t).toMatchObject({ isMcpServerEnabled: false, isBuildServerFallbackEnabled: false, isTwoFactorRequired: true, avatarUpdatedAt: null });
+    // Without settings the three are kept.
+    expect(await updateTeam(ex, ORG, "Acme", null, NOW)).toMatchObject({ isMcpServerEnabled: false, isTwoFactorRequired: true });
+    await putTeamAvatar(ex, ORG, "image/jpeg", "AAAA", NOW);
+    await putTeamAvatar(ex, ORG, "image/png", "BBBB", NOW);
+    expect(await findTeamAvatar(ex, ORG)).toEqual({ contentType: "image/png", data: "BBBB", updatedAt: NOW });
+    expect((await findTeam(ex, ORG))?.avatarUpdatedAt).toEqual(NOW);
+    expect(await deleteTeamAvatar(ex, ORG)).toBe(true);
+    expect(await deleteTeamAvatar(ex, ORG)).toBe(false);
+    expect(await findTeamAvatar(ex, ORG)).toBeNull();
+    await updateTeam(ex, ORG, "Alice's Team", null, NOW, { isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false });
+  });
+
   test("710 adds the description; the team is renamed and described, its slug kept", async () => {
-    expect(await findTeam(ex, ORG)).toEqual({ id: ORG, name: "Alice's Team", slug: "alice", description: null });
-    expect(await updateTeam(ex, ORG, "Acme", "Ops & dev", NOW)).toEqual({ id: ORG, name: "Acme", slug: "alice", description: "Ops & dev" });
+    expect(await findTeam(ex, ORG)).toEqual({ id: ORG, name: "Alice's Team", slug: "alice", description: null, isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false, avatarUpdatedAt: null });
+    expect(await updateTeam(ex, ORG, "Acme", "Ops & dev", NOW)).toEqual({ id: ORG, name: "Acme", slug: "alice", description: "Ops & dev", isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false, avatarUpdatedAt: null });
     expect(await findTeam(ex, ORG)).toMatchObject({ name: "Acme", description: "Ops & dev" });
     expect(await findTeam(ex, "00000000-0000-4000-8000-0000000000ff")).toBeNull();
   });

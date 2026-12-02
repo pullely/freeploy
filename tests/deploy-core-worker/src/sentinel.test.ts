@@ -16,7 +16,7 @@ import {
   tokenNamesServer,
   type SentinelStartInput,
 } from "@deploy-core-worker/servers/sentinel";
-import { chartSeries, metricRows, metricsCommand, SERVER_METRIC_TYPES } from "@deploy-core-worker/servers/sentinel-metrics";
+import { CANVAS_USAGE_MINUTES, CANVAS_USAGE_TYPES, canvasUsage, chartSeries, metricRows, metricsCommand, RESOURCE_METRIC_TYPES, resourceSeries, SERVER_METRIC_TYPES } from "@deploy-core-worker/servers/sentinel-metrics";
 import { pushedContainers, sentinelPush, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
 import { handleSentinelPush } from "@deploy-core-worker/handlers/sentinel-push";
 import { dispatchSentinel, runSentinelJob, sentinelInstanceId } from "@deploy-core-worker/servers/sentinel-job";
@@ -35,6 +35,8 @@ interface Golden {
   start: Record<string, { server: { uuid: string; user: string }; settings: Record<string, unknown>; proxy: string | null; batches: string[] }>;
   stop: string[];
   metrics: Record<string, unknown> & Record<"m5" | "m1440" | "m2880", { mins: number; count: number; stepMs: number; startMs: number; prefetchBatches: string[]; singleBatches: string[]; single: unknown; result: Record<string, unknown> }> & { unauthorized: string; error: string };
+  resourceMetrics: Record<"r5" | "r1440", { mins: number; count: number; stepMs: number; startMs: number; batches: string[]; cpu: unknown; memory: unknown }>;
+  usage: Record<"ok" | "error" | "none", { startMs: number; batches: string[]; usage: unknown }>;
 }
 const GOLDENS = JSON.parse(readFileSync(resolve(here, "../fixtures/sentinel/goldens.json"), "utf8")) as Golden;
 const SECRET = "test-deploy-encryption-key-0000000000";
@@ -116,6 +118,25 @@ describe("the metrics (HasMetrics goldens)", () => {
       expect(series.cpu).toEqual(g.single);
     });
   }
+
+  // DP-212: a resource's metrics (Project/Shared/Metrics::loadData()) and the canvas's usage (ServerCanvas::usage()).
+  for (const id of ["r5", "r1440"] as const) {
+    const g = GOLDENS.resourceMetrics[id];
+    it(`${id}: a container's batch, its CPU and its memory in megabytes`, () => {
+      expect([metricsCommand(RESOURCE_METRIC_TYPES, GOLDENS.token, now, g.mins, "app0000000000000000000001")]).toEqual(g.batches);
+      const answers = RESOURCE_METRIC_TYPES.map(() => JSON.stringify(rows(g.count, g.stepMs, g.startMs, false))).join("\x1e");
+      expect(resourceSeries(answers, g.mins)).toEqual({ cpu: g.cpu, memory: g.memory });
+    });
+  }
+  it("the canvas's usage: the latest of each, null for what Sentinel did not give", () => {
+    const g = GOLDENS.usage;
+    expect([metricsCommand(CANVAS_USAGE_TYPES, GOLDENS.token, now, CANVAS_USAGE_MINUTES)]).toEqual(g.ok.batches);
+    const answer = (error: boolean) => CANVAS_USAGE_TYPES.map((t) => (error && t === "memory" ? '{"error":"database is locked"}' : JSON.stringify(rows(6, 10_000, g.ok.startMs, t === "disk")))).join("\x1e");
+    expect(canvasUsage(answer(false))).toEqual(g.ok.usage);
+    expect(canvasUsage(answer(true))).toEqual(g.error.usage);
+    expect(canvasUsage("")).toEqual(g.none.usage);
+    expect(canvasUsage(null)).toEqual(g.none.usage);
+  });
 
   it("Sentinel's errors", () => {
     expect(() => metricRows('{"error":"Unauthorized"}')).toThrow(GOLDENS.metrics.unauthorized);

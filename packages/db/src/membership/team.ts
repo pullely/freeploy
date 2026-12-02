@@ -14,6 +14,34 @@ export interface TeamRecord {
   name: string;
   slug: string;
   description: string | null;
+  /** DP-214 (migration 840): Team\Index's listboxes, and the avatar's last change (null without one). */
+  isMcpServerEnabled: boolean;
+  isBuildServerFallbackEnabled: boolean;
+  isTwoFactorRequired: boolean;
+  avatarUpdatedAt: Date | null;
+}
+
+/** DP-214: Team\Index::submit()'s three settings, saved with the name and description. */
+export interface TeamPageChanges {
+  isMcpServerEnabled: boolean;
+  isBuildServerFallbackEnabled: boolean;
+  isTwoFactorRequired: boolean;
+}
+
+const TEAM_COLUMNS = `o.id, o.name, o.slug, o.description, o.is_mcp_server_enabled, o.is_build_server_fallback_enabled, o.is_two_factor_required,
+       (SELECT a.updated_at FROM membership.team_avatars a WHERE a.org_id = o.id) AS avatar_updated_at`;
+
+function mapTeam(row: Record<string, unknown>): TeamRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    slug: String(row.slug),
+    description: (row.description as string | null) ?? null,
+    isMcpServerEnabled: row.is_mcp_server_enabled !== false,
+    isBuildServerFallbackEnabled: row.is_build_server_fallback_enabled !== false,
+    isTwoFactorRequired: row.is_two_factor_required === true,
+    avatarUpdatedAt: row.avatar_updated_at ? new Date(row.avatar_updated_at as string) : null,
+  };
 }
 
 export interface TeamMemberRecord {
@@ -100,23 +128,48 @@ function mapInvitation(row: Record<string, unknown>): TeamInvitationRecord {
 const INVITATION_COLUMNS = "id, org_id, email, role, status, via, created_at, expires_at";
 
 export async function findTeam(ex: SqlExecutor, orgId: string): Promise<TeamRecord | null> {
-  const r = await ex.execute<Record<string, unknown>>(
-    `SELECT id, name, slug, description FROM membership.organizations WHERE id = $1 AND status = 'active'`,
-    [orgId],
-  );
+  const r = await ex.execute<Record<string, unknown>>(`SELECT ${TEAM_COLUMNS} FROM membership.organizations o WHERE o.id = $1 AND o.status = 'active'`, [orgId]);
   const row = r.rows[0];
-  return row ? { id: String(row.id), name: String(row.name), slug: String(row.slug), description: (row.description as string | null) ?? null } : null;
+  return row ? mapTeam(row) : null;
 }
 
-/** Team\Index::submit(): the name and description. The slug (the org's URL name) is kept. */
-export async function updateTeam(ex: SqlExecutor, orgId: string, name: string, description: string | null, now: Date): Promise<TeamRecord | null> {
+/**
+ * Team\Index::submit(): the name and description, and (DP-214) the MCP server, build server fallback and two-factor
+ * listboxes when given. The slug (the org's URL name) is kept.
+ */
+export async function updateTeam(ex: SqlExecutor, orgId: string, name: string, description: string | null, now: Date, settings: TeamPageChanges | null = null): Promise<TeamRecord | null> {
   const r = await ex.execute<Record<string, unknown>>(
-    `UPDATE membership.organizations SET name = $2, description = $3, updated_at = $4
-     WHERE id = $1 AND status = 'active' RETURNING id, name, slug, description`,
-    [orgId, name, description, now.toISOString()],
+    `UPDATE membership.organizations o SET name = $2, description = $3, updated_at = $4,
+            is_mcp_server_enabled = COALESCE($5, o.is_mcp_server_enabled),
+            is_build_server_fallback_enabled = COALESCE($6, o.is_build_server_fallback_enabled),
+            is_two_factor_required = COALESCE($7, o.is_two_factor_required)
+      WHERE o.id = $1 AND o.status = 'active' RETURNING ${TEAM_COLUMNS}`,
+    [orgId, name, description, now.toISOString(), settings?.isMcpServerEnabled ?? null, settings?.isBuildServerFallbackEnabled ?? null, settings?.isTwoFactorRequired ?? null],
   );
   const row = r.rows[0];
-  return row ? { id: String(row.id), name: String(row.name), slug: String(row.slug), description: (row.description as string | null) ?? null } : null;
+  return row ? mapTeam(row) : null;
+}
+
+/** DP-214: the team avatar (TeamAvatarStorageService): its image, base64, or null. */
+export async function findTeamAvatar(ex: SqlExecutor, orgId: string): Promise<{ contentType: string; data: string; updatedAt: Date } | null> {
+  const r = await ex.execute<{ content_type: string; data: string; updated_at: string }>("SELECT content_type, data, updated_at FROM membership.team_avatars WHERE org_id = $1", [orgId]);
+  const x = r.rows[0];
+  return x ? { contentType: x.content_type, data: x.data, updatedAt: new Date(x.updated_at) } : null;
+}
+
+/** DP-214: storeTeam(): the team avatar replaced. */
+export async function putTeamAvatar(ex: SqlExecutor, orgId: string, contentType: string, data: string, now: Date): Promise<void> {
+  await ex.execute(
+    `INSERT INTO membership.team_avatars (org_id, content_type, data, updated_at) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (org_id) DO UPDATE SET content_type = EXCLUDED.content_type, data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+    [orgId, contentType, data, now.toISOString()],
+  );
+}
+
+/** DP-214: deleteTeam(): the team avatar removed. */
+export async function deleteTeamAvatar(ex: SqlExecutor, orgId: string): Promise<boolean> {
+  const r = await ex.execute<{ org_id: string }>("DELETE FROM membership.team_avatars WHERE org_id = $1 RETURNING org_id", [orgId]);
+  return r.rows.length > 0;
 }
 
 /** DP-107: the team's two settings PATCH /api/v1/team writes, with the org's name and dates (migration 730). */

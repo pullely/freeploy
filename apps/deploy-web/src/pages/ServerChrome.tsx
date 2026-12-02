@@ -53,7 +53,7 @@ export const SERVER_ROLE_OPTIONS = [
   { value: "both", label: "Deployments and builds", description: "Builds and runs your resources on this server. Can also run GitHub Actions runners." },
 ];
 
-export type ServerMenu = "general" | "advanced" | "private-key" | "cloud-provider-token" | "ca-certificate" | "sentinel" | "destinations" | "swarm" | "docker-cleanup" | "registries" | "log-drains" | "danger" | "security" | "cloudflare-tunnel" | "proxy" | "resources" | "docker-images" | "transfer" | "terminal";
+export type ServerMenu = "general" | "advanced" | "private-key" | "cloud-provider-token" | "ca-certificate" | "sentinel" | "destinations" | "swarm" | "docker-cleanup" | "registries" | "log-drains" | "danger" | "security" | "cloudflare-tunnel" | "proxy" | "resources" | "docker-images" | "transfer" | "terminal" | "metrics";
 
 /** The sidebar's activeSubMenu (DP-96): the child of the active item that is current. */
 export type ServerSubMenu = "configuration" | "dynamic-confs" | "certificates" | "logs" | "overview" | "patches" | "vulnerabilities";
@@ -287,7 +287,7 @@ export function ServerSidebar({ server, active, activeSub, canUpdate, proxy }: {
     { label: "GitHub Runners", path: "/github-runners", icon: "play-circle", group: "Operations", visible: !server.isLocalhost, beta: true, disabled: off },
     { label: "Registries", path: "/registries", icon: "layers", group: "Operations", active: active === "registries", visible: canUpdate, disabled: off },
     { label: "Log Drains", path: "/log-drains", icon: "notifications", group: "Operations", active: active === "log-drains", disabled: off },
-    { label: "Metrics", path: "/metrics", icon: "graph", group: "Operations", disabled: off },
+    { label: "Metrics", path: "/metrics", icon: "graph", group: "Operations", active: active === "metrics", disabled: off },
     { label: "Analytics", path: "/analytics", icon: "analytics", group: "Operations", visible: !isSwarm && server.serverRole !== "build", disabled: off },
     { label: "Transfer", path: "/transfer", icon: "arrow-right", group: "Operations", active: active === "transfer", visible: !server.isLocalhost && canUpdate, beta: true, disabled: off },
     { label: "Danger Zone", path: "/danger", icon: "danger", group: "Danger Zone", active: active === "danger" },

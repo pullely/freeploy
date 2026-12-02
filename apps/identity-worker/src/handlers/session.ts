@@ -1,6 +1,6 @@
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
-import { createIdentityRepository, createEmailStore, createAvatarStore } from "@saas/db/identity";
+import { createIdentityRepository, createEmailStore, createAvatarStore, createTwoFactorStore } from "@saas/db/identity";
 import { hexToUuid } from "@saas/db/ids";
 import { createAuthService } from "../services/auth.js";
 import { successResponse, errorResponse, extractBearerToken, withTimings } from "../http.js";
@@ -35,11 +35,14 @@ export async function handleSession(request: Request, env: Env, requestId: strin
     const internalId = hexToUuid(result.user.id.slice(4));
     const verifiedAt = internalId ? await createEmailStore(executor).verifiedAt(internalId) : null;
     const avatarVersion = internalId ? await createAvatarStore(executor).version(internalId) : null;
+    // DP-214: RequireTeamTwoFactor's `filled($user->two_factor_confirmed_at)`, for the console's redirect.
+    const twoFactor = internalId ? await createTwoFactorStore(executor).get(internalId) : null;
     return withTimings(successResponse(
       {
         emailVerified: verifiedAt !== null,
         verificationRequired: env.REQUIRE_EMAIL_VERIFICATION === "true",
         avatarPath: avatarVersion ? `/v1/auth/avatar/${result.user.id}?v=${avatarVersion}` : null,
+        twoFactorConfirmed: Boolean(twoFactor?.confirmedAt),
         session: {
           id: result.session.id,
           expiresAt: result.session.expiresAt.toISOString(),

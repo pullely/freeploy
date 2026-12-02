@@ -399,5 +399,14 @@ export const manifest: MigrationManifest = {
       description:
         "A database's operation reservation and its staged import uploads (freeploy-coolify-parity DP4, DP-196) — deploy.database_operation_cache, Coolify's cache keys database-operation-pending:{uuid} (one start, restart or import at a time; a backup skipped meanwhile) and the staged uploads CleanupDatabaseImportUploads deletes after a day, one row per key with its owner token and expiry, confined to the org by forced row-level security",
     },
+    {
+      id: "840_membership_team_page",
+      context: "membership",
+      path: "840_membership_team_page/up.sql",
+      checksum:
+        "72ca82a0bbd1cabfa691041993d94c81f3d588218b9faf9b42067e314b12fd6a",
+      description:
+        "The team page's MCP server and two-factor requirement listboxes and the team avatar (freeploy-coolify-parity DP10, DP-214) — organizations.is_mcp_server_enabled (default true), organizations.is_two_factor_required (default false), membership.team_avatars",
+    },
   ],
 };

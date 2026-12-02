@@ -47,7 +47,7 @@ export function useMe(): [Me | null, (me: Me) => void] {
       return;
     }
     void (async () => {
-      const session = await getJson<{ user: Me["user"]; emailVerified?: boolean; verificationRequired?: boolean; avatarPath?: string | null }>("/v1/auth/session");
+      const session = await getJson<{ user: Me["user"]; emailVerified?: boolean; verificationRequired?: boolean; avatarPath?: string | null; twoFactorConfirmed?: boolean }>("/v1/auth/session");
       if (!session.data) {
         if (session.status === 401) {
           clearSession();
@@ -60,14 +60,25 @@ export function useMe(): [Me | null, (me: Me) => void] {
         window.location.replace("/verify");
         return;
       }
-      const orgs = await getJson<{ organizations: Array<{ id: string; name: string; slug: string }> }>("/v1/organizations");
+      const orgs = await getJson<{ organizations: Array<{ id: string; name: string; slug: string; isTwoFactorRequired?: boolean }> }>("/v1/organizations");
       const list = orgs.data?.organizations ?? [];
       const found = list.find((o) => o.slug === session.data!.user.lastOrgSlug) ?? list[0] ?? null;
+      // DP-214: RequireTeamTwoFactor — a member without confirmed 2FA goes to /two-factor-required while the team requires it.
+      if (found?.isTwoFactorRequired && session.data.twoFactorConfirmed === false && !twoFactorSetupPath(window.location.pathname)) {
+        window.location.replace("/two-factor-required");
+        return;
+      }
       const team = found ? { id: found.id, name: found.name, slug: found.slug } : null;
       setMe({ user: session.data.user, team, avatarUrl: session.data.avatarPath ? edgeBase() + session.data.avatarPath : null });
     })();
   }, []);
   return [me, setMe];
+}
+
+/** allowedPathsForTwoFactorSetup(): the pages a member configures 2FA (or leaves) on, and the profile it is set up on. */
+export function twoFactorSetupPath(pathname: string): boolean {
+  const path = pathname.replace(/^\/+|\/+$/g, "");
+  return ["two-factor-required", "two-factor-required/switch-team", "two-factor-challenge", "logout", "user/confirm-password", "passkeys/confirm", "profile"].includes(path);
 }
 
 function reminderDismissed(): boolean {
