@@ -1,0 +1,1564 @@
+{
+    "limits": {
+        "default": {
+            "syftTimeout": 600,
+            "grypeTimeout": 600,
+            "saveTimeout": 600,
+            "cpus": "1",
+            "memoryOptionsMb": [
+                1024,
+                2048,
+                4096,
+                8192
+            ],
+            "cpuOptions": [
+                0.5,
+                1.0,
+                2.0,
+                4.0
+            ],
+            "lockTtl": 6360,
+            "sbomStepTimeout": 1260,
+            "registrySbomStepTimeout": 660,
+            "grypeStepTimeout": 660,
+            "gateScanReserveSeconds": 2580
+        },
+        "tuned": {
+            "syftTimeout": 3600,
+            "grypeTimeout": 300,
+            "saveTimeout": 3600,
+            "cpus": "2",
+            "memoryOptionsMb": [
+                1024,
+                2048,
+                4096,
+                8192
+            ],
+            "cpuOptions": [
+                0.5,
+                1.0,
+                2.0,
+                4.0
+            ],
+            "lockTtl": 11160,
+            "sbomStepTimeout": 7260,
+            "registrySbomStepTimeout": 3660,
+            "grypeStepTimeout": 360,
+            "gateScanReserveSeconds": 7980
+        },
+        "small": {
+            "syftTimeout": 3600,
+            "grypeTimeout": 300,
+            "saveTimeout": 3600,
+            "cpus": "1",
+            "memoryOptionsMb": [
+                1024
+            ],
+            "cpuOptions": [
+                0.5,
+                1.0
+            ],
+            "lockTtl": 11160,
+            "sbomStepTimeout": 7260,
+            "registrySbomStepTimeout": 3660,
+            "grypeStepTimeout": 360,
+            "gateScanReserveSeconds": 7980
+        },
+        "half": {
+            "syftTimeout": 1200,
+            "grypeTimeout": 600,
+            "saveTimeout": 1200,
+            "cpus": "0.5",
+            "memoryOptionsMb": [
+                1024,
+                2048
+            ],
+            "cpuOptions": [
+                0.5,
+                1.0,
+                2.0
+            ],
+            "lockTtl": 7560,
+            "sbomStepTimeout": 2460,
+            "registrySbomStepTimeout": 1260,
+            "grypeStepTimeout": 660,
+            "gateScanReserveSeconds": 3780
+        },
+        "nonroot": {
+            "syftTimeout": 600,
+            "grypeTimeout": 600,
+            "saveTimeout": 600,
+            "cpus": "1",
+            "memoryOptionsMb": [
+                1024,
+                2048,
+                4096,
+                8192
+            ],
+            "cpuOptions": [
+                0.5,
+                1.0,
+                2.0,
+                4.0
+            ],
+            "lockTtl": 6360,
+            "sbomStepTimeout": 1260,
+            "registrySbomStepTimeout": 660,
+            "grypeStepTimeout": 660,
+            "gateScanReserveSeconds": 2580
+        }
+    },
+    "commands": {
+        "prepare-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "if timeout -k 10 600 docker pull 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-syft 0'; else echo \"coolify-scan-exit pull-syft $?\"; fi",
+                "if timeout -k 10 600 docker pull 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-grype 0'; else echo \"coolify-scan-exit pull-grype $?\"; fi",
+                "if timeout -k 10 600 docker pull 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-regctl 0'; else echo \"coolify-scan-exit pull-regctl $?\"; fi",
+                "if timeout -k 10 600 docker pull 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-init 0'; else echo \"coolify-scan-exit pull-init $?\"; fi",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'"
+            ]
+        },
+        "dbUpdate-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'",
+                "if timeout -k 10 900 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e 'SYFT_CHECK_FOR_APP_UPDATE=false' -e 'SYFT_PARALLELISM=1' -e 'SYFT_FILE_METADATA_SELECTION=none' -e 'GRYPE_CHECK_FOR_APP_UPDATE=false' -e 'GOMEMLIMIT=870MiB' -e 'TMPDIR=/db/tmp' -e 'XDG_CACHE_HOME=/scratch/cache' -e 'GRYPE_DB_CACHE_DIR=/db' --mount 'type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch' --mount 'type=volume,src=coolify-grype-db,dst=/db' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'db' 'update' >/dev/null 2>&1; then echo 'coolify-scan-exit db-update 0'; else echo \"coolify-scan-exit db-update $?\"; fi",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "dbStatus-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''db'\\'' '\\''status'\\'' '\\''-o'\\'' '\\''json'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom db-status'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit db-status $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "pull-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if timeout -k 10 600 docker pull 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "sbomFromLocal-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "if timeout -k 10 600 docker save -o '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/image.tar' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567' >/dev/null 2>&1; then echo 'coolify-scan-exit save 0'; else echo \"coolify-scan-exit save $?\"; fi",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''docker-archive:/in/image.tar'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "packages-default": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "prepare-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "if timeout -k 10 600 docker pull 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-syft 0'; else echo \"coolify-scan-exit pull-syft $?\"; fi",
+                "if timeout -k 10 600 docker pull 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-grype 0'; else echo \"coolify-scan-exit pull-grype $?\"; fi",
+                "if timeout -k 10 600 docker pull 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-regctl 0'; else echo \"coolify-scan-exit pull-regctl $?\"; fi",
+                "if timeout -k 10 600 docker pull 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-init 0'; else echo \"coolify-scan-exit pull-init $?\"; fi",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'"
+            ]
+        },
+        "dbUpdate-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'",
+                "if timeout -k 10 900 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none -e 'SYFT_CHECK_FOR_APP_UPDATE=false' -e 'SYFT_PARALLELISM=1' -e 'SYFT_FILE_METADATA_SELECTION=none' -e 'GRYPE_CHECK_FOR_APP_UPDATE=false' -e 'GOMEMLIMIT=1740MiB' -e 'TMPDIR=/db/tmp' -e 'XDG_CACHE_HOME=/scratch/cache' -e 'GRYPE_DB_CACHE_DIR=/db' --mount 'type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch' --mount 'type=volume,src=coolify-grype-db,dst=/db' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'db' 'update' >/dev/null 2>&1; then echo 'coolify-scan-exit db-update 0'; else echo \"coolify-scan-exit db-update $?\"; fi",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "dbStatus-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''db'\\'' '\\''status'\\'' '\\''-o'\\'' '\\''json'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom db-status'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit db-status $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "pull-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if timeout -k 10 600 docker pull 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "sbomFromLocal-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "if timeout -k 10 3600 docker save -o '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/image.tar' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567' >/dev/null 2>&1; then echo 'coolify-scan-exit save 0'; else echo \"coolify-scan-exit save $?\"; fi",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 3600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''docker-archive:/in/image.tar'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "packages-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "prepare-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "if timeout -k 10 600 docker pull 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-syft 0'; else echo \"coolify-scan-exit pull-syft $?\"; fi",
+                "if timeout -k 10 600 docker pull 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-grype 0'; else echo \"coolify-scan-exit pull-grype $?\"; fi",
+                "if timeout -k 10 600 docker pull 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-regctl 0'; else echo \"coolify-scan-exit pull-regctl $?\"; fi",
+                "if timeout -k 10 600 docker pull 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-init 0'; else echo \"coolify-scan-exit pull-init $?\"; fi",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'"
+            ]
+        },
+        "dbUpdate-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'",
+                "if timeout -k 10 900 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 4096m --memory-swap 4096m --log-driver none -e 'SYFT_CHECK_FOR_APP_UPDATE=false' -e 'SYFT_PARALLELISM=1' -e 'SYFT_FILE_METADATA_SELECTION=none' -e 'GRYPE_CHECK_FOR_APP_UPDATE=false' -e 'GOMEMLIMIT=3481MiB' -e 'TMPDIR=/db/tmp' -e 'XDG_CACHE_HOME=/scratch/cache' -e 'GRYPE_DB_CACHE_DIR=/db' --mount 'type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch' --mount 'type=volume,src=coolify-grype-db,dst=/db' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'db' 'update' >/dev/null 2>&1; then echo 'coolify-scan-exit db-update 0'; else echo \"coolify-scan-exit db-update $?\"; fi",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "dbStatus-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 4096m --memory-swap 4096m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=3481MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''db'\\'' '\\''status'\\'' '\\''-o'\\'' '\\''json'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom db-status'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit db-status $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "pull-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if timeout -k 10 600 docker pull 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "sbomFromLocal-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "if timeout -k 10 3600 docker save -o '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/image.tar' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567' >/dev/null 2>&1; then echo 'coolify-scan-exit save 0'; else echo \"coolify-scan-exit save $?\"; fi",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 3600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 4096m --memory-swap 4096m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=3481MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''docker-archive:/in/image.tar'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 4096m --memory-swap 4096m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=3481MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "packages-small": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 4096m --memory-swap 4096m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=3481MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "prepare-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "if timeout -k 10 600 docker pull 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-syft 0'; else echo \"coolify-scan-exit pull-syft $?\"; fi",
+                "if timeout -k 10 600 docker pull 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-grype 0'; else echo \"coolify-scan-exit pull-grype $?\"; fi",
+                "if timeout -k 10 600 docker pull 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-regctl 0'; else echo \"coolify-scan-exit pull-regctl $?\"; fi",
+                "if timeout -k 10 600 docker pull 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-init 0'; else echo \"coolify-scan-exit pull-init $?\"; fi",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'"
+            ]
+        },
+        "dbUpdate-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'",
+                "if timeout -k 10 900 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 0.5 --memory 1024m --memory-swap 1024m --log-driver none -e 'SYFT_CHECK_FOR_APP_UPDATE=false' -e 'SYFT_PARALLELISM=1' -e 'SYFT_FILE_METADATA_SELECTION=none' -e 'GRYPE_CHECK_FOR_APP_UPDATE=false' -e 'GOMEMLIMIT=870MiB' -e 'TMPDIR=/db/tmp' -e 'XDG_CACHE_HOME=/scratch/cache' -e 'GRYPE_DB_CACHE_DIR=/db' --mount 'type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch' --mount 'type=volume,src=coolify-grype-db,dst=/db' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'db' 'update' >/dev/null 2>&1; then echo 'coolify-scan-exit db-update 0'; else echo \"coolify-scan-exit db-update $?\"; fi",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "dbStatus-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 0.5 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''db'\\'' '\\''status'\\'' '\\''-o'\\'' '\\''json'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom db-status'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit db-status $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "pull-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if timeout -k 10 600 docker pull 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "sbomFromLocal-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "if timeout -k 10 1200 docker save -o '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/image.tar' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567' >/dev/null 2>&1; then echo 'coolify-scan-exit save 0'; else echo \"coolify-scan-exit save $?\"; fi",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 1200 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 0.5 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''docker-archive:/in/image.tar'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 0.5 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "packages-half": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 0.5 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "prepare-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "if timeout -k 10 600 docker pull 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-syft 0'; else echo \"coolify-scan-exit pull-syft $?\"; fi",
+                "if timeout -k 10 600 docker pull 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-grype 0'; else echo \"coolify-scan-exit pull-grype $?\"; fi",
+                "if timeout -k 10 600 docker pull 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-regctl 0'; else echo \"coolify-scan-exit pull-regctl $?\"; fi",
+                "if timeout -k 10 600 docker pull 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit pull-init 0'; else echo \"coolify-scan-exit pull-init $?\"; fi",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'"
+            ]
+        },
+        "dbUpdate-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'if docker volume create coolify-grype-db >/dev/null && timeout -k 10 120 docker run --rm --name coolify-scan-abcd1234efgh5678ijkl9012 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --read-only --pids-limit 64 --user 0:0 --cpus 0.5 --memory 64m --memory-swap 64m --log-driver none --mount type=volume,src=coolify-grype-db,dst=/db '\\''alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'\\'' sh -c '\\''mkdir -p /db/tmp && chown 65534:65534 /db && chown -h 65534:65534 /db/tmp && chmod 700 /db/tmp'\\'' >/dev/null 2>&1; then echo '\\''coolify-scan-exit db-volume 0'\\''; else echo \"coolify-scan-exit db-volume $?\"; fi'",
+                "if timeout -k 10 900 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e 'SYFT_CHECK_FOR_APP_UPDATE=false' -e 'SYFT_PARALLELISM=1' -e 'SYFT_FILE_METADATA_SELECTION=none' -e 'GRYPE_CHECK_FOR_APP_UPDATE=false' -e 'GOMEMLIMIT=870MiB' -e 'TMPDIR=/db/tmp' -e 'XDG_CACHE_HOME=/scratch/cache' -e 'GRYPE_DB_CACHE_DIR=/db' --mount 'type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch' --mount 'type=volume,src=coolify-grype-db,dst=/db' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'db' 'update' >/dev/null 2>&1; then echo 'coolify-scan-exit db-update 0'; else echo \"coolify-scan-exit db-update $?\"; fi",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "dbStatus-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''db'\\'' '\\''status'\\'' '\\''-o'\\'' '\\''json'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom db-status'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit db-status $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "pull-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" timeout -k 10 600 docker pull 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "sbomFromLocal-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "if timeout -k 10 600 docker save -o '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/image.tar' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567' >/dev/null 2>&1; then echo 'coolify-scan-exit save 0'; else echo \"coolify-scan-exit save $?\"; fi",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''docker-archive:/in/image.tar'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "packages-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "scannerImages": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if docker image inspect 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' 'alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f' >/dev/null 2>&1; then echo 'coolify-scan-exit scanner-images 0'; else echo \"coolify-scan-exit scanner-images $?\"; fi"
+            ]
+        },
+        "inspect": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if docker image inspect --format '{{.Id}}' 'nginx:1.27' >/dev/null 2>&1; then echo 'coolify-scan-exit inspect 0'; else echo \"coolify-scan-exit inspect $?\"; fi",
+                "echo coolify-scan-payload",
+                "docker image inspect --format '{{.Id}}|{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}|{{.Os}}/{{.Architecture}}|{{.Size}}' 'nginx:1.27' 2>/dev/null || true"
+            ]
+        },
+        "inspect-digest": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if docker image inspect --format '{{.Id}}' 'ghcr.io/acme/app@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' >/dev/null 2>&1; then echo 'coolify-scan-exit inspect 0'; else echo \"coolify-scan-exit inspect $?\"; fi",
+                "echo coolify-scan-payload",
+                "docker image inspect --format '{{.Id}}|{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}|{{.Os}}/{{.Architecture}}|{{.Size}}' 'ghcr.io/acme/app@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' 2>/dev/null || true"
+            ]
+        },
+        "inspect-invalid": {
+            "thrown": "InvalidArgumentException: Invalid image reference."
+        },
+        "pull-registry": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "if timeout -k 10 600 docker pull 'registry.example.com:5000/team/app:v1.2.3' >/dev/null 2>&1; then echo 'coolify-scan-exit pull 0'; else echo \"coolify-scan-exit pull $?\"; fi"
+            ]
+        },
+        "pull-invalid": {
+            "thrown": "InvalidArgumentException: Invalid image reference."
+        },
+        "diskFree": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "mkdir -p -m 0755 '/data/coolify/image-scans'",
+                "df -P -B1 \"$(docker info -f '{{.DockerRootDir}}')\" | awk 'NR==2 {printf \"%s \", $4}'",
+                "df -P -B1 '/data/coolify/image-scans' | awk 'NR==2 {print $4}'"
+            ]
+        },
+        "diskUsage": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "sh -c 'echo \"coolify-scan-exit disk-db 0 $(du -sb \"$(docker volume inspect -f '\\''{{.Mountpoint}}'\\'' coolify-grype-db 2>/dev/null)\" 2>/dev/null | cut -f1 | grep -E '\\''^[0-9]+$'\\'' || echo 0)\"'",
+                "sh -c 'echo \"coolify-scan-exit disk-sboms 0 $(du -sb '\\''/data/coolify/image-scans'\\'' 2>/dev/null | cut -f1 | grep -E '\\''^[0-9]+$'\\'' || echo 0)\"'"
+            ]
+        },
+        "sbomFromLocal-invalid-id": {
+            "thrown": "InvalidArgumentException: Invalid image ID."
+        },
+        "sbomFromLocal-invalid-ref": {
+            "thrown": "InvalidArgumentException: Invalid image reference."
+        },
+        "hostPackagesSize": {
+            "commands": [
+                "sh -c 'total=0; failed=0; for p in '\\''/etc/os-release'\\'' '\\''/usr/lib/os-release'\\'' '\\''/var/lib/dpkg/status'\\'' '\\''/var/lib/dpkg/status.d'\\'' '\\''/lib/apk/db/installed'\\'' '\\''/var/lib/rpm'\\'' '\\''/usr/lib/sysimage/rpm'\\'' '\\''/var/lib/pacman/local'\\''; do if [ -e \"$p\" ]; then if out=$(du -skL \"$p\" 2>/dev/null); then total=$((total + ${out%%[[:space:]]*})); else failed=1; fi; fi; done; echo \"coolify-scan-exit packages-size $failed $total\"'"
+            ]
+        },
+        "sbomFromHost": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "sh -c 'failed=0; if [ -e '\\''/etc/os-release'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/etc/os-release'\\'')\" && cp -RL '\\''/etc/os-release'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/etc/os-release'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/usr/lib/os-release'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/os-release'\\'')\" && cp -RL '\\''/usr/lib/os-release'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/os-release'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/dpkg/status'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'')\" && cp -RL '\\''/var/lib/dpkg/status'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/dpkg/status.d'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'')\" && cp -RL '\\''/var/lib/dpkg/status.d'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/lib/apk/db/installed'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'')\" && cp -RL '\\''/lib/apk/db/installed'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/rpm'\\'' ] && [ ! -L '\\''/var/lib/rpm'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'')\" && cp -RL '\\''/var/lib/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/usr/lib/sysimage/rpm'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'')\" && cp -RL '\\''/usr/lib/sysimage/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/pacman/local'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\'')\" && cp -RL '\\''/var/lib/pacman/local'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\'' 2>/dev/null || failed=1; fi; found=0; for p in '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\''; do if [ -e \"$p\" ]; then found=1; fi; done; if [ $failed -eq 1 ]; then echo '\\''coolify-scan-exit copy 2'\\''; elif [ $found -eq 1 ]; then echo '\\''coolify-scan-exit copy 0'\\''; else echo '\\''coolify-scan-exit copy 1'\\''; fi'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''dir:/in/host'\\'' '\\''--override-default-catalogers'\\'' '\\''dpkg-db-cataloger,rpm-db-cataloger,apk-db-cataloger,alpm-db-cataloger'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/host.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "sbomFromHost-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "sh -c 'failed=0; if [ -e '\\''/etc/os-release'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/etc/os-release'\\'')\" && cp -RL '\\''/etc/os-release'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/etc/os-release'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/usr/lib/os-release'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/os-release'\\'')\" && cp -RL '\\''/usr/lib/os-release'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/os-release'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/dpkg/status'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'')\" && cp -RL '\\''/var/lib/dpkg/status'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/dpkg/status.d'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'')\" && cp -RL '\\''/var/lib/dpkg/status.d'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/lib/apk/db/installed'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'')\" && cp -RL '\\''/lib/apk/db/installed'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/rpm'\\'' ] && [ ! -L '\\''/var/lib/rpm'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'')\" && cp -RL '\\''/var/lib/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/usr/lib/sysimage/rpm'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'')\" && cp -RL '\\''/usr/lib/sysimage/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'' 2>/dev/null || failed=1; fi; if [ -e '\\''/var/lib/pacman/local'\\'' ]; then mkdir -p \"$(dirname '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\'')\" && cp -RL '\\''/var/lib/pacman/local'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\'' 2>/dev/null || failed=1; fi; found=0; for p in '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/dpkg/status.d'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/lib/apk/db/installed'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/usr/lib/sysimage/rpm'\\'' '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in/host/var/lib/pacman/local'\\''; do if [ -e \"$p\" ]; then found=1; fi; done; if [ $failed -eq 1 ]; then echo '\\''coolify-scan-exit copy 2'\\''; elif [ $found -eq 1 ]; then echo '\\''coolify-scan-exit copy 0'\\''; else echo '\\''coolify-scan-exit copy 1'\\''; fi'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 3600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/in,dst=/in,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''dir:/in/host'\\'' '\\''--override-default-catalogers'\\'' '\\''dpkg-db-cataloger,rpm-db-cataloger,apk-db-cataloger,alpm-db-cataloger'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/host.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/host.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "sbomFromRegistry": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''--platform'\\'' '\\''linux/amd64'\\'' '\\''registry:nginx:1.27'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/candidate-1.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/candidate-1.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "sbomFromRegistry-auth": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth'",
+                "echo 'eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ==' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 600 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''DOCKER_CONFIG=/auth'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth,dst=/auth,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''--platform'\\'' '\\''linux/arm64/v8'\\'' '\\''registry:ghcr.io/acme/app:1.0'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/candidate-2.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/candidate-2.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "sbomFromRegistry-auth-hub": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/sboms'",
+                "chown 65534:65534 '/data/coolify/image-scans/sboms'",
+                "chmod 700 '/data/coolify/image-scans/sboms'",
+                "rm -f '/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth'",
+                "echo 'eyJhdXRocyI6eyJodHRwczovL2luZGV4LmRvY2tlci5pby92MS8iOnsiYXV0aCI6ImRUcHcifX19' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 600 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json'",
+                "sh -c 'ulimit -f 2097152; timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''DOCKER_CONFIG=/auth'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth,dst=/auth,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''scan'\\'' '\\''--platform'\\'' '\\''linux/amd64'\\'' '\\''registry:acme/app:1.0'\\'' '\\''-o'\\'' '\\''syft-json'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom sbom'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; if [ $rc -eq 0 ]; then chown 65534:65534 '\\''/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012'\\'' && chmod 600 '\\''/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012'\\'' && mv -f '\\''/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012'\\'' '\\''/data/coolify/image-scans/sboms/c3.json'\\''; rc=$?; fi; echo \"coolify-scan-exit sbom $rc\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -f '/data/coolify/image-scans/sboms/c3.json.tmp-abcd1234efgh5678ijkl9012' || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "sbomFromRegistry-auth-wrong": {
+            "thrown": "InvalidArgumentException: The registry credentials are not for the registry of the image."
+        },
+        "sbomFromRegistry-auth-bad": {
+            "thrown": "InvalidArgumentException: The registry credentials must be a Docker config for one registry."
+        },
+        "sbomFromRegistry-auth-two": {
+            "thrown": "InvalidArgumentException: The registry credentials must be a Docker config for one registry."
+        },
+        "sbomFromRegistry-auth-helpers": {
+            "thrown": "InvalidArgumentException: The registry credentials must be a Docker config for one registry."
+        },
+        "sbomFromRegistry-platform": {
+            "thrown": "InvalidArgumentException: Invalid platform."
+        },
+        "sbomFromRegistry-name": {
+            "thrown": "InvalidArgumentException: Invalid SBOM name."
+        },
+        "grype-host": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; ( timeout -k 10 600 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/host.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' 2>/dev/null; echo $? > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''.rc ) | grep -v -F '\\''\"fix\":\"wont-fix\"'\\'' | awk '\\''{ if (!match($0, /\"id\":\"[^\"]*\"/)) { line[++n] = $0; next } k = substr($0, RSTART, RLENGTH); image = 0; if (match($0, /\"pkg\":\"[^\"]*\"/)) { p = substr($0, RSTART, RLENGTH); if (p ~ /^\"pkg\":\"(linux|kernel)[-\"]/) { image = (p ~ /^\"pkg\":\"(linux-(image|modules)-[^\"]*|kernel(-core)?)\"$/); p = \"kernel\" } k = k p } if (match($0, /\"ver\":\"[^\"]*\"/)) k = k substr($0, RSTART, RLENGTH); if (match($0, /\"fix\":\"[^\"]*\"/)) k = k substr($0, RSTART, RLENGTH); if (match($0, /\"fixv\":\\[[^]]*\\]/)) k = k substr($0, RSTART, RLENGTH); if (k in at) { if (image && !isImage[k]) { line[at[k]] = $0; isImage[k] = 1 } next } at[k] = ++n; isImage[k] = image; line[n] = $0 } END { for (i = 1; i <= n; i++) print line[i] }'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''; frc=$?; rc=$(cat '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''.rc 2>/dev/null || echo 1); if [ \"$rc\" -eq 0 ]; then rc=$frc; fi; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-host-tuned": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stICRlb2wgOj0gZGljdCB9fQp7ey0gcmFuZ2UgLkFsZXJ0c0J5UGFja2FnZSB9fXt7LSByYW5nZSAuQWxlcnRzIH19e3stIGlmIGFuZCAoZXEgLlR5cGUgImRpc3Ryby1lb2wiKSAobm90ICRlb2wpIH19e3stICRlb2wgPSBkaWN0ICJuYW1lIiAuTWV0YWRhdGEuTmFtZSAidmVyc2lvbiIgLk1ldGFkYXRhLlZlcnNpb24gfX17ey0gZW5kIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGlmICRlb2wgfX17eyBkaWN0ICJlb2wiICRlb2wgfCB0b0pzb24gfX17eyBlbHNlIH19eyJlb2wiOm51bGx9e3sgZW5kIH19Cnt7LSByYW5nZSAuTWF0Y2hlcyB9fQp7ey0gJHN1Z2cgOj0gIiIgfX17ey0gJG10IDo9ICIiIH19e3stIHJhbmdlIC5NYXRjaERldGFpbHMgfX17ey0gaWYgbm90ICRtdCB9fXt7LSAkbXQgPSAuVHlwZSB9fXt7LSBlbmQgfX17ey0gaWYgYW5kIChub3QgJHN1Z2cpIC5GaXggfX17ey0gaWYgLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stICRzdWdnID0gLkZpeC5TdWdnZXN0ZWRWZXJzaW9uIH19e3stIGVuZCB9fXt7LSBlbmQgfX17ey0gZW5kIH19Cnt7LSAkcmVsIDo9IGxpc3QgfX17ey0gJHJkZXNjIDo9ICIiIH19e3stICRyY3ZzcyA6PSBsaXN0IH19Cnt7LSByYW5nZSAuUmVsYXRlZFZ1bG5lcmFiaWxpdGllcyB9fQp7ey0gJHJlbCA9IGFwcGVuZCAkcmVsIC5JRCB9fQp7ey0gaWYgbm90ICRyZGVzYyB9fXt7LSAkcmRlc2MgPSAuRGVzY3JpcHRpb24gfX17ey0gZW5kIH19Cnt7LSBpZiBub3QgJHJjdnNzIH19e3stIHJhbmdlIC5DdnNzIH19e3stICRyY3ZzcyA9IGFwcGVuZCAkcmN2c3MgKGRpY3QgInNvdXJjZSIgLlNvdXJjZSAidmVyc2lvbiIgLlZlcnNpb24gInNjb3JlIiAuTWV0cmljcy5CYXNlU2NvcmUpIH19e3stIGVuZCB9fXt7LSBlbmQgfX0Ke3stIGVuZCB9fQp7ey0gJGN2c3MgOj0gbGlzdCB9fXt7LSByYW5nZSAuVnVsbmVyYWJpbGl0eS5DdnNzIH19e3stICRjdnNzID0gYXBwZW5kICRjdnNzIChkaWN0ICJzb3VyY2UiIC5Tb3VyY2UgInZlcnNpb24iIC5WZXJzaW9uICJzY29yZSIgLk1ldHJpY3MuQmFzZVNjb3JlKSB9fXt7LSBlbmQgfX0Ke3stICRtIDo9IGRpY3QgImlkIiAuVnVsbmVyYWJpbGl0eS5JRCAicmVsIiAkcmVsICJzZXYiIC5WdWxuZXJhYmlsaXR5LlNldmVyaXR5ICJwa2ciIC5BcnRpZmFjdC5OYW1lICJ2ZXIiIC5BcnRpZmFjdC5WZXJzaW9uICJ0eXBlIiAuQXJ0aWZhY3QuVHlwZSAiYXJ0IiAuQXJ0aWZhY3QuSUQgImZpeCIgLlZ1bG5lcmFiaWxpdHkuRml4LlN0YXRlICJmaXh2IiAuVnVsbmVyYWJpbGl0eS5GaXguVmVyc2lvbnMgImtldiIgKG5lIChsZW4gLlZ1bG5lcmFiaWxpdHkuS25vd25FeHBsb2l0ZWQpIDApICJyaXNrIiAuVnVsbmVyYWJpbGl0eS5SaXNrICJkZXNjIiAoLlZ1bG5lcmFiaWxpdHkuRGVzY3JpcHRpb24gfCB0cnVuYyA0MDApICJyZGVzYyIgKCRyZGVzYyB8IHRydW5jIDQwMCkgImN2c3MiICRjdnNzICJyY3ZzcyIgJHJjdnNzICJucyIgLlZ1bG5lcmFiaWxpdHkuTmFtZXNwYWNlICJtdCIgJG10IH19Cnt7LSBpZiAkc3VnZyB9fXt7LSAkXyA6PSBzZXQgJG0gInN1Z2ciICRzdWdnIH19e3stIGVuZCB9fQp7ey0gaWYgLlZ1bG5lcmFiaWxpdHkuRVBTUyB9fXt7LSAkXyA6PSBzZXQgJG0gImVwc3MiIChmaXJzdCAuVnVsbmVyYWJpbGl0eS5FUFNTKS5FUFNTIH19e3stIGVuZCB9fQp7eyB0b0pzb24gJG0gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/grype.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; ( timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 2 --memory 2048m --memory-swap 2048m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=1740MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''GRYPE_DB_CACHE_DIR=/db'\\'' -e '\\''GRYPE_DB_AUTO_UPDATE=false'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=volume,src=coolify-grype-db,dst=/db,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/host.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea'\\'' '\\''sbom:/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/grype.tmpl'\\'' '\\''-q'\\'' 2>/dev/null; echo $? > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''.rc ) | grep -v -F '\\''\"fix\":\"wont-fix\"'\\'' | awk '\\''{ if (!match($0, /\"id\":\"[^\"]*\"/)) { line[++n] = $0; next } k = substr($0, RSTART, RLENGTH); image = 0; if (match($0, /\"pkg\":\"[^\"]*\"/)) { p = substr($0, RSTART, RLENGTH); if (p ~ /^\"pkg\":\"(linux|kernel)[-\"]/) { image = (p ~ /^\"pkg\":\"(linux-(image|modules)-[^\"]*|kernel(-core)?)\"$/); p = \"kernel\" } k = k p } if (match($0, /\"ver\":\"[^\"]*\"/)) k = k substr($0, RSTART, RLENGTH); if (match($0, /\"fix\":\"[^\"]*\"/)) k = k substr($0, RSTART, RLENGTH); if (match($0, /\"fixv\":\\[[^]]*\\]/)) k = k substr($0, RSTART, RLENGTH); if (k in at) { if (image && !isImage[k]) { line[at[k]] = $0; isImage[k] = 1 } next } at[k] = ++n; isImage[k] = image; line[n] = $0 } END { for (i = 1; i <= n; i++) print line[i] }'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''; frc=$?; rc=$(cat '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\''.rc 2>/dev/null || echo 1); if [ \"$rc\" -eq 0 ]; then rc=$frc; fi; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom grype'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit grype $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "grype-invalid": {
+            "thrown": "InvalidArgumentException: Invalid SBOM name."
+        },
+        "packages-host": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch' '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl'",
+                "echo 'e3stIHJhbmdlIC5hcnRpZmFjdHMgfX0Ke3stICRsaWMgOj0gbGlzdCB9fXt7LSByYW5nZSAubGljZW5zZXMgfX17ey0gJGxpYyA9IGFwcGVuZCAkbGljIC52YWx1ZSB9fXt7LSBlbmQgfX0Ke3stICRsYXllciA6PSAiIiB9fXt7LSByYW5nZSAubG9jYXRpb25zIH19e3stIGlmIGFuZCAobm90ICRsYXllcikgLmxheWVySUQgfX17ey0gJGxheWVyID0gLmxheWVySUQgfX17ey0gZW5kIH19e3stIGVuZCB9fQp7eyBkaWN0ICJpZCIgLmlkICJuYW1lIiAubmFtZSAidmVyc2lvbiIgLnZlcnNpb24gInR5cGUiIC50eXBlICJsaWNlbnNlcyIgJGxpYyAicHVybCIgLnB1cmwgImxheWVyIiAkbGF5ZXIgfCB0b0pzb24gfX0Ke3stIGVuZCB9fQo=' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl/syft.tmpl' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 300 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none --network none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/sboms/host.json,dst=/sbom/sbom.json,readonly'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/tpl,dst=/tpl,readonly'\\'' '\\''anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a'\\'' '\\''convert'\\'' '\\''/sbom/sbom.json'\\'' '\\''-o'\\'' '\\''template'\\'' '\\''-t'\\'' '\\''/tpl/syft.tmpl'\\'' '\\''-q'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom packages'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit packages $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "tags": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''tag'\\'' '\\''ls'\\'' '\\''docker.io/library/nginx'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom tags'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit tags $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "tags-auth": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth'",
+                "echo 'eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ==' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 600 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''DOCKER_CONFIG=/auth'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth,dst=/auth,readonly'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''tag'\\'' '\\''ls'\\'' '\\''ghcr.io/acme/app'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom tags'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit tags $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "tags-auth-nonroot": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth'",
+                "echo 'eyJhdXRocyI6eyJodHRwczovL2doY3IuaW8vIjp7ImF1dGgiOiJkVHB3In19fQ==' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 600 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''DOCKER_CONFIG=/auth'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth,dst=/auth,readonly'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''tag'\\'' '\\''ls'\\'' '\\''ghcr.io/acme/app'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom tags'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit tags $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "digest": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''image'\\'' '\\''digest'\\'' '\\''nginx:1.27'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom digest'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit digest $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "digest-platform": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''image'\\'' '\\''digest'\\'' '\\''--platform'\\'' '\\''linux/amd64'\\'' '\\''nginx:1.27'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom digest'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit digest $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "digest-auth": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch'",
+                "mkdir -p -m 0700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth'",
+                "echo 'eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ==' | base64 -d | tee '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json' >/dev/null",
+                "chown -R 65534:65534 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 700 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012'",
+                "chmod 600 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth/config.json'",
+                "sh -c 'ulimit -f 40960; timeout -k 10 30 docker run --name coolify-scan-abcd1234efgh5678ijkl9012 --cap-drop ALL --security-opt no-new-privileges --read-only --pids-limit 256 --user 65534:65534 --cpus 1 --memory 1024m --memory-swap 1024m --log-driver none -e '\\''SYFT_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''SYFT_PARALLELISM=1'\\'' -e '\\''SYFT_FILE_METADATA_SELECTION=none'\\'' -e '\\''GRYPE_CHECK_FOR_APP_UPDATE=false'\\'' -e '\\''GOMEMLIMIT=870MiB'\\'' -e '\\''TMPDIR=/scratch'\\'' -e '\\''XDG_CACHE_HOME=/scratch/cache'\\'' -e '\\''DOCKER_CONFIG=/auth'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/scratch,dst=/scratch'\\'' --mount '\\''type=bind,src=/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/auth,dst=/auth,readonly'\\'' '\\''regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82'\\'' '\\''image'\\'' '\\''digest'\\'' '\\''--platform'\\'' '\\''linux/arm64'\\'' '\\''ghcr.io/acme/app:1.0'\\'' > '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null; rc=$?; if [ \"$(docker inspect -f '\\''{{.State.OOMKilled}}'\\'' coolify-scan-abcd1234efgh5678ijkl9012 2>/dev/null)\" = true ]; then echo '\\''coolify-scan-oom digest'\\''; fi; docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1; size=$(wc -c < '\\''/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out'\\'' 2>/dev/null | tr -cd 0-9); size=${size:-0}; if [ \"$size\" -ge 20971520 ]; then rc=0; fi; echo \"coolify-scan-exit digest $rc $size\"'",
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "echo coolify-scan-payload",
+                "head -c 10485761 '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012/out' 2>/dev/null || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true"
+            ]
+        },
+        "cleanup": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcd1234efgh5678ijkl9012' || true",
+                "find '/data/coolify/image-scans' -maxdepth 1 -name 'tmp-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true",
+                "find '/data/coolify/image-scans/sboms' -maxdepth 1 -name '*.json.tmp-*' -mmin +60 -delete 2>/dev/null || true"
+            ]
+        },
+        "deleteScannerData": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans' || true",
+                "docker volume rm -f coolify-grype-db >/dev/null 2>&1 || true",
+                "docker image rm 'anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a' 'anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea' 'regclient/regctl@sha256:45b57933c2b67bb1e280b4baaa220ef1ab212c81268ab19589fa1e83719c7c82' >/dev/null 2>&1 || true"
+            ]
+        },
+        "runningContainers": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "sh -c 'ids=$(docker ps -q --no-trunc 2>/dev/null); rc=$?; echo \"coolify-scan-exit containers $rc\"; echo coolify-scan-payload; if [ -n \"$ids\" ]; then docker inspect --format '\\''{\"id\":{{json .Image}},\"ref\":{{json .Config.Image}},\"labels\":{{json .Config.Labels}}}'\\'' $ids 2>/dev/null | head -c 10485761; fi'"
+            ]
+        },
+        "deleteSboms": {
+            "commands": [
+                "docker rm -f coolify-scan-abcd1234efgh5678ijkl9012 >/dev/null 2>&1 || true",
+                "sh -c 'rm -f '\\''/data/coolify/image-scans/sboms/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567.json'\\'' '\\''/data/coolify/image-scans/sboms/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json'\\''; echo \"coolify-scan-exit sbom-delete $?\"'"
+            ]
+        },
+        "deleteSboms-empty": {
+            "thrown": "InvalidArgumentException: No SBOM to delete."
+        },
+        "deleteSboms-invalid": {
+            "thrown": "InvalidArgumentException: Invalid image ID."
+        },
+        "runid-short": {
+            "thrown": "InvalidArgumentException: Invalid scan run ID."
+        },
+        "runid-upper": {
+            "thrown": "InvalidArgumentException: Invalid scan run ID."
+        },
+        "runid-8": {
+            "commands": [
+                "docker rm -f coolify-scan-abcdefgh >/dev/null 2>&1 || true",
+                "rm -rf '/data/coolify/image-scans/tmp-abcdefgh' || true",
+                "find '/data/coolify/image-scans' -maxdepth 1 -name 'tmp-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true",
+                "find '/data/coolify/image-scans/sboms' -maxdepth 1 -name '*.json.tmp-*' -mmin +60 -delete 2>/dev/null || true"
+            ]
+        }
+    },
+    "parseOutput": {
+        "empty": {
+            "exit_codes": [],
+            "sizes": [],
+            "oom": [],
+            "payload": ""
+        },
+        "null": {
+            "exit_codes": [],
+            "sizes": [],
+            "oom": [],
+            "payload": ""
+        },
+        "markers": {
+            "exit_codes": {
+                "pull-syft": 0,
+                "pull-grype": 125,
+                "db-volume": 0,
+                "grype": 1
+            },
+            "sizes": {
+                "grype": 99
+            },
+            "oom": [],
+            "payload": ""
+        },
+        "payload": {
+            "exit_codes": {
+                "grype": 0
+            },
+            "sizes": {
+                "grype": 42
+            },
+            "oom": [
+                "grype",
+                "sbom"
+            ],
+            "payload": "{\"eol\":null}\ncoolify-scan-exit grype 137\n{\"id\":\"CVE-1\"}"
+        },
+        "payload-crlf": {
+            "exit_codes": {
+                "inspect": 0
+            },
+            "sizes": [],
+            "oom": [],
+            "payload": "sha256:x|y|linux/amd64|12\n"
+        },
+        "two-separators": {
+            "exit_codes": {
+                "a": 0
+            },
+            "sizes": [],
+            "oom": [],
+            "payload": "x\ncoolify-scan-payload\ny"
+        }
+    },
+    "readPayload": {
+        "small": [
+            "a\nb\n",
+            false
+        ],
+        "size-over": [
+            "line1\nline2",
+            true
+        ],
+        "size-over-no-newline": [
+            "",
+            true
+        ],
+        "null-size": [
+            "x\ny",
+            false
+        ]
+    },
+    "grype": {
+        "mixed": {
+            "findings": [
+                {
+                    "id": "CVE-2024-0001",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": 0.25,
+                    "risk": 1.5,
+                    "summary": "A buffer overflow in OpenSSL allows remote attackers to execute code. More text here.",
+                    "layer": "app",
+                    "cvssScore": 7.5,
+                    "title": "A buffer overflow in OpenSSL allows remote attackers to execute code.",
+                    "displayId": "CVE-2024-0001",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "GHSA-xxxx-yyyy-zzzz",
+                    "aliases": [
+                        "CVE-2023-12345"
+                    ],
+                    "severity": "low",
+                    "package": "lodash",
+                    "version": "4.17.20",
+                    "type": "npm",
+                    "artifactId": "abc123",
+                    "fixedIn": "4.17.21",
+                    "fixState": "fixed",
+                    "kev": true,
+                    "epss": null,
+                    "risk": 50.0,
+                    "summary": "**Prototype pollution** in `lodash` via [merge](https://example.com/x). See https://nvd.nist.gov/vuln.",
+                    "layer": "app",
+                    "cvssScore": 7.4,
+                    "title": "Prototype pollution in lodash via merge.",
+                    "displayId": "CVE-2023-12345",
+                    "namespace": "github:language:javascript",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-2022-9999",
+                    "aliases": [],
+                    "severity": "medium",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": null,
+                    "fixState": "not-fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 0.1,
+                    "summary": "[1.0.9-10.0.1] - Fix CVE-2022-9999 [Orabug: 1234]",
+                    "layer": "app",
+                    "cvssScore": 6.1,
+                    "title": "The function frobnicate() could crash when given a crafted input.",
+                    "displayId": "CVE-2022-9999",
+                    "namespace": "nvd:cpe",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-2021-1111",
+                    "aliases": [],
+                    "severity": "unknown",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": null,
+                    "fixState": "wont-fix",
+                    "kev": false,
+                    "epss": 0.5,
+                    "risk": 2.0,
+                    "summary": "Short",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "openssl 3.0.1: unknown vulnerability",
+                    "displayId": "CVE-2021-1111",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-2021-2222",
+                    "aliases": [],
+                    "severity": "low",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "9.9",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": null,
+                    "summary": "Description: an issue was discovered in e.g. the parser. It is bad.",
+                    "layer": "app",
+                    "cvssScore": 5.5,
+                    "title": "An issue was discovered in e.g. the parser.",
+                    "displayId": "CVE-2021-2222",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-2020-4444",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "linux-image-6.1",
+                    "version": "6.1.0",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "In the Linux kernel, the following vulnerability has been resolved: net: fix a use after free in the socket layer when closing (CVE-2020-4444)",
+                    "layer": "app",
+                    "cvssScore": 7.0,
+                    "title": "In the Linux kernel, the following vulnerability has been resolved: net: fix a use after free in the socket layer when…",
+                    "displayId": "CVE-2020-4444",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-x",
+                    "aliases": [],
+                    "severity": "unknown",
+                    "package": "",
+                    "version": "",
+                    "type": "",
+                    "artifactId": "",
+                    "fixedIn": null,
+                    "fixState": "",
+                    "kev": false,
+                    "epss": null,
+                    "risk": null,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "unknown vulnerability",
+                    "displayId": "CVE-x",
+                    "namespace": "",
+                    "matchType": ""
+                },
+                {
+                    "id": "CVE-2020-5555",
+                    "aliases": [],
+                    "severity": "critical",
+                    "package": "apkg",
+                    "version": "1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": null,
+                    "fixState": "unknown",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "## Heading line with enough words to qualify as a title heresecond line",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "Heading line with enough words to qualify as a title here second line",
+                    "displayId": "CVE-2020-5555",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "ALAS-2023-1234",
+                    "aliases": [
+                        "CVE-2023-1111"
+                    ],
+                    "severity": "medium",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "- removed stuff",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "Package updates are available for Amazon Linux 2 that fix the following vulnerabilities: CVE-2023-1111: A flaw was…",
+                    "displayId": "CVE-2023-1111",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-2019-0001",
+                    "aliases": [],
+                    "severity": "medium",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "xxxxxxxxxx word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end of a long sentence without a full stop that keeps going and going beyond the limit of",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "xxxxxxxxxx word word word word word word word word word word word word word word word word word word word word word…",
+                    "displayId": "CVE-2019-0001",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                }
+            ],
+            "truncated": false,
+            "eol": {
+                "name": "debian",
+                "version": "10"
+            }
+        },
+        "eol-last": {
+            "findings": [
+                {
+                    "id": "CVE-2024-0001",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": 0.25,
+                    "risk": 1.5,
+                    "summary": "A buffer overflow in OpenSSL allows remote attackers to execute code. More text here.",
+                    "layer": "app",
+                    "cvssScore": 7.5,
+                    "title": "A buffer overflow in OpenSSL allows remote attackers to execute code.",
+                    "displayId": "CVE-2024-0001",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "GHSA-xxxx-yyyy-zzzz",
+                    "aliases": [
+                        "CVE-2023-12345"
+                    ],
+                    "severity": "low",
+                    "package": "lodash",
+                    "version": "4.17.20",
+                    "type": "npm",
+                    "artifactId": "abc123",
+                    "fixedIn": "4.17.21",
+                    "fixState": "fixed",
+                    "kev": true,
+                    "epss": null,
+                    "risk": 50.0,
+                    "summary": "**Prototype pollution** in `lodash` via [merge](https://example.com/x). See https://nvd.nist.gov/vuln.",
+                    "layer": "app",
+                    "cvssScore": 7.4,
+                    "title": "Prototype pollution in lodash via merge.",
+                    "displayId": "CVE-2023-12345",
+                    "namespace": "github:language:javascript",
+                    "matchType": "exact-direct-match"
+                }
+            ],
+            "truncated": false,
+            "eol": null
+        },
+        "eol-invalid": {
+            "findings": [],
+            "truncated": false,
+            "eol": null
+        },
+        "empty": {
+            "findings": [],
+            "truncated": false,
+            "eol": null
+        },
+        "blank-lines": {
+            "findings": [],
+            "truncated": false,
+            "eol": null
+        },
+        "truncated": {
+            "findings": [
+                {
+                    "id": "CVE-1-3",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": true,
+                    "epss": null,
+                    "risk": 1.0,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "openssl 3.0.1: high vulnerability",
+                    "displayId": "CVE-1-3",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-1-2",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": 0.5,
+                    "risk": 5.0,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": 8.0,
+                    "title": "openssl 3.0.1: high vulnerability",
+                    "displayId": "CVE-1-2",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-1-4",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 100.0,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "openssl 3.0.1: high vulnerability",
+                    "displayId": "CVE-1-4",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                }
+            ],
+            "truncated": true,
+            "eol": null
+        },
+        "at-limit": {
+            "findings": [
+                {
+                    "id": "CVE-1-1",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "openssl 3.0.1: high vulnerability",
+                    "displayId": "CVE-1-1",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                },
+                {
+                    "id": "CVE-1-2",
+                    "aliases": [],
+                    "severity": "high",
+                    "package": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "artifactId": "abc123",
+                    "fixedIn": "3.0.2",
+                    "fixState": "fixed",
+                    "kev": false,
+                    "epss": null,
+                    "risk": 1.5,
+                    "summary": "",
+                    "layer": "app",
+                    "cvssScore": null,
+                    "title": "openssl 3.0.1: high vulnerability",
+                    "displayId": "CVE-1-2",
+                    "namespace": "debian:distro:debian:12",
+                    "matchType": "exact-direct-match"
+                }
+            ],
+            "truncated": false,
+            "eol": null
+        }
+    },
+    "syft": {
+        "mixed": {
+            "packages": [
+                {
+                    "id": "p1",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [
+                        "Apache-2.0"
+                    ],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                {
+                    "id": "p3",
+                    "name": "musl",
+                    "version": "1.2",
+                    "type": "deb",
+                    "licenses": [
+                        "MIT",
+                        "5",
+                        "L0",
+                        "L1",
+                        "L2",
+                        "L3",
+                        "L4",
+                        "L5",
+                        "L6",
+                        "L7",
+                        "L8",
+                        "L9",
+                        "L10",
+                        "L11",
+                        "L12",
+                        "L13",
+                        "L14",
+                        "L15",
+                        "L16",
+                        "L17",
+                        "L18",
+                        "L19",
+                        "L20",
+                        "L21",
+                        "L22",
+                        "L23",
+                        "L24",
+                        "L25",
+                        "L26",
+                        "L27",
+                        "L28",
+                        "L29"
+                    ],
+                    "purl": "",
+                    "layerId": ""
+                },
+                {
+                    "id": "p4",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            ],
+            "truncated": false
+        },
+        "limit": {
+            "packages": [
+                {
+                    "id": "a",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [
+                        "Apache-2.0"
+                    ],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                {
+                    "id": "b",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [
+                        "Apache-2.0"
+                    ],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            ],
+            "truncated": true
+        },
+        "limit-exact": {
+            "packages": [
+                {
+                    "id": "a",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [
+                        "Apache-2.0"
+                    ],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                },
+                {
+                    "id": "b",
+                    "name": "openssl",
+                    "version": "3.0.1",
+                    "type": "deb",
+                    "licenses": [
+                        "Apache-2.0"
+                    ],
+                    "purl": "pkg:deb/debian/openssl@3.0.1",
+                    "layerId": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+            ],
+            "truncated": false
+        },
+        "empty": {
+            "packages": [],
+            "truncated": false
+        }
+    },
+    "titles": {
+        "plain": "A flaw was found in libfoo.",
+        "short": "unknown vulnerability",
+        "changelog-related": "The xyz component in Foo before 2.3 allows remote attackers to cause harm.",
+        "eg": "Some parsers, e.g. the XML one, allow injection.",
+        "markdown": "Impact Remote code execution is possible in server via old .",
+        "long": "word word word word word word word word word word word word word word word word word word word word word word word…",
+        "null": "p q 1: unknown vulnerability",
+        "unicode": "Ein Fehler in Ümlaut-Bibliothek erlaubt Angriffe!",
+        "ie": "Inputs, i.e. untrusted Ones, may crash.",
+        "urls-punct": "See ), and . for more details about this problem here."
+    },
+    "maxLockTtl": 24360
+}

@@ -104,7 +104,20 @@ export interface ResourceJobResult {
 }
 
 /** What a resource job reaches: a deployment's, and the engine's sleep (replaceable in tests). */
-export type ResourceJobDeps = DeploymentJobDeps & { sleep?: (seconds: number) => Promise<void> };
+export type ResourceJobDeps = DeploymentJobDeps & {
+  sleep?: (seconds: number) => Promise<void>;
+  /** DP-181: ScanResourceImagesJob::dispatchAfterStart() after a database's or a service's start; without it, none. */
+  scanAfterStart?: (orgId: string, resource: "database" | "service", uuid: string) => Promise<void>;
+};
+
+/** dispatchAfterStart(): never blocks or fails the start. */
+async function scanAfterStart(steps: DeploymentSteps, deps: ResourceJobDeps, orgId: string, resource: "database" | "service", uuid: string): Promise<void> {
+  if (!deps.scanAfterStart) return;
+  await steps.do("image scan after start", async () => {
+    await deps.scanAfterStart!(orgId, resource, uuid).catch(() => undefined);
+    return "ok";
+  });
+}
 
 /** Coolify's constants.ssh.command_timeout: seconds a command batch on a server may run. */
 const SSH_COMMAND_TIMEOUT = 3600;
@@ -185,6 +198,8 @@ async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, par
     }
     const { state } = progress;
     const error = state.refused ?? state.activity?.error ?? (state.thrown ? state.thrown.message : null) ?? progress.proxy?.error ?? null;
+    // executeDatabaseStartCommands(): once the start's commands ran.
+    if (state.activity) await scanAfterStart(steps, deps, orgId, "database", uuid);
     return { error, status: state.status };
   }
   if (params.job === "stop") {
@@ -447,6 +462,8 @@ async function runServiceJob(steps: DeploymentSteps, deps: ResourceJobDeps, para
   if (params.job === "start" || params.job === "restart") {
     // RestartService: StartService with stopBeforeStart.
     const started = await json(`service ${params.job}`, () => startService(deps, params, params.job === "restart"));
+    // StartService: dispatchAfterStart() after remote_process() (here: once the start answered without an error).
+    if (started.error === null) await scanAfterStart(steps, deps, params.orgId, "service", params.uuid);
     // ServiceStartFinished: the parts' statuses from their containers, again while a health check is starting.
     let status: string | null = null;
     for (let n = 1; n <= 6; n++) {

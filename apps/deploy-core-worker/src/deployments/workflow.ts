@@ -23,6 +23,7 @@ import { isVolumeCloneJob, runVolumeCloneJob, type VolumeCloneJobParams, type Vo
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
+import { dispatchScanAfterStart } from "../image-scan/scan-jobs.js";
 import { buildNotification } from "../notifications/payloads.js";
 import { fetchTeamBuildServerFallback } from "../membership-client.js";
 
@@ -65,6 +66,13 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
         void (await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, `id${serverId}`, { kind: "cleanup", orgId, serverId, trigger: "after-stop", deleteUnusedVolumes: false, deleteUnusedNetworks: false })),
       // DP-156: whether a deployment may build on its own server when no build server is usable.
       buildServerFallback: (orgId: string) => fetchTeamBuildServerFallback(env.MEMBERSHIP_WORKER, orgId),
+      // DP-181: ScanResourceImagesJob::dispatchAfterStart(): an "image-scan" instance of the server's Workflow.
+      ...(env.SERVER_INSTALL_WORKFLOW
+        ? {
+            scanAfterStart: async (orgId: string, resource: "database" | "service", uuid: string) =>
+              void (await dispatchScanAfterStart({ db: () => createSqlExecutor(db), executorFetch: (serverUuid) => sessionFetcher(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY }, env.SERVER_INSTALL_WORKFLOW!, orgId, resource, uuid)),
+          }
+        : {}),
     };
     const params = event.payload;
     // DP-173: a clone's volume data (CloneVolumeDataWithSourceStopped).

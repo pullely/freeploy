@@ -363,5 +363,14 @@ export const manifest: MigrationManifest = {
       description:
         "A private key's rotation state (freeploy-coolify-parity DP4, DP-170) — deploy.private_key_rotations, Coolify's cache entry private-key-rotation:{uuid} as one row per org and old key with the end of its day, confined to the org by forced row-level security",
     },
+    {
+      id: "790_deploy_image_scan_cache",
+      context: "deploy",
+      path: "790_deploy_image_scan_cache/up.sql",
+      checksum:
+        "ece8477c4d073c55682fa593e7f042d3e5da636621705c247a020426e73946f4",
+      description:
+        "The image scanner's cache entries and the per-server scan lock (freeploy-coolify-parity DP4, DP-181) — deploy.image_scan_cache, one row per org and Coolify cache key (the scan lock as a lease, a resource's progress and last error, the scanner's preparation state, the Scan now rate limit) with its expiry, confined to the org by forced row-level security",
+    },
   ],
 };

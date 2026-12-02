@@ -1,0 +1,1624 @@
+{
+ "servers": {
+  "default": {
+   "user": "root",
+   "settings": {},
+   "metadata": null
+  },
+  "tuned": {
+   "user": "root",
+   "settings": {
+    "image_scan_memory_mb": 2048,
+    "image_scan_syft_timeout": 3600,
+    "image_scan_grype_timeout": 300,
+    "image_scan_cpus": 2
+   },
+   "metadata": {
+    "cpus": 8,
+    "memory_bytes": 17179869184
+   }
+  },
+  "small": {
+   "user": "root",
+   "settings": {
+    "image_scan_memory_mb": 4096,
+    "image_scan_syft_timeout": 99999,
+    "image_scan_grype_timeout": 1,
+    "image_scan_cpus": 4
+   },
+   "metadata": {
+    "cpus": 1,
+    "memory_bytes": 536870912
+   }
+  },
+  "half": {
+   "user": "root",
+   "settings": {
+    "image_scan_cpus": 0.5,
+    "image_scan_syft_timeout": 1200
+   },
+   "metadata": {
+    "cpus": 2,
+    "memory_bytes": 3221225472
+   }
+  },
+  "nonroot": {
+   "user": "ubuntu",
+   "settings": {
+    "image_scan_memory_mb": 1024
+   },
+   "metadata": {
+    "cpus": 4
+   }
+  }
+ },
+ "commands": [
+  {
+   "id": "prepare-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "prepare",
+   "args": []
+  },
+  {
+   "id": "dbUpdate-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbUpdate",
+   "args": []
+  },
+  {
+   "id": "dbStatus-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbStatus",
+   "args": []
+  },
+  {
+   "id": "pull-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "ghcr.io/acme/app:main",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "grype-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "packages-default",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "prepare-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "prepare",
+   "args": []
+  },
+  {
+   "id": "dbUpdate-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbUpdate",
+   "args": []
+  },
+  {
+   "id": "dbStatus-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbStatus",
+   "args": []
+  },
+  {
+   "id": "pull-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "ghcr.io/acme/app:main",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "grype-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "packages-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "prepare-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "prepare",
+   "args": []
+  },
+  {
+   "id": "dbUpdate-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbUpdate",
+   "args": []
+  },
+  {
+   "id": "dbStatus-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbStatus",
+   "args": []
+  },
+  {
+   "id": "pull-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "ghcr.io/acme/app:main",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "grype-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "packages-small",
+   "server": "small",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "prepare-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "prepare",
+   "args": []
+  },
+  {
+   "id": "dbUpdate-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbUpdate",
+   "args": []
+  },
+  {
+   "id": "dbStatus-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbStatus",
+   "args": []
+  },
+  {
+   "id": "pull-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "ghcr.io/acme/app:main",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "grype-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "packages-half",
+   "server": "half",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "prepare-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "prepare",
+   "args": []
+  },
+  {
+   "id": "dbUpdate-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbUpdate",
+   "args": []
+  },
+  {
+   "id": "dbStatus-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "dbStatus",
+   "args": []
+  },
+  {
+   "id": "pull-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "ghcr.io/acme/app:main",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "grype-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "packages-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "scannerImages",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "scannerImages",
+   "args": []
+  },
+  {
+   "id": "inspect",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "inspect",
+   "args": [
+    "nginx:1.27"
+   ]
+  },
+  {
+   "id": "inspect-digest",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "inspect",
+   "args": [
+    "ghcr.io/acme/app@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ]
+  },
+  {
+   "id": "inspect-invalid",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "inspect",
+   "args": [
+    "Not An Image"
+   ]
+  },
+  {
+   "id": "pull-registry",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "registry.example.com:5000/team/app:v1.2.3"
+   ]
+  },
+  {
+   "id": "pull-invalid",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "pull",
+   "args": [
+    "nginx:bad tag"
+   ]
+  },
+  {
+   "id": "diskFree",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "diskFree",
+   "args": []
+  },
+  {
+   "id": "diskUsage",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "diskUsage",
+   "args": []
+  },
+  {
+   "id": "sbomFromLocal-invalid-id",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "nginx",
+    "xyz"
+   ]
+  },
+  {
+   "id": "sbomFromLocal-invalid-ref",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromLocal",
+   "args": [
+    "NGINX!!",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567"
+   ]
+  },
+  {
+   "id": "hostPackagesSize",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "hostPackagesSize",
+   "args": []
+  },
+  {
+   "id": "sbomFromHost",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromHost",
+   "args": []
+  },
+  {
+   "id": "sbomFromHost-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromHost",
+   "args": []
+  },
+  {
+   "id": "sbomFromRegistry",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "nginx:1.27",
+    "linux/amd64",
+    "candidate-1",
+    null
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/arm64/v8",
+    "candidate-2",
+    "eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ=="
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth-hub",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "acme/app:1.0",
+    "linux/amd64",
+    "c3",
+    "eyJhdXRocyI6eyJodHRwczovL2luZGV4LmRvY2tlci5pby92MS8iOnsiYXV0aCI6ImRUcHcifX19"
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth-wrong",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/amd64",
+    "c4",
+    "eyJhdXRocyI6eyJkb2NrZXIuaW8iOnsiYXV0aCI6ImRUcHcifX19"
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth-bad",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/amd64",
+    "c5",
+    "not base64!"
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth-two",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/amd64",
+    "c6",
+    "eyJhdXRocyI6eyJnaGNyLmlvIjp7fSwiZG9ja2VyLmlvIjp7fX19"
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-auth-helpers",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/amd64",
+    "c7",
+    "eyJhdXRocyI6eyJnaGNyLmlvIjp7fX0sImNyZWRzU3RvcmUiOiJ4In0="
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-platform",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "nginx",
+    "Linux/AMD64",
+    "c8",
+    null
+   ]
+  },
+  {
+   "id": "sbomFromRegistry-name",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "sbomFromRegistry",
+   "args": [
+    "nginx",
+    "linux/amd64",
+    "-bad",
+    null
+   ]
+  },
+  {
+   "id": "grype-host",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "host"
+   ]
+  },
+  {
+   "id": "grype-host-tuned",
+   "server": "tuned",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "host"
+   ]
+  },
+  {
+   "id": "grype-invalid",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "grype",
+   "args": [
+    "../etc"
+   ]
+  },
+  {
+   "id": "packages-host",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "packages",
+   "args": [
+    "host"
+   ]
+  },
+  {
+   "id": "tags",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "tags",
+   "args": [
+    "nginx",
+    null
+   ]
+  },
+  {
+   "id": "tags-auth",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "tags",
+   "args": [
+    "ghcr.io/acme/app",
+    "eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ=="
+   ]
+  },
+  {
+   "id": "tags-auth-nonroot",
+   "server": "nonroot",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "tags",
+   "args": [
+    "ghcr.io/acme/app",
+    "eyJhdXRocyI6eyJodHRwczovL2doY3IuaW8vIjp7ImF1dGgiOiJkVHB3In19fQ=="
+   ]
+  },
+  {
+   "id": "digest",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "digest",
+   "args": [
+    "nginx:1.27",
+    null,
+    null
+   ]
+  },
+  {
+   "id": "digest-platform",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "digest",
+   "args": [
+    "nginx:1.27",
+    "linux/amd64",
+    null
+   ]
+  },
+  {
+   "id": "digest-auth",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "digest",
+   "args": [
+    "ghcr.io/acme/app:1.0",
+    "linux/arm64",
+    "eyJhdXRocyI6eyJnaGNyLmlvIjp7ImF1dGgiOiJkVHB3In19fQ=="
+   ]
+  },
+  {
+   "id": "cleanup",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "cleanup",
+   "args": []
+  },
+  {
+   "id": "deleteScannerData",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "deleteScannerData",
+   "args": []
+  },
+  {
+   "id": "runningContainers",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "runningContainers",
+   "args": []
+  },
+  {
+   "id": "deleteSboms",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "deleteSboms",
+   "args": [
+    [
+     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0123456789abcdef01234567",
+     "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ]
+   ]
+  },
+  {
+   "id": "deleteSboms-empty",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "deleteSboms",
+   "args": [
+    []
+   ]
+  },
+  {
+   "id": "deleteSboms-invalid",
+   "server": "default",
+   "runId": "abcd1234efgh5678ijkl9012",
+   "method": "deleteSboms",
+   "args": [
+    [
+     "sha256:xyz"
+    ]
+   ]
+  },
+  {
+   "id": "runid-short",
+   "server": "default",
+   "runId": "abc",
+   "method": "cleanup",
+   "args": []
+  },
+  {
+   "id": "runid-upper",
+   "server": "default",
+   "runId": "ABCDEFGH12",
+   "method": "cleanup",
+   "args": []
+  },
+  {
+   "id": "runid-8",
+   "server": "default",
+   "runId": "abcdefgh",
+   "method": "cleanup",
+   "args": []
+  }
+ ],
+ "parseOutput": [
+  {
+   "id": "empty",
+   "output": ""
+  },
+  {
+   "id": "null",
+   "output": null
+  },
+  {
+   "id": "markers",
+   "output": "coolify-scan-exit pull-syft 0\ncoolify-scan-exit pull-grype 125\r\ncoolify-scan-exit db-volume 0\nnoise\ncoolify-scan-exit BAD 1\ncoolify-scan-exit grype 0 1234\ncoolify-scan-exit grype 1  99"
+  },
+  {
+   "id": "payload",
+   "output": "coolify-scan-exit grype 0 42\ncoolify-scan-oom grype\ncoolify-scan-oom grype\ncoolify-scan-oom sbom\ncoolify-scan-payload\n{\"eol\":null}\ncoolify-scan-exit grype 137\n{\"id\":\"CVE-1\"}"
+  },
+  {
+   "id": "payload-crlf",
+   "output": "coolify-scan-exit inspect 0\r\ncoolify-scan-payload\r\nsha256:x|y|linux/amd64|12\r\n"
+  },
+  {
+   "id": "two-separators",
+   "output": "coolify-scan-exit a 0\ncoolify-scan-payload\nx\ncoolify-scan-payload\ny"
+  }
+ ],
+ "readPayload": [
+  {
+   "id": "small",
+   "result": {
+    "code": 0,
+    "size": 10,
+    "payload": "a\nb\n",
+    "exit_codes": {
+     "grype": 0
+    },
+    "oom": []
+   }
+  },
+  {
+   "id": "size-over",
+   "result": {
+    "code": 0,
+    "size": 10485761,
+    "payload": "line1\nline2\npartial",
+    "exit_codes": {
+     "grype": 0
+    },
+    "oom": []
+   }
+  },
+  {
+   "id": "size-over-no-newline",
+   "result": {
+    "code": 0,
+    "size": 20000000,
+    "payload": "partial",
+    "exit_codes": {
+     "grype": 0
+    },
+    "oom": []
+   }
+  },
+  {
+   "id": "null-size",
+   "result": {
+    "code": 0,
+    "size": null,
+    "payload": "x\ny",
+    "exit_codes": {
+     "grype": 0
+    },
+    "oom": []
+   }
+  }
+ ],
+ "grype": [
+  {
+   "id": "mixed",
+   "rows": [
+    {
+     "eol": {
+      "name": "debian",
+      "version": "10"
+     }
+    },
+    {
+     "id": "CVE-2024-0001",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "A buffer overflow in OpenSSL allows remote attackers to execute code. More text here.",
+     "rdesc": "",
+     "cvss": [
+      {
+       "source": "nvd@nist.gov",
+       "version": "3.1",
+       "score": 9.8
+      },
+      {
+       "source": "security@debian.org",
+       "version": "3.0",
+       "score": 7.5
+      }
+     ],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match",
+     "epss": 0.25
+    },
+    {
+     "id": "GHSA-xxxx-yyyy-zzzz",
+     "rel": [
+      "CVE-2023-12345",
+      "GHSA-xxxx-yyyy-zzzz",
+      "CVE-2023-12345",
+      ""
+     ],
+     "sev": "Negligible",
+     "pkg": "lodash",
+     "ver": "4.17.20",
+     "type": "npm",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [],
+     "kev": true,
+     "risk": 50,
+     "desc": "**Prototype pollution** in `lodash` via [merge](https://example.com/x). See https://nvd.nist.gov/vuln.",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [
+      {
+       "source": "nvd@nist.gov",
+       "version": "3.1",
+       "score": 7.4
+      }
+     ],
+     "ns": "github:language:javascript",
+     "mt": "exact-direct-match",
+     "sugg": "4.17.21"
+    },
+    {
+     "id": "CVE-2022-9999",
+     "rel": [],
+     "sev": "Medium",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "not-fixed",
+     "fixv": [],
+     "kev": false,
+     "risk": 0.1,
+     "desc": "[1.0.9-10.0.1] - Fix CVE-2022-9999 [Orabug: 1234]",
+     "rdesc": "Issue summary: The function frobnicate() could crash when given a crafted input. Impact summary: denial of service.",
+     "cvss": [
+      {
+       "source": "nvd",
+       "version": "2.0",
+       "score": 5
+      },
+      {
+       "source": "vendor",
+       "version": "3.1",
+       "score": 0
+      },
+      {
+       "source": "nvd@nist.gov",
+       "version": "4.0",
+       "score": 6.1
+      }
+     ],
+     "rcvss": [],
+     "ns": "nvd:cpe",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "bad id with spaces",
+     "rel": [],
+     "sev": "Critical",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-2021-1111",
+     "rel": [],
+     "sev": "Weird",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "wont-fix",
+     "fixv": [
+      "1"
+     ],
+     "kev": false,
+     "risk": "2",
+     "desc": "Short",
+     "rdesc": "Also short",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match",
+     "epss": "0.5"
+    },
+    {
+     "id": "CVE-2021-2222",
+     "rel": [],
+     "sev": "LOW",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "9.9",
+      "10"
+     ],
+     "kev": false,
+     "risk": null,
+     "desc": "Description: an issue was discovered in e.g. the parser. It is bad.",
+     "rdesc": "",
+     "cvss": [
+      {
+       "source": "nvd@nist.gov",
+       "version": "3.0",
+       "score": 5.5
+      },
+      {
+       "source": "NVD",
+       "version": "3.0",
+       "score": 6.5
+      }
+     ],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    "not json at all",
+    "[1,2,3]",
+    "{\"id\":\"CVE-2020-3333\",\"deep\":[[[[[[[[[1]]]]]]]]]}",
+    {
+     "id": "CVE-2020-4444",
+     "rel": [],
+     "sev": "high",
+     "pkg": "linux-image-6.1",
+     "ver": "6.1.0",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "In the Linux kernel, the following vulnerability has been resolved: net: fix a use after free in the socket layer when closing (CVE-2020-4444)",
+     "rdesc": "",
+     "cvss": "x",
+     "rcvss": [
+      1,
+      {
+       "score": "7",
+       "version": "3.1",
+       "source": "nvd@nist.gov"
+      }
+     ],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "eol": {
+      "name": "ubuntu\u0007",
+      "version": 20.04
+     },
+     "id": "CVE-x"
+    },
+    {
+     "id": "CVE-2020-5555",
+     "rel": [],
+     "sev": "critical",
+     "pkg": "a‮pkg",
+     "ver": "1\u0000",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "unknown",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "## Heading line with enough words to qualify as a title here\nsecond line",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "ALAS-2023-1234",
+     "rel": [
+      "CVE-2023-1111"
+     ],
+     "sev": "Medium",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "- removed stuff",
+     "rdesc": "Package updates are available for Amazon Linux 2 that fix the following vulnerabilities: CVE-2023-1111: A flaw was found in curl.",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-2019-0001",
+     "rel": [],
+     "sev": "medium",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "xxxxxxxxxx word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end of a long sentence without a full stop that keeps going and going beyond the limit of characters",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    }
+   ]
+  },
+  {
+   "id": "eol-last",
+   "rows": [
+    {
+     "id": "CVE-2024-0001",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "A buffer overflow in OpenSSL allows remote attackers to execute code. More text here.",
+     "rdesc": "",
+     "cvss": [
+      {
+       "source": "nvd@nist.gov",
+       "version": "3.1",
+       "score": 9.8
+      },
+      {
+       "source": "security@debian.org",
+       "version": "3.0",
+       "score": 7.5
+      }
+     ],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match",
+     "epss": 0.25
+    },
+    {
+     "id": "GHSA-xxxx-yyyy-zzzz",
+     "rel": [
+      "CVE-2023-12345",
+      "GHSA-xxxx-yyyy-zzzz",
+      "CVE-2023-12345",
+      ""
+     ],
+     "sev": "Negligible",
+     "pkg": "lodash",
+     "ver": "4.17.20",
+     "type": "npm",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [],
+     "kev": true,
+     "risk": 50,
+     "desc": "**Prototype pollution** in `lodash` via [merge](https://example.com/x). See https://nvd.nist.gov/vuln.",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [
+      {
+       "source": "nvd@nist.gov",
+       "version": "3.1",
+       "score": 7.4
+      }
+     ],
+     "ns": "github:language:javascript",
+     "mt": "exact-direct-match",
+     "sugg": "4.17.21"
+    },
+    {
+     "eol": null
+    }
+   ]
+  },
+  {
+   "id": "eol-invalid",
+   "rows": [
+    {
+     "eol": "debian"
+    },
+    {
+     "eol": {
+      "name": ""
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty",
+   "ndjson": ""
+  },
+  {
+   "id": "blank-lines",
+   "ndjson": "\n\n  \n"
+  },
+  {
+   "id": "truncated",
+   "rows": [
+    {
+     "id": "CVE-1-1",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 99,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-1-2",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 5,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [
+      {
+       "source": "nvd",
+       "version": "3.1",
+       "score": 8
+      }
+     ],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match",
+     "epss": 0.5
+    },
+    {
+     "id": "CVE-1-3",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": true,
+     "risk": 1,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-1-4",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 100,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-1-5",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 100,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    }
+   ],
+   "limit": 3
+  },
+  {
+   "id": "at-limit",
+   "rows": [
+    {
+     "id": "CVE-1-1",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    },
+    {
+     "id": "CVE-1-2",
+     "rel": [],
+     "sev": "High",
+     "pkg": "openssl",
+     "ver": "3.0.1",
+     "type": "deb",
+     "art": "abc123",
+     "fix": "fixed",
+     "fixv": [
+      "3.0.2"
+     ],
+     "kev": false,
+     "risk": 1.5,
+     "desc": "",
+     "rdesc": "",
+     "cvss": [],
+     "rcvss": [],
+     "ns": "debian:distro:debian:12",
+     "mt": "exact-direct-match"
+    }
+   ],
+   "limit": 2
+  }
+ ],
+ "syft": [
+  {
+   "id": "mixed",
+   "rows": [
+    {
+     "id": "p1",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "",
+     "name": "x",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "p2",
+     "name": "",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "layers": [
+      "a"
+     ]
+    },
+    {
+     "id": "p3",
+     "name": "musl\u0001",
+     "version": 1.2,
+     "type": "deb",
+     "licenses": [
+      "MIT",
+      "",
+      5,
+      null,
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
+      "L5",
+      "L6",
+      "L7",
+      "L8",
+      "L9",
+      "L10",
+      "L11",
+      "L12",
+      "L13",
+      "L14",
+      "L15",
+      "L16",
+      "L17",
+      "L18",
+      "L19",
+      "L20",
+      "L21",
+      "L22",
+      "L23",
+      "L24",
+      "L25",
+      "L26",
+      "L27",
+      "L28",
+      "L29",
+      "L30",
+      "L31",
+      "L32",
+      "L33",
+      "L34",
+      "L35",
+      "L36",
+      "L37",
+      "L38",
+      "L39"
+     ],
+     "purl": null,
+     "layer": null
+    },
+    "garbage",
+    {
+     "id": "p4",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": "MIT",
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   ]
+  },
+  {
+   "id": "limit",
+   "rows": [
+    {
+     "id": "a",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "b",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "c",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   ],
+   "limit": 2
+  },
+  {
+   "id": "limit-exact",
+   "rows": [
+    {
+     "id": "a",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "b",
+     "name": "openssl",
+     "version": "3.0.1",
+     "type": "deb",
+     "licenses": [
+      "Apache-2.0"
+     ],
+     "purl": "pkg:deb/debian/openssl@3.0.1",
+     "layer": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "bad"
+   ],
+   "limit": 2
+  },
+  {
+   "id": "empty",
+   "ndjson": ""
+  }
+ ],
+ "titles": [
+  {
+   "id": "plain",
+   "description": "A flaw was found in libfoo. An attacker could crash it.",
+   "related": null,
+   "package": "libfoo",
+   "version": "1.0",
+   "severity": "high"
+  },
+  {
+   "id": "short",
+   "description": "Too short",
+   "related": "also too",
+   "package": "",
+   "version": "",
+   "severity": ""
+  },
+  {
+   "id": "changelog-related",
+   "description": "[2.3] - fixed it",
+   "related": "The xyz component in Foo before 2.3 allows remote attackers to cause harm.",
+   "package": "foo",
+   "version": "2.2",
+   "severity": "medium"
+  },
+  {
+   "id": "eg",
+   "description": "Some parsers, e.g. the XML one, allow injection. Next sentence.",
+   "related": null,
+   "package": "p",
+   "version": "1",
+   "severity": "low"
+  },
+  {
+   "id": "markdown",
+   "description": "### Impact\n__Remote code execution__ is possible in `server` via ~~old~~ (https://x.y/z) www.example.com/path. Other.",
+   "related": null,
+   "package": "p",
+   "version": "1",
+   "severity": "critical"
+  },
+  {
+   "id": "long",
+   "description": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "related": null,
+   "package": "p",
+   "version": "1",
+   "severity": "low"
+  },
+  {
+   "id": "null",
+   "description": null,
+   "related": null,
+   "package": "p q",
+   "version": "  1  ",
+   "severity": "unknown"
+  },
+  {
+   "id": "unicode",
+   "description": "Ein Fehler in Ümlaut-Bibliothek erlaubt Angriffe! Über weitere Dinge.",
+   "related": null,
+   "package": "ü",
+   "version": "1",
+   "severity": "high"
+  },
+  {
+   "id": "ie",
+   "description": "Inputs, i.e. untrusted Ones, may crash. Done here.",
+   "related": null,
+   "package": "p",
+   "version": "1",
+   "severity": "low"
+  },
+  {
+   "id": "urls-punct",
+   "description": "See https://example.com/a), and http://b.c/d. for more details about this problem here.",
+   "related": null,
+   "package": "p",
+   "version": "1",
+   "severity": "low"
+  }
+ ]
+}

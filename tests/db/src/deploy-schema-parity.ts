@@ -63,6 +63,7 @@ export const FREEPLOY_ONLY_TABLES: Readonly<Record<string, string>> = {
   org_keys: "the per-org data key that wraps the encrypted columns (510_deploy_org_keys); Coolify encrypts with one APP_KEY",
   server_validation_limits: "the SSH validation rate limit's counters (750_deploy_server_validation_limits); Coolify keeps them in its cache (RateLimiter)",
   private_key_rotations: "a private key's rotation state (770_deploy_private_key_rotations); Coolify keeps it in its cache (RotatePrivateKeyJob::cacheKey())",
+  image_scan_cache: "the image scanner's cache entries and the per-server scan lock (790_deploy_image_scan_cache); Coolify keeps them in its cache (ScanImage::serverLock(), PrepareImageScannerJob::stateCacheKey())",
 };
 
 // ── Unique indexes: how each of Coolify's is scoped in a multi-tenant schema ──

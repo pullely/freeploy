@@ -2,8 +2,8 @@
 // (clean, looksLikeChangelog, tidyTitle, storedTitle, stripTitlePrefix, fallbackTitle) (Apache-2.0), modified.
 //
 // One finding of a stored scan (Grype's match as the scanner keeps it), read back with Finding::fromArray()'s casts, and
-// the title rules that read a stored title for display. The parser's own title() (from a description) runs when a scan is
-// made, which Freeploy does not do yet, so it is not ported.
+// the title rules that read a stored title for display. The parser's own title() (from a description) is in
+// scan-parsers.ts (DP-180).
 import { bool, float, isNumeric, isset, list, mbSubstr, phpTrim, record, str } from "./php.js";
 
 export interface Finding {

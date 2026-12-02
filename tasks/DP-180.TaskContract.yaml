@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-180
+  title: "Image scanning: the scanner's commands and parsers"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ScannerCommands, GrypeReportParser, SyftPackageParser and ScannerText::title() are ported to
+    deploy-core-worker as pure functions that answer what Coolify's classes answer for the same inputs, byte for byte:
+    the command lists that run Syft, Grype and regctl on a server, the output contract they print, and what a scan
+    stores from the scanners' NDJSON.
+  affects:
+    - apps/deploy-core-worker/src/image-scan/scanner-commands.ts
+    - apps/deploy-core-worker/src/image-scan/scan-parsers.ts
+    - apps/deploy-core-worker/src/image-scan/finding.ts
+    - tests/deploy-core-worker/src/image-scan-scanner.test.ts
+    - tests/deploy-core-worker/fixtures/image-scan-run/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/image-scan-scanner.test.ts compares the port with fixtures/image-scan-run/goldens.json, emitted by Coolify's own classes, and every case is equal"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+  gates: []
