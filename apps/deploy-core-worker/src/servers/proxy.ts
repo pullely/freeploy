@@ -18,9 +18,10 @@
 //   container when the start ends (ProxyStatusChanged), is what the page shows.
 // - markProxyTransitionStarted() / Finished() are a cache entry in Coolify that its periodic status checks read;
 //   Freeploy has no such check, so there is nothing to mark.
-// - When the proxy runs, Coolify then writes its default redirect, maintenance pages and dynamic configuration and
-//   checks the Traefik version (ProxyStatusChangedNotification): not ported. The base Caddyfile has no maintenance
-//   blocks (no application here is in maintenance on a server yet). ProxyDashboardCacheService is not ported.
+// - When the proxy runs, the default redirect, maintenance pages and dynamic configuration and the Traefik version
+//   check (ProxyStatusChangedNotification) are servers/proxy-files.ts's (DP-209), given to the steps as hooks. The
+//   start's base Caddyfile has no maintenance blocks: setupMaintenancePages() writes them once the proxy runs.
+//   ProxyDashboardCacheService is not ported.
 // - GetProxyConfiguration's legacy repairs (removeLegacyTraefikDashboardExposure for configurations of old Coolify
 //   versions, replaceDevHostDockerProxyPaths in development) are not ported: no such configuration exists here.
 // - CheckProxy's port checks run one batch per port, all at once (Coolify's parallel path); a batch that fails counts
@@ -93,6 +94,10 @@ export interface ProxyServer {
   dockerVersion: string | null;
   /** $server->standaloneDockers (or swarmDockers)'s networks, in order. */
   destinationNetworks: string[];
+  /** DP-209: proxy_error_page (the custom 503.html). */
+  proxyErrorPage?: string | null;
+  /** DP-209: settings.traefik_certificate_resolver as stored. */
+  traefikCertificateResolver?: string | null;
 }
 
 /** What collectDockerNetworksByServer() reads besides the destinations. */
@@ -436,6 +441,9 @@ async function remote(deps: ProxyDeps, commands: string[], throwError = true, ti
   }
   return (await instantRemoteProcess(deps.ssh.fetcher, conn, commands, { throwError, ...(timeout ? { timeout } : {}) })).output;
 }
+
+/** instant_remote_process() on the proxy's server (DP-209's files use it too). */
+export const proxyRemote = remote;
 
 /** ProxyPortParser::fromConfiguration(): throws Coolify's InvalidArgumentException. */
 function checkPorts(configuration: string): Map<number, string[] | null> {
@@ -952,13 +960,22 @@ export async function runProxyCommands(deps: ProxyDeps, commands: string[]): Pro
   return r.exitCode;
 }
 
-/** ProxyStatusChangedNotification::handle(): the status of the proxy's container; a container left created is removed. */
-export async function proxyStatusChanged(deps: ProxyDeps): Promise<string> {
+/**
+ * ProxyStatusChangedNotification::handle(): the status of the proxy's container; once it runs, `afterRunning` (DP-209:
+ * the default redirect, maintenance pages and dynamic configuration) and `force_stop` cleared; a container left created
+ * is removed.
+ */
+export async function proxyStatusChanged(deps: ProxyDeps, afterRunning?: () => Promise<void>): Promise<string> {
   const s = await loadProxyServer(deps);
   const status = await getContainerStatus(deps, s, PROXY_CONTAINER);
   s.proxy.status = status;
-  if (status === "running") s.proxy.force_stop = false;
   await deps.store.saveProxy(s.proxy);
+  if (status === "running") {
+    if (afterRunning) await afterRunning();
+    const fresh = await loadProxyServer(deps);
+    fresh.proxy.force_stop = false;
+    await deps.store.saveProxy(fresh.proxy);
+  }
   if (status === "created") await remote(deps, [dockerRemoveCommand(PROXY_CONTAINER)]);
   return status;
 }
@@ -1025,7 +1042,10 @@ export interface ProxyJobOps {
   prepareRestart(): Promise<boolean>;
   run(): Promise<void>;
   stop(): Promise<void>;
-  statusChanged(): Promise<void>;
+  /** ProxyStatusChanged; whether CheckTraefikVersionForServerJob is dispatched after it (a Traefik proxy that runs). */
+  statusChanged(): Promise<boolean | void>;
+  /** DP-209: CheckTraefikVersionForServerJob. */
+  traefikVersion?(): Promise<void>;
 }
 
 /** The proxy job: its preparation, the start's batch, then ProxyStatusChanged, each a step. */
@@ -1043,14 +1063,25 @@ export async function runProxyJob(steps: ProxySteps, ops: ProxyJobOps, action: P
       return null;
     });
   }
-  await steps.do("proxy status", async () => {
-    await ops.statusChanged();
-    return null;
-  });
+  const checkVersion = await steps.do("proxy status", async () => (await ops.statusChanged()) === true);
+  if (checkVersion && ops.traefikVersion) {
+    await steps.do("traefik version", async () => {
+      await ops.traefikVersion!();
+      return null;
+    });
+  }
+}
+
+/** DP-209: what the proxy's steps run besides the proxy's own actions (servers/install-sql.ts gives them). */
+export interface ProxyJobHooks {
+  /** ProxyStatusChanged once the proxy runs. */
+  afterRunning?(deps: ProxyDeps): Promise<void>;
+  /** CheckTraefikVersionForServerJob */
+  traefikVersion?(deps: ProxyDeps): Promise<void>;
 }
 
 /** The proxy job's steps over one server's ProxyDeps (fresh for each step). */
-export function proxyJobOps(depsOf: () => Promise<ProxyDeps | null>): ProxyJobOps {
+export function proxyJobOps(depsOf: () => Promise<ProxyDeps | null>, hooks: ProxyJobHooks = {}): ProxyJobOps {
   const withDeps = async <T>(fn: (deps: ProxyDeps) => Promise<T>, fallback: T): Promise<T> => {
     const deps = await depsOf();
     return deps ? fn(deps) : fallback;
@@ -1079,6 +1110,15 @@ export function proxyJobOps(depsOf: () => Promise<ProxyDeps | null>): ProxyJobOp
         await quietly(async () => runProxyCommands(deps, startCommands((await deps.store.load())!, await deps.store.networkSources())));
       }, undefined),
     stop: () => withDeps(async (deps) => void (await quietly(() => stopProxy(deps))), undefined),
-    statusChanged: () => withDeps(async (deps) => void (await quietly(() => proxyStatusChanged(deps))), undefined),
+    statusChanged: () =>
+      withDeps(async (deps) => {
+        let status: string | null = null;
+        await quietly(async () => {
+          status = await proxyStatusChanged(deps, hooks.afterRunning ? () => hooks.afterRunning!(deps) : undefined);
+        });
+        // The version check is dispatched once the proxy runs, after the listener's files.
+        return status === "running" && proxyType((await deps.store.load()) ?? { proxy: {} }) === "TRAEFIK";
+      }, false),
+    ...(hooks.traefikVersion ? { traefikVersion: () => withDeps((deps) => quietly(() => hooks.traefikVersion!(deps)).then(() => undefined), undefined) } : {}),
   };
 }

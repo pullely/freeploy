@@ -1,0 +1,291 @@
+{
+  "defaults": {
+    "server": {
+      "user": "root",
+      "proxy": { "type": "TRAEFIK", "status": "running", "redirect_enabled": true },
+      "proxy_error_page": null,
+      "settings": {}
+    },
+    "resources": [],
+    "responses": [],
+    "args": {}
+  },
+  "runs": [
+    { "id": "redirect.traefik.error-page", "call": "setupDefaultRedirect" },
+    { "id": "redirect.traefik.resolver", "call": "setupDefaultRedirect", "server": { "settings": { "traefik_certificate_resolver": "myresolver" } } },
+    { "id": "redirect.traefik.resolver-none", "call": "setupDefaultRedirect", "server": { "settings": { "traefik_certificate_resolver": "none" } } },
+    { "id": "redirect.traefik.url", "call": "setupDefaultRedirect", "server": { "proxy": { "redirect_url": "https://example.com/landing" } } },
+    { "id": "redirect.traefik.disabled", "call": "setupDefaultRedirect", "server": { "proxy": { "redirect_enabled": false } } },
+    {
+      "id": "redirect.traefik.disabled-maintenance",
+      "call": "setupDefaultRedirect",
+      "server": { "proxy": { "redirect_enabled": false } },
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com" }]
+    },
+    { "id": "redirect.traefik.custom-page", "call": "setupDefaultRedirect", "server": { "proxy_error_page": "<h1>We are down</h1>\n" } },
+    { "id": "redirect.traefik.swarm", "call": "setupDefaultRedirect", "server": { "settings": { "is_swarm_manager": true } } },
+    { "id": "redirect.traefik.nonroot", "call": "setupDefaultRedirect", "server": { "user": "deploy" } },
+    { "id": "redirect.caddy.error-page", "call": "setupDefaultRedirect", "server": { "proxy": { "type": "CADDY" } } },
+    { "id": "redirect.caddy.url", "call": "setupDefaultRedirect", "server": { "proxy": { "type": "CADDY", "redirect_url": "https://example.com" } } },
+    { "id": "redirect.caddy.disabled", "call": "setupDefaultRedirect", "server": { "proxy": { "type": "CADDY", "redirect_enabled": false } } },
+
+    { "id": "maint.traefik.none", "call": "setupMaintenancePages" },
+    {
+      "id": "maint.traefik.app",
+      "call": "setupMaintenancePages",
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com,http://www.example.com/blog, https://app.example.com" }]
+    },
+    {
+      "id": "maint.traefik.app-custom-page",
+      "call": "setupMaintenancePages",
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "http://app.example.com", "maintenance_page": "<p>Back soon</p>" }]
+    },
+    {
+      "id": "maint.traefik.bad-domains",
+      "call": "setupMaintenancePages",
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "ftp://files.example.com,https://bad_host.example.com,https://ok.example.com/a b,https://ok.example.com/path" }]
+    },
+    {
+      "id": "maint.traefik.not-in-maintenance",
+      "call": "setupMaintenancePages",
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com", "is_maintenance_enabled": false }]
+    },
+    {
+      "id": "maint.traefik.labels",
+      "call": "setupMaintenancePages",
+      "resources": [
+        {
+          "kind": "application",
+          "uuid": "a1maintapp00000000000001",
+          "fqdn": "https://app.example.com",
+          "is_container_label_readonly_enabled": false,
+          "custom_labels": "traefik.enable=true\ntraefik.http.routers.web.rule=Host(`app.example.com`) || Host(`www.example.com`)\ntraefik.http.routers.web.entrypoints=http, https\ntraefik.http.routers.web.tls=true\ntraefik.http.routers.secure.rule=HostRegexp(`.+`)\ntraefik.http.routers.secure.tls.certresolver=letsencrypt\ntraefik.http.routers.secure.priority=10\ntraefik.http.routers.norule.entrypoints=http\n# traefik.http.routers.commented.rule=Host(`x`)"
+        }
+      ]
+    },
+    {
+      "id": "maint.traefik.labels-disabled",
+      "call": "setupMaintenancePages",
+      "resources": [
+        { "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com", "is_container_label_readonly_enabled": false, "custom_labels": "traefik.enable=false\ntraefik.http.routers.web.rule=Host(`app.example.com`)" }
+      ]
+    },
+    {
+      "id": "maint.traefik.labels-readonly",
+      "call": "setupMaintenancePages",
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com", "custom_labels": "traefik.http.routers.web.rule=Host(`other.example.com`)" }]
+    },
+    {
+      "id": "maint.traefik.compose",
+      "call": "setupMaintenancePages",
+      "resources": [
+        {
+          "kind": "application",
+          "uuid": "a1maintapp00000000000001",
+          "build_pack": "dockercompose",
+          "docker_compose_domains": "{\"web\":{\"domain\":\"https://web.example.com,https://web2.example.com\"},\"api\":{\"domain\":\"http://api.example.com/v1\"},\"db\":{\"domain\":\"\"}}",
+          "is_force_https_enabled": true
+        }
+      ]
+    },
+    {
+      "id": "maint.traefik.service",
+      "call": "setupMaintenancePages",
+      "resources": [
+        { "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com" },
+        { "kind": "service", "uuid": "f1maintservice0000000001", "apps": [{ "fqdn": "https://svc.example.com", "is_force_https_enabled": true }, { "fqdn": "http://svc2.example.com:8080" }] }
+      ]
+    },
+    {
+      "id": "maint.caddy.app",
+      "call": "setupMaintenancePages",
+      "server": { "proxy": { "type": "CADDY" } },
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com,http://www.example.com/blog" }]
+    },
+    {
+      "id": "maint.caddy.force-https",
+      "call": "setupMaintenancePages",
+      "server": { "proxy": { "type": "CADDY" } },
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com", "is_force_https_enabled": true }]
+    },
+    {
+      "id": "maint.caddy.labels",
+      "call": "setupMaintenancePages",
+      "server": { "proxy": { "type": "CADDY" } },
+      "resources": [
+        {
+          "kind": "application",
+          "uuid": "a1maintapp00000000000001",
+          "fqdn": "https://app.example.com",
+          "is_container_label_readonly_enabled": false,
+          "custom_labels": "caddy_0=https://app.example.com\ncaddy_0.handle_path=/api/*\ncaddy_1=http://other.example.com, https://other.example.com\ncaddy_1.reverse_proxy={{upstreams 80}}\ncaddy=bad;address\ncaddy_ingress_network=coolify"
+        }
+      ]
+    },
+    {
+      "id": "maint.caddy.service",
+      "call": "setupMaintenancePages",
+      "server": { "proxy": { "type": "CADDY" } },
+      "resources": [
+        { "kind": "service", "uuid": "f1maintservice0000000001", "apps": [{ "fqdn": "https://svc.example.com,https://svc.example.com/admin" }] },
+        { "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://svc.example.com/app" }
+      ]
+    },
+    { "id": "maint.caddy.none", "call": "setupMaintenancePages", "server": { "proxy": { "type": "CADDY" } } },
+    {
+      "id": "maint.swarm",
+      "call": "setupMaintenancePages",
+      "server": { "settings": { "is_swarm_manager": true } },
+      "resources": [{ "kind": "application", "uuid": "a1maintapp00000000000001", "fqdn": "https://app.example.com" }]
+    },
+
+    { "id": "dynamic.traefik", "call": "setupDynamicProxyConfiguration" },
+    { "id": "dynamic.caddy", "call": "setupDynamicProxyConfiguration", "server": { "proxy": { "type": "CADDY" } } },
+
+    {
+      "id": "listener.traefik.running",
+      "call": "listener",
+      "server": { "proxy": { "status": "starting", "force_stop": true } },
+      "responses": [{ "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"running\"}}" }]
+    },
+    {
+      "id": "listener.caddy.running",
+      "call": "listener",
+      "server": { "proxy": { "type": "CADDY", "status": "starting" } },
+      "responses": [{ "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"running\"}}" }]
+    },
+    {
+      "id": "listener.exited",
+      "call": "listener",
+      "server": { "proxy": { "status": "starting" } },
+      "responses": [{ "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"exited\"}}" }]
+    },
+    {
+      "id": "listener.created",
+      "call": "listener",
+      "server": { "proxy": { "status": "starting" } },
+      "responses": [{ "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"created\"}}" }]
+    },
+
+    { "id": "tv.patch", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "3.7.2" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.7" }] },
+    { "id": "tv.minor", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "3.6.1" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.6" }] },
+    { "id": "tv.current", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "3.7.16" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.7.16" }] },
+    { "id": "tv.untracked-old", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "2.10.4" }, { "match": "{{.Config.Image}}", "output": "traefik:v2.10" }] },
+    { "id": "tv.untracked-new", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "4.0.1" }, { "match": "{{.Config.Image}}", "output": "traefik:v4.0" }] },
+    { "id": "tv.latest-tag", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "3.7.2" }, { "match": "{{.Config.Image}}", "output": "traefik:latest" }] },
+    { "id": "tv.no-image", "call": "traefikCheck", "responses": [{ "match": "traefik version", "output": "3.7.2" }] },
+    { "id": "tv.no-version", "call": "traefikCheck" },
+    { "id": "tv.oci-label", "call": "traefikCheck", "responses": [{ "match": "org.opencontainers.image.version", "output": "v3.6.3" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.6" }] },
+    { "id": "tv.image-tag", "call": "traefikCheck", "responses": [{ "match": "{{.Config.Image}}", "output": "traefik:v3.5" }] },
+    { "id": "tv.image-other", "call": "traefikCheck", "responses": [{ "match": "{{.Config.Image}}", "output": "nginx:1.27" }] },
+    {
+      "id": "tv.already-notified",
+      "call": "traefikCheck",
+      "server": { "traefik_outdated_info": { "current": "3.7.1", "latest": "3.7.16", "type": "patch_update", "checked_at": "2026-11-19T10:00:00+00:00" } },
+      "responses": [{ "match": "traefik version", "output": "3.7.2" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.7" }]
+    },
+    {
+      "id": "tv.already-notified-minor",
+      "call": "traefikCheck",
+      "server": { "traefik_outdated_info": { "current": "3.5.1", "latest": "3.7.16", "type": "minor_upgrade", "upgrade_target": "v3.7", "checked_at": "2026-11-19T10:00:00+00:00" } },
+      "responses": [{ "match": "traefik version", "output": "3.6.1" }, { "match": "{{.Config.Image}}", "output": "traefik:v3.6" }]
+    },
+    {
+      "id": "tv.not-running",
+      "call": "traefikCheck",
+      "server": { "proxy": { "status": "exited" }, "detected_traefik_version": "3.6.1", "traefik_outdated_info": { "current": "3.6.1", "latest": "3.7.16", "type": "minor_upgrade", "upgrade_target": "v3.7", "checked_at": "2026-11-19T10:00:00+00:00" } }
+    },
+    { "id": "tv.caddy", "call": "traefikCheck", "server": { "proxy": { "type": "CADDY" }, "detected_traefik_version": "3.6.1" } },
+    {
+      "id": "tv.job",
+      "call": "traefikJob",
+      "servers": [
+        {},
+        { "settings": { "is_reachable": false } },
+        { "proxy": { "type": "CADDY" }, "detected_traefik_version": "3.6.1", "traefik_outdated_info": { "current": "3.6.1", "latest": "3.7.16", "type": "patch_update", "checked_at": "2026-11-19T10:00:00+00:00" } },
+        { "settings": { "is_usable": false } }
+      ]
+    },
+
+    {
+      "id": "dl.traefik",
+      "call": "dynamicLoad",
+      "responses": [
+        { "match": "ls -1", "output": "my.yaml\ncoolify.yaml\ndefault_redirect_503.yaml\n" },
+        { "match": "head -c 1048577 '/data/coolify/proxy//dynamic/my.yaml'", "output": "http:\n  routers: {}" },
+        { "match": "head -c 1048577 '/data/coolify/proxy//dynamic/default_redirect_503.yaml'", "output": "http:\n  services: {}" }
+      ]
+    },
+    { "id": "dl.member", "call": "dynamicLoad", "canUpdate": false, "responses": [{ "match": "ls -1", "output": "my.yaml\ncoolify.yaml" }] },
+    {
+      "id": "dl.too-large",
+      "call": "dynamicLoad",
+      "responses": [
+        { "match": "ls -1", "output": "big.yaml\nsmall.yaml" },
+        { "match": "head -c 1048577 '/data/coolify/proxy//dynamic/big.yaml'", "outputRepeat": ["x", 1048577] },
+        { "match": "head -c 1048577 '/data/coolify/proxy//dynamic/small.yaml'", "output": "a: 1" }
+      ]
+    },
+    { "id": "dl.caddy.empty", "call": "dynamicLoad", "server": { "proxy": { "type": "CADDY" } } },
+
+    {
+      "id": "ds.traefik.new",
+      "call": "dynamicSave",
+      "args": { "fileName": "my-router", "value": "http:\n    routers:\n        my:\n            rule: \"Host(`x.example.com`)\"\n            service: my\n            entryPoints: [http, https]\n", "newFile": true },
+      "responses": [{ "match": "test -f", "output": "0" }]
+    },
+    { "id": "ds.traefik.exists", "call": "dynamicSave", "args": { "fileName": "my.yml", "value": "a: 1", "newFile": true }, "responses": [{ "match": "test -f", "output": "1" }] },
+    { "id": "ds.traefik.edit", "call": "dynamicSave", "args": { "fileName": "my.yaml", "value": "a: 1\nb: [1, 2]", "newFile": false } },
+    { "id": "ds.traefik.reserved", "call": "dynamicSave", "args": { "fileName": "coolify", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.reserved-rule", "call": "dynamicSave", "args": { "fileName": "coolify.yaml", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.bad-name", "call": "dynamicSave", "args": { "fileName": "my conf", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.hidden", "call": "dynamicSave", "args": { "fileName": ".hidden", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.slash", "call": "dynamicSave", "args": { "fileName": "a/b", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.dotdot", "call": "dynamicSave", "args": { "fileName": "a..b", "value": "a: 1", "newFile": true } },
+    { "id": "ds.traefik.empty", "call": "dynamicSave", "args": { "fileName": "", "value": "", "newFile": true } },
+    { "id": "ds.traefik.bad-yaml", "call": "dynamicSave", "args": { "fileName": "bad", "value": "a: [1, 2", "newFile": true }, "responses": [{ "match": "test -f", "output": "0" }] },
+    {
+      "id": "ds.caddy.new",
+      "call": "dynamicSave",
+      "server": { "proxy": { "type": "CADDY" } },
+      "args": { "fileName": "site", "value": "app.example.com {\n    reverse_proxy app:80\n}\n", "newFile": true },
+      "responses": [{ "match": "test -f", "output": "0" }, { "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"running\"}}" }]
+    },
+    {
+      "id": "ds.caddy.stopped",
+      "call": "dynamicSave",
+      "server": { "proxy": { "type": "CADDY", "status": "exited" } },
+      "args": { "fileName": "site.caddy", "value": "a {\n}\n", "newFile": true },
+      "responses": [{ "match": "test -f", "output": "0" }, { "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"exited\"}}" }]
+    },
+    {
+      "id": "ds.caddy.rejected-new",
+      "call": "dynamicSave",
+      "server": { "proxy": { "type": "CADDY" } },
+      "args": { "fileName": "site", "value": "app.example.com {\n    bogus\n}\n", "newFile": true },
+      "responses": [
+        { "match": "test -f", "output": "0" },
+        { "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"running\"}}" },
+        { "match": "caddy reload", "errorOutput": "Error: adapting config using caddyfile: /dynamic/site.caddy:2: unrecognized directive: bogus", "exitCode": 1 }
+      ]
+    },
+    {
+      "id": "ds.caddy.rejected-edit",
+      "call": "dynamicSave",
+      "server": { "proxy": { "type": "CADDY" } },
+      "args": { "fileName": "site.caddy", "value": "{\n    email me@example.com\n}\n", "newFile": false },
+      "responses": [
+        { "match": "base64 -w0", "output": "b2xkIHtcbn0K" },
+        { "match": "docker inspect --format '{{json .}}' 'coolify-proxy'", "output": "{\"State\":{\"Status\":\"running\"}}" },
+        { "match": "caddy reload", "errorOutput": "Error: adapting config using caddyfile: global options", "exitCode": 1 }
+      ]
+    },
+
+    { "id": "dd.traefik", "call": "dynamicDelete", "args": { "fileName": "my|yaml" } },
+    { "id": "dd.traefik.coolify", "call": "dynamicDelete", "args": { "fileName": "coolify|yaml" } },
+    { "id": "dd.caddy", "call": "dynamicDelete", "server": { "proxy": { "type": "CADDY" } }, "args": { "fileName": "site|caddy" } },
+    { "id": "dd.caddy.caddyfile", "call": "dynamicDelete", "server": { "proxy": { "type": "CADDY" } }, "args": { "fileName": "Caddyfile" } },
+    { "id": "dd.bad", "call": "dynamicDelete", "args": { "fileName": "..|x" } },
+    { "id": "dd.space", "call": "dynamicDelete", "args": { "fileName": "a b|yaml" } }
+  ]
+}

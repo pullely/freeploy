@@ -17,8 +17,10 @@
 // RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts); DP-181: an "image-scan" instance is ScanResourceImagesJob and
 // an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts); DP-178: a "sentinel" instance is
 // StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts); DP-179: a "log-drain" instance is
-// StartLogDrain or StopLogDrain (servers/log-drain-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
-// stage and prod) with SSH_SESSION.
+// StartLogDrain or StopLogDrain (servers/log-drain-job.ts). DP-209: a proxy that runs gets ProxyStatusChanged's files and
+// CheckTraefikVersionForServerJob in its proxy steps, and a "traefik-check" instance is CheckTraefikVersionJob
+// (servers/traefik-check-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
+// SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -32,13 +34,20 @@ import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInO
 import { enabledChannels } from "../notifications/delivery.js";
 import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js";
 import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerate-job.js";
-import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
+import { cloudDeletionDeps, deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
 import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sentinel-job.js";
 import { checkLogDrainContainer, runLogDrainJob } from "./log-drain-job.js";
 import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflow } from "../image-scan/scan-jobs.js";
 import { CANDIDATE_STEP_MINUTES, runAlertCheckJob, runCandidateCheckJob } from "../image-scan/candidate-jobs.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
+import { runTraefikCheckJob, traefikCheckDeps } from "./traefik-check-job.js";
+import type { TraefikNotifier } from "./install-sql.js";
+
+/** DP-209: TraefikVersionOutdated to the org's channels (`traefik_outdated`). */
+export function traefikNotifier(env: Env): TraefikNotifier {
+  return async (orgId, server) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), { class: "TraefikVersionOutdated", input: { servers: [server] } })));
+}
 
 /**
  * DP-181: what an image scan reaches — the database and the server's SshSession. DP-215: with this Workflow bound, a
@@ -96,12 +105,20 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       const params = event.payload;
       if (params.kind === "check") await runServerCheckJob(steps, this.checkDeps(), params);
       else if (params.kind === "cleanup") await runDockerCleanupJob(steps, dockerCleanupDeps(this.env), params);
-      else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params), params.action);
+      else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params, traefikNotifier(this.env)), params.action);
+      else if (params.kind === "traefik-check") await runTraefikCheckJob(steps, traefikCheckDeps(this.env, traefikNotifier(this.env)));
       else if (params.kind === "cloud") {
         const { orgId, serverId } = params;
         await runCloudValidateJob(steps, (n) => validateNewCloudServerAttempt(sqlCloudValidateStore(perStatement(db, orgId), orgId, this.env, serverId), n));
       } else if (params.kind === "ssl-regenerate") await runRegenerateSslCertJob(steps, regenerateSslCertDeps(this.env), params);
-      else if (params.kind === "delete-server") await runDeleteServerJob(steps, deleteServerDeps(this.env), params);
+      else if (params.kind === "delete-server")
+        await runDeleteServerJob(
+          steps,
+          deleteServerDeps(this.env),
+          params,
+          // DP-210: HetznerDeletionFailed to the org's channels.
+          cloudDeletionDeps(this.env, async (orgId, hetznerServerId, errorMessage) => void (await notifyOrg(this.env, orgId, buildNotification(freeployContext(this.env), { class: "HetznerDeletionFailed", input: { hetznerServerId, teamId: 0, errorMessage } })))),
+        );
       else if (params.kind === "rotate-key") await runRotateKeyJob(steps, rotateKeyDeps(this.env), params);
       else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
@@ -109,7 +126,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "image-scan-alert-check") await runAlertCheckJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
-      else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
+      else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);
     } finally {
       await db.dispose();
     }

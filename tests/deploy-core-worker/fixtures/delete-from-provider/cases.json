@@ -1,0 +1,122 @@
+{
+  "defaults": {
+    "tokens": [
+      { "name": "hetzner-a", "provider": "hetzner", "token": "test-hetzner-token-a" },
+      { "name": "hetzner-b", "provider": "hetzner", "token": "test-hetzner-token-b" },
+      { "name": "vultr", "provider": "vultr", "token": "test-vultr-token" },
+      { "name": "digitalocean", "provider": "digitalocean", "token": "test-digitalocean-token" },
+      { "name": "hostinger", "provider": "hostinger", "token": "test-hostinger-token" }
+    ],
+    "server": {},
+    "http": [],
+    "args": { "hetzner": false, "vultr": false, "digitalocean": false, "hostinger": false, "removeResourcesFromServer": true }
+  },
+  "cases": [
+    {
+      "id": "hetzner.deleted",
+      "server": { "hetzner_server_id": 4242, "token": "hetzner-b" },
+      "http": [{ "method": "DELETE", "url": "https://api.hetzner.cloud/v1/servers/4242", "sequence": [{ "status": 200, "body": { "action": { "id": 1 } } }] }],
+      "args": { "hetzner": true, "vultr": true, "digitalocean": true }
+    },
+    {
+      "id": "hetzner.first-token",
+      "server": { "hetzner_server_id": 4242 },
+      "http": [{ "method": "DELETE", "url": "https://api.hetzner.cloud/v1/servers/4242", "sequence": [{ "status": 204 }] }],
+      "args": { "hetzner": true }
+    },
+    {
+      "id": "hetzner.no-token",
+      "tokens": [{ "name": "vultr", "provider": "vultr", "token": "test-vultr-token" }],
+      "server": { "hetzner_server_id": 4242 },
+      "args": { "hetzner": true }
+    },
+    {
+      "id": "hetzner.not-found",
+      "server": { "hetzner_server_id": 4242, "token": "hetzner-a" },
+      "http": [{ "method": "DELETE", "url": "https://api.hetzner.cloud/v1/servers/4242", "sequence": [{ "status": 404, "body": { "error": { "code": "not_found", "message": "server with ID '4242' not found" } } }] }],
+      "args": { "hetzner": true }
+    },
+    {
+      "id": "hetzner.server-error",
+      "server": { "hetzner_server_id": 4242, "token": "hetzner-a" },
+      "http": [{ "method": "DELETE", "url": "https://api.hetzner.cloud/v1/servers/4242", "sequence": [{ "status": 503, "body": { "error": { "code": "unavailable", "message": "service unavailable" } } }] }],
+      "args": { "hetzner": true }
+    },
+    {
+      "id": "hetzner.not-asked",
+      "server": { "hetzner_server_id": 4242, "token": "hetzner-a" },
+      "args": {}
+    },
+    {
+      "id": "vultr.deleted",
+      "server": { "vultr_instance_id": "cb676a46-66fd-4dfb-b839-443f2e6c0b60", "token": "vultr" },
+      "http": [{ "method": "DELETE", "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60", "sequence": [{ "status": 204 }] }],
+      "args": { "hetzner": true, "vultr": true, "digitalocean": true }
+    },
+    {
+      "id": "vultr.no-token",
+      "tokens": [{ "name": "hetzner-a", "provider": "hetzner", "token": "test-hetzner-token-a" }],
+      "server": { "vultr_instance_id": "cb676a46-66fd-4dfb-b839-443f2e6c0b60" },
+      "args": { "vultr": true }
+    },
+    {
+      "id": "vultr.error",
+      "server": { "vultr_instance_id": "cb676a46-66fd-4dfb-b839-443f2e6c0b60" },
+      "http": [{ "method": "DELETE", "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60", "sequence": [{ "status": 404, "body": { "error": "Invalid instance-id.", "status": 404 } }] }],
+      "args": { "vultr": true }
+    },
+    {
+      "id": "digitalocean.deleted",
+      "server": { "digitalocean_droplet_id": 3164444, "token": "digitalocean" },
+      "http": [{ "method": "DELETE", "url": "https://api.digitalocean.com/v2/droplets/3164444", "sequence": [{ "status": 204 }] }],
+      "args": { "hetzner": true, "vultr": true, "digitalocean": true }
+    },
+    {
+      "id": "digitalocean.error",
+      "server": { "digitalocean_droplet_id": 3164444 },
+      "http": [{ "method": "DELETE", "url": "https://api.digitalocean.com/v2/droplets/3164444", "sequence": [{ "status": 404, "body": { "id": "not_found", "message": "The resource you were accessing could not be found." } }] }],
+      "args": { "digitalocean": true }
+    },
+    {
+      "id": "digitalocean.no-token",
+      "tokens": [],
+      "server": { "digitalocean_droplet_id": 3164444 },
+      "args": { "digitalocean": true }
+    },
+    {
+      "id": "hostinger.auto-renewal-off",
+      "server": { "hostinger_virtual_machine_id": 1268054, "token": "hostinger" },
+      "http": [
+        { "method": "GET", "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054", "sequence": [{ "status": 200, "body": { "id": 1268054, "subscription_id": "Azz353Uhl1xC54pR0", "state": "running" } }] },
+        { "method": "DELETE", "url": "https://developers.hostinger.com/api/billing/v1/subscriptions/Azz353Uhl1xC54pR0/auto-renewal/disable", "sequence": [{ "status": 200, "body": { "message": "Request accepted" } }] }
+      ],
+      "args": { "hostinger": true }
+    },
+    {
+      "id": "hostinger.no-subscription",
+      "server": { "hostinger_virtual_machine_id": 1268054, "token": "hostinger" },
+      "http": [{ "method": "GET", "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054", "sequence": [{ "status": 200, "body": { "id": 1268054, "state": "running" } }] }],
+      "args": { "hostinger": true }
+    },
+    {
+      "id": "hostinger.error",
+      "server": { "hostinger_virtual_machine_id": 1268054, "token": "hostinger" },
+      "http": [{ "method": "GET", "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054", "sequence": [{ "status": 404, "body": { "message": "Virtual machine not found" } }] }],
+      "args": { "hostinger": true }
+    },
+    {
+      "id": "transferred",
+      "server": { "hetzner_server_id": 4242, "token": "hetzner-a", "server_metadata": { "transfer": { "status": "transferred" } } },
+      "args": { "hetzner": true }
+    },
+    {
+      "id": "hetzner-and-vultr-failing",
+      "server": { "hetzner_server_id": 4242, "vultr_instance_id": "cb676a46-66fd-4dfb-b839-443f2e6c0b60", "token": "hetzner-a" },
+      "http": [
+        { "method": "DELETE", "url": "https://api.hetzner.cloud/v1/servers/4242", "sequence": [{ "status": 404, "body": { "error": { "code": "not_found", "message": "server not found" } } }] },
+        { "method": "DELETE", "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60", "sequence": [{ "status": 500, "body": { "error": "Internal error" } }] }
+      ],
+      "args": { "hetzner": true, "vultr": true, "digitalocean": true }
+    }
+  ]
+}

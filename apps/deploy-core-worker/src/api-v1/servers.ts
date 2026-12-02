@@ -29,7 +29,7 @@ import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type A
 import { rowValue, toModel } from "./models.js";
 import { addError, descriptionRules, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
-import { dispatchDeleteServer, type ServerResource } from "../servers/delete-server-job.js";
+import { deleteResourceRows, dispatchDeleteServer, type ServerResource } from "../servers/delete-server-job.js";
 
 export const SERVERS_API_MESSAGES = {
   /** Freeploy's: AuthorizedKeys::remove() edits ~/.ssh/authorized_keys on the server. */
@@ -206,10 +206,16 @@ async function domainsByServer(c: ApiV1Context, uuid: string): Promise<CoolifyAn
 
 // ── deleting a server ───────────────────────────────────────────────────────
 
+/** A primary resource as DeleteServer's job names it. */
+function serverResourceOf(r: Resource): ServerResource {
+  const name = String(rowValue(r.row, "name") ?? "");
+  return r.kind === "application" ? { type: "application", id: String(rowValue(r.row, "id")), name } : { type: r.kind as "database" | "service", uuid: String(rowValue(r.row, "uuid")), name };
+}
+
 /**
  * delete_server(): its checks in Coolify's order; the rows of a server without resources are deleted; a forced delete
- * of a server with resources queues DeleteServer (DP-169) where the Workflows are bound, else answers 501; what runs at a
- * cloud provider answers 501.
+ * of a server with resources, and DP-210's delete_from_provider, queue DeleteServer (DP-169) where the Workflows are
+ * bound, else answer 501. DP-210: a transferred server's archive goes with its resources' rows (deleteArchive()).
  */
 async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
@@ -231,7 +237,8 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
     // A transferred server: only this instance's records are deleted (ServerTransferClaimer::deleteArchive()).
     if (isTransferredAway({ server_metadata: rowValue(server, "server_metadata") })) {
       if (fromProvider || removeSshKey) return message("This server is managed by another Coolify instance. Delete its cloud server or SSH key from that instance.", 422);
-      if (resources.length) return unavailable(SERVERS_API_MESSAGES.deleteResourcesUnavailable);
+      // DP-210: deleteArchive() — another instance manages the server, so each resource's rows go (deleteFromCoolifyOnly).
+      for (const r of resources) await deleteResourceRows(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, serverResourceOf(r));
       await tx.execute("DELETE FROM deploy.additional_destinations WHERE server_id = $1", [rowValue(server, "id")]);
       await deleteServer(ctx, uuid);
       return message("Server deleted.", 200);
@@ -259,19 +266,31 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
       }
     }
     if (additional.length && removeResources) return unavailable(SERVERS_API_MESSAGES.stopAdditionalUnavailable);
-    if (fromProvider) return unavailable(SERVERS_API_MESSAGES.deleteFromProviderUnavailable);
-    if (resources.length) {
+    if (resources.length || fromProvider) {
       // DP-169: DeleteServer::dispatch(): each resource's DeleteResourceJob, then the server (servers/delete-server-job.ts).
+      // DP-210: with delete_from_provider, its cloud server too (Hetzner, Vultr and DigitalOcean: the API's).
+      const num = (k: string) => (phpTruthy(rowValue(server, k)) ? Number(rowValue(server, k)) : null);
+      const tokenId = rowValue(server, "cloud_provider_token_id");
       const queued = await dispatchDeleteServer(c.env, {
         orgId: c.orgId,
         serverId: String(rowValue(server, "id")),
         removeFromServer: removeResources,
-        resources: resources.map((r): ServerResource => {
-          const name = String(rowValue(r.row, "name") ?? "");
-          return r.kind === "application" ? { type: "application", id: String(rowValue(r.row, "id")), name } : { type: r.kind, uuid: String(rowValue(r.row, "uuid")), name };
-        }),
+        resources: resources.map(serverResourceOf),
+        cloud: fromProvider
+          ? {
+              hetzner: true,
+              vultr: true,
+              digitalocean: true,
+              hostinger: false,
+              hetznerServerId: num("hetzner_server_id"),
+              vultrInstanceId: phpTruthy(rowValue(server, "vultr_instance_id")) ? String(rowValue(server, "vultr_instance_id")) : null,
+              digitalOceanDropletId: num("digitalocean_droplet_id"),
+              hostingerVirtualMachineId: null,
+              cloudProviderTokenId: tokenId === null || tokenId === undefined ? null : String(tokenId),
+            }
+          : null,
       });
-      if (!queued) return unavailable(SERVERS_API_MESSAGES.deleteResourcesUnavailable);
+      if (!queued) return unavailable(fromProvider ? SERVERS_API_MESSAGES.deleteFromProviderUnavailable : SERVERS_API_MESSAGES.deleteResourcesUnavailable);
       return message("Server deleted.", 200);
     }
     // detachAdditionalApplications(), then the server and the DeleteServer job's rows (Delete::delete()'s).

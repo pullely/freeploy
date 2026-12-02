@@ -191,7 +191,7 @@ interface LabelUrl {
  * the scheme is not http, https, mailto, tel or absent. Exact for "scheme://…" URLs — the only kind
  * Coolify's validation stores — and for a string without a scheme, which parse_url() reads as a path.
  */
-function labelUrl(domain: string): LabelUrl {
+export function labelUrl(domain: string): LabelUrl {
   const parts = parseUrl(domain);
   if (!parts) throw new InvalidUrl(`The string \`${domain}\` is no valid url.`);
   const scheme = (parts.scheme ?? "").toLowerCase();

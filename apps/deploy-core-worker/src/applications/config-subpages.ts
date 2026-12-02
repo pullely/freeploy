@@ -12,8 +12,8 @@
 //
 // Maintenance mode: the switch and the custom page. Turning it on or off, and saving or resetting the page while it
 // is on, end in syncMaintenancePage(), which writes the proxy's maintenance files on every functional server that
-// runs the resource: that needs the SSH executor, so it answers 501 after Coolify's checks and stores nothing. With
-// no functional server, Coolify's sync does nothing and the row is stored, as here.
+// runs the resource: DP-209 runs it over the SSH executor (servers/proxy-files.ts); without it, it answers 501 after
+// Coolify's checks and stores nothing. With no functional server, Coolify's sync does nothing and the row is stored.
 import type { DeployMaintenanceServerRow } from "@saas/db/deploy";
 import { add, blank, type FieldErrors } from "../private-keys/validation.js";
 import { LARAVEL } from "../servers/settings-validation.js";

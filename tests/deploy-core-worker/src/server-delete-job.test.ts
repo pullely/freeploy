@@ -5,6 +5,7 @@ import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import type { DeploymentJobDeps } from "@deploy-core-worker/deployments/job";
 import { runDeleteServerJob, type DeleteServerParams } from "@deploy-core-worker/servers/delete-server-job";
+import { CLOUD_TOKEN_SQL } from "@deploy-core-worker/servers/delete-from-provider";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -132,6 +133,71 @@ describe("DELETE /api/v1/servers/{uuid}?force=true (DeleteServer)", () => {
       expect(server.scripts.length).toBeGreaterThan(0);
       expect(await counts(db)).toEqual({ servers: 0, applications: 0 });
       expect(new Set(s.names).size).toBe(s.names.length);
+    });
+  });
+
+  it("DP-210: delete_from_provider queues DeleteServer with the cloud server; the job deletes it at Hetzner after the resources, then the rows", async () => {
+    await fixture.inCase(async (db) => {
+      await query(db, `update servers set hetzner_server_id = 4242, cloud_provider_token_id = (select id from cloud_provider_tokens where uuid = 'c1paritycloudhetzner0001') where uuid = '${S_MAIN}'`);
+      const { env, created } = boundEnv();
+      const r = await api(env, db, "DELETE", `/api/v1/servers/${S_MAIN}?force=true&delete_from_provider=true`);
+      expect([r.status, r.json]).toEqual([200, { message: "Server deleted." }]);
+      const params = created[0]!.params;
+      expect(params.cloud).toMatchObject({ hetzner: true, vultr: true, digitalocean: true, hostinger: false, hetznerServerId: 4242, vultrInstanceId: null, digitalOceanDropletId: null });
+      const requests: string[] = [];
+      const cloudDeps = () => ({
+        token: async (provider: string) => (provider === "hetzner" ? "test-token" : null),
+        net: {
+          fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {
+            requests.push(`${init?.method} ${String(url)} ${new Headers(init?.headers).get("Authorization")}`);
+            return new Response(null, { status: 204 });
+          }) as typeof fetch,
+          sleep: async () => undefined,
+        },
+        notifyHetznerFailed: async () => undefined,
+      });
+      const server = fakeServer();
+      const s = steps();
+      expect(await runDeleteServerJob(s, jobDeps(db, server.fetch), params, cloudDeps)).toEqual({ deleted: true, failed: [] });
+      // A deleted cloud server takes its containers with it: the resources go from Freeploy only.
+      expect(server.scripts).toEqual([]);
+      expect(requests).toEqual(["DELETE https://api.hetzner.cloud/v1/servers/4242 Bearer test-token"]);
+      expect(s.names).toContain("delete from hetzner");
+      expect(await counts(db)).toEqual({ servers: 0, applications: 0 });
+    });
+  });
+
+  it("DP-210: a Vultr failure ends the job before the server's rows go; the server's token is picked before the org's first", async () => {
+    await fixture.inCase(async (db) => {
+      await query(db, `update servers set vultr_instance_id = 'abc' where uuid = '${S_MAIN}'`);
+      const { env, created } = boundEnv();
+      expect((await api(env, db, "DELETE", `/api/v1/servers/${S_MAIN}?force=true&delete_from_provider=true`)).status).toBe(200);
+      const cloudDeps = () => ({
+        token: async () => "test-token",
+        net: { fetch: (async () => new Response(JSON.stringify({ error: "Invalid instance-id." }), { status: 404 })) as unknown as typeof fetch, sleep: async () => undefined },
+        notifyHetznerFailed: async () => undefined,
+      });
+      await expect(runDeleteServerJob(steps(), jobDeps(db, fakeServer().fetch), created[0]!.params, cloudDeps)).rejects.toThrow("Vultr API error: Invalid instance-id.");
+      expect((await counts(db)).servers).toBe(1);
+      // CLOUD_TOKEN_SQL: the given token when it is of the provider, else the first of the provider.
+      const tokenOfRow = async (provider: string, id: string | null) =>
+        (await withOrg(db, ORG, async (tx) => (await tx.execute<{ token: string }>(CLOUD_TOKEN_SQL, [provider, id])).rows[0]?.token ?? null)) as string | null;
+      const ids = await query(db, "select id::text as id, provider, token from cloud_provider_tokens order by id");
+      const firstHetzner = ids.find((t) => t.provider === "hetzner")!;
+      expect(await tokenOfRow("hetzner", null)).toBe(firstHetzner.token);
+      expect(await tokenOfRow("hetzner", String(ids.find((t) => t.provider === "vultr")!.id))).toBe(firstHetzner.token);
+      expect(await tokenOfRow("vultr", String(ids.find((t) => t.provider === "vultr")!.id))).toBe(ids.find((t) => t.provider === "vultr")!.token);
+    });
+  });
+
+  it("DP-210: a transferred server's archive goes with its resources' rows, nothing queued", async () => {
+    await fixture.inCase(async (db) => {
+      await query(db, `update servers set server_metadata = '{"transfer":{"status":"transferred"}}' where uuid = '${S_MAIN}'`);
+      const { env, created } = boundEnv();
+      const r = await api(env, db, "DELETE", `/api/v1/servers/${S_MAIN}`);
+      expect([r.status, r.json]).toEqual([200, { message: "Server deleted." }]);
+      expect(created).toEqual([]);
+      expect(await counts(db)).toEqual({ servers: 0, applications: 0 });
     });
   });
 

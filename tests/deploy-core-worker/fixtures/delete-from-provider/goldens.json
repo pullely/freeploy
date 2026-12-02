@@ -1,0 +1,266 @@
+{
+    "hetzner.deleted": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-b",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "hetzner.first-token": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "hetzner.no-token": {
+        "thrown": null,
+        "requests": [],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "hetzner.not-found": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            }
+        ],
+        "notifications": [
+            {
+                "class": "HetznerDeletionFailed",
+                "hetznerServerId": 4242,
+                "errorMessage": "Hetzner API error: server with ID '4242' not found"
+            }
+        ],
+        "serverDeleted": true
+    },
+    "hetzner.server-error": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            }
+        ],
+        "notifications": [
+            {
+                "class": "HetznerDeletionFailed",
+                "hetznerServerId": 4242,
+                "errorMessage": "Hetzner API error: service unavailable"
+            }
+        ],
+        "serverDeleted": true
+    },
+    "hetzner.not-asked": {
+        "thrown": null,
+        "requests": [],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "vultr.deleted": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "vultr.no-token": {
+        "thrown": "RuntimeException: No Vultr token found for the server team.",
+        "requests": [],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "vultr.error": {
+        "thrown": "App\\Exceptions\\CloudProviderApiException: Vultr API error: Invalid instance-id.",
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "digitalocean.deleted": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.digitalocean.com/v2/droplets/3164444",
+                "token": "digitalocean",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "digitalocean.error": {
+        "thrown": "App\\Exceptions\\CloudProviderApiException: DigitalOcean API error: The resource you were accessing could not be found.",
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.digitalocean.com/v2/droplets/3164444",
+                "token": "digitalocean",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.digitalocean.com/v2/droplets/3164444",
+                "token": "digitalocean",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.digitalocean.com/v2/droplets/3164444",
+                "token": "digitalocean",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "digitalocean.no-token": {
+        "thrown": "RuntimeException: No DigitalOcean token found for the server team.",
+        "requests": [],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "hostinger.auto-renewal-off": {
+        "thrown": null,
+        "requests": [
+            {
+                "method": "GET",
+                "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054",
+                "token": "hostinger",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://developers.hostinger.com/api/billing/v1/subscriptions/Azz353Uhl1xC54pR0/auto-renewal/disable",
+                "token": "hostinger",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "hostinger.no-subscription": {
+        "thrown": "RuntimeException: The Hostinger VPS has no subscription.",
+        "requests": [
+            {
+                "method": "GET",
+                "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054",
+                "token": "hostinger",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "hostinger.error": {
+        "thrown": "Exception: Hostinger API error: Virtual machine not found",
+        "requests": [
+            {
+                "method": "GET",
+                "url": "https://developers.hostinger.com/api/vps/v1/virtual-machines/1268054",
+                "token": "hostinger",
+                "body": ""
+            }
+        ],
+        "notifications": [],
+        "serverDeleted": false
+    },
+    "transferred": {
+        "thrown": null,
+        "requests": [],
+        "notifications": [],
+        "serverDeleted": true
+    },
+    "hetzner-and-vultr-failing": {
+        "thrown": "App\\Exceptions\\CloudProviderApiException: Vultr API error: Internal error",
+        "requests": [
+            {
+                "method": "DELETE",
+                "url": "https://api.hetzner.cloud/v1/servers/4242",
+                "token": "hetzner-a",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            },
+            {
+                "method": "DELETE",
+                "url": "https://api.vultr.com/v2/instances/cb676a46-66fd-4dfb-b839-443f2e6c0b60",
+                "token": "vultr",
+                "body": ""
+            }
+        ],
+        "notifications": [
+            {
+                "class": "HetznerDeletionFailed",
+                "hetznerServerId": 4242,
+                "errorMessage": "Hetzner API error: server not found"
+            }
+        ],
+        "serverDeleted": false
+    }
+}
