@@ -247,6 +247,20 @@ preview's single replica, GPU devices, a log drain, custom Docker options, a con
 Railpack pushed to the registry, a restart, a preview, and a Docker Compose application started without the network step.
 `Str::random()` is counted for `swarm.dockercompose.*` as for `dockercompose.*`.
 
+## Preserve Repository (DP-203)
+
+`preserve-cases.py` writes the `preserve.*` runs (`python3 preserve-cases.py cases.json`, a partial emit with the prefix
+`preserve.`, then `merge.php`): existing runs with "Preserve Repository During Deployment" on. write_deployment_configurations()
+copies the checkout from the helper into the application's folder (`docker cp`, on the deployment server also for a build
+on a build server, as Coolify does) and writes the file storages that are no host file, no file of the repository and no
+directory; write_missing_content_files() writes nothing — a Dockerfile, Nixpacks, a static site, a pasted Dockerfile, a
+Docker image, a failing build (the copy in the job's finally), a preview, an SSH user that is not root and a build server.
+A Docker Compose application starts from its folder on the server (the file written before `up`), its storages follow the
+checkout (syncPreservedStorageTypesWithRepository(): `stat -c '%F'` in the helper, a directory storage that is a file of
+the repository and a file storage that is a directory, each deleted and written again on the server), and a Compose
+preview copies its pull request's files into its own `-pr-7` mounts (copyRepositoryFilesToPreviewMounts()) without saving
+the rows.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -273,7 +287,7 @@ private one through a GitHub App, one with a deploy key, one with HTTPS credenti
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
 (DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
-`preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
+the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
 `pendingDeploymentConfigurationDiff()` (no snapshot, nothing changed, the build changed), and the

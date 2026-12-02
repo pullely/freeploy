@@ -1,0 +1,36 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-203
+  title: "Deployments with \"Preserve Repository During Deployment\" (is_preserve_repository_enabled)"
+spec:
+  goal: >-
+    The engine refused an application with "Preserve Repository During Deployment". Coolify 91b7e3e's preserveRepository
+    paths of ApplicationDeploymentJob are ported: write_deployment_configurations() copies the checkout from the helper
+    into the application's folder on the server (docker cp), a Compose preview's repository files into its own mounts
+    (copyRepositoryFilesToPreviewMounts()) and writes each file storage that is no host file, no file of the repository
+    and no directory (LocalFileVolume::saveStorageOnServer()); write_missing_content_files() writes nothing; a Docker
+    Compose application's storages follow the checkout (syncPreservedStorageTypesWithRepository(), is_based_on_git
+    saved on the row) and its services start on the server from the application's folder. Held to Coolify's PHP by the
+    preserve.* golden runs.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/applications/compose-parser.ts
+    - apps/deploy-core-worker/src/applications/compose-rows.ts
+    - packages/db/src/deploy/application-compose.ts
+    - tests/db/src/deploy-application-compose.test.ts
+    - tests/deploy-core-worker/fixtures/deployments/preserve-cases.py
+    - tests/deploy-core-worker/fixtures/deployments/cases.json
+    - tests/deploy-core-worker/fixtures/deployments/goldens.json
+    - tests/deploy-core-worker/fixtures/deployments/README.md
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the 19 preserve.* runs byte for byte (Dockerfile, Nixpacks, static, pasted Dockerfile, Docker image, preview, non-root user, build server, Docker Compose with storages that follow the checkout, a Compose preview)"
+    - "the API queues a deployment with a preserved repository (deployments-api.test.ts)"
+    - "updateApplicationComposeFile keeps or sets is_based_on_git (tests/db, and the SQL run against Postgres)"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Dockerfile application with the setting on leaves its checkout in /data/coolify/applications/<uuid> on the server"
+  gates: []

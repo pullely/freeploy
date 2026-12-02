@@ -97,9 +97,15 @@ describe("the Compose parser's rows of an application", () => {
       expect((await listApplicationComposeVolumes(tx, appId)).map((v) => [v.name, v.mount_path, v.ignores_compose_driver_options])).toEqual([["appcompose00000000000001_data", "/var/data", false]]);
       const file = await insertApplicationComposeFile(tx, A, appId, "fil0000000000000000000001", { fsPath: "/data/coolify/applications/appcompose00000000000001/conf", variableFsPath: null, mountPath: "/conf", content: null, isDirectory: true });
       expect(await updateApplicationComposeFile(tx, appId, file, { fsPath: "/data/coolify/applications/appcompose00000000000001/conf.json", variableFsPath: "/srv/conf.json", mountPath: "/conf", content: "fp1:content", isDirectory: false })).toBe(true);
-      expect((await listApplicationComposeFiles(tx, appId)).map((f) => ({ fs_path: f.fs_path, variable_fs_path: f.variable_fs_path, content: f.content, is_directory: f.is_directory, is_host_file: f.is_host_file, has_backups: f.has_backups }))).toEqual([
-        { fs_path: "/data/coolify/applications/appcompose00000000000001/conf.json", variable_fs_path: "/srv/conf.json", content: "fp1:content", is_directory: false, is_host_file: false, has_backups: false },
+      const listed = async () => (await listApplicationComposeFiles(tx, appId)).map((f) => ({ fs_path: f.fs_path, variable_fs_path: f.variable_fs_path, content: f.content, is_directory: f.is_directory, is_host_file: f.is_host_file, has_backups: f.has_backups, is_based_on_git: f.is_based_on_git }));
+      expect(await listed()).toEqual([
+        { fs_path: "/data/coolify/applications/appcompose00000000000001/conf.json", variable_fs_path: "/srv/conf.json", content: "fp1:content", is_directory: false, is_host_file: false, has_backups: false, is_based_on_git: false },
       ]);
+      // DP-203: a preserved repository's file is a file of the repository; an update without the flag keeps it.
+      const values = { fsPath: "/data/coolify/applications/appcompose00000000000001/conf.json", variableFsPath: null, mountPath: "/conf", content: null, isDirectory: false };
+      expect(await updateApplicationComposeFile(tx, appId, file, { ...values, isBasedOnGit: true })).toBe(true);
+      expect(await updateApplicationComposeFile(tx, appId, file, values)).toBe(true);
+      expect((await listed()).map((f) => f.is_based_on_git)).toEqual([true]);
       expect(await deleteApplicationComposeFiles(tx, appId, [file])).toBe(1);
       expect(await listApplicationComposeFiles(tx, appId)).toEqual([]);
     });

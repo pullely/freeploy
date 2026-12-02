@@ -317,8 +317,7 @@ describe("the engine, where no golden run reaches", () => {
   });
 
   it.each([
-    // DP-156: a build server builds it (the buildserver.* golden runs).
-    ["a preserved repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.is_preserve_repository_enabled = true), "App\\Exceptions\\DeploymentException: Deploying with \"Preserve Repository During Deployment\" is not available yet."],
+    // DP-156: a build server builds it (the buildserver.* golden runs); DP-203: a preserved repository is deployed (the preserve.* runs).
     ["a base directory that is no safe path", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app; rm -rf /"), "RuntimeException: Invalid base_directory: contains forbidden characters."],
     ["a base directory that leaves the repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app/../.."), "RuntimeException: Invalid base_directory: path traversal detected."],
   ])("a build with %s is refused before anything runs on the server", async (_what, change, thrown) => {

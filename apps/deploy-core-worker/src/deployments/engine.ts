@@ -74,10 +74,14 @@
 // getCurrentApplicationContainerStatus(), and no network step before a Docker Compose application's `up`. A build server
 // for a Swarm server is refused (SWARM_BUILD_SERVER_UNAVAILABLE).
 //
+// DP-203: "Preserve Repository During Deployment" — write_deployment_configurations() copies the checkout into the
+// application's folder on the server and writes its file storages there, write_missing_content_files() writes nothing,
+// and a Docker Compose application's storages follow the checkout before its services start from that folder.
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
 // additional servers (and their "not supported in swarm mode" line), Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
-// "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
+// the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), the retry
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
@@ -149,8 +153,8 @@ import {
 } from "./build.js";
 import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetupCommand } from "./git-ssh.js";
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
-import { ensureContentFilesOnServer, type ContentFile } from "../databases/content-files.js";
-import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
+import { deleteStorageOnServer, ensureContentFilesOnServer, saveStorageOnServer, type ContentFile } from "../databases/content-files.js";
+import { isOutsideResourceDirectory, resolvedFsPath } from "../applications/storage-paths.js";
 import { executeRemoteCommandForSudo, isNonRootUser, parseCommandsByLineForSudo } from "../helpers/sudo.js";
 import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
@@ -838,7 +842,7 @@ export function buildUnavailableReason(
   if (!BUILD_PACKS.includes(application.build_pack)) return `Deploying the ${application.build_pack} build pack is not available yet.`;
   if (application.build_pack === "dockerimage") return null;
   // DP-156: a build server ("Use a Build Server", or a server for deployments only) builds it: selectBuildServer().
-  if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
+  // DP-203: "Preserve Repository During Deployment" is deployed (write_deployment_configurations()).
   // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
   if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
   // DP-72: a deploy key and a GitHub App are deployed; DP-176: a GitLab or Gitea App too.
@@ -856,7 +860,7 @@ function composeUnavailableReason(
   build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "server_role"> & ComposeBuildColumns,
 ): string | null {
   // DP-156: Compose does not use build servers (supportsBuildServer()): the setting and a deployments-only server do not count.
-  if (build.is_preserve_repository_enabled) return 'Deploying with "Preserve Repository During Deployment" is not available yet.';
+  // DP-203: "Preserve Repository" is deployed (its services start from the application's folder on the server).
   if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
   if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
   // DP-138: a deploy key (which wins over the source) and a GitHub App are read on the server as the other build packs
@@ -1229,6 +1233,14 @@ class Job {
   /** deploymentWorkdir(): a preview's folder has the `-pr-<id>` suffix. */
   private get configurationDir(): string {
     return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}${this.pr !== 0 ? `-pr-${this.pr}` : ""}`;
+  }
+  /** DP-203, $this->preserveRepository: the checkout is kept in the application's folder on the server. */
+  private get preserveRepository(): boolean {
+    return Boolean(this.build.is_preserve_repository_enabled);
+  }
+  /** Application::workdir(): the application's own folder on the server, a preview's too. */
+  private get applicationWorkdir(): string {
+    return `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
   }
   /** composeProjectName(): a preview is a Docker Compose project of its own. */
   private get composeProject(): string {
@@ -1690,11 +1702,71 @@ class Job {
    * instant_remote_process). Its log lines never carry file content.
    */
   private async writeMissingContentFiles(files: ContentFile[] = this.ctx.contentFiles ?? []): Promise<void> {
-    // if ($this->preserveRepository) return; — "Preserve Repository" is refused before anything runs.
-    if (files.length === 0) return;
+    // DP-203: a preserved repository's deployment writes its file storages in write_deployment_configurations().
+    if (this.preserveRepository || files.length === 0) return;
     const ensured = await ensureContentFilesOnServer(this.instantExecutor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
     for (const entry of ensured.log) await this.log(entry.message, entry.type);
     for (let i = 0; i < ensured.replacedEmptyDirectories; i++) await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+  }
+
+  /** DP-203: LocalFileVolume::saveStorageOnServer($this->mainServer); an empty directory it replaced is FileStorageChanged. */
+  private async saveFileStorage(file: ContentFile): Promise<void> {
+    if ((await saveStorageOnServer(this.instantExecutor, file, this.applicationWorkdir)).replacedEmptyDirectory) {
+      await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+    }
+  }
+
+  /**
+   * DP-203, copyRepositoryFilesToPreviewMounts(): a Compose preview mounts its own `-pr-<id>` copies of the file storages
+   * in the application's folder; with the repository preserved, each copy is the preview's checkout of that file. A
+   * symbolic link, or a path that leaves the checkout, is not copied.
+   */
+  private async copyRepositoryFilesToPreviewMounts(files: ContentFile[]): Promise<void> {
+    if (this.pr === 0) return;
+    const workdir = this.applicationWorkdir;
+    for (const file of files) {
+      const applicationPath = resolvedFsPath(file.fs_path, workdir);
+      if (file.is_host_file || !file.previewPullRequestId || !applicationPath.startsWith(`${workdir}/`)) continue;
+      const source = `${this.configurationDir}${applicationPath.slice(workdir.length)}`;
+      const destination = `${applicationPath}-pr-${file.previewPullRequestId}`;
+      await this.exec({ command: `sh -c ${escapeshellarg(PREVIEW_REPOSITORY_FILE_COPY_SCRIPT)} sh ${escapeshellarg(this.configurationDir)} ${escapeshellarg(source)} ${escapeshellarg(destination)}`, hidden: true });
+    }
+  }
+
+  /**
+   * DP-203, syncPreservedStorageTypesWithRepository(): a file storage that is a directory in the checkout becomes a
+   * directory storage, and a directory storage that is a file there a file of the repository. A preview changes only its
+   * own copy on the server and never saves the row; a preview storage without its own path is skipped.
+   */
+  private async syncPreservedStorageTypesWithRepository(): Promise<void> {
+    if (!this.preserveRepository) return;
+    const isPreview = this.pr !== 0;
+    const workdir = this.applicationWorkdir;
+    for (const storage of await this.composeContentFiles()) {
+      if (isPreview && !storage.previewPullRequestId) continue;
+      const save = `file_stat_${storage.id}`;
+      const realPathInGit = storage.fs_path.split(workdir).join(this.workdir);
+      delete this.state.saved[save];
+      await this.exec({ command: executeInDocker(this.uuid, `stat -c '%F' ${escapeshellarg(realPathInGit)}`), hidden: true, ignoreErrors: true, save });
+      if (this.state.saved[save] === undefined) continue;
+      const fileStat = phpTrim(this.state.saved[save]);
+      delete this.state.saved[save];
+      let changed: ContentFile;
+      if (fileStat === "directory" && !storage.is_directory) changed = { ...storage, is_directory: true, content: null };
+      else if (fileStat === "regular file" && storage.is_directory) changed = { ...storage, is_directory: false, is_based_on_git: true };
+      else continue;
+      if (!isPreview) {
+        await this.composeRows((store) => {
+          const row = store.fileVolumes().find((r) => r.id === storage.id);
+          if (!row) return;
+          row.is_directory = changed.is_directory;
+          row.content = changed.content;
+          row.is_based_on_git = changed.is_based_on_git;
+        });
+      }
+      await deleteStorageOnServer(this.instantExecutor, changed, workdir);
+      await this.saveFileStorage(changed);
+    }
   }
 
   /**
@@ -1702,8 +1774,8 @@ class Job {
    * the rows as the parses left them, a preview's at its `-pr-<id>` path (parser version 3 and the storage's suffix on).
    * The chown, chmod and Git columns, which the parse never sets, are the rows' as the step read them.
    */
-  private async composeContentFiles(): Promise<ContentFile[]> {
-    const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+  private async composeContentFiles(): Promise<Array<ContentFile & { id: number }>> {
+    const workdir = this.applicationWorkdir;
     const previewId = Math.trunc(Number(this.app.compose_parsing_version ?? 0)) >= 3 ? this.pr : 0;
     const read = this.ctx.contentFiles ?? [];
     const { rows, raw } = await this.composeRows((store) => ({ rows: store.fileVolumes().map((row) => ({ ...row })), raw: store.application.docker_compose_raw }));
@@ -1712,12 +1784,14 @@ class Job {
       .map((row) => {
         const known = read.find((file) => file.fs_path === row.fs_path && file.mount_path === row.mount_path);
         return {
+          id: row.id,
           fs_path: row.fs_path,
           mount_path: row.mount_path,
           content: row.content,
           is_directory: row.is_directory,
           is_host_file: row.is_host_file,
-          is_based_on_git: known?.is_based_on_git ?? false,
+          // DP-203: syncPreservedStorageTypesWithRepository() sets it on the row.
+          is_based_on_git: row.is_based_on_git ?? known?.is_based_on_git ?? false,
           chown: known?.chown ?? null,
           chmod: known?.chmod ?? null,
           previewPullRequestId: previewId !== 0 && row.is_preview_suffix_enabled ? previewId : 0,
@@ -2369,6 +2443,7 @@ class Job {
     const fingerprint = await composeBuildFingerprint(this.buildFingerprintSettings(), buildEnvironment, this.state.coolifyVariables);
     const composeFile = withBuildFingerprint(withEnvFiles.compose, fingerprint);
     const yaml = dumpYaml(composeFile, 10, 4);
+    await this.syncPreservedStorageTypesWithRepository();
     this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}) };
     this.state.composeGenerated = true;
     await this.exec(
@@ -2622,6 +2697,14 @@ class Job {
       // Without --time, Docker waits the stop_grace_period of the Compose file, as Compose does.
       await this.exec({ command: `docker stop ${escapeshellarg(containerName)}`, hidden: true, ignoreErrors: true });
       await this.removeContainerWithTimeout(containerName);
+    }
+    if (this.preserveRepository) {
+      // DP-203: the services start on the server from the application's folder, after the checkout is copied there.
+      const dir = this.configurationDir;
+      const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${dir}/.env --project-name ${this.composeProject} --project-directory ${dir} -f ${dir}${this.composeLocation} up -d`;
+      await this.writeDeploymentConfigurations(this.pr !== 0 ? yaml : undefined);
+      await this.exec({ command, hidden: false, type: "stdout", commandHidden: true });
+      return;
     }
     const workdir = this.workdir;
     const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} up -d`;
@@ -3917,8 +4000,23 @@ class Job {
 
   /** write_deployment_configurations(): the compose file and a README in the application's folder on the server. */
   private async writeDeploymentConfigurations(composeYaml?: string): Promise<void> {
-    if (!this.state.composeGenerated) return;
     const dir = this.configurationDir;
+    if (this.preserveRepository) {
+      // DP-203: the checkout copied from the helper into the application's folder, a Compose preview's repository files
+      // into its own mounts, and each file storage that is no host file, no file of the repository and no directory
+      // written (saveStorageOnServer()) — on the deployment server, whatever server the job is on.
+      const preserve = async (): Promise<void> => {
+        await this.exec({ command: `mkdir -p ${dir}` }, { command: `docker cp ${this.uuid}:${this.workdir}/. ${dir}` });
+        const files = this.pack === "dockercompose" ? await this.composeContentFiles() : (this.ctx.contentFiles ?? []);
+        await this.copyRepositoryFilesToPreviewMounts(files);
+        for (const file of files) {
+          if (!file.is_host_file && !file.is_based_on_git && !file.is_directory) await this.saveFileStorage(file);
+        }
+      };
+      if (this.useBuildServer) await this.onMainServer(preserve);
+      else await preserve();
+    }
+    if (!this.state.composeGenerated) return;
     const composeFile = `${dir}/${this.pr !== 0 ? `docker-compose-pr-${this.pr}` : "docker-compose"}.yaml`;
     // The deployment's updated_at: finished_at was written to it just before.
     const readme = generateReadmeFile(this.app.name, dateTimeString(this.deps.now()));
@@ -3937,7 +4035,22 @@ class Job {
   }
 }
 
-const UNFINISHED_PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z ]*PRIVATE KEY-----)[\s\S]*/;
+/** DP-203, ApplicationDeploymentJob::PREVIEW_REPOSITORY_FILE_COPY_SCRIPT: copies a file of the checkout to a preview's mount. */
+const PREVIEW_REPOSITORY_FILE_COPY_SCRIPT =
+  'base=$1; src=$2; dest=$3; ' +
+  '[ -e "$src" ] && [ ! -L "$src" ] || exit 0; ' +
+  'real=$(readlink -f "$src") && root=$(readlink -f "$base") || exit 0; ' +
+  'case "$real" in "$root"/*) ;; *) exit 0 ;; esac; ' +
+  'if [ -L "$dest" ]; then rm -f "$dest"; fi; ' +
+  'if [ -d "$src" ]; then ' +
+  'if [ -e "$dest" ] && [ ! -d "$dest" ]; then exit 0; fi; ' +
+  'mkdir -p "$dest" && cp -a "$src/." "$dest/"; ' +
+  'else ' +
+  'if [ -d "$dest" ]; then rmdir "$dest" 2>/dev/null || exit 0; fi; ' +
+  'mkdir -p "${dest%/*}" && cp -f "$src" "$dest"; ' +
+  'fi';
+
+const UNFINISHED_PRIVATE_KEY =/-----BEGIN [A-Z ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z ]*PRIVATE KEY-----)[\s\S]*/;
 
 /** RunRemoteProcess::takeCompleteOutput(): the complete lines, without the start of an unfinished private key. */
 function takeLines(waiting: string, end: number): { taken: string; rest: string } {
