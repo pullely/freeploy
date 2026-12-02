@@ -419,3 +419,22 @@ export async function backupExecutionsWithLiveS3Copies(tx: SqlExecutor, backupId
   );
   return r.rows.map((x) => x.id);
 }
+
+// ── DP-195: downloading a backup ────────────────────────────────────────────
+
+/**
+ * HasS3Replicas::s3Download()'s replicas of an execution: uploaded, not deleted, on a usable storage of the execution's
+ * org, by id with the schedule's primary storage first; each with its storage (key and secret still encrypted).
+ */
+export async function downloadableBackupReplicas(tx: SqlExecutor, executionId: Id, primaryStorageId: Id | null): Promise<BackupStorageRow[]> {
+  const r = await tx.execute<BackupStorageRow>(
+    `SELECT ${STORAGE_COLUMNS}
+       FROM deploy.database_backup_s3_replicas r
+       JOIN deploy.scheduled_database_backup_executions x ON x.id = r.execution_id
+       JOIN deploy.s3_storages s ON s.id = r.s3_storage_id AND s.org_id = x.org_id AND s.is_usable
+      WHERE r.execution_id = $1 AND r.s3_uploaded AND NOT r.s3_storage_deleted
+      ORDER BY (s.id IS NOT DISTINCT FROM $2::bigint) DESC, r.id`,
+    [executionId, primaryStorageId],
+  );
+  return r.rows;
+}

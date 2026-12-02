@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -211,6 +215,45 @@ func TestUpload(t *testing.T) {
 	st, _ := os.Stat(path)
 	if string(b) != "hello\n" || st.Mode().Perm() != 0o600 {
 		t.Fatalf("content %q mode %v", b, st.Mode().Perm())
+	}
+}
+
+func TestDownload(t *testing.T) {
+	signer, key := newKey(t)
+	s := startServer(t, signer.PublicKey())
+	dir := t.TempDir()
+	path := filepath.Join(dir, "it's a backup.dmp")
+	content := strings.Repeat("0123456789abcdef", 20000) // 320 KB: more than one read
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler())
+	defer srv.Close()
+	post := func(p string) *http.Response {
+		body, _ := json.Marshal(downloadRequest{Conn: conn(t, s, key, ""), Path: p})
+		res, err := http.Post(srv.URL+"/download", "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := post(path)
+	got, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("content-length") != strconv.Itoa(len(content)) || res.Header.Get("content-type") != "application/octet-stream" || string(got) != content {
+		t.Fatalf("download: %d %q %d bytes", res.StatusCode, res.Header.Get("content-length"), len(got))
+	}
+	for _, missing := range []string{filepath.Join(dir, "nope"), dir} {
+		res = post(missing)
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		if res.StatusCode != 404 || out["error"] != "file not found" {
+			t.Fatalf("missing %s: %d %v", missing, res.StatusCode, out)
+		}
+	}
+	if DownloadSizeCommand("a'b") != `sh -c 'test -f "$1" && stat -c %s "$1"' sh 'a'\''b'` || DownloadCommand("a b") != "cat -- 'a b'" {
+		t.Fatal("download commands")
 	}
 }
 

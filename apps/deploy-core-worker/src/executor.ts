@@ -125,6 +125,23 @@ export async function uploadFile(fetcher: ExecutorFetch, conn: ExecutorConn, pat
 }
 
 /**
+ * POST /download (DP-195): a file of the server as a stream of its bytes (streamBackupFromServer()'s readStream), with
+ * its size; null when the path is not a file there ($disk->exists()). Nothing is buffered: the body is the executor's.
+ */
+export async function downloadFile(fetcher: ExecutorFetch, conn: ExecutorConn, path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null> {
+  const res = await fetcher("/download", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conn, path }) });
+  if (res.status === 404) {
+    await res.body?.cancel();
+    return null;
+  }
+  if (!res.ok || !res.body) {
+    const r = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(r.error ? remoteErrorMessage(r.error, 255) : `ssh-executor answered ${res.status}`);
+  }
+  return { body: res.body, size: Number(res.headers.get("content-length") ?? 0) };
+}
+
+/**
  * DP-162: "if ($server->isNonRoot()) $command = parseCommandsByLineForSudo(collect($command), $server);" — what
  * instant_remote_process() (unless `no_sudo`), remote_process() and Coolify's other SSH batches do with the commands of
  * a server reached as an SSH user that is not root: each runs as root through sudo (helpers/sudo.ts).

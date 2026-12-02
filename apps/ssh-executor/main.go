@@ -10,6 +10,7 @@
 //	POST /upload  { conn, path, contentBase64, mode }  JSON:   { exit } | { error }
 //	GET  /terminal  WebSocket; X-Freeploy-Terminal: base64 { conn, command, attach }  (DP-192, terminal.go)
 //	POST /terminal/close                                JSON:   { closed }
+//	POST /download { conn, path }                      the file's bytes (octet-stream, its length) | 404/502 { error }
 //
 // Semantics kept from Coolify:
 //   - the remote command is Coolify's remoteShellCommand(): `sh -c "if command -v bash
@@ -272,6 +273,83 @@ func runUpload(ctx context.Context, req uploadRequest) (int, string, error) {
 	return 0, seen, nil
 }
 
+type downloadRequest struct {
+	Conn Conn   `json:"conn"`
+	Path string `json:"path"`
+}
+
+// DownloadSizeCommand prints the size of path when it is a file, and fails otherwise ($disk->exists() of the SFTP disk).
+func DownloadSizeCommand(path string) string {
+	return "sh -c 'test -f \"$1\" && stat -c %s \"$1\"' sh " + shellQuote(path)
+}
+
+// DownloadCommand writes path to stdout ($disk->readStream()).
+func DownloadCommand(path string) string {
+	return "cat -- " + shellQuote(path)
+}
+
+// errNotFound is a path that is not a file on the server.
+var errNotFound = errors.New("file not found")
+
+// runDownload (DP-195) streams a file of the server to w, as Coolify's streamBackupFromServer() streams it over SFTP:
+// first its size (or errNotFound, before anything is written), then the bytes, never held in memory whole.
+func runDownload(ctx context.Context, req downloadRequest, w http.ResponseWriter) (string, error) {
+	sess, seen, release, _, err := pool.session(ctx, req.Conn)
+	if err != nil {
+		return seen, err
+	}
+	out, err := sess.Output(DownloadSizeCommand(req.Path))
+	release()
+	var exitErr *ssh.ExitError
+	if errors.As(err, &exitErr) {
+		return seen, errNotFound
+	}
+	if err != nil {
+		return seen, err
+	}
+	size := strings.TrimSpace(string(out))
+	if _, err := strconv.ParseInt(size, 10, 64); err != nil {
+		return seen, errNotFound
+	}
+	sess, seen, release, broken, err := pool.session(ctx, req.Conn)
+	if err != nil {
+		return seen, err
+	}
+	defer release()
+	stdout, err := sess.StdoutPipe()
+	if err != nil {
+		return seen, err
+	}
+	if err := sess.Start(DownloadCommand(req.Path)); err != nil {
+		return seen, err
+	}
+	w.Header().Set("content-type", "application/octet-stream")
+	w.Header().Set("content-length", size)
+	w.Header().Set("x-ssh-hostkey", seen)
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+	buf := make([]byte, 64*1024)
+	for {
+		n, rerr := stdout.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				// The caller went away: the session's connection is not kept.
+				_ = sess.Signal(ssh.SIGKILL)
+				broken()
+				return seen, nil
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	_ = sess.Wait()
+	return seen, nil
+}
+
 func handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -313,6 +391,25 @@ func handler() http.Handler {
 	mux.HandleFunc("POST /terminal/close", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("content-type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]int{"closed": closeAllTerminals()})
+	})
+	mux.HandleFunc("POST /download", func(w http.ResponseWriter, r *http.Request) {
+		var req downloadRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Path == "" {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		seen, err := runDownload(r.Context(), req, w)
+		if err == nil {
+			return
+		}
+		// Nothing was written yet: the answer is JSON.
+		w.Header().Set("content-type", "application/json")
+		status := http.StatusBadGateway
+		if errors.Is(err, errNotFound) {
+			status = http.StatusNotFound
+		}
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "hostkey": seen})
 	})
 	return mux
 }

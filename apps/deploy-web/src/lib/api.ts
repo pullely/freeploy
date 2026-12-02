@@ -89,3 +89,34 @@ export async function postJson<T>(path: string, body: unknown, method: "GET" | "
   const details = json?.error?.details;
   return { ok: false, error: { status: res.status, messages, ...(fields ? { fields } : {}), ...(typeof description === "string" ? { description } : {}), ...(details ? { details } : {}) } };
 }
+
+/**
+ * DP-195: a download from the edge with the session — Coolify's window.open('/download/…'): a file answered as
+ * application/octet-stream is saved under `filename` (the header's, else the given one); a `{ redirect }` answer (an
+ * S3 copy's presigned link) is opened; any other answer gives its message.
+ */
+export async function downloadFromEdge(path: string, filename: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  let res: Response;
+  try {
+    res = await fetch(edgeBase() + path, { headers: authHeaders() });
+  } catch {
+    return { ok: false, message: "Network error. Please try again." };
+  }
+  if (res.ok && (res.headers.get("content-type") ?? "").startsWith("application/octet-stream")) {
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return { ok: true };
+  }
+  const json = (await res.json().catch(() => null)) as { data?: { redirect?: string }; error?: { message?: string } } | null;
+  if (res.ok && json?.data?.redirect) {
+    window.location.href = json.data.redirect;
+    return { ok: true };
+  }
+  return { ok: false, message: json?.error?.message ?? "Failed to download backup." };
+}

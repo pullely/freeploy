@@ -90,3 +90,14 @@ php /path/to/freeploy/tests/deploy-core-worker/fixtures/s3/curl-transfer-emit.ph
 
 The config's `resolve` line (the endpoint pinned to its validated addresses) is left out by the port:
 the test strips it.
+
+## Download links (DP-195)
+
+`download-url-emit.php` prints `download-url-goldens.json`: the presigned link `HasS3Replicas::s3Download()` gives
+for a backup's S3 copy (`temporaryUrl()` with `ResponseContentDisposition`, valid 15 minutes) for four storages, and
+`FileDownloadStorageService::contentDisposition()` for a few names, at a frozen clock (`aws-clock.php`), so the
+signatures are exact. `src/database-backup-download.test.ts` compares them byte for byte.
+
+```sh
+php download-url-emit.php /path/to/coolify > download-url-goldens.json
+```
