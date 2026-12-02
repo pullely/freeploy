@@ -29,6 +29,7 @@ import { runProxyJob } from "./proxy.js";
 import { perStatement, sqlInstallJobOps, sqlProxyJobOps, type ServerInstallParams, type ServerWorkflowParams } from "./install-sql.js";
 import { runCloudValidateJob, sqlCloudValidateStore, validateNewCloudServerAttempt } from "./cloud-validate.js";
 import { runServerCheckJob, type ServerCheckDeps } from "./status-check.js";
+import { dispatchDatabaseProxyJob } from "./database-proxy-check.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
@@ -158,6 +159,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       checkSentinel: (orgId, serverId, state) => checkAndStartSentinel(sentinelDeps(env), orgId, serverId, state).then(() => undefined),
       // DP-179: checkLogDrainContainer after a check that read the containers.
       checkLogDrain: (orgId, serverId, container) => checkLogDrainContainer(sentinelDeps(env), orgId, serverId, container).then(() => undefined),
+      // DP-208: the TCP proxy of a public database, as the proxy-start and proxy-stop jobs of the deployment Workflow.
+      databaseProxy: async (orgId, action) => void (await dispatchDatabaseProxyJob(env.DEPLOYMENT_WORKFLOW, orgId, action)),
     };
   }
 }

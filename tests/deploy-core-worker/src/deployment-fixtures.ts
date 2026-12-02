@@ -293,7 +293,7 @@ export function deploymentRow(run: RunCase): DeployDeploymentRow {
     is_mcp: false,
     restart_only: d.restart_only === true,
     rollback: d.rollback === true,
-    only_this_server: false,
+    only_this_server: d.only_this_server === true,
     git_type: text(d.git_type),
     server_id: 1,
     // DP-156: the build server admission reserved (next_queuable()): the one the job ended with in every golden run.

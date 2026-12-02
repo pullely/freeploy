@@ -1,0 +1,50 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-207
+  title: "Additional destinations in the engine: deployments, stop and status on every server of an application"
+spec:
+  goal: >-
+    Coolify 91b7e3e's multi-server path: after the main deployment finished, deploy_to_additional_destinations()
+    queues a deployment of the same commit and image tag for each additional server (parent_deployment_uuid), which
+    pulls the image the main server pushed instead of building it (selectBuildServer(), should_skip_build(),
+    pull_image_for_additional_server(), no push), with the multi-server checks and warnings before anything runs and
+    one notification of them all (Coolify's two cache entries as rows, migration 860). StopApplication stops the
+    containers on every server, ComplexStatusCheck sets the status on each, and the API's forced server delete stops
+    and detaches the applications that use the server as an additional destination (StopApplicationOneServer).
+  affects:
+    - packages/db/src/migrations/860_deploy_multi_server_deployments/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/multi-server-deployments.ts
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/applications/stop.ts
+    - apps/deploy-core-worker/src/applications/complex-status.ts
+    - apps/deploy-core-worker/src/applications/additional-server-stop.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/delete-server-job.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployments-multi-server.test.ts
+    - tests/deploy-core-worker/src/additional-servers.test.ts
+    - tests/deploy-core-worker/src/server-delete-job.test.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployment-goldens.ts
+    - tests/db/src/deploy-multi-server-deployments.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the 16 multi.* golden runs of Coolify's own job (two and three servers) replay process by process, log entry by log entry, with the queued deployments each on its own server, and send Coolify's one notification (deployments-multi-server.test.ts)"
+    - "StopApplication stops on every server, ComplexStatusCheck sets each server's status, and the forced server delete stops and detaches the additional applications (additional-servers.test.ts, server-delete-job.test.ts)"
+    - "migration 860 applies to PGlite (tests/db) and to Postgres twice; schema-diff.md lists the Freeploy-only table"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an application with a second server's network deploys to both, stops on both, and keeps running when the second server is force-deleted"
+  gates: []

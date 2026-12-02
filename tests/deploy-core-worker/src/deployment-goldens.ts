@@ -49,6 +49,8 @@ export interface RunCase {
   previewVariables?: Json[];
   /** DP-156: the team's build servers (name, ip, user, and `settings` that differ from a usable build server's). */
   buildServers?: Array<Json & { name: string; settings?: Json }>;
+  /** DP-207: the application's additional servers (name, ip, user, proxy, `settings`, and their network's `destination`). */
+  additionalServers?: Array<Json & { name: string; ip: string; settings?: Json; destination?: Json }>;
 }
 
 export interface FunctionCase {
@@ -131,6 +133,24 @@ export interface GoldenRun {
   sleeps: number[];
   notifications: string[];
   jobs: string[];
+  /** DP-207: the deployments the main one queued for its additional servers, and base_url(). */
+  children?: GoldenChild[];
+  baseUrl?: string;
+}
+
+/** DP-207: a deployment queued for an additional server, as it ended. */
+export interface GoldenChild {
+  deployment_uuid: string;
+  server_id: number;
+  server_name: string;
+  destination_id: string;
+  status: string;
+  commit: string;
+  rollback: boolean;
+  docker_registry_image_tag: string | null;
+  deployment_url: string;
+  logs: GoldenLog[] | null;
+  finished_at: string | null;
 }
 
 export type GoldenFunction = { ok: true; value: unknown } | { ok: false; error: string };

@@ -52,6 +52,15 @@ import {
   updateApplicationPreview,
   listBuildServerCandidates,
   setDeploymentBuildServer,
+  enqueueDeployment,
+  findDeploymentServer,
+  isAdditionalServerOf,
+  listAdditionalDestinations,
+  listChildDeployments,
+  multiServerDeploymentQueued,
+  claimMultiServerDeploymentNotified,
+  putMultiServerDeploymentQueued,
+  DEPLOYMENT_STATUS,
   type DeployDeploymentApplicationRow,
   type DeployDeploymentBuildRow,
   type SharedVariableRefScope,
@@ -66,7 +75,7 @@ import { columnCipher } from "../handlers/cloud-tokens.js";
 import { generateLabelsApplication } from "../labels/labels.js";
 import { ENVIRONMENT_VARIABLE_VERSION } from "../environment-variables/service.js";
 import { newPublicId } from "../helpers/names.js";
-import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore, type OauthGitApp } from "./engine.js";
+import { LEGACY_CONFIGURATION_DIFF, onDeploymentServer, type DeploymentContext, type DeploymentStore, type MultiServerNotification, type OauthGitApp } from "./engine.js";
 import { networkOf, refreshOauthToken, type OauthCredentials } from "../sources/oauth-git.js";
 import type { SourceHttp } from "../sources/github.js";
 import type { RuntimeVariable } from "./runtime-env.js";
@@ -156,19 +165,33 @@ async function loadApplicationContentFiles(tx: SqlExecutor, orgId: string, secre
 export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secret: string | undefined, deploymentUuid: string): Promise<DeploymentContext | null> {
   const deployment = await findDeploymentForJob(tx, deploymentUuid);
   if (!deployment) return null;
-  const application = await findDeploymentApplicationById(tx, deployment.application_id);
-  const build = application ? await findDeploymentBuild(tx, application.id) : null;
-  if (!application || !build) return null;
-  const password = application.http_basic_auth_password ? await columnCipher(tx, orgId, secret, HTTP_BASIC_AUTH_PASSWORD_COLUMN).decrypt(application.http_basic_auth_password) : null;
+  const own = await findDeploymentApplicationById(tx, deployment.application_id);
+  const ownBuild = own ? await findDeploymentBuild(tx, own.id) : null;
+  if (!own || !ownBuild) return null;
+  // The labels are the application's own server's ("Proxy labels are generated for the primary server").
+  const password = own.http_basic_auth_password ? await columnCipher(tx, orgId, secret, HTTP_BASIC_AUTH_PASSWORD_COLUMN).decrypt(own.http_basic_auth_password) : null;
+  // DP-207: $this->server and $this->destination are the deployment's (an additional server's, for one queued there).
+  let application = own;
+  let build = ownBuild;
+  let primary: DeploymentContext["primary"] = null;
+  const elsewhere = deployment.server_id !== null && (String(deployment.server_id) !== String(own.server_id) || String(deployment.destination_id) !== String(own.destination_id));
+  if (elsewhere) {
+    const server = await findDeploymentServer(tx, deployment.server_id!, deployment.destination_id);
+    if (server) ({ application, build, primary } = onDeploymentServer(own, ownBuild, server));
+  }
+  const additional = await listAdditionalDestinations(tx, own.id);
   return {
     orgId,
     deployment,
     application,
+    primary,
+    additionalDestinations: additional.map((d) => ({ destinationId: d.id, serverId: d.server_id, serverName: d.server_name, serverProxy: d.server_proxy })),
+    isThisAdditionalServer: application.server_id !== null && (await isAdditionalServerOf(tx, own.id, application.server_id)),
     variables: await loadDeploymentVariables(tx, orgId, secret, application),
     persistentStorages: await listApplicationPersistentStorages(tx, application.id),
     fileStorages: await listApplicationFileStorages(tx, application.id),
     contentFiles: await loadApplicationContentFiles(tx, orgId, secret, application.id),
-    generateLabels: (preview) => generateLabelsApplication(labelApplication(application, password), preview ?? null),
+    generateLabels: (preview) => generateLabelsApplication(labelApplication(own, password), preview ?? null),
     build,
     // No deployment stores a configuration snapshot yet: Coolify's answer after such a deployment.
     configurationDiff: LEGACY_CONFIGURATION_DIFF,
@@ -403,6 +426,56 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
       return { value: outcome.value };
     },
     deploymentVariables: (application, isPreview) => run((tx) => loadDeploymentVariables(tx, orgId, secret, application, Boolean(isPreview))),
+    // DP-207: queue_application_deployment(no_questions_asked: true) of a deployment to an additional server.
+    queueAdditionalDeployment: async (input) => {
+      const result = await run((tx) =>
+        enqueueDeployment(tx, {
+          orgId,
+          applicationId: input.applicationId,
+          applicationName: input.applicationName,
+          serverId: input.serverId,
+          serverName: input.serverName,
+          destinationId: input.destinationId,
+          deploymentUuid: input.deploymentUuid,
+          deploymentUrl: input.deploymentUrl,
+          commit: input.commit,
+          isWebhook: input.isWebhook,
+          isApi: input.isApi,
+          isMcp: input.isMcp,
+          rollback: input.rollback,
+          dockerRegistryImageTag: input.dockerRegistryImageTag,
+          noQuestionsAsked: true,
+          parentDeploymentUuid: input.parentDeploymentUuid,
+        }),
+      );
+      if (result.status === "queued") return { status: "queued", started: result.started };
+      if (result.status === "queue_full") return { status: "queue_full", message: "Deployment queue is full. Please wait for existing deployments to complete." };
+      return { status: "skipped", message: "Deployment already queued for this commit." };
+    },
+    putMultiServerDeploymentQueued: (parentDeploymentUuid) => run((tx) => putMultiServerDeploymentQueued(tx, parentDeploymentUuid)),
+    multiServerNotification: (parentDeploymentUuid) => run((tx) => multiServerNotification(tx, parentDeploymentUuid)),
+  };
+}
+
+const ENDED: readonly string[] = [DEPLOYMENT_STATUS.finished, DEPLOYMENT_STATUS.failed, DEPLOYMENT_STATUS.cancelledByUser];
+
+/**
+ * DP-207: sendMultiServerDeploymentNotification()'s reads — nothing until the main deployment queued the others (its
+ * cache entry) and every one of them ended, then only for the first one to claim it: DeploymentFailed with the first
+ * deployment that did not finish, else DeploymentSuccess with the main one, and the main deployment's commit.
+ */
+export async function multiServerNotification(tx: SqlExecutor, parentDeploymentUuid: string): Promise<MultiServerNotification | null> {
+  if (!(await multiServerDeploymentQueued(tx, parentDeploymentUuid))) return null;
+  const deployments = await listChildDeployments(tx, parentDeploymentUuid);
+  if (deployments.some((d) => !ENDED.includes(d.status))) return null;
+  if (!(await claimMultiServerDeploymentNotified(tx, parentDeploymentUuid))) return null;
+  const unsuccessful = deployments.find((d) => d.status !== DEPLOYMENT_STATUS.finished);
+  // Additional servers pull the image and do not clone, so only the main deployment has the commit message.
+  const parent = await findDeploymentForJob(tx, parentDeploymentUuid);
+  return {
+    notification: unsuccessful ? "DeploymentFailed" : "DeploymentSuccess",
+    deploymentUuid: unsuccessful ? unsuccessful.deployment_uuid : parentDeploymentUuid,
+    parent: parent ? { commit: parent.commit ?? null, commit_message: parent.commit_message ?? null } : null,
   };
 }
 

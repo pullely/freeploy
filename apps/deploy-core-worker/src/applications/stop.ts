@@ -15,11 +15,12 @@
 // restart limit's stop keeps the counters and the containers (resetRestartCount, removeContainers: false).
 //
 // DP-202: NotifyResourceStoppedJob::expectStop() is the application job's (deployments/application-jobs.ts).
-// Not here yet: additional servers (an application deploys to its own server only), the ApplicationStopFailed and ServiceStatusChanged
+// DP-207: the additional servers are stopped after the application's own (additionalServers), and StopApplicationOneServer.
+// Not here yet: the ApplicationStopFailed and ServiceStatusChanged
 // broadcasts (no broadcast receiver: the console polls), the helper container cleanup of a cancelled deployment
 // (CleanupCancelledDeployment: the deployment's own Workflow stops at its next cancellation check), the deletion of
 // backup files (delete_backups) and the maintenance page.
-import { dockerPsByOwnerCommands, dockerStopCommand } from "../helpers/docker.js";
+import { dockerPsByOwnerCommands, dockerRemoveCommand, dockerStopCommand } from "../helpers/docker.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { stopGracePeriodSeconds } from "../deployments/compose.js";
 import { APPLICATION_CONFIGURATION_DIR } from "./storage-paths.js";
@@ -28,8 +29,21 @@ import { isFunctional } from "../servers/service.js";
 /** instant_remote_process($commands, $server, $throwError): the trimmed output, or it throws Coolify's error. */
 export type InstantRemote = (commands: string[], throwError?: boolean) => Promise<string | null>;
 
+/** What StopApplication reads of a server the application runs on (DP-207: its own, or an additional one). */
+export interface StopServer {
+  server_id?: string | number | null;
+  server_name: string | null;
+  server_ip: string | null;
+  server_is_reachable: boolean | null;
+  server_is_usable: boolean | null;
+  server_force_disabled: boolean | null;
+  server_is_swarm_manager: boolean | null;
+  server_is_swarm_worker: boolean | null;
+  server_docker_version: string | null;
+}
+
 /** What StopApplication reads of an application, its settings and its server. */
-export interface StopTarget {
+export interface StopTarget extends StopServer {
   uuid: string;
   build_pack: string;
   stop_grace_period: number | null;
@@ -51,6 +65,10 @@ export interface StopOptions {
   removeContainers?: boolean;
   /** DP-147: $resetRestartCount — false for the stop of the restart limit, which keeps the counters. */
   resetRestartCount?: boolean;
+  /** DP-207: $application->additional_servers, each with instant_remote_process() over it: stopped after the application's own. */
+  additionalServers?: ReadonlyArray<{ remote: InstantRemote; server: StopServer }>;
+  /** DP-207: CleanupDocker::dispatchAfterStop($server) of each server whose containers were stopped (with dockerCleanup). */
+  afterStop?: (server: StopServer) => Promise<void> | void;
 }
 
 /** The application's update after a stop that had no error. */
@@ -129,31 +147,37 @@ export async function stopApplication(remote: InstantRemote, target: StopTarget,
   const removeContainers = options.removeContainers ?? true;
   let containerPresent = !removeContainers;
   const errors: string[] = [];
-  // $servers: the application's own server (additional servers are not deployed to yet).
-  try {
-    if (!serverIsFunctional(target)) {
-      errors.push(`Server ${target.server_name ?? ""} is not functional.`);
-    } else if (target.server_is_swarm_manager || target.server_is_swarm_worker) {
-      containerPresent = false;
-      await remote([`docker stack rm ${escapeshellarg(target.uuid)}`]);
-    } else {
-      const containers = await currentApplicationContainers(remote, target.uuid, previewDeployments);
+  // $servers: the application's own server, then its additional servers (DP-207).
+  const servers = [{ remote, server: target as StopServer }, ...(options.additionalServers ?? [])];
+  for (const { remote: on, server } of servers) {
+    try {
+      if (!serverIsFunctional(server)) {
+        errors.push(`Server ${server.server_name ?? ""} is not functional.`);
+        continue;
+      }
+      if (server.server_is_swarm_manager || server.server_is_swarm_worker) {
+        containerPresent = false;
+        await on([`docker stack rm ${escapeshellarg(target.uuid)}`]);
+        continue;
+      }
+      const containers = await currentApplicationContainers(on, target.uuid, previewDeployments);
       const timeout = stopGracePeriodSeconds(target.stop_grace_period);
       for (const container of containers) {
         const escapedContainerName = escapeshellarg(String(container.Names ?? ""));
-        const commands = [dockerStopCommand(timeout, escapedContainerName, target.server_docker_version)];
+        const commands = [dockerStopCommand(timeout, escapedContainerName, server.server_docker_version)];
         if (removeContainers) commands.push(`docker rm -f ${escapedContainerName}`);
         try {
-          await remote(commands);
+          await on(commands);
         } catch (e) {
           errors.push(message(e));
         }
       }
-      if (removeContainers && target.build_pack === "dockercompose") await deleteConnectedNetworks(remote, target.uuid);
+      if (removeContainers && target.build_pack === "dockercompose") await deleteConnectedNetworks(on, target.uuid);
       // CleanupDocker::dispatchAfterStop($server) when options.dockerCleanup: the application job starts it (DP-146).
+      if (options.dockerCleanup) await options.afterStop?.(server);
+    } catch (e) {
+      errors.push(message(e));
     }
-  } catch (e) {
-    errors.push(message(e));
   }
   if (errors.length > 0) return { error: errors.join(" "), state: null };
   if (options.resetRestartCount === false) return { error: null, state: { status: "exited", container_present: containerPresent } };
@@ -161,6 +185,27 @@ export async function stopApplication(remote: InstantRemote, target: StopTarget,
     error: null,
     state: { status: "exited", container_present: containerPresent, restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false },
   };
+}
+
+/**
+ * DP-207: StopApplicationOneServer::handle() — the application's containers (no preview's) on one server stopped within
+ * its grace period and removed. Nothing for an application whose own server is a Swarm server. Answers the error, or null.
+ */
+export async function stopApplicationOneServer(remote: InstantRemote, application: Pick<StopTarget, "uuid" | "stop_grace_period" | "server_is_swarm_manager" | "server_is_swarm_worker">, server: StopServer): Promise<string | null> {
+  if (application.server_is_swarm_manager || application.server_is_swarm_worker) return null;
+  if (!serverIsFunctional(server)) return "Server is not functional";
+  try {
+    const containers = await currentApplicationContainers(remote, application.uuid, false);
+    const timeout = stopGracePeriodSeconds(application.stop_grace_period);
+    for (const container of containers) {
+      const name = container.Names;
+      if (name === undefined || name === null || name === "" || name === false) continue;
+      await remote([dockerStopCommand(timeout, escapeshellarg(String(name)), server.server_docker_version), dockerRemoveCommand(String(name))]);
+    }
+  } catch (e) {
+    return message(e);
+  }
+  return null;
 }
 
 /** What DeleteResourceJob removes on the server: Danger's checkboxes, the query fields of the API's delete. */
@@ -185,10 +230,12 @@ export async function deleteApplicationOnServer(
   target: StopTarget,
   volumes: ReadonlyArray<{ name: string; shared: boolean }>,
   options: DeleteOnServer,
+  /** DP-207: StopApplication's additional servers, and its cleanup after each stop. */
+  stopOn: Pick<StopOptions, "additionalServers" | "afterStop"> = {},
 ): Promise<string | null> {
   try {
-    // StopApplication::run(): its error is answered, not thrown.
-    const stopped = await stopApplication(remote, target, { previewDeployments: true, dockerCleanup: options.docker_cleanup });
+    // StopApplication::run(): its error is answered, not thrown. The rest is on the application's own server only.
+    const stopped = await stopApplication(remote, target, { previewDeployments: true, dockerCleanup: options.docker_cleanup, ...stopOn });
     if (options.delete_configurations) {
       // Application::deleteConfigurations()
       const workdir = `${APPLICATION_CONFIGURATION_DIR}/${target.uuid}`;

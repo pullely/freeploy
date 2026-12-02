@@ -60,6 +60,13 @@ config([
 ]);
 
 const APP = 'app0000000000000000000001';
+const DB = 'pgs0000000000000000000001';
+
+/** DP-208: the labels of a standalone database's container (its Compose service is its uuid). */
+function dbLabels(): array
+{
+    return ['coolify.managed' => 'true', 'coolify.type' => 'database', 'com.docker.compose.service' => DB];
+}
 
 function make(string $class, array $attributes)
 {
@@ -121,6 +128,18 @@ $cases = [
     // What a closed pull request and a stop run on a Swarm server.
     ['id' => 'cleanup.preview', 'run' => 'cleanup', 'preview' => true],
     ['id' => 'stop.application', 'run' => 'stop'],
+    // DP-208: the TCP proxy of a public database, as GetContainersStatus looks for it: on a Swarm manager the service
+    // coolify-proxy_<uuid>, elsewhere the container <uuid>-proxy (and its configuration version).
+    ['id' => 'proxy.swarm.missing', 'run' => 'status', 'database' => ['is_public' => true], 'services' => [['name' => DB.'_'.DB, 'labels' => dbLabels()]], 'replicas' => ['1/1']],
+    ['id' => 'proxy.swarm.found', 'run' => 'status', 'database' => ['is_public' => true], 'services' => [['name' => DB.'_'.DB, 'labels' => dbLabels()], ['name' => 'coolify-proxy_'.DB, 'labels' => []]], 'replicas' => ['1/1', '1/1']],
+    ['id' => 'proxy.swarm.container-name', 'run' => 'status', 'database' => ['is_public' => true], 'services' => [['name' => DB.'_'.DB, 'labels' => dbLabels()], ['name' => DB.'-proxy', 'labels' => []]], 'replicas' => ['1/1', '1/1']],
+    ['id' => 'proxy.swarm.orphan', 'run' => 'status', 'database' => ['is_public' => false], 'services' => [['name' => DB.'_'.DB, 'labels' => dbLabels()], ['name' => 'coolify-proxy_'.DB, 'labels' => []]], 'replicas' => ['1/1', '1/1']],
+    ['id' => 'proxy.swarm.private', 'run' => 'status', 'database' => ['is_public' => false], 'services' => [['name' => DB.'_'.DB, 'labels' => dbLabels()]], 'replicas' => ['1/1']],
+    ['id' => 'proxy.standalone.missing', 'run' => 'status', 'swarm' => false, 'database' => ['is_public' => true], 'containers' => [['name' => DB, 'labels' => dbLabels()]]],
+    ['id' => 'proxy.standalone.found', 'run' => 'status', 'swarm' => false, 'database' => ['is_public' => true], 'containers' => [['name' => DB, 'labels' => dbLabels()], ['name' => DB.'-proxy', 'labels' => ['coolify.databaseProxyConfigVersion' => '2']]]],
+    ['id' => 'proxy.standalone.outdated', 'run' => 'status', 'swarm' => false, 'database' => ['is_public' => true], 'containers' => [['name' => DB, 'labels' => dbLabels()], ['name' => DB.'-proxy', 'labels' => []]]],
+    ['id' => 'proxy.standalone.swarm-name', 'run' => 'status', 'swarm' => false, 'database' => ['is_public' => true], 'containers' => [['name' => DB, 'labels' => dbLabels()], ['name' => 'coolify-proxy_'.DB, 'labels' => []]]],
+    ['id' => 'proxy.standalone.orphan', 'run' => 'status', 'swarm' => false, 'database' => ['is_public' => false], 'containers' => [['name' => DB, 'labels' => dbLabels()], ['name' => DB.'-proxy', 'labels' => ['coolify.databaseProxyConfigVersion' => '2']]]],
 ];
 
 Artisan::call('migrate:fresh', ['--force' => true]);
@@ -140,9 +159,15 @@ foreach ($cases as $case) {
     $team = make(Team::class, ['name' => 'Team', 'personal_team' => false]);
     $privateKey = make(PrivateKey::class, ['uuid' => 'key0000000000000000000001', 'name' => 'key', 'team_id' => $team->id, 'private_key' => $key]);
     $server = make(Server::class, ['uuid' => 'srv0000000000000000000001', 'name' => 'srv', 'ip' => '10.0.0.5', 'user' => 'root', 'port' => 22, 'team_id' => $team->id, 'private_key_id' => $privateKey->id]);
-    $server->settings->forceFill(['is_reachable' => true, 'is_usable' => true, 'is_swarm_manager' => true])->save();
-    StandaloneDocker::where('server_id', $server->id)->delete();
-    $destination = make(SwarmDocker::class, ['uuid' => 'dst0000000000000000000001', 'name' => 'coolify-overlay', 'network' => 'coolify-overlay', 'server_id' => $server->id]);
+    $swarm = $case['swarm'] ?? true;
+    $server->settings->forceFill(['is_reachable' => true, 'is_usable' => true, 'is_swarm_manager' => $swarm])->save();
+    if ($swarm) {
+        StandaloneDocker::where('server_id', $server->id)->delete();
+        $destination = make(SwarmDocker::class, ['uuid' => 'dst0000000000000000000001', 'name' => 'coolify-overlay', 'network' => 'coolify-overlay', 'server_id' => $server->id]);
+    } else {
+        // DP-208: a standalone server keeps the network its created hook made.
+        $destination = StandaloneDocker::where('server_id', $server->id)->firstOrFail();
+    }
     $project = make(Project::class, ['uuid' => 'prj0000000000000000000001', 'name' => 'proj', 'team_id' => $team->id]);
     $environment = $project->environments()->first();
     $application = make(Application::class, [
@@ -150,6 +175,11 @@ foreach ($cases as $case) {
         'ports_exposes' => '80', 'git_repository' => 'coollabsio/coolify', 'git_branch' => 'main', 'status' => $case['appStatus'] ?? 'exited',
         'environment_id' => $environment->id, 'destination_id' => $destination->id, 'destination_type' => $destination->getMorphClass(),
     ]);
+    // DP-208: a public (or private) PostgreSQL on the server, its TCP proxy on port 5433.
+    $database = isset($case['database']) ? make(App\Models\StandalonePostgresql::class, [
+        'uuid' => DB, 'name' => 'pg', 'postgres_password' => 'secret', 'status' => 'running:healthy', 'public_port' => 5433,
+        'environment_id' => $environment->id, 'destination_id' => $destination->id, 'destination_type' => $destination->getMorphClass(),
+    ] + $case['database']) : null;
     $preview = ($case['preview'] ?? false) ? make(ApplicationPreview::class, ['uuid' => 'prv0000000000000000000001', 'application_id' => $application->id, 'pull_request_id' => 7, 'pull_request_html_url' => 'https://github.com/coollabsio/coolify/pull/7', 'status' => 'exited']) : null;
 
     $processes = [];
@@ -165,7 +195,11 @@ foreach ($cases as $case) {
     try {
         $server = Server::find($server->id);
         $application = Application::find($application->id);
-        if ($case['run'] === 'status') {
+        if ($case['run'] === 'status' && ! ($case['swarm'] ?? true)) {
+            // DP-208: a standalone server's containers, as Server::getContainers() inspects them.
+            $containers = collect($case['containers'])->map(fn ($c) => ['Name' => '/'.$c['name'], 'Config' => ['Labels' => $c['labels']], 'State' => ['Status' => 'running', 'Health' => ['Status' => 'healthy']], 'RestartCount' => 0]);
+            GetContainersStatus::run($server, $containers, collect());
+        } elseif ($case['run'] === 'status') {
             $services = collect($case['services'])->map(fn ($s) => ['ID' => md5($s['name']), 'Spec' => ['Name' => $s['name'], 'Labels' => $s['labels']]]);
             $replicas = collect($case['replicas'])->map(fn ($r, $i) => ['Name' => $case['services'][$i]['name'] ?? 'gone', 'Replicas' => $r]);
             // Server::getContainers(): the replicas mapped onto the services before GetContainersStatus maps them again.
@@ -184,7 +218,7 @@ foreach ($cases as $case) {
         'preview' => $preview ? ['status' => DB::table('application_previews')->where('id', $preview->id)->value('status')] : null,
         'processes' => $processes,
         'thrown' => $thrown,
-    ];
+    ] + ($database ? ['database' => ['is_public' => (bool) DB::table('standalone_postgresqls')->where('id', $database->id)->value('is_public'), 'status' => DB::table('standalone_postgresqls')->where('id', $database->id)->value('status')]] : []);
     DB::rollBack();
 }
 

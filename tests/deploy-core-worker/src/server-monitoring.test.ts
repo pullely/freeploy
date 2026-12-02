@@ -367,6 +367,31 @@ describe("a server's scheduled check (runServerCheckJob)", () => {
   });
 });
 
+describe("the TCP proxy of a public database (DP-208)", () => {
+  it("asks for the proxy of a public database that has none, then for nothing once it runs; a private one's proxy is stopped", async () => {
+    await fixture.inCase(async (db) => {
+      const server = await runningServer(db);
+      const asked: Array<{ job: string; uuid: string; refresh: boolean }> = [];
+      const { deps } = depsOf(db, server);
+      deps.databaseProxy = async (_org, action) => void asked.push(action);
+      await rows(db, "UPDATE deploy.standalone_postgresqls SET is_public = true, public_port = 5433 WHERE uuid = $1", [POSTGRES]);
+      await checkServerOnce(deps, PARAMS);
+      expect(asked).toEqual([{ job: "proxy-start", uuid: POSTGRES, refresh: false }]);
+      // Its proxy runs, with this configuration's version: nothing more; with an older one, a refresh.
+      server.containers.set(`${POSTGRES}-proxy`, { name: `${POSTGRES}-proxy`, state: running, labels: { "coolify.databaseProxyConfigVersion": "2" }, restartCount: 0 });
+      await checkServerOnce(deps, PARAMS);
+      expect(asked).toHaveLength(1);
+      server.containers.set(`${POSTGRES}-proxy`, { name: `${POSTGRES}-proxy`, state: running, labels: {}, restartCount: 0 });
+      await checkServerOnce(deps, PARAMS);
+      expect(asked[1]).toEqual({ job: "proxy-start", uuid: POSTGRES, refresh: true });
+      // Made private: its proxy goes.
+      await rows(db, "UPDATE deploy.standalone_postgresqls SET is_public = false WHERE uuid = $1", [POSTGRES]);
+      await checkServerOnce(deps, PARAMS);
+      expect(asked[2]).toEqual({ job: "proxy-stop", uuid: POSTGRES, refresh: false });
+    });
+  });
+});
+
 describe("the notifications go through notifyOrg and respect each channel's event toggles", () => {
   it("StatusChanged reaches Discord when status_change is on, and nothing when it is off", async () => {
     await fixture.inCase(async (db) => {

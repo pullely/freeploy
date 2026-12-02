@@ -86,8 +86,19 @@
 // DP-206: a Docker Compose application's build secrets (add_build_secrets_to_compose(), the helper's values unset before
 // a Compose command that pulls or starts services).
 //
+// DP-207: an application's additional destinations. The deployment of the application's own server, once finished,
+// queues one deployment for each additional server (deploy_to_additional_destinations(): the same commit and image tag,
+// "Deployment to <server>. Logs: <url>", and "Additional destinations are not supported in swarm mode." on a Swarm
+// server), and the deployment queued for an additional server (its row names that server and its network; sql.ts reads
+// them with onDeploymentServer()) pulls the image the main server pushed instead of building it (selectBuildServer(),
+// pull_image_for_additional_server(), should_skip_build()'s additional-server branches, no push), its containers on its
+// own network, its proxy labels the main server's (compose.ts's caddy_ingress_network). Before anything runs, a deployment
+// of an application with additional servers needs a Docker image name (ensureRegistryImageForMultipleServers()) and warns
+// about persistent storage and mixed proxies. The last of them to end sends the one notification of them all
+// (sendMultiServerDeploymentNotification()).
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
-// additional servers (and their "not supported in swarm mode" line), Railpack, private Git sources of GitLab and Gitea, the image scan gate,
+// Railpack, private Git sources of GitLab and Gitea, the image scan gate,
 // the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), the retry
@@ -305,6 +316,80 @@ export interface DeploymentContext {
   preview?: DeploymentPreview | null;
   /** DP-143: the application's preview variables (is_preview), decrypted, in the order of the page. */
   previewVariables?: RuntimeVariable[];
+  /**
+   * DP-207: the application's additional destinations ($application->additional_networks, oldest first): each network,
+   * its server and that server's proxy. Without it, none.
+   */
+  additionalDestinations?: AdditionalDestination[];
+  /** DP-207: $this->is_this_additional_server — the deployment's server is one of the application's additional servers. */
+  isThisAdditionalServer?: boolean;
+  /**
+   * DP-207: the application's own server and network, when the deployment runs on another server (the row's columns
+   * are then that server's, onDeploymentServer()): where the proxy labels and the Compose parse come from.
+   */
+  primary?: { network: string | null; application: DeployDeploymentApplicationRow } | null;
+}
+
+/** DP-207: one of an application's additional destinations: the network, its server, and that server's proxy. */
+export interface AdditionalDestination {
+  /** standalone_dockers.id */
+  destinationId: string | number;
+  serverId: string | number;
+  serverName: string;
+  /** servers.proxy (its `type` is what proxyMismatchReason() compares). */
+  serverProxy: unknown;
+}
+
+/** The columns of the application's row that are its server's: what onDeploymentServer() takes from another server. */
+const DEPLOYMENT_SERVER_COLUMNS = [
+  "server_id", "server_uuid", "server_name", "server_ip", "server_user", "server_port", "server_proxy", "server_is_swarm_manager", "server_is_swarm_worker",
+  "server_is_reachable", "server_is_usable", "server_force_disabled", "server_docker_version", "server_timezone", "server_generate_exact_labels",
+  "server_wildcard_domain", "server_traefik_certificate_resolver", "server_is_traffic_analytics_enabled", "is_logdrain_newrelic_enabled",
+  "is_logdrain_axiom_enabled", "is_logdrain_custom_enabled", "is_logdrain_cloudwatch_enabled", "logdrain_cloudwatch_region", "logdrain_cloudwatch_group",
+  "logdrain_cloudwatch_stream_prefix", "destination_network",
+] as const;
+
+/** DP-207: what onDeploymentServer() reads of the deployment's server (DeployDeploymentServerRow's columns). */
+export type DeploymentServerColumns = Partial<Record<(typeof DEPLOYMENT_SERVER_COLUMNS)[number] | "server_role", unknown>>;
+
+/**
+ * DP-207: the job's $this->server and $this->destination when they are not the application's own: the deployment's row
+ * names an additional server (queue_application_deployment(server:, destination:)). The application's columns of its
+ * server become that server's ($this->mainServer is the deployment's server), and its network that destination's; the
+ * build row's server role too. The application's own row is kept (`primary`) for its proxy labels and its Compose parse.
+ */
+export function onDeploymentServer(
+  application: DeployDeploymentApplicationRow,
+  build: DeployDeploymentBuildRow,
+  server: DeploymentServerColumns,
+): { application: DeployDeploymentApplicationRow; build: DeployDeploymentBuildRow; primary: NonNullable<DeploymentContext["primary"]> } {
+  const moved = { ...application } as Record<string, unknown>;
+  for (const column of DEPLOYMENT_SERVER_COLUMNS) moved[column] = server[column] ?? null;
+  return {
+    application: moved as DeployDeploymentApplicationRow,
+    build: { ...build, server_role: typeof server.server_role === "string" ? server.server_role : build.server_role },
+    primary: { network: application.destination_network ?? null, application },
+  };
+}
+
+/** DP-207: Application::proxyMismatchReason($server) — Traefik's labels do not work on a Caddy server, nor the reverse. */
+export function proxyMismatchReason(primaryProxy: unknown, serverName: string, serverProxy: unknown): string | null {
+  const type = (proxy: unknown): unknown => {
+    let value = proxy;
+    if (typeof proxy === "string") {
+      try {
+        value = JSON.parse(proxy) as unknown;
+      } catch {
+        value = null;
+      }
+    }
+    return value !== null && typeof value === "object" ? (value as { type?: unknown }).type : null;
+  };
+  const routing = ["TRAEFIK", "CADDY"];
+  const primary = type(primaryProxy);
+  const other = type(serverProxy);
+  if (typeof primary !== "string" || typeof other !== "string" || !routing.includes(primary) || !routing.includes(other) || primary === other) return null;
+  return `The primary server uses ${primary} and ${serverName} uses ${other}. All servers of an application must use the same proxy, because they share the same proxy labels.`;
 }
 
 /** DP-143: what a preview deployment reads of its preview, and the application's preview settings. */
@@ -414,16 +499,58 @@ export interface DeploymentStore {
   /** DP-136: the production variables as the deployment's context has them, read again after the parse changed them. */
   deploymentVariables?(application: DeployDeploymentApplicationRow, isPreview?: boolean): Promise<RuntimeVariable[]>;
   /**
+   * DP-207: queue_application_deployment(no_questions_asked: true, server:, destination:, parent_deployment_uuid:) of a
+   * deployment to an additional server; `started`: its job must be dispatched. Without it, nothing is queued.
+   */
+  queueAdditionalDeployment?(input: AdditionalDeploymentInput): Promise<{ status: "queued"; started: boolean } | { status: "queue_full" | "skipped"; message: string }>;
+  /** DP-207: Cache::put("multi-server-deployment-queued:{$uuid}", true, now()->addDay()) */
+  putMultiServerDeploymentQueued?(parentDeploymentUuid: string): Promise<void>;
+  /**
+   * DP-207: sendMultiServerDeploymentNotification()'s rows — once every deployment the main deployment queued has
+   * ended (and only for the first one to ask then: Cache::add()), the notification of them all: DeploymentFailed with
+   * the first one that did not finish, else DeploymentSuccess with the main deployment; and the main deployment's
+   * commit. Null: no notification.
+   */
+  multiServerNotification?(parentDeploymentUuid: string): Promise<MultiServerNotification | null>;
+  /**
    * DP-143: the preview's save of generate_preview_fqdn(), and resetRestartLimit() after a preview deployment finished.
    */
   updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; docker_compose_domains?: string | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string; pull_request_issue_comment_id?: string }): Promise<void>;
+}
+
+/** DP-207: what deploy_to_additional_destinations() queues for one additional server. */
+export interface AdditionalDeploymentInput {
+  applicationId: string | number;
+  applicationName: string;
+  serverId: string | number;
+  serverName: string;
+  destinationId: string | number;
+  deploymentUuid: string;
+  deploymentUrl: string;
+  commit: string;
+  isWebhook: boolean;
+  isApi: boolean;
+  isMcp: boolean;
+  rollback: boolean;
+  dockerRegistryImageTag: string | null;
+  parentDeploymentUuid: string;
+}
+
+/** DP-207: the one notification of a deployment to several servers. */
+export interface MultiServerNotification {
+  notification: "DeploymentSuccess" | "DeploymentFailed";
+  /** The first deployment that did not finish, or the main one. */
+  deploymentUuid: string;
+  /** The main deployment's commit and its message (only the main deployment clones). */
+  parent: { commit: string | null; commit_message: string | null } | null;
 }
 
 /** What Coolify hands to other jobs, notifications and broadcasts: Freeploy's side of each comes later. */
 export type DeploymentEffect =
   /** A deployment that was started from the queue: its job must run. */
   | { type: "dispatch"; deploymentUuid: string }
-  | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string }
+  /** DP-207: the notification of a deployment to several servers names `deploymentUuid` and the main deployment's commit (`deployment`). */
+  | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string; deployment?: { commit: string | null; commit_message: string | null } | null }
   /** GetContainersStatus, CleanupHelperContainersJob (after `delayMinutes`), RemoveContainerJob (a container, after `delayMinutes`). */
   /** DP-154: FileStorageChanged — a broadcast (queued as a job) after a content file replaced an empty directory. */
   | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob" | "FileStorageChanged" | "ServerStorageSaveJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
@@ -475,6 +602,12 @@ export interface EngineDeps {
   buildExecutor?: (server: EngineBuildServer) => Promise<DeploymentExecutor>;
   /** DP-156: least_busy_build_server()'s shuffle among equally busy build servers. */
   random?: () => number;
+  /** DP-207: base_url() — the console, which "Deployment to <server>. Logs: <url>" links to. */
+  consoleUrl?: string;
+  /** DP-207: the executor of the application's own server, for a deployment on an additional server (its Compose file read). */
+  primaryExecutor?: () => Promise<DeploymentExecutor>;
+  /** DP-207: new_public_id() of a deployment queued for an additional server. */
+  newDeploymentUuid?: () => string;
 }
 
 // ── Errors, as PHP classes ──────────────────────────────────────────────────────────────────────────────
@@ -1269,6 +1402,22 @@ class Job {
   private get network(): string {
     return this.app.destination_network ?? "";
   }
+  /** DP-207: $this->application->destination->network — the application's own network, whatever server it deploys to. */
+  private get primaryNetwork(): string {
+    return this.ctx.primary ? (this.ctx.primary.network ?? "") : this.network;
+  }
+  /** DP-207: $this->is_this_additional_server */
+  private get isThisAdditionalServer(): boolean {
+    return this.ctx.isThisAdditionalServer === true;
+  }
+  /** DP-207: $this->application->additional_networks */
+  private get additionalDestinations(): AdditionalDestination[] {
+    return this.ctx.additionalDestinations ?? [];
+  }
+  /** DP-207: Server::canBuildApplications() of the deployment's server: its effective role is not "deployment". */
+  private get serverCanBuild(): boolean {
+    return (this.build.server_role ?? "both") !== "deployment";
+  }
   /** DP-182: $this->server->isSwarm() of the deployment's server — a Swarm manager or worker. */
   private get swarm(): boolean {
     return this.app.server_is_swarm_manager === true || this.app.server_is_swarm_worker === true;
@@ -1391,6 +1540,24 @@ class Job {
     return output === "null" ? null : sanitize_utf8_text(output);
   }
 
+  /**
+   * DP-207: instant_remote_process() on the application's own server, for a deployment that runs on an additional one
+   * (EngineDeps.primaryExecutor). Without it, every command fails as a closed connection does.
+   */
+  private async instantOnPrimary(commands: string[], throwError = true): Promise<string | null> {
+    const user = this.ctx.primary?.application.server_user ?? null;
+    const sudoUser = isNonRootUser(user) ? user : null;
+    const script = (sudoUser !== null ? parseCommandsByLineForSudo(commands, sudoUser) : commands).join("\n");
+    const executor = this.deps.primaryExecutor ? await this.deps.primaryExecutor() : { run: async () => ({ exitCode: 255, stdout: "", stderr: "The application's server cannot be reached.\n" }) };
+    const result = await executor.run({ script });
+    if (result.exitCode !== 0) {
+      if (!throwError) return null;
+      throw runtimeException(phpTrim(result.stderr) || `SSH command failed with exit code: ${result.exitCode}`, result.exitCode);
+    }
+    const output = phpTrim(result.stdout);
+    return output === "null" ? null : sanitize_utf8_text(output);
+  }
+
   /** execute_remote_command(): each command its own process, with its log entries and saved output. */
   private async exec(...commands: Command[]): Promise<void> {
     this.state.batch++;
@@ -1480,7 +1647,8 @@ class Job {
       containerName: this.state.containerName,
       productionImageName: this.image,
       network: this.network,
-      primaryNetwork: this.network,
+      // DP-207: an additional server's network has its own name: Caddy's labels point there.
+      primaryNetwork: this.primaryNetwork,
       projectName: this.app.project_name,
       environmentName: this.app.environment_name,
       logDrain: this.app,
@@ -1544,6 +1712,7 @@ class Job {
     // Check if deployment was cancelled before we even started
     if (await this.cancelled()) {
       await this.log("Deployment was cancelled before starting.");
+      await this.handleCancelledDeployment();
       s.next = "done";
       return;
     }
@@ -1553,6 +1722,10 @@ class Job {
         if (this.pack === "dockerimage") await this.logAll(validateDeploymentEnvironmentVariableKeys(this.allVariables));
         else await this.validateKeys(false);
         await this.warnAboutPreviewVariablesNotPassed();
+        // DP-207
+        this.ensureRegistryImageForMultipleServers();
+        await this.warnAboutVolumesOnMultipleServers();
+        await this.warnAboutMixedProxiesOnMultipleServers();
       } catch (e) {
         if (e instanceof RuntimeEnvError) {
           await this.logAll((e as RuntimeEnvError & { logs?: EnvLogEntry[] }).logs ?? []);
@@ -1572,6 +1745,7 @@ class Job {
     // A conditional update, so a cancel that came after the check above is not overwritten.
     if ((await this.deps.store.markInProgress(this.id, this.config.worker)) === DEPLOYMENT_STATUS.cancelledByUser) {
       await this.log("Deployment was cancelled before starting.");
+      await this.handleCancelledDeployment();
       s.next = "done";
       return;
     }
@@ -1648,6 +1822,37 @@ class Job {
     if (!this.previewGetsProductionRuntimeFallback) return [];
     const previewKeys = new Set((this.ctx.previewVariables ?? []).map((v) => v.key));
     return this.ctx.variables.filter((v) => isRuntimeScoped(v.key) && v.is_runtime && !previewKeys.has(v.key));
+  }
+
+  /**
+   * DP-207: warnAboutVolumesOnMultipleServers() — Coolify blocks new volumes on multi-server applications, but older
+   * applications can have both; the deployment continues and only warns.
+   */
+  private async warnAboutVolumesOnMultipleServers(): Promise<void> {
+    if (this.pr !== 0) return;
+    if (this.additionalDestinations.length === 0 || this.ctx.persistentStorages.length === 0) return;
+    await this.log("Warning: This application uses multiple servers and has persistent storage. Volumes are not shared between servers, so each server has its own data.", "stderr");
+  }
+
+  /** DP-207: warnAboutMixedProxiesOnMultipleServers() — servers added before the proxy check can use another proxy. */
+  private async warnAboutMixedProxiesOnMultipleServers(): Promise<void> {
+    if (this.pr !== 0) return;
+    const primaryProxy = (this.ctx.primary?.application ?? this.ctx.application).server_proxy;
+    for (const destination of this.additionalDestinations) {
+      const reason = proxyMismatchReason(primaryProxy, destination.serverName, destination.serverProxy);
+      if (reason) await this.log(`Warning: ${reason} The domains of this application will not work through the proxy on ${destination.serverName}.`, "stderr");
+    }
+  }
+
+  /**
+   * DP-207: ensureRegistryImageForMultipleServers() — additional servers pull the image that the main server pushes;
+   * without a registry image each server would build its own, so the servers could run different code.
+   */
+  private ensureRegistryImageForMultipleServers(): void {
+    if (this.pr !== 0 || this.pack === "dockercompose") return;
+    if (this.additionalDestinations.length === 0) return;
+    if (filled(this.app.docker_registry_image_name)) return;
+    throw deploymentException("Before deploying to multiple servers, you must set a Docker image in the General tab. More information: https://coolify.io/docs/knowledge-base/server/multiple-servers");
   }
 
   /** warnAboutPreviewVariablesNotPassed(): what a preview deployment does not get, so users know what to add. */
@@ -1845,7 +2050,14 @@ class Job {
    */
   private async selectBuildServer(): Promise<void> {
     const app = this.app;
-    // An additional server pulls the image the main server pushed: Freeploy deploys to the application's server only.
+    // DP-207: an additional server of a multi-server application does not build: it pulls the image the main server pushed.
+    if (this.isThisAdditionalServer && filled(app.docker_registry_image_name)) {
+      // The main deployment already built the image (also for a forced rebuild or disabled build cache).
+      // A forced rebuild would skip the registry pull. Compose applications build on each server that can build.
+      if (this.pack !== "dockercompose" || !this.serverCanBuild) this.state.forceRebuild = false;
+      await this.log("Additional server: pulls the image from the registry, no build server needed.");
+      return;
+    }
     const need = { build_pack: app.build_pack, server_role: this.build.server_role ?? "both", is_build_server_enabled: Boolean(this.build.is_build_server_enabled) };
     const mustBuildElsewhere = mustBuildOnBuildServer(need);
     if (!mustBuildElsewhere && !isBuildServerEnabled(need)) return;
@@ -2226,7 +2438,8 @@ class Job {
 
   /** What the parser reads of the server and the names its labels are made of. */
   private composeParserContext(): ApplicationComposeContext {
-    return { ...composeParserContextOf(this.app, this.deps.now()), ...(this.deps.composeMagicValue ? { magicValue: this.deps.composeMagicValue } : {}) };
+    // DP-207: the parser reads the application's own server and network ($resource->destination), wherever it deploys.
+    return { ...composeParserContextOf(this.ctx.primary?.application ?? this.app, this.deps.now()), ...(this.deps.composeMagicValue ? { magicValue: this.deps.composeMagicValue } : {}) };
   }
 
   /** Runs the parser over the application's rows; its exceptions as Coolify's. */
@@ -2318,7 +2531,9 @@ class Job {
     try {
       // DP-138: a GitHub App's token (asked of GitHub now, in this step) or the deploy key, for git on the server.
       const git = await composeServerGit(this.build, this.app.git_ssh_known_hosts, { ...this.ctx, oauthApp: this.oauthApp }, (credentials) => this.githubToken(credentials), (app) => this.oauthCloneToken(app));
-      content = await readComposeFile((commands, throwError) => this.instant(commands, throwError), {
+      // DP-207: Application::loadComposeFile() reads on the application's own server ($this->destination->server), also
+      // for a deployment on an additional server.
+      content = await readComposeFile((commands, throwError) => (this.ctx.primary ? this.instantOnPrimary(commands, throwError) : this.instant(commands, throwError)), {
         uuid,
         ...git,
         branch,
@@ -2543,7 +2758,8 @@ class Job {
       if (e instanceof ComposeParserError) throw new PhpException({ phpClass: "Exception", message: e.message, code: 0 });
       throw e;
     }
-    if (serverCommands) await this.instant(parsed.commands, false);
+    // DP-207: on $this->destination->server — the application's own server, also for a deployment on an additional one.
+    if (serverCommands) await (this.ctx.primary ? this.instantOnPrimary(parsed.commands, false) : this.instant(parsed.commands, false));
     return parsed.yaml;
   }
 
@@ -3333,12 +3549,39 @@ class Job {
   }
 
   /**
+   * DP-207: pull_image_for_additional_server() — a pasted Dockerfile's image has no commit tag: the main server builds
+   * it and pushes it with the `latest` tag just before it queues the additional servers, so an additional server pulls
+   * that image instead of building its own. A missing image fails the deployment.
+   */
+  private async pullImageForAdditionalServer(): Promise<boolean> {
+    if (!this.isThisAdditionalServer || !filled(this.app.docker_registry_image_name)) return false;
+    const image = this.image;
+    await this.log(`Pulling image (${image}) that the main server pushed. Build step skipped.`);
+    await this.exec(
+      { command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}docker pull ${escapeshellarg(image)}`, hidden: true },
+      { command: `docker images -q ${escapeshellarg(image)} 2>/dev/null`, hidden: true, save: "local_image_found" },
+    );
+    if ((this.state.saved.local_image_found ?? "") === "") {
+      let message = `Image (${image}) not found in the registry; the main server must push it first.`;
+      if (!this.serverCanBuild) message += ` The server (${this.server.name}) is set to deployments only and cannot build it.`;
+      throw deploymentException(message);
+    }
+    return true;
+  }
+
+  /**
    * should_skip_build(): the image of the commit is started without a build when nothing of its build changed
    * since the last deployment. True: the caller goes on with the compose file, the .env file and the rolling update.
    */
   private async shouldSkipBuild(): Promise<boolean> {
     const s = this.state;
     if ((s.saved.local_image_found ?? "") !== "") {
+      // DP-207: an additional server runs the image the main server built.
+      if (this.isThisAdditionalServer) {
+        s.skipBuild = true;
+        await this.log(`Image found (${this.image}) with the same Git Commit SHA. Build step skipped.`);
+        return true;
+      }
       // has_remote_buildtime_secret_references()
       if (this.variables.some((v) => v.is_buildtime && usesRemoteSecretReferences(v))) {
         await this.log("Remote build-time secrets are configured. Running the build to check for updated values.");
@@ -3353,6 +3596,12 @@ class Job {
       if (diff.legacyFallback) await this.log("The last deployment stored no configuration snapshot. Rebuilding image.");
       else await this.log("Build configuration changed. Rebuilding image.");
     } else {
+      // DP-207: an additional server does not build, so it runs the same image as the main server.
+      if (this.isThisAdditionalServer && this.pack !== "dockercompose") {
+        let message = `Image (${this.image}) not found in the registry; the main server must push it first.`;
+        message += this.serverCanBuild ? " Additional servers do not build, so they run the same image as the main server." : ` The server (${this.server.name}) is set to deployments only and cannot build it.`;
+        throw deploymentException(message);
+      }
       await this.log(`Image not found (${this.image}). Building new image.`);
     }
     if (this.build.disable_build_cache) s.forceRebuild = true;
@@ -3407,6 +3656,11 @@ class Job {
   async buildStep(): Promise<void> {
     const s = this.state;
     if (this.pastedDockerfile) {
+      // DP-207: pull_image_for_additional_server() — the image the main server pushed (its `latest` tag), no build.
+      if (await this.pullImageForAdditionalServer()) {
+        s.next = "env";
+        return;
+      }
       // The image has no commit tag, so only a restart reuses it. A deployment builds the Dockerfile again.
       if (this.ctx.deployment.restart_only && !s.forceRebuild) {
         await this.checkImageLocallyOrRemotely();
@@ -3740,6 +3994,8 @@ class Job {
     const name = app.docker_registry_image_name;
     if (name === null || name === "") return;
     if (this.state.restartOnly) return;
+    // DP-207: an additional server pulled the image the main server pushed.
+    if (this.isThisAdditionalServer) return;
     const image = this.image;
     try {
       await this.instant([`docker images --format '{{json .}}' ${image}`]);
@@ -4070,6 +4326,7 @@ class Job {
     if (current === DEPLOYMENT_STATUS.finished || current === DEPLOYMENT_STATUS.failed) return;
     if (current === DEPLOYMENT_STATUS.cancelledByUser) {
       await this.log("Deployment cancelled by user, stopping execution.");
+      await this.handleCancelledDeployment();
       throw deploymentException("Deployment cancelled by user", CANCELLED);
     }
     await this.deps.store.setStatus(this.id, status);
@@ -4081,7 +4338,20 @@ class Job {
         if (this.pr === 0) await this.deps.store.updateApplication(this.app.id, { restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false });
         else if (this.ctx.preview) await this.deps.store.updatePreview?.(this.ctx.preview.id, { restart_count: 0, restart_limit_reached: false, last_restart_at: null, last_restart_type: null });
         await this.deps.effect({ type: "event", event: "ApplicationConfigurationChanged" });
-        await this.deps.effect({ type: "notify", notification: "DeploymentSuccess", deploymentUuid: this.uuid });
+        // DP-207: a deployment to an additional server; or the main one, which queues those.
+        if (this.parentDeploymentUuid !== null) {
+          await this.sendMultiServerDeploymentNotification(this.parentDeploymentUuid);
+        } else {
+          const queued = this.ctx.deployment.only_this_server ? 0 : await this.deployToAdditionalDestinations();
+          if (queued === 0) {
+            await this.deps.effect({ type: "notify", notification: "DeploymentSuccess", deploymentUuid: this.uuid });
+          } else {
+            await this.deps.store.putMultiServerDeploymentQueued?.(this.uuid);
+            await this.sendMultiServerDeploymentNotification(this.uuid);
+          }
+        }
+      } else if (this.parentDeploymentUuid !== null) {
+        await this.sendMultiServerDeploymentNotification(this.parentDeploymentUuid);
       } else {
         await this.deps.effect({ type: "notify", notification: "DeploymentFailed", deploymentUuid: this.uuid });
       }
@@ -4093,6 +4363,79 @@ class Job {
     } catch (e) {
       await this.logSideEffectFailure("Starting the next queued deployment failed", e);
     }
+  }
+
+  /** DP-207: the main deployment that queued this one on an additional server. */
+  private get parentDeploymentUuid(): string | null {
+    const parent = this.ctx.deployment.parent_deployment_uuid;
+    return typeof parent === "string" && parent.trim() !== "" ? parent : null;
+  }
+
+  /** DP-207: handleCancelledDeployment() — a cancelled deployment on an additional server can be the last one of them. */
+  private async handleCancelledDeployment(): Promise<void> {
+    if (this.parentDeploymentUuid !== null) await this.sendMultiServerDeploymentNotification(this.parentDeploymentUuid);
+  }
+
+  /** DP-207: sendMultiServerDeploymentNotification() — one notification once the last deployment of them all ended. */
+  private async sendMultiServerDeploymentNotification(parentDeploymentUuid: string): Promise<void> {
+    const outcome = (await this.deps.store.multiServerNotification?.(parentDeploymentUuid)) ?? null;
+    if (outcome === null) return;
+    await this.deps.effect({ type: "notify", notification: outcome.notification, deploymentUuid: outcome.deploymentUuid, deployment: outcome.parent });
+  }
+
+  /**
+   * DP-207: deploy_to_additional_destinations() — after the main server finished, one deployment for each additional
+   * server, of the exact commit and image tag of the main server (also for a rollback). Answers how many were queued.
+   */
+  private async deployToAdditionalDestinations(): Promise<number> {
+    const destinations = this.additionalDestinations;
+    if (destinations.length === 0) return 0;
+    if (this.pr !== 0) return 0;
+    if (this.swarm) {
+      await this.log("Additional destinations are not supported in swarm mode.");
+      return 0;
+    }
+    if (destinations.some((d) => String(d.destinationId) === String(this.ctx.deployment.destination_id))) return 0;
+    const queue = this.deps.store.queueAdditionalDeployment?.bind(this.deps.store);
+    if (!queue) return 0;
+    let queued = 0;
+    const app = this.app;
+    for (const destination of destinations) {
+      // Coolify skips a server of another team ("Not in the same team?!"); row-level security finds only the org's.
+      const deploymentUuid = (this.deps.newDeploymentUuid ?? newPublicId)();
+      const path = `/project/${app.project_uuid}/environment/${app.environment_uuid}/application/${app.uuid}/deployment/${deploymentUuid}`;
+      let result: Awaited<ReturnType<typeof queue>>;
+      try {
+        // Deploy the exact commit and image tag of the main server, also for a rollback.
+        result = await queue({
+          applicationId: app.id,
+          applicationName: app.name,
+          serverId: destination.serverId,
+          serverName: destination.serverName,
+          destinationId: destination.destinationId,
+          deploymentUuid,
+          deploymentUrl: path,
+          commit: this.state.commit,
+          isWebhook: this.ctx.deployment.is_webhook,
+          isApi: this.ctx.deployment.is_api,
+          isMcp: this.ctx.deployment.is_mcp,
+          rollback: this.ctx.deployment.rollback,
+          dockerRegistryImageTag: this.ctx.deployment.docker_registry_image_tag,
+          parentDeploymentUuid: this.uuid,
+        });
+      } catch (e) {
+        await this.log(`Deployment to ${destination.serverName} could not be started: ${failureOf(e).message}`, "stderr");
+        continue;
+      }
+      if (result.status !== "queued") {
+        await this.log(`Deployment to ${destination.serverName} was not queued: ${result.message}`, "stderr");
+        continue;
+      }
+      queued++;
+      if (result.started) await this.deps.effect({ type: "dispatch", deploymentUuid });
+      await this.log(`Deployment to ${destination.serverName}. Logs: ${(this.deps.consoleUrl ?? "").replace(/\/+$/, "")}${path}`);
+    }
+    return queued;
   }
 
   private async logSideEffectFailure(context: string, error: unknown): Promise<void> {

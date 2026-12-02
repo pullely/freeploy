@@ -19,6 +19,9 @@ import {
   expectResourceStop,
   deleteApplication,
   findDeploymentApplicationById,
+  findDeploymentServer,
+  listAdditionalDestinations,
+  updateAdditionalServerStatus,
   findDeploymentApplicationByUuid,
   listApplicationVolumesForDeletion,
   startNextQueuedDeployments,
@@ -29,8 +32,9 @@ import type { DeployDeploymentApplicationRow, DeployDeploymentRow } from "@saas/
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { instantRemoteProcess } from "../executor.js";
-import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, stopApplication, type DeleteOnServer, type InstantRemote } from "../applications/stop.js";
+import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, stopApplication, type DeleteOnServer, type InstantRemote, type StopServer } from "../applications/stop.js";
 import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
+import { complexStatusCheck, type StatusServer } from "../applications/complex-status.js";
 import { stopGracePeriodSeconds } from "./compose.js";
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
@@ -75,9 +79,67 @@ export const NO_PRIVATE_KEY = "The server has no private key.";
 
 /** instant_remote_process() over the application's server. */
 async function remoteOf(deps: DeploymentJobDeps, orgId: string, application: DeployDeploymentApplicationRow): Promise<InstantRemote> {
+  return remoteOfServer(deps, orgId, application.server_id);
+}
+
+/**
+ * DP-207: $application->additional_servers (each server once, not the application's own), each with what StopApplication
+ * reads of it and instant_remote_process() over it.
+ */
+export async function additionalStopServers(deps: Pick<DeploymentJobDeps, "db" | "executorFetch" | "secret">, orgId: string, application: Pick<DeployDeploymentApplicationRow, "id" | "server_id">): Promise<Array<{ remote: InstantRemote; server: StopServer }>> {
+  const full: DeploymentJobDeps = { ...deps, dispatch: async () => undefined };
+  const servers = await inOrg(full, orgId, async (tx) => {
+    const ids = [...new Set((await listAdditionalDestinations(tx, application.id)).map((d) => String(d.server_id)))].filter((id) => id !== String(application.server_id));
+    const found: StopServer[] = [];
+    for (const id of ids) {
+      const server = await findDeploymentServer(tx, id, null);
+      if (server) found.push(server);
+    }
+    return found;
+  });
+  const out: Array<{ remote: InstantRemote; server: StopServer }> = [];
+  for (const server of servers) out.push({ server, remote: await remoteOfServer(full, orgId, server.server_id ?? null) });
+  return out;
+}
+
+/**
+ * DP-207: ComplexStatusCheck::run($application) — what GetContainersStatus does for an application with additional
+ * servers: its status on each of its servers (applications/complex-status.ts), the application's own and the pivots'
+ * written where they changed. Answers the application's status afterwards; null when it is not the org's.
+ */
+export async function runComplexStatusCheck(deps: Pick<DeploymentJobDeps, "db" | "executorFetch" | "secret">, orgId: string, applicationId: string | number): Promise<string | null> {
+  const full: DeploymentJobDeps = { ...deps, dispatch: async () => undefined };
+  const application = await inOrg(full, orgId, (tx) => findDeploymentApplicationById(tx, applicationId));
+  if (!application) return null;
+  const additional = await additionalStopServers(deps, orgId, application);
+  const servers: StatusServer[] = [
+    ...additional.map(({ remote, server }) => ({ ...server, main: false, remote })),
+    { ...application, main: true, remote: await remoteOfServer(full, orgId, application.server_id) },
+  ];
+  const changes = await complexStatusCheck(application.uuid, application.docker_compose_raw, servers);
+  let status = application.status;
+  await inOrg(full, orgId, async (tx) => {
+    for (const change of changes) {
+      if (change.main) {
+        if (change.status !== status) await updateApplicationDeploymentState(tx, application.id, { status: change.status });
+        status = change.status;
+      } else await updateAdditionalServerStatus(tx, application.id, change.serverId, change.status);
+    }
+  });
+  return status;
+}
+
+/** Whether the application has additional servers: GetContainersStatus leaves it to ComplexStatusCheck. */
+export async function hasAdditionalServers(deps: Pick<DeploymentJobDeps, "db" | "executorFetch" | "secret">, orgId: string, applicationId: string | number): Promise<boolean> {
+  const full: DeploymentJobDeps = { ...deps, dispatch: async () => undefined };
+  return inOrg(full, orgId, async (tx) => (await listAdditionalDestinations(tx, applicationId)).length > 0);
+}
+
+/** instant_remote_process() over one server of the org. */
+export async function remoteOfServer(deps: Pick<DeploymentJobDeps, "db" | "executorFetch" | "secret">, orgId: string, serverId: string | number | null): Promise<InstantRemote> {
   const db = deps.db();
   try {
-    const connection = application.server_id === null ? null : await withOrg(db, orgId, (tx) => loadServerConnection(tx, orgId, deps.secret, application.server_id!));
+    const connection = serverId === null ? null : await withOrg(db, orgId, (tx) => loadServerConnection(tx, orgId, deps.secret, serverId));
     if (!connection) {
       return async (_commands, throwError = true) => {
         if (throwError) throw new Error(NO_PRIVATE_KEY);
@@ -167,11 +229,17 @@ async function stop(deps: DeploymentJobDeps, params: ApplicationJobParams): Prom
   if (!application) return { error: null };
   // DP-202: NotifyResourceStoppedJob::expectStop($application, stopGracePeriodSeconds()): this stop sends no StatusChanged.
   await inOrg(deps, orgId, (tx) => expectResourceStop(tx, { type: APPLICATION_MORPH_CLASS, id: application.id }, stopGracePeriodSeconds(application.stop_grace_period)));
-  const outcome = await stopApplication(await remoteOf(deps, orgId, application), application, { dockerCleanup: params.dockerCleanup });
+  // DP-207: its additional servers too; DP-146: CleanupDocker::dispatchAfterStop($server) after each server's stop.
+  const outcome = await stopApplication(await remoteOf(deps, orgId, application), application, {
+    dockerCleanup: params.dockerCleanup,
+    additionalServers: await additionalStopServers(deps, orgId, application),
+    afterStop: async (server) => {
+      const id = server.server_id ?? application.server_id;
+      if (id !== null && id !== undefined) await deps.cleanupAfterStop?.(orgId, String(id)).catch(() => undefined);
+    },
+  });
   // An error leaves the status to the containers ("Failed to stop application"; ApplicationStopFailed has no receiver yet).
   if (outcome.state) await inOrg(deps, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, outcome.state));
-  // DP-146: CleanupDocker::dispatchAfterStop($server).
-  if (params.dockerCleanup && application.server_id !== null) await deps.cleanupAfterStop?.(orgId, String(application.server_id)).catch(() => undefined);
   return { error: outcome.error };
 }
 
@@ -203,7 +271,15 @@ async function runDelete(steps: DeploymentSteps, deps: DeploymentJobDeps, params
       if (!application) return JSON.stringify({ error: null });
       const volumes = await inOrg(deps, orgId, (tx) => listApplicationVolumesForDeletion(tx, application.id));
       const options = params.delete ?? { delete_volumes: true, delete_connected_networks: true, delete_configurations: true, docker_cleanup: params.dockerCleanup };
-      return JSON.stringify({ error: await deleteApplicationOnServer(await remoteOf(deps, orgId, application), application, volumes, options) });
+      // DP-207: StopApplication on its additional servers too.
+      const stopOn = {
+        additionalServers: await additionalStopServers(deps, orgId, application),
+        afterStop: async (server: StopServer) => {
+          const id = server.server_id ?? application.server_id;
+          if (id !== null && id !== undefined) await deps.cleanupAfterStop?.(orgId, String(id)).catch(() => undefined);
+        },
+      };
+      return JSON.stringify({ error: await deleteApplicationOnServer(await remoteOf(deps, orgId, application), application, volumes, options, stopOn) });
     }),
   ) as ApplicationJobResult;
 
@@ -238,6 +314,8 @@ export async function checkApplicationStatus(deps: Pick<DeploymentJobDeps, "db" 
   const application = await inOrg(full, orgId, (tx) => findDeploymentApplicationByUuid(tx, uuid));
   if (!application) return null;
   if (!serverIsFunctional(application)) return { error: SERVER_NOT_FUNCTIONAL };
+  // DP-207: an application on several servers: ComplexStatusCheck.
+  if (await hasAdditionalServers(full, orgId, application.id)) return { status: (await runComplexStatusCheck(full, orgId, application.id)) ?? application.status };
   let output: string | null;
   // DP-183: a Swarm server's services (Server::getContainers()'s Swarm branch).
   const swarm = application.server_is_swarm_manager === true || application.server_is_swarm_worker === true;

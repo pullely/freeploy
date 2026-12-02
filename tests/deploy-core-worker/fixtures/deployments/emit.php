@@ -147,7 +147,8 @@ function run(array $case): array
     // The batch number of a log entry counts execute_remote_command() calls of the worker process: from zero here.
     ApplicationDeploymentJob::$batch_counter = 0;
     // DP-136: a Compose run reads its file in a folder named by new_public_id() (Str::random): counted, so the file is the same every time.
-    if (str_starts_with($case['id'], 'dockercompose.') || str_starts_with($case['id'], 'swarm.dockercompose.')) {
+    // DP-207: so are the uuids of the deployments a multi-server run queues for its additional servers.
+    if (str_starts_with($case['id'], 'dockercompose.') || str_starts_with($case['id'], 'swarm.dockercompose.') || str_starts_with($case['id'], 'multi.')) {
         $randomCount = 0;
         Illuminate\Support\Str::createRandomStringsUsing(function (int $length) use (&$randomCount): string {
             $randomCount++;
@@ -235,6 +236,16 @@ function run(array $case): array
         'destination_type' => $destination->getMorphClass(),
     ] + $case['application']);
     $application->settings->forceFill($case['settings'])->save();
+    // DP-207: the application's additional destinations (additional_networks): each a server of the team, an SSH host of
+    // its own, with the network its created hook made, and the pivot row. A process that ran there records its name.
+    foreach ($case['additionalServers'] ?? [] as $number => $extra) {
+        $made = make(Server::class, ['uuid' => 'srva'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT), 'team_id' => $team->id, 'private_key_id' => $key->id] + array_diff_key($extra, ['settings' => 1, 'destination' => 1]));
+        $made->settings->forceFill(($extra['settings'] ?? []) + ['is_reachable' => true, 'is_usable' => true])->save();
+        $network = StandaloneDocker::where('server_id', $made->id)->firstOrFail();
+        $network->forceFill(['uuid' => 'dsta'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT)] + ($extra['destination'] ?? []))->save();
+        DB::table('additional_destinations')->insert(['application_id' => $application->id, 'server_id' => $made->id, 'standalone_docker_id' => $network->id, 'status' => 'exited', 'created_at' => NOW, 'updated_at' => NOW]);
+        $buildServerByIp[$made->ip] = $made->name;
+    }
 
     foreach ($case['sharedVariables'] as $shared) {
         make(SharedEnvironmentVariable::class, [
@@ -417,6 +428,23 @@ function run(array $case): array
             'createdVariables' => EnvironmentVariable::where('resourceable_id', $application->id)->orderBy('id')->get()->slice(count($variableKeysBefore))->map(fn ($v) => ['key' => $v->key, 'value' => $v->value, 'is_preview' => (bool) $v->is_preview])->values()->all(),
         ],
         'otherDeployments' => DB::table('application_deployment_queues')->where('deployment_uuid', '!=', $case['deployment']['deployment_uuid'])->orderBy('id')->get(['deployment_uuid', 'status'])->map(fn ($row) => (array) $row)->all(),
+    ] + (empty($case['additionalServers']) ? [] : [
+        // DP-207: the deployments the main one queued for its additional servers, each with its log, and the pivots after.
+        'children' => DB::table('application_deployment_queues')->where('parent_deployment_uuid', $case['deployment']['deployment_uuid'])->orderBy('id')->get()->map(fn ($row) => [
+            'deployment_uuid' => $row->deployment_uuid,
+            'server_id' => $row->server_id,
+            'server_name' => $row->server_name,
+            'destination_id' => $row->destination_id,
+            'status' => $row->status,
+            'commit' => $row->commit,
+            'rollback' => (bool) $row->rollback,
+            'docker_registry_image_tag' => $row->docker_registry_image_tag,
+            'deployment_url' => $row->deployment_url,
+            'logs' => $row->logs === null ? null : compactLogs(json_decode($row->logs, true, flags: JSON_THROW_ON_ERROR)),
+            'finished_at' => $row->finished_at,
+        ])->all(),
+        'baseUrl' => base_url(),
+    ]) + [
         'sleeps' => $sleeps,
         'notifications' => sentNotifications(),
         'jobs' => pushedJobs(),

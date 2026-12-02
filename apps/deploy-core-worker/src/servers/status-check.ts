@@ -16,7 +16,7 @@
 //     (the NotificationThrottle row); a server that answers again is reachable, its count back to 0, and gets
 //     Reachable when Unreachable was sent. An error of Freeploy's own (the executor's container, the database) says
 //     nothing about the server and changes nothing.
-//   - statuses: each application (not one on several servers), preview (DP-143), standalone database and service part
+//   - statuses: each application (DP-207: one on several servers by ComplexStatusCheck, on each of them), preview (DP-143), standalone database and service part
 //     on the server gets the status its containers give (ContainerStatusAggregator, containers-status.ts), its
 //     restart count tracked (RestartCountTracker), or exited when it has no container — unless the server has no
 //     container at all (the query may have failed).
@@ -32,6 +32,10 @@
 // inspect` (name and Spec.Labels) and `docker service ls`'s replicas ("running:healthy" when every replica runs, else
 // "starting:unhealthy"), no restart count — and an application's service is named by its coolify.serviceName,
 // coolify.name or stack namespace (GetContainersStatus's Swarm fallback). A Swarm worker is not read (ServerCheckJob).
+//
+// DP-208: the TCP proxy of each public standalone database the read found a container of (database-proxy-check.ts): on a
+// Swarm manager the service `coolify-proxy_<uuid>`, elsewhere the container `<uuid>-proxy` with its configuration version;
+// a missing, outdated or orphaned one is started or stopped by the database's proxy job.
 //
 // Each read and each write is its own transaction; no step answers a secret.
 import {
@@ -57,6 +61,8 @@ import {
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { execBatch, instantRemoteProcess, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { stopApplication, type InstantRemote } from "../applications/stop.js";
+import { runComplexStatusCheck } from "../deployments/application-jobs.js";
+import { databaseProxyActions, type DatabaseProxyAction } from "./database-proxy-check.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { isNonRootUser } from "../helpers/sudo.js";
 import { aggregateForCompose, applicationContainerName, containerStatus, ownsContainer, swarmServicesFrom, swarmServicesScript } from "../deployments/containers-status.js";
@@ -396,6 +402,12 @@ export interface ServerCheckDeps {
    * when it has no container); servers/sentinel-job.ts decides and starts it. Absent: Sentinel is not checked.
    */
   checkSentinel?(orgId: string, serverId: string, state: ServerContainer["state"] | null): Promise<void>;
+  /**
+   * DP-208: StartDatabaseProxy::run() / StopDatabaseProxy::run() of a standalone database (by its uuid), which
+   * GetContainersStatus runs when the TCP proxy of a public database is missing or outdated (`refresh`: claimed once in
+   * ten minutes), or a private database's is still there. Absent: the proxies are not checked.
+   */
+  databaseProxy?(orgId: string, action: { job: "proxy-start" | "proxy-stop"; uuid: string; refresh: boolean }): Promise<void>;
   /** DP-179: ServerCheckJob::checkLogDrainContainer() — coolify-log-drain as this check read it (null without one). */
   checkLogDrain?(orgId: string, serverId: string, container: Pick<ServerContainer, "state" | "labels"> | null): Promise<void>;
   now?: () => Date;
@@ -437,12 +449,18 @@ async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn, swarm: boo
 }
 
 /** Writes a read's status changes; answers them. */
-async function syncStatuses(deps: ServerCheckDeps, orgId: string, server: MonitoredServerRow, containers: readonly ServerContainer[]): Promise<StatusChanges> {
+async function syncStatuses(deps: ServerCheckDeps, orgId: string, server: MonitoredServerRow, containers: readonly ServerContainer[]): Promise<StatusChanges & { complex: string[]; proxies: DatabaseProxyAction[] }> {
   return inOrg(deps, orgId, async (tx) => {
     const resources = await listServerMonitoredResources(tx, server.id);
     const changes = containersStatusChanges(containers, resources, deps.now?.() ?? new Date());
     for (const u of changes.updates) await updateMonitoredResource(tx, u.resource.kind, u.resource.table, u.resource.id, u.changes);
-    return changes;
+    // DP-207: the applications on several servers are ComplexStatusCheck's.
+    return {
+      ...changes,
+      complex: resources.filter((r) => r.kind === "application" && r.additional_servers).map((r) => r.id),
+      // DP-208: the public databases' TCP proxies ($this->server->isSwarm(): a worker is not read).
+      proxies: databaseProxyActions(containers, resources, server.is_swarm_manager === true || server.is_swarm_worker === true),
+    };
   });
 }
 
@@ -505,6 +523,22 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   if (!read.containers.dockerAvailable || server.is_build_server || server.is_swarm_worker) return result;
   const changes = await syncStatuses(deps, orgId, server, read.containers.containers);
   result.updated = changes.updates.filter((u) => u.changes.status !== undefined).length;
+  // DP-208: StartDatabaseProxy / StopDatabaseProxy for the TCP proxies the read found missing, outdated or orphaned.
+  for (const action of changes.proxies) {
+    try {
+      await deps.databaseProxy?.(orgId, { job: action.job, uuid: action.database.uuid, refresh: action.refresh === true });
+    } catch {
+      // Asked again at the next check.
+    }
+  }
+  // DP-207: ComplexStatusCheck::run($application) for each application of this server that also runs on others.
+  for (const id of changes.complex) {
+    try {
+      await runComplexStatusCheck(deps, orgId, id);
+    } catch {
+      // Its servers are read again at the next check.
+    }
+  }
   // dispatchForStopped(): ->reject(stopIsExpected()) — a stop Freeploy started itself is not confirmed (DP-202).
   const unexpected: MonitoredResourceRow[] = [];
   for (const r of changes.stopped) if (!(await inOrg(deps, orgId, (tx) => resourceStopExpected(tx, { type: r.morph_class, id: r.id })))) unexpected.push(r);

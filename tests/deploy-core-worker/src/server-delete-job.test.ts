@@ -201,6 +201,35 @@ describe("DELETE /api/v1/servers/{uuid}?force=true (DeleteServer)", () => {
     });
   });
 
+  it("DP-207: stops the applications that use the server as an additional destination on it, and detaches them", async () => {
+    await fixture.inCase(async (db) => {
+      await query(db, `update server_settings set is_reachable = true, is_usable = true, force_disabled = false where server_id = (select id from servers where uuid = '${S_MAIN}')`);
+      // An application of another server, also deployed to this one.
+      const [other] = await query(db, `select a.id from applications a join standalone_dockers d on d.id = a.destination_id join servers s on s.id = d.server_id where s.uuid = '${S_MAIN}' and a.deleted_at is null order by a.id limit 1`);
+      await query(db, `insert into servers (uuid, name, ip, "user", port, private_key_id, org_id) select 'srvother0000000000000001', 'other', '203.0.113.99', "user", port, private_key_id, org_id from servers where uuid = '${S_MAIN}'`);
+      const [elsewhere] = await query(
+        db,
+        `insert into standalone_dockers (name, uuid, network, server_id, org_id) select 'other', 'dstother0000000000000001', 'coolify', s.id, s.org_id from servers s where s.uuid = 'srvother0000000000000001' returning id`,
+      );
+      expect(other).toBeDefined();
+      expect(elsewhere).toBeDefined();
+      await query(db, `update applications set destination_id = ${elsewhere!.id} where id = ${other!.id}`);
+      await query(
+        db,
+        `insert into additional_destinations (application_id, server_id, standalone_docker_id, status, org_id) select ${other!.id}, s.id, d.id, 'running:healthy', s.org_id from servers s join standalone_dockers d on d.server_id = s.id where s.uuid = '${S_MAIN}' limit 1`,
+      );
+      const server = fakeServer();
+      const { env, created } = boundEnv();
+      const sshEnv = { ...env, SSH_SESSION: { idFromName: (n: string) => n, get: () => ({ fetch: (req: Request) => req.text().then((body) => server.fetch(new URL(req.url).pathname, { method: "POST", body, headers: {} })) }) } } as unknown as Env;
+      const r = await api(sshEnv, db, "DELETE", `/api/v1/servers/${S_MAIN}?force=true`);
+      expect([r.status, r.json]).toEqual([200, { message: "Server deleted." }]);
+      expect(created).toHaveLength(1);
+      // StopApplicationOneServer: its containers on this server looked for (none answered, so none stopped).
+      expect(server.scripts.some((s) => s.includes("label=coolify.applicationUuid="))).toBe(true);
+      expect(await query(db, `select count(*)::int as n from additional_destinations where application_id = ${other!.id}`)).toEqual([{ n: 0 }]);
+    });
+  });
+
   it("without the Workflows it keeps the 501", async () => {
     await fixture.inCase(async (db) => {
       const env = { ENVIRONMENT: "test", DEPLOY_ENCRYPTION_KEY: TEST_KEK } as unknown as Env;
