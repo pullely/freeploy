@@ -83,8 +83,11 @@
 //
 // DP-205: the custom Docker Compose build and start commands (compose-commands.ts), validated when the job starts.
 //
+// DP-206: a Docker Compose application's build secrets (add_build_secrets_to_compose(), the helper's values unset before
+// a Compose command that pulls or starts services).
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
-// additional servers (and their "not supported in swarm mode" line), Railpack, Compose build secrets, private Git sources of GitLab and Gitea, the image scan gate,
+// additional servers (and their "not supported in swarm mode" line), Railpack, private Git sources of GitLab and Gitea, the image scan gate,
 // the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), the retry
@@ -183,7 +186,7 @@ import {
   type ApplicationComposeStore,
 } from "../applications/compose-parser.js";
 import { validateDockerComposeForInjection } from "../services/compose-validation.js";
-import { PhpArray, type PhpValue } from "../compose/php.js";
+import { PhpArray, deepClone, type PhpValue } from "../compose/php.js";
 import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
 import { ComposeError as ComposeParserError } from "../services/compose-helpers.js";
 import { EnvFormatError } from "../environment-variables/env-format.js";
@@ -571,6 +574,8 @@ export interface EngineState {
   skipBuild: boolean;
   /** $this->useBuildtimeEnvironmentLauncher */
   useLauncher: boolean;
+  /** DP-206, $this->helperBuildSecretEnvironmentKeys: the names (never the values) of the build secrets the helper holds. */
+  helperSecretKeys?: string[];
   /** $this->nixpacks_plan (the plan the build is given) and $this->nixpacks_type */
   nixpacksPlan: string | null;
   nixpacksType: string | null;
@@ -588,7 +593,7 @@ export interface EngineState {
    * (write_deployment_configurations()): the env files of the repository it kept, and the build fingerprint. The file
    * itself is not kept, as it holds values of variables, but made again from the stored docker_compose.
    */
-  compose?: { envFiles: string[]; fingerprint: string; /** DP-149: the pull request's own Compose file (repository content, no values). */ pullRequestCompose?: string | null; /** DP-204: the file deployed as written. */ raw?: boolean } | null;
+  compose?: { envFiles: string[]; fingerprint: string; /** DP-149: the pull request's own Compose file (repository content, no values). */ pullRequestCompose?: string | null; /** DP-204: the file deployed as written. */ raw?: boolean; /** DP-206: the build secrets' names and their hash (no value). */ secrets?: { keys: string[]; hash: string } } | null;
   /** DP-143: the preview's domains, as generate_preview_fqdn() left them in the job's constructor. */
   preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null; dockerComposeDomains?: string | null } | null;
   /** DP-143: rolling_update() of a preview turned consistent container names on for the rest of the job. */
@@ -2010,15 +2015,26 @@ class Job {
 
   /** generate_docker_env_flags_for_secrets(): the build-time variables in the helper's environment, for --secret. */
   private async helperSecretEnvFlags(): Promise<string> {
+    // DP-206: the names of the values the helper holds, unset before a Compose command that pulls or starts services.
+    this.state.helperSecretKeys = [];
     if (!this.app.use_build_secrets || this.pack === "dockerimage") return "";
+    // DP-206: a Docker Compose application's build arguments read the Compose columns as they are now.
+    if (this.pack === "dockercompose") await this.composeRows(() => undefined);
     return this.guard(() => {
       // Invalid names stay out of the helper container: a build fails on them before it starts.
       // DP-177: a Railpack build keeps the Docker client's own variables out of the helper.
-      const variables = [...generateEnvVariables(this.buildInput)].filter(([key]) => isValidEnvironmentVariableKey(key) && !(this.pack === "railpack" && isReservedDockerClientEnvKey(key)));
-      return this.withRawBuildSecretValues(variables)
-        .map(([key, value]) => `-e ${escapeshellarg(`${validatedBuildtimeKey(key, "the build secret environment")}=${value}`)}`)
-        .join(" ");
+      const given = this.pack === "dockercompose" ? this.buildVariables() : [...generateEnvVariables(this.buildInput)];
+      const variables = given.filter(([key]) => isValidEnvironmentVariableKey(key) && !(this.pack === "railpack" && isReservedDockerClientEnvKey(key)));
+      const flags = this.withRawBuildSecretValues(variables).map(([key, value]) => [validatedBuildtimeKey(key, "the build secret environment"), value] as const);
+      this.state.helperSecretKeys = flags.map(([key]) => key);
+      return flags.map(([key, value]) => `-e ${escapeshellarg(`${key}=${String(value)}`)}`).join(" ");
     });
+  }
+
+  /** DP-206, withoutHelperBuildSecretEnvironment(): Compose prefers the process environment over --env-file. */
+  private withoutHelperSecrets(command: string): string {
+    const keys = this.state.helperSecretKeys ?? [];
+    return keys.length === 0 ? command : `unset ${keys.join(" ")}; ${command}`;
   }
 
   /** prepare_builder_image(), with the pre-deployment command. */
@@ -2401,7 +2417,6 @@ class Job {
   /** deploy_docker_compose_buildpack(), from generate_build_env_variables() to the started services. */
   private async composeDeploy(): Promise<void> {
     const app = this.app;
-    if (app.use_build_secrets) throw deploymentException("Build secrets for a Docker Compose application are not available yet: turn off \"Use Docker Build Secrets\".");
     // generate_build_env_variables() reads the Compose columns as they are before this deployment reads the file again.
     await this.composeRows(() => undefined);
     // DP-149: a preview reads its preview variables as they are now (the constructor's pull request parse adds some).
@@ -2453,6 +2468,55 @@ class Job {
     return Boolean(this.build.is_raw_compose_deployment_enabled);
   }
 
+  /** DP-206: $this->dockerSecretsSupported && ! empty($this->build_secrets). */
+  private get hasComposeBuildSecrets(): boolean {
+    return this.state.secretsSupported && this.buildSecrets !== "" && this.buildSecrets !== "0";
+  }
+
+  /**
+   * DP-206, add_build_secrets_to_compose(): each built service's build gets every build-time variable as a secret and
+   * the secrets' hash as a build argument (Docker ignores secret values for the build cache); the file's top-level
+   * secrets take them from the environment.
+   */
+  private async addBuildSecretsToCompose(composeFile: PhpArray): Promise<{ compose: PhpArray; secrets: { keys: string[]; hash: string } | null }> {
+    const variables = await this.guard(() => this.buildVariables());
+    if (variables.length === 0) return { compose: composeFile, secrets: null };
+    const keys = await this.guard(() => variables.map(([key]) => validatedBuildtimeKey(key, "the Compose build secret environment")));
+    const hash = await secretsHash(this.hashKey, await this.guard(() => this.withRawBuildSecretValues(variables)));
+    const compose = this.withComposeBuildSecrets(composeFile, keys, hash);
+    await this.log("Added build secrets configuration to docker-compose file (using environment variables).");
+    return { compose, secrets: { keys, hash } };
+  }
+
+  /** DP-206: the Compose file of add_build_secrets_to_compose(), for the secrets' names and hash. */
+  private withComposeBuildSecrets(composeFile: PhpArray, keys: string[], hash: string): PhpArray {
+    const out = deepClone(composeFile) as PhpArray;
+    const services = out.get("services");
+    for (const [, service] of services instanceof PhpArray ? services.entries() : []) {
+      const given = service instanceof PhpArray ? service.get("build") : undefined;
+      if (!(service instanceof PhpArray) || given === undefined || given === null) continue;
+      const build = typeof given === "string" ? PhpArray.from<PhpValue>([["context", given]]) : given;
+      if (!(build instanceof PhpArray)) continue;
+      const current = build.get("secrets");
+      const secrets = current instanceof PhpArray ? current : new PhpArray();
+      for (const key of keys) if (!secrets.values().some((secret) => secret === key)) secrets.push(key);
+      build.set("secrets", secrets);
+      const args = build.get("args");
+      if (args instanceof PhpArray && args.size > 0 && args.isList()) args.push(`COOLIFY_BUILD_SECRETS_HASH=${hash}`);
+      else {
+        const map = args instanceof PhpArray ? args : new PhpArray();
+        map.set("COOLIFY_BUILD_SECRETS_HASH", hash);
+        build.set("args", map);
+      }
+      service.set("build", build);
+    }
+    const existing = out.get("secrets");
+    const topLevel = existing instanceof PhpArray ? existing : new PhpArray();
+    for (const key of keys) topLevel.set(key, PhpArray.from<PhpValue>([["environment", key]]));
+    out.set("secrets", topLevel);
+    return out;
+  }
+
   /** DP-205, $this->docker_compose_custom_start_command: with the project directory (the application's folder when preserved). */
   private get customStartCommand(): string | null {
     const command = this.build.docker_compose_custom_start_command;
@@ -2486,6 +2550,8 @@ class Job {
   /** DP-204: deploy_docker_compose_buildpack()'s raw branch — the file as written; no parse, env files or fingerprint. */
   private async rawComposeFile(): Promise<{ yaml: string; composeFile: PhpArray | null; buildEnvironment: string[] | null; input: ComposeVariablesInput; fingerprint: string }> {
     const yaml = await this.oldRawParser(true);
+    // DP-206: Freeploy does not add the secrets to a file it deploys as written.
+    if (this.hasComposeBuildSecrets) await this.log("Build secrets are configured. Ensure your docker-compose file includes build.secrets configuration for services that need them.");
     const variables = await this.composeVariables();
     const serviceNames = this.pr === 0 ? [] : await this.composeRows((store) => previewComposeServiceNameVariables({ ...store.application, docker_compose_raw: yaml }, store.settings, this.pr));
     const input = this.pr === 0 ? this.composeVariablesInput(this.composeColumns, variables) : await this.previewComposeVariablesInput(variables, serviceNames);
@@ -2540,12 +2606,15 @@ class Job {
     }
     const withEnvFiles = withRepositoryEnvFiles(parsed.compose, composeDirectory, existing);
     for (const warning of withEnvFiles.warnings) await this.log(warning, "stderr");
+    // DP-206: add_build_secrets_to_compose(), with BuildKit's secrets.
+    let secrets: { keys: string[]; hash: string } | null = null;
+    if (this.hasComposeBuildSecrets) ({ compose: withEnvFiles.compose, secrets } = await this.addBuildSecretsToCompose(withEnvFiles.compose));
 
     const buildEnvironment = await this.guard(() => composeBuildtimeEnvironmentVariables(input));
     const fingerprint = await composeBuildFingerprint(this.buildFingerprintSettings(), buildEnvironment, this.state.coolifyVariables);
     const composeFile = withBuildFingerprint(withEnvFiles.compose, fingerprint);
     const yaml = dumpYaml(composeFile, 10, 4);
-    this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}) };
+    this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}), ...(secrets ? { secrets } : {}) };
     return { yaml, composeFile, buildEnvironment, input, fingerprint };
   }
 
@@ -2626,7 +2695,7 @@ class Job {
     // The build-time .env file from /artifacts, outside the Docker context, so it never ends up in an image.
     command += ` --env-file ${BUILD_TIME_ENV_PATH}`;
     command += ` --project-name ${this.composeProject} --project-directory ${this.workdir} -f ${this.workdir}${this.composeLocation} build --pull${this.state.forceRebuild ? " --no-cache" : ""}`;
-    if (this.buildArgs.length > 0) {
+    if (!this.app.use_build_secrets && this.buildArgs.length > 0) {
       command += ` ${this.buildArgs.join(" ")}`;
       await this.log("Adding build arguments to Docker Compose build command.");
     }
@@ -2725,6 +2794,11 @@ class Job {
       } else {
         await this.log(`Service ${String(serviceName)}: All required ARG declarations already exist.`);
       }
+      // DP-206: the secret mounts on the RUN lines of the service's Dockerfile.
+      if (this.hasComposeBuildSecrets) {
+        await this.modifyDockerfileForSecrets(resolvedPath);
+        await this.log(`Modified Dockerfile for service ${String(serviceName)} to use build secrets.`);
+      }
     }
   }
 
@@ -2777,7 +2851,7 @@ class Job {
     await this.log("Pulling image-based services before stopping the current deployment.");
     const quoted = services.map((service) => escapeshellarg(service)).join(" ");
     const workdir = this.workdir;
-    await this.exec({ command: executeInDocker(this.uuid, `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`), hidden: true });
+    await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(`${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`)), hidden: true });
   }
 
   /** start_docker_compose_services(): the containers that would keep a deleted volume removed, then `up -d`. */
@@ -2814,7 +2888,7 @@ class Job {
         const inFolder = `cd ${dir} && ${start}`;
         await this.exec({ command: this.sudoUser !== null ? `sh -c ${escapeshellarg(inFolder)}` : inFolder, hidden: false, type: "stdout", commandHidden: true });
       } else {
-        await this.exec({ command: executeInDocker(this.uuid, `cd ${this.rawCompose ? this.workdir : this.basedir} && ${start}`), hidden: false, type: "stdout", commandHidden: true });
+        await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(`cd ${this.rawCompose ? this.workdir : this.basedir} && ${start}`)), hidden: false, type: "stdout", commandHidden: true });
       }
       return;
     }
@@ -2836,7 +2910,7 @@ class Job {
     }
     const workdir = this.workdir;
     const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} up -d`;
-    await this.exec({ command: executeInDocker(this.uuid, command), hidden: false, type: "stdout", commandHidden: true });
+    await this.exec({ command: executeInDocker(this.uuid, this.withoutHelperSecrets(command)), hidden: false, type: "stdout", commandHidden: true });
     await this.writeDeploymentConfigurations(this.pr !== 0 ? yaml : undefined);
   }
 
@@ -2859,7 +2933,8 @@ class Job {
     }
     const parsed = compose instanceof PhpArray ? compose : new PhpArray();
     const withEnvFiles = withRepositoryEnvFiles(parsed, composeDirectoryOf(this.composeLocation), kept?.envFiles ?? []).compose;
-    return dumpYaml(withBuildFingerprint(withEnvFiles, kept?.fingerprint ?? ""), 10, 4);
+    const withSecrets = kept?.secrets ? this.withComposeBuildSecrets(withEnvFiles, kept.secrets.keys, kept.secrets.hash) : withEnvFiles;
+    return dumpYaml(withBuildFingerprint(withSecrets, kept?.fingerprint ?? ""), 10, 4);
   }
 
   /** create_workdir() */

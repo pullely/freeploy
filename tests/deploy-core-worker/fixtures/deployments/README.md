@@ -283,6 +283,18 @@ runs in the helper, or on the server from the application's folder with the repo
 an SSH user that is not root), or in the helper with the server's paths for a raw Compose file. Also: commands with their
 own flags, a failing build and start, commands Coolify refuses (validateShellSafeCommand()), both commands, and a preview.
 
+## Compose build secrets (DP-206)
+
+`composesecrets-cases.py` writes the `composesecrets.*` runs (`python3 composesecrets-cases.py cases.json`, a partial emit
+with the prefix `composesecrets.`, then `merge.php`): existing Docker Compose runs with "Use Docker Build Secrets" on. The
+helper holds the build-time values (`-e`), each built service's `build` gets them as `secrets` and their hash as a build
+argument, the file's top-level `secrets` read them from the environment (add_build_secrets_to_compose()), the Dockerfiles
+get secret mounts on their RUN lines, `docker compose build` gets no build arguments, and the commands in the helper that
+pull or start services first unset the values (withoutHelperBuildSecretEnvironment()) — a built service, build-time
+variables, a file with its own build secrets, args and top-level secrets, images only, Docker without build secrets, no
+variable of the user's, a raw Compose file (only a log line), custom build and start commands, a raw file's custom start
+and a preview.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -307,8 +319,7 @@ application on one standalone Docker server (reached as root, or as another user
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
-(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with
-build secrets, additional servers, a build server for a Swarm server,
+(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, additional servers, a build server for a Swarm server,
 the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
