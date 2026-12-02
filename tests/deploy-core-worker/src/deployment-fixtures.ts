@@ -28,6 +28,8 @@ export const ORG = "00000000-0000-4000-8000-00000000000a";
 const text = (value: unknown, fallback: string | null = null): string | null => (typeof value === "string" ? value : value === null || value === undefined ? fallback : String(value));
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === "boolean" ? value : value === undefined || value === null ? fallback : Boolean(value));
 const int = (value: unknown, fallback: number): number => (typeof value === "number" ? value : fallback);
+/** DP-182: a run on a Docker Swarm manager or worker. */
+const swarmRun = (run: RunCase): boolean => run.serverSettings.is_swarm_manager === true || run.serverSettings.is_swarm_worker === true;
 
 /**
  * The application row of a case: what the case gives, and for everything else the column's default in
@@ -129,7 +131,8 @@ export function applicationRow(run: RunCase): DeployDeploymentApplicationRow {
     project_uuid: "prj0000000000000000000001",
     project_name: text(run.project.name)!,
     destination_id: 1,
-    destination_type: "App\\Models\\StandaloneDocker",
+    // DP-182: a Swarm server's destination is a SwarmDocker.
+    destination_type: swarmRun(run) ? "App\\Models\\SwarmDocker" : "App\\Models\\StandaloneDocker",
     destination_network: text(run.destination.network)!,
     server_id: 1,
     server_uuid: "srv0000000000000000000001",
@@ -138,8 +141,12 @@ export function applicationRow(run: RunCase): DeployDeploymentApplicationRow {
     server_user: text(run.server.user, "root"),
     server_port: int(run.server.port, 22),
     server_proxy: run.server.proxy ?? null,
-    server_is_swarm_manager: false,
-    server_is_swarm_worker: false,
+    server_is_swarm_manager: bool(ss.is_swarm_manager, false),
+    server_is_swarm_worker: bool(ss.is_swarm_worker, false),
+    // DP-182: the stack file's columns, with their defaults in Coolify's schema.
+    swarm_replicas: int(a.swarm_replicas, 1),
+    swarm_placement_constraints: text(a.swarm_placement_constraints),
+    is_swarm_only_worker_nodes: bool(s.is_swarm_only_worker_nodes, true),
     server_is_reachable: bool(ss.is_reachable, false),
     server_is_usable: bool(ss.is_usable, false),
     server_force_disabled: false,

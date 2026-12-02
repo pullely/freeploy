@@ -26,6 +26,11 @@ function composeInput(run: RunCase): ComposeInput {
     persistentStorages: ctx.persistentStorages,
     fileStorages: ctx.fileStorages,
     generateLabels: ctx.generateLabels,
+    // DP-182: a Swarm server's stack file (the swarm.* runs).
+    swarm:
+      app.server_is_swarm_manager || app.server_is_swarm_worker
+        ? { replicas: app.swarm_replicas ?? 1, placementConstraints: app.swarm_placement_constraints ?? null, onlyWorkerNodes: app.is_swarm_only_worker_nodes ?? true }
+        : null,
   };
 }
 

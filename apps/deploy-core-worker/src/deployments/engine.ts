@@ -68,8 +68,14 @@
 // compose files written to the deployment server, which pulls the image and starts it with `docker compose up --pull
 // always`. Docker image and Docker Compose applications never use one (supportsBuildServer()).
 //
+// DP-182: a Docker Swarm server (a manager or a worker; its destination a SwarmDocker on an overlay network) follows the
+// job's Swarm branches: generate_compose_file()'s `deploy` block (compose.ts), rolling_update()'s `docker stack deploy`
+// from the helper (no health check, no old container stopped: Swarm's start-first update does that), no containers from
+// getCurrentApplicationContainerStatus(), and no network step before a Docker Compose application's `up`. A build server
+// for a Swarm server is refused (SWARM_BUILD_SERVER_UNAVAILABLE).
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
-// additional servers, Swarm, Railpack, raw Compose, custom
+// additional servers (and their "not supported in swarm mode" line), Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
@@ -743,6 +749,10 @@ const APPLICATION_CONFIGURATION_DIR = "/data/coolify/applications";
 
 /** The build packs the engine deploys. */
 const BUILD_PACKS: readonly string[] = ["dockerimage", "dockerfile", "nixpacks", "static", "railpack"];
+
+/** DP-182: a build server for an application on a Swarm server (Freeploy's refusal; Coolify has no golden for it). */
+export const SWARM_BUILD_SERVER_UNAVAILABLE =
+  'Building on a build server for a Docker Swarm server is not available yet: turn off "Use a Build Server" in the application\'s settings, and give the Swarm server the build and deployment role.';
 /** What a failure about a variable's name carries as its cause. */
 const INVALID_KEY: Failure = { phpClass: "InvalidArgumentException", message: "Invalid build-time environment variable key.", code: 0 };
 /** import_repository(): config('constants.ssh.max_retries'), and the delays of calculateRetryDelay(). */
@@ -1231,6 +1241,10 @@ class Job {
   private get network(): string {
     return this.app.destination_network ?? "";
   }
+  /** DP-182: $this->server->isSwarm() of the deployment's server — a Swarm manager or worker. */
+  private get swarm(): boolean {
+    return this.app.server_is_swarm_manager === true || this.app.server_is_swarm_worker === true;
+  }
   /** $this->dockerImagePreviewTag: the deployment's tag, or a Docker image preview's own. */
   private get previewTag(): string | null {
     const own = this.ctx.deployment.docker_registry_image_tag;
@@ -1415,6 +1429,8 @@ class Job {
 
   /** getCurrentApplicationContainerStatus(): the application's containers that are no preview's, or the preview's (DP-143). */
   private async containers(): Promise<Container[]> {
+    // DP-182: on a Swarm server getCurrentApplicationContainerStatus() answers no containers, and asks the server nothing.
+    if (this.swarm) return [];
     const output = await this.instant(dockerPsByOwnerCommands("application", this.app.uuid));
     const seen = new Set<unknown>();
     const owned = parseContainers(output).filter((c) => Object.keys(c).length > 0 && !seen.has(c.ID) && seen.add(c.ID));
@@ -1443,6 +1459,14 @@ class Job {
       persistentStorages: this.ctx.persistentStorages,
       fileStorages: this.ctx.fileStorages,
       generateLabels: () => this.ctx.generateLabels(null),
+      // DP-182: data_get($this->application, 'swarm_replicas', 1), swarm_placement_constraints and settings.is_swarm_only_worker_nodes.
+      swarm: this.swarm
+        ? {
+            replicas: this.app.swarm_replicas ?? 1,
+            placementConstraints: this.app.swarm_placement_constraints ?? null,
+            onlyWorkerNodes: this.app.is_swarm_only_worker_nodes ?? true,
+          }
+        : null,
       ...(this.pr !== 0
         ? { preview: { pullRequestId: this.pr, labels: (custom: string | null) => [...this.ctx.generateLabels({ pullRequestId: this.pr, fqdn: this.state.preview?.fqdn ?? null, domainPortOverrides: this.state.preview?.domainPortOverrides ?? null }), ...previewCustomLabels(custom)] } }
         : {}),
@@ -1645,7 +1669,13 @@ class Job {
     // file storages of the other build packs' previews are (previewFileStoragePullRequestId() is 0 for them: a preview
     // mounts the application's own files). DP-157: so is a pasted Dockerfile's (deploy_pull_request() builds the
     // repository's Dockerfile).
-    if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
+    // DP-182: a Swarm server is deployed to (generate_compose_file()'s deploy block, rolling_update()'s `docker stack
+    // deploy`). On a build server Coolify would deploy the stack from the build server's helper, which is no node of
+    // the swarm: Freeploy refuses that pairing.
+    if (this.swarm) {
+      const need = { build_pack: app.build_pack, server_role: build.server_role ?? "both", is_build_server_enabled: Boolean(build.is_build_server_enabled) };
+      if (mustBuildOnBuildServer(need) || isBuildServerEnabled(need)) throw deploymentException(SWARM_BUILD_SERVER_UNAVAILABLE);
+    }
     // DP-155: a non-root SSH user deploys with sudo (sudoUser).
   }
 
@@ -2361,10 +2391,13 @@ class Job {
     await this.stopRunningContainer(true);
     await this.log("Starting new application.");
     const networkId = this.pr !== 0 ? `${app.uuid}-${this.pr}` : app.uuid;
-    await this.exec(
-      { command: `docker network inspect '${networkId}' >/dev/null 2>&1 || docker network create --attachable '${networkId}' >/dev/null || true`, hidden: true, ignoreErrors: true },
-      { command: `docker network connect ${networkId} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true },
-    );
+    // DP-182: on a Swarm server Coolify leaves the network step out (its `// TODO`) and starts the services as they are.
+    if (!this.swarm) {
+      await this.exec(
+        { command: `docker network inspect '${networkId}' >/dev/null 2>&1 || docker network create --attachable '${networkId}' >/dev/null || true`, hidden: true, ignoreErrors: true },
+        { command: `docker network connect ${networkId} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true },
+      );
+    }
     await this.startComposeServices(yaml);
     await this.log("New container started.");
   }
@@ -3460,6 +3493,15 @@ class Job {
         { command: `docker exec ${this.uuid} rm -f ${this.workdir}/docker-compose.yaml`, hidden: true },
         { command: `docker exec -i ${this.uuid} tee ${this.workdir}/docker-compose.yaml > /dev/null`, input: compose.yaml, hidden: true },
       );
+      if (this.swarm) {
+        // DP-182: rolling_update()'s Swarm branch — the stack deployed from the file in the helper. Swarm starts the new
+        // tasks first (update_config order start-first): the job runs no health check and stops no old container.
+        await this.log("Rolling update started.");
+        await this.exec({ command: executeInDocker(this.uuid, `docker stack deploy --detach=true --with-registry-auth -c ${this.workdir}${this.composeLocation} ${app.uuid}`) });
+        await this.log("Rolling update completed.");
+        this.state.next = "post";
+        return;
+      }
       if (this.useBuildServer) {
         // DP-156: the compose file goes to the deployment server, which pulls the pushed image and starts it.
         await this.writeDeploymentConfigurations();

@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-182
+  title: "Deploying to a Docker Swarm server"
+spec:
+  goal: >-
+    An application on a Docker Swarm manager or worker deploys as Coolify 91b7e3e's ApplicationDeploymentJob deploys it:
+    generate_compose_file()'s Swarm `deploy` block (replicas, start-first update and rollback, the labels, the resource
+    limits and reservations, the custom placement constraints and "only worker nodes"; a preview's single replica),
+    rolling_update()'s `docker stack deploy` from the helper, no containers from getCurrentApplicationContainerStatus(),
+    and a Docker Compose application started without the network step. The engine no longer refuses a Swarm server; it
+    refuses a build server for one, with an exact reason.
+  affects:
+    - apps/deploy-core-worker/src/deployments/compose.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - packages/db/src/deploy/deployments.ts
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-compose.test.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the thirty-two swarm.* golden runs of Coolify's ApplicationDeploymentJob process by process, whole and step by step"
+    - "tests/deploy-core-worker/src/deployments-compose.test.ts compares the stack file of every Docker image swarm.* run byte for byte"
+    - "a build on a build server for a Swarm server is refused before anything runs on the server, with SWARM_BUILD_SERVER_UNAVAILABLE"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Docker image application on a two-node Swarm (one manager, one worker) runs as a stack service with its replicas on the worker"
+  gates: []

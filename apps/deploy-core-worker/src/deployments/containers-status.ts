@@ -100,10 +100,79 @@ const SERVER_CONTAINERS = "server_containers=";
 /**
  * The application's containers, found as containersOwnedBy() finds them (its uuid label; the Compose project or the
  * container name of a container from before that label), each inspected once; after the number of the server's
- * containers.
+ * containers. DP-183: on a Swarm manager, Server::getContainers()'s services instead (swarmServicesScript()).
  */
-export function applicationContainersScript(applicationUuid: string): string {
+export function applicationContainersScript(applicationUuid: string, swarm = false): string {
+  if (swarm) return swarmServicesScript();
   return `${containerIdsByOwnerScript("application", applicationUuid)}; echo "${SERVER_CONTAINERS}$(docker ps -aq | wc -l)"; if [ -n "$container_ids" ]; then docker inspect --format ${escapeshellarg(CONTAINER_FORMAT)} $container_ids; fi`;
+}
+
+// DP-183: Server::getContainers() of a Swarm server — its services, not containers.
+
+/** What a Swarm service's inspect is read for, and its line of `docker service ls`. */
+const SERVICE_FORMAT = '{"Service":{{json .Spec.Name}},"Labels":{{json .Spec.Labels}}}';
+const REPLICAS_FORMAT = '{"ReplicasOf":{{json .Name}},"Replicas":{{json .Replicas}}}';
+
+/**
+ * Server::getContainers()'s Swarm branch: every service inspected (`docker service inspect $(docker service ls -q)`: its
+ * name and Spec.Labels), then `docker service ls` for the replicas; after the number of the server's services.
+ */
+export function swarmServicesScript(): string {
+  return [
+    `ids=$(docker service ls -q)`,
+    `echo "${SERVER_CONTAINERS}$(printf '%s\\n' "$ids" | grep -c .)"`,
+    `if [ -n "$ids" ]; then docker service inspect --format ${escapeshellarg(SERVICE_FORMAT)} $ids 2>/dev/null || true; fi`,
+    `docker service ls --format ${escapeshellarg(REPLICAS_FORMAT)} 2>/dev/null || true`,
+  ].join("\n");
+}
+
+/** A Swarm service as GetContainersStatus reads it: its name, its State from its replicas, its labels. */
+export interface SwarmService {
+  name: string;
+  state: Parameters<typeof containerStatus>[0];
+  labels: Labels;
+}
+
+/**
+ * swarmServicesScript()'s service and replicas lines, as Server::getContainers() maps them: every replica running is
+ * State running with Health healthy, else starting and unhealthy (`explode('/')` of "running/total"). Other lines are
+ * left to the caller.
+ */
+export function swarmServicesFrom(lines: readonly string[]): SwarmService[] {
+  const services: SwarmService[] = [];
+  const replicas: Array<{ name: string; replicas: string }> = [];
+  for (const line of lines) {
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(line.trim());
+    } catch {
+      continue;
+    }
+    if (parsed === null || typeof parsed !== "object") continue;
+    const p = parsed as { Service?: unknown; Labels?: Labels | null; ReplicasOf?: unknown; Replicas?: unknown };
+    if ("ReplicasOf" in p) replicas.push({ name: String(p.ReplicasOf ?? ""), replicas: String(p.Replicas ?? "") });
+    else if ("Service" in p) services.push({ name: String(p.Service ?? ""), state: {}, labels: p.Labels ?? {} });
+  }
+  for (const { name, replicas: text } of replicas) {
+    const [running, total] = text.split("/");
+    for (const s of services) if (s.name === name) s.state = running === total ? { Status: "running", Health: { Status: "healthy" } } : { Status: "starting", Health: { Status: "unhealthy" } };
+  }
+  return services;
+}
+
+/** GetContainersStatus's name of an application's container: its Compose service, or on Swarm its serviceName, name or stack. */
+export function applicationContainerName(labels: Labels, swarm: boolean): unknown {
+  const name = labels["com.docker.compose.service"];
+  if (filled(name) || !swarm) return name;
+  return [labels["coolify.serviceName"], labels["coolify.name"], labels["com.docker.stack.namespace"]].find((v) => v !== undefined && v !== null);
+}
+
+/** The output of applicationContainersScript(swarm) as the inspect lines the readers below take. */
+function swarmOutputAsContainers(output: string): string {
+  const lines = output.split("\n");
+  const count = lines.filter((line) => line.startsWith(SERVER_CONTAINERS));
+  const services = swarmServicesFrom(lines.filter((line) => !line.startsWith(SERVER_CONTAINERS)));
+  return [...count, ...services.map((s) => JSON.stringify({ Name: s.name, State: s.state, Labels: s.labels, Swarm: true }))].join("\n");
 }
 
 /** What GetContainersStatus reads of the application. */
@@ -192,10 +261,10 @@ function utcTime(value: string | Date): number {
  * request's containers (the last one's, as each updates the row); "exited" without one — unless the server answered no
  * container at all (null: nothing changes).
  */
-export function previewStatusFrom(output: string, applicationUuid: string, pullRequestId: number): string | null {
+export function previewStatusFrom(output: string, applicationUuid: string, pullRequestId: number, swarm = false): string | null {
   let serverContainers = 0;
   let status: string | null = null;
-  for (const line of output.split("\n")) {
+  for (const line of (swarm ? swarmOutputAsContainers(output) : output).split("\n")) {
     if (line.startsWith(SERVER_CONTAINERS)) {
       serverContainers = Number.parseInt(line.slice(SERVER_CONTAINERS.length).trim(), 10) || 0;
       continue;
@@ -225,11 +294,12 @@ export function previewStatusFrom(output: string, applicationUuid: string, pullR
  * failed: null, nothing changes) or a crash loop restarted it in the last 30 seconds. The restart counts are not
  * tracked yet (RestartCountTracker, DP6).
  */
-export function applicationStatusChanges(output: string, application: StatusApplication, now: Date = new Date()): ApplicationStatusChanges | null {
+export function applicationStatusChanges(output: string, application: StatusApplication, now: Date = new Date(), swarm = false): ApplicationStatusChanges | null {
   let serverContainers = 0;
   let found = false;
   const statuses = new Map<string, string>();
-  for (const line of output.split("\n")) {
+  // DP-183: a Swarm manager's services (applicationContainersScript(uuid, true)).
+  for (const line of (swarm ? swarmOutputAsContainers(output) : output).split("\n")) {
     if (line.startsWith(SERVER_CONTAINERS)) {
       serverContainers = Number.parseInt(line.slice(SERVER_CONTAINERS.length).trim(), 10) || 0;
       continue;
@@ -254,7 +324,7 @@ export function applicationStatusChanges(output: string, application: StatusAppl
     if (pullRequestId !== "" && pullRequestId !== "0") continue;
     if (!ownsContainer(application.uuid, labels)) continue;
     found = true;
-    const service = labels["com.docker.compose.service"];
+    const service = applicationContainerName(labels, swarm);
     if (filled(service)) statuses.set(String(service), containerStatus(container.State ?? {}));
   }
   if (found) return { container_present: true, status: aggregateForCompose(statuses, application.docker_compose_raw) };

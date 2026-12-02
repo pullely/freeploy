@@ -64,11 +64,14 @@ export interface MonitoredServerRow extends SqlRow {
   force_disabled: boolean;
   is_build_server: boolean;
   is_swarm_worker: boolean;
+  /** DP-183: a Swarm manager's containers are its services (Server::getContainers()). */
+  is_swarm_manager: boolean;
 }
 
 export async function findMonitoredServer(tx: SqlExecutor, serverId: Id): Promise<MonitoredServerRow | null> {
   const r = await tx.execute<MonitoredServerRow>(
-    `SELECT s.id::text AS id, s.uuid, s.name, s.ip, s.unreachable_count, st.is_reachable, st.is_usable, st.force_disabled, st.is_build_server, st.is_swarm_worker
+    `SELECT s.id::text AS id, s.uuid, s.name, s.ip, s.unreachable_count, st.is_reachable, st.is_usable, st.force_disabled, st.is_build_server, st.is_swarm_worker,
+            st.is_swarm_manager
        FROM deploy.servers s JOIN deploy.server_settings st ON st.server_id = s.id
       WHERE s.id = $1 AND s.deleted_at IS NULL`,
     [serverId],

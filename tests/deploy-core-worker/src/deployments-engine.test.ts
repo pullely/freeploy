@@ -8,7 +8,7 @@
 // deployed (WAITING.md W3) this replay and the PHP goldens are the only proof the engine has.
 import { goldenRun, runCases, type GoldenLog, type GoldenRun, type RunCase } from "./deployment-goldens";
 import { compactLogs, contextOf, depsOf, newWorld, replayExecutor, withoutFingerprint, type World } from "./deployment-fixtures";
-import { DEPLOYMENT_STEPS, initialState, runDeployment, runStep, thrownText, type DeploymentEffect, type EngineState } from "@deploy-core-worker/deployments/engine";
+import { DEPLOYMENT_STEPS, initialState, runDeployment, runStep, SWARM_BUILD_SERVER_UNAVAILABLE, thrownText, type DeploymentEffect, type EngineState } from "@deploy-core-worker/deployments/engine";
 import { buildSecretsHashKey, hmacSha256Hex } from "@deploy-core-worker/deployments/build";
 
 /**
@@ -209,8 +209,8 @@ describe("a build on a build server (DP-156)", () => {
 
 describe("a build, one step at a time", () => {
   // DP-72: the private repositories (ghapp, deploykey) too. DP-154: the file storages. DP-155: a non-root SSH user.
-  // DP-157: a pasted Dockerfile's previews. DP-156: a build server.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot", "preview-simple", "buildserver"].includes(packOf(run)));
+  // DP-157: a pasted Dockerfile's previews. DP-156: a build server. DP-182: a Docker Swarm server.
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot", "preview-simple", "buildserver", "swarm"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
@@ -429,6 +429,16 @@ describe("the engine, where no golden run reaches", () => {
     ],
     // DP-177: Railpack is deployed (the railpack.* golden runs); a build pack Coolify does not have is refused.
     ["another build pack", (run: RunCase): void => void (run.application.build_pack = "heroku"), "Deploying the heroku build pack is not available yet.", 1],
+    // DP-182: a Swarm server is deployed to (the swarm.* golden runs), but not from a build server.
+    [
+      "a build on a build server for a Docker Swarm server",
+      (run: RunCase): void => {
+        Object.assign(run.application, { build_pack: "dockerfile", docker_registry_image_name: "ghcr.io/acme/app" });
+        Object.assign(run.serverSettings, { is_swarm_manager: true, server_role: "deployment" });
+      },
+      SWARM_BUILD_SERVER_UNAVAILABLE,
+      1,
+    ],
   ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);

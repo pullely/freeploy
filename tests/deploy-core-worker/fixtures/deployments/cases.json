@@ -23967,6 +23967,834 @@
           "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
         }
       ]
+    },
+    {
+      "id": "swarm.dockerimage.first",
+      "about": "Docker Swarm: a Docker image deployed as a stack: one replica, the labels under deploy",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.rolling",
+      "about": "Docker Swarm: a stack updated over a running service: no container is stopped, no health check",
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.worker",
+      "about": "Docker Swarm: a Swarm worker deploys the stack as a manager does",
+      "serverSettings": {
+        "is_swarm_worker": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.replicas",
+      "about": "Docker Swarm: three replicas, custom placement constraints (YAML merged into deploy) and only worker nodes",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "application": {
+        "swarm_replicas": 3,
+        "swarm_placement_constraints": "cGxhY2VtZW50OgogIGNvbnN0cmFpbnRzOgogICAgLSAnbm9kZS5sYWJlbHMuem9uZSA9PSBldScKICBtYXhfcmVwbGljYXNfcGVyX25vZGU6IDEKZW5kcG9pbnRfbW9kZTogdmlwCg=="
+      },
+      "settings": {
+        "is_swarm_only_worker_nodes": true
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.worker-nodes",
+      "about": "Docker Swarm: only worker nodes, without custom constraints",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "settings": {
+        "is_swarm_only_worker_nodes": true
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.all-nodes",
+      "about": "Docker Swarm: any node, manager or worker: no placement block",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "settings": {
+        "is_swarm_only_worker_nodes": false
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.all-nodes.constraints",
+      "about": "Docker Swarm: any node, with custom placement constraints",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "application": {
+        "swarm_placement_constraints": "cGxhY2VtZW50OgogIGNvbnN0cmFpbnRzOgogICAgLSAnbm9kZS5sYWJlbHMuem9uZSA9PSBldScKICBtYXhfcmVwbGljYXNfcGVyX25vZGU6IDEKZW5kcG9pbnRfbW9kZTogdmlwCg=="
+      },
+      "settings": {
+        "is_swarm_only_worker_nodes": false
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.limits",
+      "about": "Docker Swarm: resource limits: the deploy block's limits and reservations, no mem_limit or cpus",
+      "application": {
+        "limits_memory": "512m",
+        "limits_memory_swap": "1g",
+        "limits_memory_swappiness": 10,
+        "limits_memory_reservation": "256m",
+        "limits_cpus": "1.5",
+        "limits_cpuset": "0,1",
+        "limits_cpu_shares": 512
+      },
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.healthcheck",
+      "about": "Docker Swarm: a healthcheck is written to the stack file, and the job does not wait for it",
+      "application": {
+        "health_check_enabled": true,
+        "health_check_start_period": 0
+      },
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.ports",
+      "about": "Docker Swarm: ports mapped to the host are kept, and the stack is updated in place",
+      "application": {
+        "ports_mappings": "8080:80,127.0.0.1:8443:443"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.gpu",
+      "about": "Docker Swarm: GPU devices added to the deploy block's reservations",
+      "settings": {
+        "is_gpu_enabled": true,
+        "gpu_driver": "nvidia",
+        "gpu_count": "2",
+        "gpu_options": "a=1\nb=two"
+      },
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.options",
+      "about": "Docker Swarm: custom Docker options merged into the service",
+      "application": {
+        "custom_docker_run_options": "--cap-add=NET_ADMIN --cap-add SYS_PTRACE --cap-drop ALL --device=/dev/fuse --sysctl net.ipv4.ip_forward=1 --security-opt apparmor=unconfined"
+      },
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.consistent-name",
+      "about": "Docker Swarm: a consistent container name: the service is named after the application",
+      "settings": {
+        "is_consistent_container_name_enabled": true
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"same\",\"Names\":\"app0000000000000000000001\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.log-drain",
+      "about": "Docker Swarm: a log drain: the logging block next to deploy",
+      "serverSettings": {
+        "is_logdrain_axiom_enabled": true,
+        "is_swarm_manager": true
+      },
+      "settings": {
+        "is_log_drain_enabled": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.volumes",
+      "about": "Docker Swarm: volumes and file storages",
+      "persistentStorages": [
+        {
+          "name": "app0000000000000000000001-data",
+          "mount_path": "/var/lib/data"
+        },
+        {
+          "name": "app0000000000000000000001-cfg",
+          "mount_path": "/etc/app",
+          "host_path": "/srv/app/cfg"
+        },
+        {
+          "name": "cache",
+          "mount_path": "/cache",
+          "host_path": ""
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": []
+    },
+    {
+      "id": "swarm.dockerimage.stop-grace",
+      "about": "Docker Swarm: a stop grace period",
+      "settings": {
+        "stop_grace_period": 45
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.post",
+      "about": "Docker Swarm: a post-deployment command: no container is found on a Swarm server",
+      "application": {
+        "post_deployment_command": "php artisan optimize"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"new1\",\"Names\":\"app0000000000000000000001-20261120T101112\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        },
+        {
+          "match": "php artisan optimize",
+          "output": "Caching done.\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.pre",
+      "about": "Docker Swarm: a pre-deployment command: no container is found on a Swarm server",
+      "application": {
+        "pre_deployment_command": "php artisan migrate --force\necho 'done'"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        },
+        {
+          "match": "php artisan migrate",
+          "output": "Nothing to migrate.\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerimage.stack-fails",
+      "about": "Docker Swarm: `docker stack deploy` fails: the rolling update fails",
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      },
+      "responses": [
+        {
+          "match": "docker stack deploy",
+          "errorOutput": "this node is not a swarm manager. Use \"docker swarm init\" or \"docker swarm join\" to connect this node to swarm and try again\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "swarm.dockerimage.restart",
+      "about": "Docker Swarm: a restart of a Docker image application",
+      "deployment": {
+        "restart_only": true
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerfile.registry",
+      "about": "Docker Swarm: a Dockerfile built, pushed to the registry and deployed as a stack",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerfile.no-registry",
+      "about": "Docker Swarm: a Dockerfile without an image name: nothing pushed, the stack names the local image",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerfile.build-fails",
+      "about": "Docker Swarm: a failing build: no stack deployed",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "output": "#5 [2/4] RUN npm ci\n",
+          "errorOutput": "ERROR: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockerfile.push-fails",
+      "about": "Docker Swarm: the registry refuses the push",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker push",
+          "errorOutput": "denied: requested access to the resource is denied\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.nixpacks.registry",
+      "about": "Docker Swarm: a Nixpacks build deployed as a stack",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY .nixpacks/nixpkgs-ffeebf0.nix .nixpacks/nixpkgs-ffeebf0.nix\nRUN nix-env -if .nixpacks/nixpkgs-ffeebf0.nix && nix-collect-garbage -d\n\nARG CI NIXPACKS_METADATA NODE_ENV NPM_CONFIG_PRODUCTION\nENV CI=$CI NIXPACKS_METADATA=$NIXPACKS_METADATA NODE_ENV=$NODE_ENV NPM_CONFIG_PRODUCTION=$NPM_CONFIG_PRODUCTION\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-/root/npm,target=/root/.npm npm ci\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-node_modules/cache,target=/app/node_modules/.cache npm run build\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.static.registry",
+      "about": "Docker Swarm: a static site deployed as a stack",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.simple.registry",
+      "about": "Docker Swarm: a pasted Dockerfile deployed as a stack",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.railpack.registry",
+      "about": "Docker Swarm: a Railpack build deployed as a stack",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "QUOTED",
+          "value": "it's literal",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": true,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "secret-at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.static.restart",
+      "about": "Docker Swarm: a restart whose image is on the server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:1f2e3d4c5b6a\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+          "configuration_snapshot": "current",
+          "commit_message": "feat: an earlier deployment"
+        }
+      ],
+      "deployment": {
+        "restart_only": true
+      },
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.preview.dockerfile",
+      "about": "Docker Swarm: a pull request's preview: one replica, whatever the application has",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": "stable",
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.preview.dockerfile.replicas",
+      "about": "Docker Swarm: a preview of an application with four replicas: one",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": "stable",
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "swarm_replicas": 4
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
+    },
+    {
+      "id": "swarm.dockercompose.images",
+      "about": "Docker Swarm: a Docker Compose application: no network step, then `docker compose up`",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "serverSettings": {
+        "is_swarm_manager": true
+      },
+      "destination": {
+        "name": "coolify-overlay",
+        "network": "coolify-overlay"
+      }
     }
   ],
   "functions": [

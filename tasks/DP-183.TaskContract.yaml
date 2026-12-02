@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-183
+  title: "Docker Swarm status checks, preview stacks and proxy networks"
+spec:
+  goal: >-
+    A Docker Swarm manager's applications and previews get their status from its services as Coolify 91b7e3e's
+    Server::getContainers() and GetContainersStatus read them (Spec.Labels, the replicas mapped to running:healthy or
+    starting:unhealthy, the Swarm name fallback), in the scheduled check, after a deployment and in the Heading's status
+    check; a closed pull request, a preview's deletion and a preview's Stop remove its stack as Coolify does; the proxy of a
+    Swarm server joins its SwarmDocker networks.
+  affects:
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/proxy-sql.ts
+    - apps/deploy-core-worker/src/deployments/containers-status.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/deployments/preview-jobs.ts
+    - packages/db/src/deploy/monitoring.ts
+    - tests/deploy-core-worker/src/swarm-status.test.ts
+    - tests/deploy-core-worker/fixtures/swarm/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/swarm-status.test.ts holds the scheduled check and the deployment's status read to nine GetContainersStatus runs of Coolify's PHP on a Swarm manager (fixtures/swarm/goldens.json)"
+    - "a closed pull request's cleanup and StopApplication run the `docker stack rm` commands Coolify's CleanupPreviewDeployment and StopApplication ran"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tests/db passes; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an application deployed to a two-node Swarm reads running:healthy once its replicas run, and starting when one is down"
+  gates: []

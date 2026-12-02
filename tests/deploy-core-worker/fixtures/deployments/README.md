@@ -233,6 +233,20 @@ page application, an unsupported web server image), buildx missing on the server
 and the build failing, a plan that is no JSON, a remote secret reference, a pull request, an image that exists, and a
 build (and a static site's) on a build server (DP-156: the `buildServers` of the build server runs).
 
+## Docker Swarm (DP-182)
+
+`swarm-cases.py` writes the `swarm.*` runs (`python3 swarm-cases.py cases.json`, a partial emit with the prefix `swarm.`,
+then `merge.php`): existing runs on a Swarm manager (or worker) whose destination is a SwarmDocker on `coolify-overlay`.
+`emit.php` makes that destination when the case's `serverSettings` say Swarm, and removes the StandaloneDocker the
+server's created hook made (the job looks its destination up by id among the standalone ones first). The runs:
+`generate_compose_file()`'s `deploy` block (replicas, start-first update and rollback, the labels, the CPU and memory
+limits and reservations, custom placement constraints merged with `array_merge()`, "only worker nodes" on and off, a
+preview's single replica, GPU devices, a log drain, custom Docker options, a consistent name, volumes),
+`rolling_update()`'s `docker stack deploy` (and its failure), no containers from `getCurrentApplicationContainerStatus()`
+(pre- and post-deployment commands skip), the builds of a Dockerfile, a pasted Dockerfile, Nixpacks, a static site and
+Railpack pushed to the registry, a restart, a preview, and a Docker Compose application started without the network step.
+`Str::random()` is counted for `swarm.dockercompose.*` as for `dockercompose.*`.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -256,9 +270,9 @@ Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `ni
 application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
-GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs. No
-golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets, additional servers, Docker Swarm,
+GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
+(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
+Compose, custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

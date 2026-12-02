@@ -234,13 +234,15 @@ export async function checkApplicationStatus(deps: Pick<DeploymentJobDeps, "db" 
   if (!application) return null;
   if (!serverIsFunctional(application)) return { error: SERVER_NOT_FUNCTIONAL };
   let output: string | null;
+  // DP-183: a Swarm server's services (Server::getContainers()'s Swarm branch).
+  const swarm = application.server_is_swarm_manager === true || application.server_is_swarm_worker === true;
   try {
     // DP-137: every container of the application, a Compose application's services aggregated as Coolify does.
-    output = await (await remoteOf(full, orgId, application))([applicationContainersScript(application.uuid)]);
+    output = await (await remoteOf(full, orgId, application))([applicationContainersScript(application.uuid, swarm)]);
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
-  const changes = applicationStatusChanges(output ?? "", application);
+  const changes = applicationStatusChanges(output ?? "", application, new Date(), swarm);
   if (changes) await inOrg(full, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, changes));
   return { status: changes?.status ?? application.status };
 }

@@ -53,8 +53,8 @@ export function sqlProxyStore(tx: SqlExecutor, serverId: string | number): Proxy
       const s = (k: string) => rowValue(settings, k);
       const swarm = s("is_swarm_manager") === true || s("is_swarm_worker") === true;
       const role = s("server_role");
-      // Freeploy makes no Swarm destination: a swarm's networks are the default one.
-      const destinations = swarm ? [] : await rows("standalone_dockers", "t.server_id = $1", [serverId]);
+      // collectDockerNetworksByServer(): a swarm's SwarmDocker networks (DP-183), else the standalone ones.
+      const destinations = await rows(swarm ? "swarm_dockers" : "standalone_dockers", "t.server_id = $1", [serverId]);
       return {
         id: rowValue(server, "id") as string | number,
         uuid: String(rowValue(server, "uuid")),
