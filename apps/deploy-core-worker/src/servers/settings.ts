@@ -4,11 +4,14 @@
 // waitBeforeDoingSshCheck, firstSentinelReportTimeoutSeconds, isLogDrainEnabled) (Apache-2.0), modified.
 //
 // The server settings pages that only read and write deploy.server_settings.
-// Saving works as in Coolify; what Coolify then does on the server (start or
-// stop the log drain, restart Sentinel, run a cleanup) needs the SSH executor:
-// the save is kept and the answer says that action is not available yet,
+// Saving works as in Coolify; what Coolify then does on the server: a cleanup
+// runs in the server's Workflow (DP-146), and stopping the log drain (also what
+// enabling the CloudWatch drain does) over the SSH executor (DP-151). Starting a
+// Fluent Bit drain and restarting Sentinel (Freeploy has no Sentinel push
+// endpoint yet) are not available: the save is kept and the answer says so,
 // except a log drain's enabled flags, which roll back as Coolify's do on failure.
 import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChanges } from "@saas/db/deploy";
+import type { ServerRemoteOf } from "./remote.js";
 import { isFunctional, isSentinelEnabled, ServerError, serverShow, type ServerShow } from "./service.js";
 import {
   SETTINGS_MESSAGES,
@@ -40,6 +43,8 @@ export interface ServerSettingsStore {
 export interface ServerSettingsContext {
   store: ServerSettingsStore;
   cipher: FieldCipher;
+  /** The servers' commands over the SSH executor (DP-151: stopping the log drain); absent or null without it. */
+  remote?: ServerRemoteOf | null;
 }
 
 /** The encrypted columns: Coolify's `encrypted` casts, and the log drain keys (Freeploy's). */
@@ -57,7 +62,12 @@ export const SETTINGS_SERVICE_MESSAGES = {
   cleanupUnavailable: "Running Docker cleanup needs the SSH executor, which is not available yet.",
   /** DockerCleanup::manualCleanup() */
   cleanupStarted: "Manual cleanup job started. Depending on the amount of data, this might take a while.",
+  /** LogDrains::instantSave() / toggleLogDrain() */
+  logDrainStarted: "Log drain service started.",
+  logDrainStopped: "Log drain service stopped.",
+  /** Freeploy's: without the SSH executor, and for a Fluent Bit drain (New Relic, Axiom, custom), which is not ported yet. */
   logDrainStartUnavailable: "Starting the log drain needs the SSH executor, which is not available yet.",
+  logDrainFluentBitUnavailable: "Starting a New Relic, Axiom or custom log drain (Fluent Bit) on the server is not available yet.",
   logDrainStopUnavailable: "Stopping the log drain needs the SSH executor, which is not available yet.",
   sentinelRestartUnavailable: "Restarting Sentinel needs the SSH executor, which is not available yet.",
 } as const;
@@ -325,8 +335,28 @@ export async function saveLogDrains(ctx: ServerSettingsContext, uuid: string, in
   const settings = await logDrains(ctx, after, true);
   if (!instant) return { settings, message: SETTINGS_SERVICE_MESSAGES.settingsSaved, unavailable: null };
   const enabling = input.isLogDrainNewRelicEnabled || input.isLogDrainAxiomEnabled || input.isLogDrainCustomEnabled || input.isLogDrainCloudwatchEnabled;
-  return { settings, message: null, unavailable: enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable, failed: true };
+  // DP-151: StartLogDrain's type is the first enabled of New Relic, Axiom, custom, CloudWatch. With none, StopLogDrain;
+  // with CloudWatch, StartLogDrain only stops the Fluent Bit container (Docker's awslogs driver ships the logs). Both are
+  // `docker rm -f coolify-log-drain` (throwError false) over the SSH executor; the flags are saved first, as syncData(true).
+  const fluentBit = input.isLogDrainNewRelicEnabled || input.isLogDrainAxiomEnabled || input.isLogDrainCustomEnabled;
+  const remote = !fluentBit && ctx.remote ? await ctx.remote(l.server.id) : null;
+  if (remote) {
+    await ctx.store.update(l.server.id, {
+      is_logdrain_newrelic_enabled: false,
+      is_logdrain_axiom_enabled: false,
+      is_logdrain_custom_enabled: false,
+      is_logdrain_cloudwatch_enabled: input.isLogDrainCloudwatchEnabled,
+    });
+    await remote.run([STOP_LOG_DRAIN_COMMAND], false);
+    const saved = await logDrains(ctx, (await ctx.store.settings(l.server.id))!, true);
+    return { settings: saved, message: enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStarted : SETTINGS_SERVICE_MESSAGES.logDrainStopped, unavailable: null };
+  }
+  const why = fluentBit && ctx.remote ? SETTINGS_SERVICE_MESSAGES.logDrainFluentBitUnavailable : enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable;
+  return { settings, message: null, unavailable: why, failed: true };
 }
+
+/** StopLogDrain's command. */
+export const STOP_LOG_DRAIN_COMMAND = "docker rm -f coolify-log-drain";
 
 // ---------------------------------------------------------------- Swarm
 

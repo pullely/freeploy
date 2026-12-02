@@ -8,7 +8,8 @@ import { route } from "@deploy-core-worker/router";
 import type { Env } from "@deploy-core-worker/env";
 import { handleApplications } from "@deploy-core-worker/handlers/applications";
 import { handleApplicationSettings, type ApplicationSettingsRunner, type ApplicationSettingsSection } from "@deploy-core-worker/handlers/application-settings";
-import type { ApplicationSettingsStore } from "@deploy-core-worker/applications/settings";
+import type { ApplicationSettingsContext, ApplicationSettingsStore } from "@deploy-core-worker/applications/settings";
+import type { ServerSsh } from "@deploy-core-worker/servers/connection";
 import {
   isValidHealthCheckHost,
   parseGpuOptions,
@@ -185,7 +186,7 @@ interface Answer {
   error: { code: string; message: string; details: { fields?: Record<string, string[]>; conflicts?: Array<Record<string, unknown>>; unrecognizedPort?: number } };
 }
 
-function setup(opts: { write?: boolean; read?: boolean } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; ctx?: Partial<ApplicationSettingsContext> } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -202,7 +203,7 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
   const orgs: string[] = [];
   const runner: ApplicationSettingsRunner = async (_env, orgId, fn) => {
     orgs.push(orgId);
-    return fn({ store, now: () => new Date("2026-11-24T10:00:00.123Z") });
+    return fn({ store, now: () => new Date("2026-11-24T10:00:00.123Z"), ...opts.ctx });
   };
   const call = async (method: string, section: ApplicationSettingsSection, body?: unknown, uuid = "app1"): Promise<Answer> => {
     const init: RequestInit = { method };
@@ -641,6 +642,54 @@ describe("the Advanced page (Advanced)", () => {
     expect([r.status, r.error.code, r.error.message]).toEqual([501, "unsupported", "Refreshing GPUs needs the SSH executor, which is not available yet."]);
     expect(t.store.settingsWrites).toEqual([]);
     expect((await t.patch("advanced", { save: "refreshGpus" }, "nope")).status).toBe(404);
+  });
+
+  it("refreshing the GPUs over SSH (DP-151): gatherServerMetadata on each functional server, once each", async () => {
+    const merged: Array<[string, unknown]> = [];
+    const batches: string[][] = [];
+    const nvidia = "0, GPU-1111, 24576, NVIDIA L4";
+    const sshOf = (id: string | number, out: string | null): ServerSsh => ({
+      fetcher: async (_path, init) => {
+        batches.push((JSON.parse(init.body) as { commands: string[] }).commands);
+        const lines = out === null ? [] : `---PRETTY_NAME---\nUbuntu 24.04 LTS\n---ARCH---\nx86_64\n---GPUS---\n${out}`.split("\n").map((line) => ({ t: "out", line }));
+        return new Response([...lines, { t: "exit", code: out === null ? 1 : 0 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+      },
+      store: {
+        load: async () => ({
+          row: { id, uuid: `srv${id}`, ip: "203.0.113.10", is_reachable: true, is_usable: true, force_disabled: false, server_metadata: null } as never,
+          conn: { host: "203.0.113.10", port: 22, user: "root", privateKey: "KEY", hostKey: "ssh-ed25519 AAAA" },
+        }),
+        saveSettings: async () => true,
+        pinHostKey: async () => undefined,
+        setPendingHostKey: async () => undefined,
+        saveServer: async () => undefined,
+        mergeMetadata: async (m: Record<string, unknown>) => void merged.push([String(id), m.gpus]),
+        setPrivateKey: async () => undefined,
+      } as unknown as ServerSsh["store"],
+    });
+    const t = setup({
+      ctx: {
+        serverSsh: async (id) => sshOf(id, String(id) === "9" ? null : nvidia),
+        // The destination's server again (once only), a functional additional one, one that is not functional.
+        additionalServers: async () => [{ id: 7, name: "prod-1", functional: true }, { id: 8, name: "gpu-2", functional: true }, { id: 9, name: "down", functional: false }],
+      },
+    });
+    Object.assign(t.store.app, { server_is_reachable: true, server_is_usable: true });
+    const r = await t.patch("advanced", { save: "refreshGpus" });
+    expect([r.status, r.data.message]).toEqual([200, "GPUs refreshed."]);
+    expect(merged).toEqual([
+      [String(t.store.app.server_id), [{ index: "0", uuid: "GPU-1111", memory_mb: 24576, name: "NVIDIA L4" }]],
+      ["8", [{ index: "0", uuid: "GPU-1111", memory_mb: 24576, name: "NVIDIA L4" }]],
+    ]);
+    expect(batches).toHaveLength(2);
+    // A server whose details cannot be read is named.
+    const failing = setup({ ctx: { serverSsh: async (id) => sshOf(id, null), additionalServers: async () => [] } });
+    Object.assign(failing.store.app, { server_is_reachable: true, server_is_usable: true, server_name: "prod-1" });
+    const f = await failing.patch("advanced", { save: "refreshGpus" });
+    expect([f.status, f.error.message]).toEqual([422, "Could not collect GPUs from prod-1. Check the application logs for the remote command output."]);
+    // Only an additional server is functional: that one is enough.
+    const additional = setup({ ctx: { serverSsh: async (id) => sshOf(id, nvidia), additionalServers: async () => [{ id: 8, name: "gpu-2", functional: true }] } });
+    expect((await additional.patch("advanced", { save: "refreshGpus" })).data.message).toBe("GPUs refreshed.");
   });
 });
 

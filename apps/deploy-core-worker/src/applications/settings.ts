@@ -8,7 +8,9 @@
 // do, as plain operations on one org's application. They only read and write
 // deploy.applications and deploy.application_settings: every setting here
 // takes effect at the next deployment, so it is simply stored. Refreshing the
-// detected GPUs runs on the server and needs the SSH executor.
+// detected GPUs runs on the servers over the SSH executor (DP-151).
+import { gatherServerMetadata } from "../servers/connection.js";
+import type { ServerSshAccess } from "../servers/connection-sql.js";
 import type {
   ApplicationConfigurationChanges,
   ApplicationSettingsChanges,
@@ -59,8 +61,19 @@ export interface ApplicationSettingsStore {
   domains(): Promise<DeployApplicationDomainsRow[]>;
 }
 
+/** A server an application runs on besides its destination's (additional_destinations), as refreshGpus() reads it. */
+export interface MaintenanceServer {
+  id: string | number;
+  name: string;
+  functional: boolean;
+}
+
 export interface ApplicationSettingsContext {
   store: ApplicationSettingsStore;
+  /** DP-151: the servers' SSH (gatherServerMetadata) with the SSH executor; absent or null without it. */
+  serverSsh?: ServerSshAccess | null;
+  /** DP-151: $application->additional_servers, for maintenanceServers(). */
+  additionalServers?: (applicationId: string | number) => Promise<MaintenanceServer[]>;
   /** The clock, for the DNS statuses' checked_at. */
   now?: () => Date;
 }
@@ -83,6 +96,8 @@ export const APPLICATION_SETTINGS_MESSAGES = {
   drainUpdated: "Rolling update drain time updated.",
   maxRestartCountSaved: "Max restart count saved.",
   validateServerFirst: "Validate the server connection before you refresh GPUs.",
+  gpusFailed: (names: string[]) => `Could not collect GPUs from ${names.join(", ")}. Check the application logs for the remote command output.`,
+  gpusRefreshed: "GPUs refreshed.",
   /** Freeploy's: the SSH executor is not deployed yet. */
   refreshGpusUnavailable: "Refreshing GPUs needs the SSH executor, which is not available yet.",
 } as const;
@@ -576,13 +591,23 @@ export async function saveMaxRestartCount(ctx: ApplicationSettingsContext, uuid:
 }
 
 /**
- * Advanced::refreshGpus(): needs a functional server, then collects the
- * server's metadata over SSH — not available yet (501). Null when the
- * application is not the org's.
+ * Advanced::refreshGpus(): maintenanceServers() (the destination's server, then the additional ones, once each),
+ * of which at least one functional; then Server::gatherServerMetadata() over SSH on each functional one (DP-151),
+ * which stores the GPUs nvidia-smi lists. Without the SSH executor 501. Null when the application is not the org's.
  */
-export async function refreshGpus(ctx: ApplicationSettingsContext, uuid: string): Promise<null> {
+export async function refreshGpus(ctx: ApplicationSettingsContext, uuid: string): Promise<{ message: string } | null> {
   const row = await ctx.store.configuration(uuid);
   if (!row) return null;
-  if (!serverIsFunctional(row)) throw new SettingsError(APPLICATION_SETTINGS_MESSAGES.validateServerFirst, 422);
-  throw new SettingsError(APPLICATION_SETTINGS_MESSAGES.refreshGpusUnavailable, 501);
+  const servers: MaintenanceServer[] = row.server_id === null ? [] : [{ id: row.server_id, name: row.server_name ?? "", functional: serverIsFunctional(row) }];
+  for (const s of (await ctx.additionalServers?.(row.id)) ?? []) if (!servers.some((x) => String(x.id) === String(s.id))) servers.push(s);
+  const functional = servers.filter((s) => s.functional);
+  if (functional.length === 0) throw new SettingsError(APPLICATION_SETTINGS_MESSAGES.validateServerFirst, 422);
+  if (!ctx.serverSsh) throw new SettingsError(APPLICATION_SETTINGS_MESSAGES.refreshGpusUnavailable, 501);
+  const failed: string[] = [];
+  for (const server of functional) {
+    const ssh = await ctx.serverSsh(server.id);
+    if (!ssh || !(await gatherServerMetadata(ssh))) failed.push(server.name);
+  }
+  if (failed.length) throw new SettingsError(APPLICATION_SETTINGS_MESSAGES.gpusFailed(failed), 422);
+  return { message: APPLICATION_SETTINGS_MESSAGES.gpusRefreshed };
 }

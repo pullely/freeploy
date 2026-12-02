@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-151
+  title: "GPUs refreshed and the log drain stopped over SSH"
+spec:
+  goal: >-
+    Where SSH_SESSION is bound: an application's Refresh GPUs runs Server::gatherServerMetadata() on each functional
+    server of maintenanceServers() (Advanced::refreshGpus, Coolify's toasts); a server's log drain switched off, or
+    switched to Amazon CloudWatch, saves the flags and runs StopLogDrain's `docker rm -f coolify-log-drain`
+    (LogDrains::instantSave). Starting a Fluent Bit drain (New Relic, Axiom, custom), Sentinel (no push endpoint) and
+    image scans stay 501, each saying why.
+  affects:
+    - apps/deploy-core-worker/src/applications/settings.ts
+    - apps/deploy-core-worker/src/handlers/application-settings.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - tests/deploy-core-worker/src/application-settings.test.ts
+    - tests/deploy-core-worker/src/server-settings.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/application-settings.test.ts passes: GPUs gathered once per functional server (the destination's and the additional ones), the GPUs nvidia-smi lists merged into server_metadata, a server that cannot be read named in Coolify's error"
+    - "tests/deploy-core-worker/src/server-settings.test.ts passes: switching the drain off or to CloudWatch saves the flags and runs `docker rm -f coolify-log-drain`; an Axiom drain stays off with a 501 that says Fluent Bit is not available yet"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; the additional servers query runs against a real Postgres; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Refresh GPUs on an application of a validated Hetzner server answers GPUs refreshed and the server's metadata has collected_at of now"
+  gates: []

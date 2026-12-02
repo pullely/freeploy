@@ -10,7 +10,8 @@ import type { Env } from "@deploy-core-worker/env";
 import { handleServers, type ServerRunner } from "@deploy-core-worker/handlers/servers";
 import type { ServerSettingsRunner } from "@deploy-core-worker/handlers/server-settings";
 import type { FieldCipher, ServerSettingsStore } from "@deploy-core-worker/servers/settings";
-import { sentinelStatus } from "@deploy-core-worker/servers/settings";
+import { sentinelStatus, STOP_LOG_DRAIN_COMMAND } from "@deploy-core-worker/servers/settings";
+import { serverRemote, type ServerRemoteOf } from "@deploy-core-worker/servers/remote";
 import {
   attribute,
   fluentBitConfigError,
@@ -91,7 +92,7 @@ const cipher: FieldCipher = {
 
 type Body = { data?: Record<string, unknown> & { settings?: Record<string, unknown> }; error?: { code: string; message: string; details: { fields?: Record<string, string[]> } } };
 
-function setup(opts: { write?: boolean; read?: boolean } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf | null } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -111,7 +112,7 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
   };
   const settingsRunner: ServerSettingsRunner = async (_env, orgId, fn) => {
     orgs.push(orgId);
-    return fn({ store, cipher });
+    return fn({ store, cipher, remote: opts.remote ?? null });
   };
   const call = async (method: string, path: string, body?: unknown) => {
     const init: RequestInit = { method };
@@ -328,6 +329,29 @@ describe("Log Drains", () => {
     expect(off.status).toBe(501);
     expect(off.body.error?.message).toBe("Stopping the log drain needs the SSH executor, which is not available yet.");
     expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(true);
+  });
+
+  it("instantSave over SSH (DP-151): stopping the drain and enabling CloudWatch run `docker rm -f coolify-log-drain`; a Fluent Bit drain stays 501", async () => {
+    const batches: string[][] = [];
+    const remote: ServerRemoteOf = async () =>
+      serverRemote(async (_path, init) => {
+        batches.push((JSON.parse(init.body) as { commands: string[] }).commands);
+        // StopLogDrain runs with throwError false: a failure changes nothing.
+        return new Response([{ t: "err", line: "Error: No such container: coolify-log-drain" }, { t: "exit", code: 1 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+      }, async () => ({ host: "203.0.113.10", port: 22, user: "root", privateKey: "KEY", hostKey: "" }));
+    const t = setup({ remote });
+    const cloudwatch = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainCloudwatchEnabled: true, logDrainCloudwatchRegion: "eu-central-1", logDrainCloudwatchGroup: "coolify" }));
+    expect(cloudwatch.status).toBe(200);
+    expect(cloudwatch.body.data).toMatchObject({ message: "Log drain service started.", unavailable: null, settings: { isLogDrainCloudwatchEnabled: true, isLogDrainEnabled: true } });
+    expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(true);
+    const off = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true }));
+    expect(off.body.data).toMatchObject({ message: "Log drain service stopped.", settings: { isLogDrainEnabled: false } });
+    expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(false);
+    expect(batches).toEqual([[STOP_LOG_DRAIN_COMMAND], [STOP_LOG_DRAIN_COMMAND]]);
+    const axiom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainAxiomEnabled: true, logDrainAxiomApiKey: "xaat-fake-0001", logDrainAxiomDatasetName: "logs" }));
+    expect([axiom.status, axiom.body.error?.message]).toEqual([501, "Starting a New Relic, Axiom or custom log drain (Fluent Bit) on the server is not available yet."]);
+    expect(t.store.row.is_logdrain_axiom_enabled).toBe(false);
+    expect(batches).toHaveLength(2);
   });
 
   it("an empty Axiom domain reads as the US default", async () => {
