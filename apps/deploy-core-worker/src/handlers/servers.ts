@@ -73,6 +73,7 @@ import { columnCipher, handleServerCloudToken } from "./cloud-tokens.js";
 import { handleServerRegistries } from "./registries.js";
 import { handleServerCaCertificate } from "./ca-certificate.js";
 import { handleServerPages, isServerPageRoute } from "./server-pages.js";
+import { handleServerGithubRunners } from "./github-runners.js";
 import { handleServerTerminal } from "./terminal.js";
 import { handleServerImageScanning, isServerImageScanRoute } from "./image-scan-settings.js";
 import { SERVER_MESSAGES, SERVER_ROLES, validateCreateServer, validateUpdateServer, type ServerRole } from "../servers/validation.js";
@@ -205,6 +206,10 @@ export async function handleServers(
   // DP-116: the server's Vulnerabilities page (ServerImageScanning with HostVulnerabilities).
   if (segments.length >= 3 && UUID_RE.test(segments[0]!) && isServerImageScanRoute(segments.slice(1))) {
     return handleServerImageScanning(env, requestId, actor, orgId, segments[0]!, segments.slice(1), request);
+  }
+  // DP-222: the server's GitHub runners page (github-runners.ts).
+  if (segments.length >= 2 && segments[1] === "github-runners" && UUID_RE.test(segments[0]!)) {
+    return handleServerGithubRunners(env, requestId, actor, orgId, segments[0]!, segments.slice(2), request);
   }
   // The server's Terminal page (DP-192: terminal.ts).
   if (segments.length === 2 && segments[1] === "terminal" && UUID_RE.test(segments[0]!)) {

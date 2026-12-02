@@ -148,7 +148,7 @@ export type PlatformPageKey = "settings.index" | "settings.advanced" | "admin.in
  * A server's proxy, security, Cloudflare Tunnel, Sentinel logs, transfer, resources and images pages (DP-96).
  * server.security.vulnerabilities and server.security.image-scanning are DP-116's (ImageScanSettingsPageKey);
  * server.security.terminal-access and server.security.host-key are DP-118's (CloudServerPageKey); server.github-runners is
- * not ported (IMPLEMENTATION-STATUS.md, Notes on DP4).
+ * DP-222's.
  */
 export type ServerMorePageKey =
   | "server.proxy"
@@ -161,7 +161,8 @@ export type ServerMorePageKey =
   | "server.sentinel.logs"
   | "server.transfer"
   | "server.resources"
-  | "server.docker-images";
+  | "server.docker-images"
+  | "server.github-runners";
 
 /** Boarding (DP-75): routes/web.php's onboarding. */
 export type BoardingPageKey = "onboarding";
@@ -392,6 +393,8 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/server\/[^/]+\/transfer\/?$/, "server.transfer"],
   [/^\/server\/[^/]+\/resources\/?$/, "server.resources"],
   [/^\/server\/[^/]+\/images\/?$/, "server.docker-images"],
+  // DP-222: the server's GitHub runners page.
+  [/^\/server\/[^/]+\/github-runners\/?$/, "server.github-runners"],
   // DP-193: the server's Terminal page.
   [/^\/server\/[^/]+\/terminal\/?$/, "server.command"],
   // DP-212: the server's Metrics page.

@@ -21,7 +21,8 @@
 // StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts); DP-179: a "log-drain" instance is
 // StartLogDrain or StopLogDrain (servers/log-drain-job.ts). DP-209: a proxy that runs gets ProxyStatusChanged's files and
 // CheckTraefikVersionForServerJob in its proxy steps, and a "traefik-check" instance is CheckTraefikVersionJob
-// (servers/traefik-check-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
+// (servers/traefik-check-job.ts). DP-222: a "sysbox-install" instance is InstallSysbox's remote_process()
+// (servers/sysbox-install-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
 // SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -49,6 +50,7 @@ import { runImageScanDigestJob } from "../image-scan/digest-job.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import { runTraefikCheckJob, traefikCheckDeps } from "./traefik-check-job.js";
 import type { TraefikNotifier } from "./install-sql.js";
+import { runSysboxInstallJob } from "./sysbox-install-job.js";
 
 /** DP-209: TraefikVersionOutdated to the org's channels (`traefik_outdated`). */
 export function traefikNotifier(env: Env): TraefikNotifier {
@@ -138,6 +140,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "image-scan-digest") await runImageScanDigestJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
+      else if (params.kind === "sysbox-install") await runSysboxInstallJob(this.scanSteps(step, 65), sentinelDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);
     } finally {
       await db.dispose();
