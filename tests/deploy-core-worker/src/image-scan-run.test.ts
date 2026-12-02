@@ -15,6 +15,7 @@ import { buildsImage, scanImageName } from "@deploy-core-worker/image-scan/scan-
 import { lockRetryDelay, prepareStateKey, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflowParams } from "@deploy-core-worker/image-scan/scan-jobs";
 import { afterScan, candidateCheckOnce, queueCandidateCheck } from "@deploy-core-worker/image-scan/candidate-jobs";
 import { runImageRescanJob } from "@deploy-core-worker/image-scan/rescan-job";
+import { hostScanRunningKey, runHostScanJob } from "@deploy-core-worker/image-scan/host-scan";
 import type { NotificationInput } from "@deploy-core-worker/notifications/payloads";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
@@ -82,6 +83,10 @@ function fakeServer(answers: Answers = {}) {
       kind = "db-status";
       out = answers.dbStatus ?? `${M} db-status 0 60\ncoolify-scan-payload\n{"valid":true,"built":"${builtAt}","schemaVersion":"v6"}`;
     } else if (script.includes(`${M} db-update`)) [kind, out] = ["db-update", `${M} db-update 0`];
+    // DP-217: the host package scan's batches.
+    else if (script.includes("packages-size")) [kind, out] = ["packages-size", `${M} packages-size 0 2048`];
+    else if (script.includes("dir:/in/host")) [kind, out] = ["host-sbom", `${M} copy 0\n${M} sbom 0`];
+    else if (script.trim() === "uname -r") [kind, out] = ["uname", "6.1.0-13-amd64"];
     else if (script.includes("pull-syft")) [kind, out] = ["prepare", answers.prepare ?? `${M} pull-syft 0\n${M} pull-grype 0\n${M} pull-regctl 0\n${M} pull-init 0\n${M} db-volume 0`];
     else if (script.includes("scanner-images")) [kind, out] = ["scanner-images", `${M} scanner-images 0`];
     else if (script.includes("disk-db")) [kind, out] = ["disk-usage", `${M} disk-db 0 1000\n${M} disk-sboms 0 24`];
@@ -433,6 +438,43 @@ describe("ImageRescanJob (DP-216)", () => {
       expect((await runImageRescanJob(j.stepsApi, j.deps, rescan(server.id))).completed).toBe(1);
       expect(j.sleeps).toEqual([60]);
       expect(j.steps.slice(0, 4)).toEqual(["can run", "database attempt 1", "database attempt 2", "containers attempt 2"]);
+    });
+  });
+});
+
+describe("ScanHostPackagesJob (DP-217)", () => {
+  const hostScan = (serverId: string) => ({ kind: "host-scan" as const, orgId: ORG, serverId });
+
+  it("scans the host's packages under the lease, stores the relevant findings and forgets the running mark", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [server.id]);
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '\"token\"', now() + interval '1 hour')", [ORG, hostScanRunningKey(server.id)]);
+      const fake = fakeServer();
+      const j = job(db, fake.fetch);
+      await runHostScanJob(j.stepsApi, j.deps, hostScan(server.id));
+      expect(j.steps).toEqual(["request", "scan attempt 1", "running mark"]);
+      expect(fake.batches).toEqual(["db-status", "packages-size", "disk-free", "host-sbom", "grype", "uname", "cleanup"]);
+      const row = (await q(db, "SELECT error_code, summary, findings, findings_truncated, scanned_at IS NOT NULL AS scanned FROM deploy.server_host_scans WHERE server_id = $1", [server.id]))[0]!;
+      expect([row.error_code, row.findings_truncated, row.scanned]).toEqual([null, false, true]);
+      expect((row.findings as Array<{ id: string }>).map((f) => f.id)).toEqual(["CVE-2026-0001"]);
+      expect(row.summary).toMatchObject({ critical: 1, fixable: 1, exploited: 1, total: 2, running_kernel: "6.1.0-13-amd64" });
+      expect((await cache(db))[hostScanRunningKey(server.id)]).toBeUndefined();
+    });
+  });
+
+  it("waits five times for a busy lease, then records lock_busy and keeps the last result", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      await q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [server.id]);
+      await q(db, "INSERT INTO deploy.server_host_scans (server_id, summary, findings, org_id) VALUES ($1, '{\"critical\":1}', '[]', $2)", [server.id, ORG]);
+      await q(db, "INSERT INTO deploy.image_scan_cache (org_id, key, value, expires_at) VALUES ($1, $2, '{\"owner\":\"other\"}', now() + interval '1 hour')", [ORG, `image-scan:${server.id}`]);
+      const j = job(db, fakeServer().fetch);
+      await runHostScanJob(j.stepsApi, j.deps, hostScan(server.id));
+      expect(j.sleeps).toEqual([300, 300, 300, 300, 300]);
+      expect((await q(db, "SELECT error_code, summary FROM deploy.server_host_scans WHERE server_id = $1", [server.id]))[0]).toEqual({ error_code: "lock_busy", summary: { critical: 1 } });
     });
   });
 });

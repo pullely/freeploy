@@ -22,6 +22,10 @@ import {
   deleteUnusedSboms,
   serverImageRetentionDisabled,
   listEndedImageScanIgnores,
+  saveServerHostScan,
+  recordServerHostScanFailure,
+  findRunningDeployment,
+  findServerHostScan,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
   type NewDockerImageApplication,
 } from "@saas/db/deploy";
@@ -133,5 +137,24 @@ describe("ImageRescanJob's SQL (DP-216)", () => {
     const ended = await withOrg(ex, A, (tx) => listEndedImageScanIgnores(tx, NOW, 90));
     expect(ended.map((i) => [i.resource_type, i.resource_id])).toEqual([[APP_MORPH, ids.app], [null, null]]);
     expect(await withOrg(ex, B, (tx) => listEndedImageScanIgnores(tx, NOW, 90))).toEqual([]);
+  });
+});
+
+describe("the host scan and the rebuild's SQL (DP-217)", () => {
+  it("records a failure, saves a result over it and keeps it on the next failure, in the org only", async () => {
+    await withOrg(ex, A, (tx) => recordServerHostScanFailure(tx, A, ids.server!, "lock_busy", null));
+    expect(await withOrg(ex, A, (tx) => findServerHostScan(tx, ids.server!))).toMatchObject({ error_code: "lock_busy", findings: null });
+    await withOrg(ex, A, (tx) => saveServerHostScan(tx, A, ids.server!, { eolJson: null, summaryJson: '{"critical":1}', findingsJson: '[{"id":"CVE-1"}]', findingsTruncated: false, grypeDbBuiltAt: NOW }));
+    await withOrg(ex, A, (tx) => recordServerHostScanFailure(tx, A, ids.server!, "unknown", '{"detail":"x"}'));
+    const row = await withOrg(ex, A, (tx) => findServerHostScan(tx, ids.server!));
+    expect(row).toMatchObject({ error_code: "unknown" });
+    expect(JSON.stringify(row)).toContain("CVE-1");
+    expect(await withOrg(ex, B, (tx) => findServerHostScan(tx, ids.server!))).toBeNull();
+    expect((await admin<{ n: number }>("SELECT count(*)::int AS n FROM deploy.server_host_scans WHERE server_id = $1", [ids.server]))[0]!.n).toBe(1);
+  });
+
+  it("reads the running deployment: the latest finished one that is not a preview, by id", async () => {
+    expect(await withOrg(ex, A, (tx) => findRunningDeployment(tx, ids.app!))).toMatchObject({ id: Math.max(ids.d1!, ids.d1! + 1), commit: "c2", only_this_server: false });
+    expect(await withOrg(ex, B, (tx) => findRunningDeployment(tx, ids.app!))).toBeNull();
   });
 });

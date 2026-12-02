@@ -807,3 +807,5 @@ export * from "./resource-stop-expectations.js";
 export * from "./multi-server-deployments.js";
 // DP-216: ImageRescanJob — the servers the cron rescans, the owners' previews, retention, unused SBOMs, ended ignores.
 export * from "./image-rescan.js";
+// DP-217: ScanHostPackages — a server's host package scan written.
+export * from "./server-host-scans.js";

@@ -374,33 +374,8 @@ class ScanRun {
     return this.failBeforeRow(code, detail === null ? this.context : new ScanFailed(code, {}, detail).errorContext(this.context));
   }
 
-  /** Updates a missing database once; Grype refuses a database older than 5 days. */
   private async databaseBuiltAt(commands: ScannerCommands): Promise<Date> {
-    let builtAt = await this.databaseStatus(commands);
-    if (builtAt === null) {
-      await this.env.remote(commands.dbUpdate(), SCAN_TIMEOUTS.dbUpdate);
-      builtAt = await this.databaseStatus(commands);
-      if (builtAt === null) throw new ScanFailed("db_missing", {}, "no valid vulnerability database after the update");
-    }
-    const now = this.env.now();
-    if (builtAt.getTime() < now.getTime() - DB_MAX_AGE_DAYS * 86_400_000) throw new ScanFailed("db_too_old", { n: Math.floor((now.getTime() - builtAt.getTime()) / 86_400_000) });
-    return builtAt;
-  }
-
-  private async databaseStatus(commands: ScannerCommands): Promise<Date | null> {
-    const result = await this.runStep(commands.dbStatus(), "db-status", grypeStepTimeout(this.env.server));
-    if (EXIT_TIMEOUT.includes(result.code)) throw new ScanFailed("timeout", { step: "db-status" }, `step db-status exited with code ${result.code} (timeout)`);
-    let status: unknown = null;
-    if (result.code === 0) {
-      try {
-        status = JSON.parse(result.payload);
-      } catch {
-        status = null;
-      }
-    }
-    const built = typeof status === "object" && status !== null && !Array.isArray(status) && (status as Record<string, unknown>).valid === true ? (status as Record<string, unknown>).built : null;
-    if (typeof built !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(built)) return null;
-    return new Date(built);
+    return databaseBuiltAt(this.env, commands);
   }
 
   private async inspectOrPull(commands: ScannerCommands): Promise<InspectedImage> {
@@ -555,18 +530,51 @@ class ScanRun {
     await this.env.store.cachePut(lastErrorKey(this.owner), { code, context, at: iso8601(this.env.now()) }, LAST_ERROR_TTL_DAYS * 86_400);
   }
 
-  /** ScanImage::runStep(): one batch and the exit code of $step; no output or no marker means it did not run. */
   private async runStep(commands: string[], step: string, timeout: number): Promise<StepResult> {
-    const output = await this.env.remote(commands, timeout);
-    const parsed = parseOutput(output);
-    if (output === null || phpTrim(output) === "" || !(step in parsed.exit_codes)) {
-      throw new ScanFailed("unknown", {}, `step ${step} did not report an exit code (the command did not run or the SSH connection failed), output: ${outputTail(output)}`);
-    }
-    return { code: parsed.exit_codes[step]!, size: parsed.sizes[step] ?? null, payload: parsed.payload, exit_codes: parsed.exit_codes, oom: parsed.oom };
+    return runStep(this.env.remote, commands, step, timeout);
   }
 }
 
 const unsaved = (code: ImageScanErrorCode): ScanOutcome => ({ status: "failed", errorCode: code, saved: false, scanId: null, scanUuid: null });
+
+/** ScanImage::runStep(): one batch and the exit code of $step; no output or no marker means it did not run. */
+export async function runStep(remote: ScanEnv["remote"], commands: string[], step: string, timeout: number): Promise<StepResult> {
+  const output = await remote(commands, timeout);
+  const parsed = parseOutput(output);
+  if (output === null || phpTrim(output) === "" || !(step in parsed.exit_codes)) {
+    throw new ScanFailed("unknown", {}, `step ${step} did not report an exit code (the command did not run or the SSH connection failed), output: ${outputTail(output)}`);
+  }
+  return { code: parsed.exit_codes[step]!, size: parsed.sizes[step] ?? null, payload: parsed.payload, exit_codes: parsed.exit_codes, oom: parsed.oom };
+}
+
+async function databaseStatus(env: Pick<ScanEnv, "remote" | "server">, commands: ScannerCommands): Promise<Date | null> {
+  const result = await runStep(env.remote, commands.dbStatus(), "db-status", grypeStepTimeout(env.server));
+  if (EXIT_TIMEOUT.includes(result.code)) throw new ScanFailed("timeout", { step: "db-status" }, `step db-status exited with code ${result.code} (timeout)`);
+  let status: unknown = null;
+  if (result.code === 0) {
+    try {
+      status = JSON.parse(result.payload);
+    } catch {
+      status = null;
+    }
+  }
+  const built = typeof status === "object" && status !== null && !Array.isArray(status) && (status as Record<string, unknown>).valid === true ? (status as Record<string, unknown>).built : null;
+  if (typeof built !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(built)) return null;
+  return new Date(built);
+}
+
+/** ScanImage::databaseBuiltAt(): updates a missing database once; Grype refuses a database older than 5 days. */
+export async function databaseBuiltAt(env: Pick<ScanEnv, "remote" | "server" | "now">, commands: ScannerCommands): Promise<Date> {
+  let builtAt = await databaseStatus(env, commands);
+  if (builtAt === null) {
+    await env.remote(commands.dbUpdate(), SCAN_TIMEOUTS.dbUpdate);
+    builtAt = await databaseStatus(env, commands);
+    if (builtAt === null) throw new ScanFailed("db_missing", {}, "no valid vulnerability database after the update");
+  }
+  const now = env.now();
+  if (builtAt.getTime() < now.getTime() - DB_MAX_AGE_DAYS * 86_400_000) throw new ScanFailed("db_too_old", { n: Math.floor((now.getTime() - builtAt.getTime()) / 86_400_000) });
+  return builtAt;
+}
 
 /** ScanImage::lockWasBusy() */
 export const lockWasBusy = (outcome: ScanOutcome): boolean => !outcome.saved && outcome.status === "failed" && outcome.errorCode === "lock_busy";

@@ -12,7 +12,8 @@
 // steps. After each rescanned image its scans' notifications run (ScanNotifications::afterScan()) and their version
 // check (RefreshCandidates under RefreshCandidatesJob's unique lock, or a queued check when the lock is busy). Then the
 // failed-day count of the server (for the digest), the refresh of the counts an ended ignore changes, and — unless the
-// container list was cut at the output cap — retention and the deletion of unused SBOMs under the lock.
+// container list was cut at the output cap — retention and the deletion of unused SBOMs under the lock. The host
+// package scan is dispatched when it ends (DP-217).
 //
 // The cron (runImageRescanCron) starts it from deploy-core-worker's scheduled tick at Coolify's per-server slot
 // (`{id % 60} {2 + ⌊(id % 180) / 60⌋} * * *` in the server's timezone), once per occurrence: the instance id names the
@@ -516,7 +517,7 @@ export interface RescanSummary {
   listed: boolean;
 }
 
-/** What follows a rescan (DP-217: the host package scan). */
+/** What follows a rescan: ScanHostPackagesJob::dispatch() (DP-217, image-scan/host-scan.ts). */
 export interface RescanHooks {
   afterRescan?(deps: ImageScanDeps, params: RescanParams): Promise<void>;
 }

@@ -42,6 +42,8 @@ import {
   findScopedImageScanPolicy,
   findServerByUuid,
   findServerHostScan,
+  getImageScanCache,
+  putImageScanCache,
   findTeamImageScanPolicy,
   listImageScanPolicies,
   listOrgsWithImageScans,
@@ -58,6 +60,8 @@ import { newPublicId } from "../helpers/names.js";
 import { slug } from "../labels/labels.js";
 import { serverShow } from "../servers/service.js";
 import { findServer, functional, saveSettings, transferredAway, type Found } from "../api-v1/server-settings.js";
+import { dispatchHostScan, hostScanRunningKey } from "../image-scan/host-scan.js";
+import { lockTtl } from "../image-scan/scanner-commands.js";
 import { rowValue } from "../api-v1/models.js";
 import { listResources, loadScanData, policyRowOf, refreshScanSummaries, type DecryptValue } from "../image-scan/data.js";
 import { MORPH, type IgnoreRow, type PolicyRow } from "../image-scan/model.js";
@@ -404,7 +408,15 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
           canUpdate: auth.canWrite,
           scanning: renderServerImageScanning(scanningServer(f), await readPrepareCache(tx, serverId)),
           settings: renderLevelSettings({ scope: "server", row: own === null ? null : policyRowOf(own), data: levels, canEdit: auth.canWrite }),
-          host: renderHostVulnerabilities(scan, patchResult, hostState(query), { serverName: name, hostScanAvailable: hostScanAvailable(f), canUpdate: auth.canWrite, now, ago: (d) => diffForHumans(d, now) }),
+          host: renderHostVulnerabilities(scan, patchResult, hostState(query), {
+            serverName: name,
+            hostScanAvailable: hostScanAvailable(f),
+            canUpdate: auth.canWrite,
+            now,
+            ago: (d) => diffForHumans(d, now),
+            // DP-217: Cache::has(ScanHostPackagesJob::runningCacheKey($server))
+            hostScanRunning: (await getImageScanCache(tx, hostScanRunningKey(serverId))) !== null,
+          }),
         };
       }
 
@@ -466,8 +478,11 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
         case "scanHostPackages":
           if (transferredAway(f)) return toast("error", SERVER_SCANNING_MESSAGES.managedElsewhere);
           if (!hostScanAvailable(f)) return toast("error", SERVER_SCANNING_MESSAGES.hostTurnOnFirst);
-          // ScanHostPackagesJob runs the scanner on the server.
-          return refuse(SERVER_SCANNING_MESSAGES.hostScanUnavailable);
+          // DP-217: ScanHostPackagesJob::dispatchManual() — the running mark now, the "host-scan" instance after the commit.
+          if (!canRunScanner(env)) return refuse(SERVER_SCANNING_MESSAGES.hostScanUnavailable);
+          await putImageScanCache(tx, orgId, hostScanRunningKey(serverId), crypto.randomUUID(), 2 * lockTtl({ ...scanningServer(f), user: "" } as Parameters<typeof lockTtl>[0]));
+          after = { hostScan: { serverId: String(serverId), serverUuid: String(rowValue(f.server, "uuid") ?? uuid) }, reply: { toasts: [], hostScanRunning: true } };
+          return after.reply;
         case "updateVulnerablePackage": {
           const pkg = text(body.package);
           const isFinding = (scan?.findings ?? []).some((finding) => typeof finding === "object" && finding !== null && (finding as Record<string, unknown>).package === pkg);
@@ -495,6 +510,9 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
       const workflow = env.SERVER_INSTALL_WORKFLOW!;
       await dispatchPrepareScanner(workflow, pending.prepare.serverUuid, { kind: "image-scan-prepare", orgId, serverId: pending.prepare.serverId }, now);
     }
+    if (pending?.hostScan) {
+      await dispatchHostScan(env.SERVER_INSTALL_WORKFLOW!, pending.hostScan.serverUuid, { kind: "host-scan", orgId, serverId: pending.hostScan.serverId }, now);
+    }
     if (pending?.deleteScannerData) {
       let result: DeleteScannerDataResult;
       try {
@@ -516,6 +534,8 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
 interface AfterCommit {
   prepare?: { serverId: string; serverUuid: string };
   deleteScannerData?: { serverId: string };
+  /** DP-217: ScanHostPackagesJob's instance. */
+  hostScan?: { serverId: string; serverUuid: string };
   reply: object;
 }
 

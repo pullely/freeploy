@@ -108,7 +108,14 @@ export interface RescanParams {
   serverId: string;
 }
 
-export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams | RescanParams;
+/** DP-217: ScanHostPackagesJob — the OS packages of a server scanned (image-scan/host-scan.ts). */
+export interface HostScanParams {
+  kind: "host-scan";
+  orgId: string;
+  serverId: string;
+}
+
+export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams | RescanParams | HostScanParams;
 
 export interface ImageScanSteps {
   do(name: string, fn: () => Promise<string>): Promise<string>;

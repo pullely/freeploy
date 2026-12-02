@@ -143,3 +143,24 @@ export async function countServersNotScanning(tx: SqlExecutor): Promise<number> 
   );
   return Number(r.rows[0]?.n ?? 0);
 }
+
+export interface RunningDeploymentRow extends SqlRow {
+  id: number;
+  commit: string | null;
+  server_id: number | null;
+  destination_id: string | null;
+  git_type: string | null;
+  docker_registry_image_tag: string | null;
+  only_this_server: boolean;
+}
+
+/** DP-217: SecurityCard::runningDeployment(): the application's latest finished deployment that is not a preview, by id. */
+export async function findRunningDeployment(tx: SqlExecutor, applicationId: number): Promise<RunningDeploymentRow | null> {
+  const r = await tx.execute<RunningDeploymentRow>(
+    `SELECT id::float8 AS id, "commit", server_id, destination_id, git_type, docker_registry_image_tag, only_this_server
+       FROM deploy.application_deployment_queues WHERE application_id = $1 AND pull_request_id = 0 AND status = 'finished' ORDER BY id DESC LIMIT 1`,
+    [String(applicationId)],
+  );
+  const row = r.rows[0];
+  return row === undefined ? null : { ...row, id: Number(row.id), server_id: row.server_id === null ? null : Number(row.server_id) };
+}
