@@ -498,6 +498,30 @@ describe("the API's proxy routes", () => {
     });
   });
 
+  it("changing the proxy type (DP-150): saved, then StartProxy queued; 501 and nothing stored without the SSH executor", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db, { last_saved_proxy_configuration: "old" });
+      const wf = workflow();
+      const settings = await apiOf(db, fakeServer(), { SERVER_INSTALL_WORKFLOW: wf.binding }).call("PATCH", `/servers/${SERVER}/proxy`, { proxy_type: "caddy" });
+      expect(settings.status).toBe(200);
+      expect(wf.created.map((c) => c.params)).toEqual([{ kind: "proxy", orgId: ORG, serverId: "1", action: "start" }]);
+      expect(await proxyRow(db)).toMatchObject({ type: "CADDY", status: "exited", last_saved_proxy_configuration: null });
+      const update = await apiOf(db, fakeServer(), { SERVER_INSTALL_WORKFLOW: wf.binding }).call("PATCH", `/servers/${SERVER}`, { proxy_type: "traefik" });
+      expect(update.status).toBe(201);
+      expect(wf.created.map((c) => (c.params as ServerProxyParams).action)).toEqual(["start", "start"]);
+      expect((await proxyRow(db)).type).toBe("TRAEFIK");
+      // NONE starts nothing.
+      expect((await apiOf(db, fakeServer(), { SERVER_INSTALL_WORKFLOW: wf.binding }).call("PATCH", `/servers/${SERVER}/proxy`, { proxy_type: "none" })).status).toBe(200);
+      expect(wf.created).toHaveLength(2);
+      // Without the SSH executor (or the Workflow): refused before anything is stored.
+      const before = await proxyRow(db);
+      for (const env of [apiOf(db, null, { SERVER_INSTALL_WORKFLOW: wf.binding }), apiOf(db, fakeServer())]) {
+        expect(await env.call("PATCH", `/servers/${SERVER}/proxy`, { proxy_type: "caddy" })).toEqual({ status: 501, body: { message: SERVER_SETTINGS_API_MESSAGES.startProxyUnavailable } });
+      }
+      expect(await proxyRow(db)).toEqual(before);
+    });
+  });
+
   it("the configuration: saved and written on the server", async () => {
     await fixture.inCase(async (db) => {
       await traefikServer(db);

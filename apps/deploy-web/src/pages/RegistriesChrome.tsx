@@ -3,14 +3,15 @@
 //
 // What the registries overview and a server's Registries page share: a
 // server's registries card and the login form. Coolify keeps a login only in
-// the Docker config on the server, and reading it, docker login and docker
-// logout need the SSH executor: until it is deployed a card lists the
-// registries the server's resources use, its error line says why the logins
-// are not shown, and Log in answers that it is not available yet.
+// the Docker config on the server; reading it, docker login and the login check
+// run over the SSH executor (DP-150). Without it a card lists the registries the
+// server's resources use, its error line says why the logins are not shown, and
+// Log in answers that it is not available yet. A failed login's toast takes its
+// title from the API ("Login failed." or "Login failed on some servers.").
 //
-// Not ported: the actions menu of a row logged in through `auths` (Test, Edit
-// and Delete in <x-table.row-actions>) — no row can read as logged in before
-// the executor; such a row shows the Test button of a credential helper's row.
+// Not ported: the actions menu of a row logged in through `auths` (Edit and
+// Delete in <x-table.row-actions>); such a row shows the Test button of a
+// credential helper's row. The API's DELETE …/registries/{registry} logs out.
 import { useState, type FormEvent } from "react";
 import { useSignedIn } from "../layout/Layout";
 import { postJson } from "../lib/api";
@@ -105,7 +106,7 @@ export function RegistryLoginForm(props: { server: { uuid: string; name: string 
       if (!Object.keys(inline).length) {
         // $this->password = ''; dispatch('error', 'Login failed.', $details)
         setPassword("");
-        toast("Login failed.", { type: "danger", description: r.error.messages.join(" ") });
+        toast(typeof r.error.details?.title === "string" ? r.error.details.title : "Login failed.", { type: "danger", description: r.error.messages.join(" ") });
       }
       return;
     }

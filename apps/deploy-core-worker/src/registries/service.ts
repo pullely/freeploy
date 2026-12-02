@@ -5,9 +5,9 @@
 // What the Docker registries components do, as plain operations on one org's
 // servers. Coolify stores nothing about a registry: a login lives only in the
 // Docker config on the server ("Coolify does not save the token"), and the
-// cards read that file over SSH each time. So nothing is stored here either,
-// and every step that runs on the server needs the SSH executor, which is not
-// deployed:
+// cards read that file over SSH each time. So nothing is stored here either.
+// Every step runs on the server over the SSH executor (DP-150, registries/
+// commands.ts); without it (no SSH_SESSION):
 //
 //   read    `cat ~/.docker/config.json`. Without it a card shows what the
 //           database knows — the registries the server's resources use — and
@@ -18,7 +18,9 @@
 //   check   `docker login` with the saved credentials: 501.
 //   logout  `docker logout`: 501.
 import type { DeployRegistryServerRow, DeployRegistryUserRow, DeployServerRow } from "@saas/db/deploy";
+import type { ServerRemoteOf } from "../servers/remote.js";
 import { effectiveServerRole, isFunctional, ServerError, serverShow, type ServerShow } from "../servers/service.js";
+import { READ_CONFIG, registryCheckLogin, registryLogin, registryLogout } from "./commands.js";
 import { normalizeRegistry, parseConfig, PROVIDERS, REGISTRY_PATTERN, registryFromImage, registryRows, type RegistryLogin, type RegistryRow, type RegistryUser } from "./logins.js";
 import type { RegistryLoginInput } from "./validation.js";
 
@@ -34,8 +36,20 @@ export type DockerConfigReader = (serverUuid: string) => Promise<string | null>;
 
 export interface RegistryContext {
   store: RegistryStore;
-  /** Null until the SSH executor is deployed. */
+  /** Null without the SSH executor; remoteDockerConfigReader() with it. */
   readDockerConfig: DockerConfigReader | null;
+  /** The servers' commands over the SSH executor (DP-150); absent or null without it. */
+  remote?: ServerRemoteOf | null;
+}
+
+/** forServer()'s read: instant_remote_process([READ_CONFIG], $server) on the org's server. */
+export function remoteDockerConfigReader(store: RegistryStore, remote: ServerRemoteOf): DockerConfigReader {
+  return async (serverUuid) => {
+    const server = await store.findServer(serverUuid);
+    const r = server ? await remote(server.id) : null;
+    if (!r) throw new Error(REGISTRY_MESSAGES.configUnreadable);
+    return r.run([READ_CONFIG]);
+  };
 }
 
 export const REGISTRY_MESSAGES = {
@@ -43,6 +57,15 @@ export const REGISTRY_MESSAGES = {
   notReachable: "The server is not reachable. Validate the server to read its registry logins.",
   configUnreadable: "Could not read the Docker configuration on this server.",
   invalidRegistry: "The registry name is not valid.",
+  loginFailed: "Login failed.",
+  loginFailedOnSome: "Login failed on some servers.",
+  loggedIn: (registry: string) => `Logged in to ${registry}.`,
+  loginUpdated: (registry: string) => `Updated the login for ${registry}.`,
+  loginWorks: "The login works.",
+  loginWorksFor: (registry: string) => `The login for ${registry} works.`,
+  loginDoesNotWork: (registry: string) => `The login for ${registry} does not work.`,
+  logoutFailed: "Logout failed.",
+  loggedOut: (registry: string) => `Deleted the login for ${registry}.`,
   /** abort_if(…, 403): a chosen server is not one of the org's. */
   forbidden: "Forbidden",
   /** Freeploy's: the SSH executor is not deployed yet. */
@@ -147,14 +170,48 @@ export async function serverRegistries(ctx: RegistryContext, uuid: string): Prom
   return { server: serverShow(server), card: await registriesCard(ctx, server), providers: REGISTRY_PROVIDERS };
 }
 
+/** A failure toast: Coolify's title ("Login failed.") and its details (the message; the title when there are none). */
+export class RegistryFailure extends ServerError {
+  constructor(
+    readonly title: string,
+    details: string,
+  ) {
+    super(details === "" ? title : details);
+  }
+}
+
+const failure = (title: string, details: string): RegistryFailure => new RegistryFailure(title, details);
+
 /**
- * Login::login() for a card's server: `docker login` on it. Coolify stores
- * nothing before or after, so there is nothing to keep: 501.
+ * Login::login() on its servers: `docker login` on each (registries/commands.ts), whatever the others answer. Coolify
+ * stores nothing before or after. Every server failing is "Login failed.", some "Login failed on some servers.", each
+ * failure's message after it (with the server's name when there were several).
  */
-export async function loginOnServer(ctx: RegistryContext, uuid: string, input: RegistryLoginInput): Promise<false> {
-  void input;
-  if (!(await ctx.store.findServer(uuid))) return false;
-  throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+async function loginOn(ctx: RegistryContext, servers: Array<{ id: string | number; name: string }>, input: RegistryLoginInput): Promise<{ message: string }> {
+  const remote = ctx.remote;
+  if (!remote) throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+  const failures: Array<[string, string]> = [];
+  for (const server of servers) {
+    try {
+      const r = await remote(server.id);
+      if (!r) throw new Error(REGISTRY_MESSAGES.forbidden);
+      await registryLogin(r, input.registry, input.username, input.password);
+    } catch (e) {
+      failures.push([server.name, e instanceof Error ? e.message : String(e)]);
+    }
+  }
+  if (failures.length) {
+    const details = failures.map(([name, error]) => (servers.length > 1 ? `${name}: ${error}` : error)).join("; ");
+    throw failure(failures.length === servers.length ? REGISTRY_MESSAGES.loginFailed : REGISTRY_MESSAGES.loginFailedOnSome, details);
+  }
+  return { message: input.edit ? REGISTRY_MESSAGES.loginUpdated(input.registry) : REGISTRY_MESSAGES.loggedIn(input.registry) };
+}
+
+/** Login::login() for a card's server: `docker login` on it. */
+export async function loginOnServer(ctx: RegistryContext, uuid: string, input: RegistryLoginInput): Promise<{ message: string } | false> {
+  const server = await ctx.store.findServer(uuid);
+  if (!server) return false;
+  return loginOn(ctx, [server], input);
 }
 
 /**
@@ -168,11 +225,12 @@ export async function chosenServers(ctx: RegistryContext, uuids: string[]): Prom
   return uuids;
 }
 
-/** Login::login() on the overview: `docker login` on each chosen server — 501, nothing stored. */
-export function loginOnServers(uuids: string[], input: RegistryLoginInput): never {
-  void uuids;
-  void input;
-  throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+/** Login::login() on the overview: `docker login` on each chosen server (Server::ownedByCurrentTeam()->whereIn('uuid')). */
+export async function loginOnServers(ctx: RegistryContext, uuids: string[], input: RegistryLoginInput): Promise<{ message: string }> {
+  if (!ctx.remote) throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+  const chosen = new Set(uuids);
+  const servers = (await ctx.store.servers()).filter((s) => chosen.has(s.uuid));
+  return loginOn(ctx, servers, input);
 }
 
 /** normalizeRegistry() and REGISTRY_PATTERN on a registry named in a path: "The registry name is not valid." */
@@ -182,16 +240,39 @@ export function registryName(value: string): string {
   return registry;
 }
 
-/** ServerRegistries::testLogin(): `docker login` with the saved credentials. */
-export async function checkRegistryLogin(ctx: RegistryContext, uuid: string, registry: string): Promise<false> {
-  registryName(registry);
-  if (!(await ctx.store.findServer(uuid))) return false;
-  throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+/**
+ * ServerRegistries::testLogin(): `docker login` with the saved credentials, for a registry the card shows as logged
+ * in (loadRegistries() reads the config again here); anything else does nothing, as in Coolify. The answer is the
+ * login check of the row ({ ok, message }) and the toast.
+ */
+export async function checkRegistryLogin(ctx: RegistryContext, uuid: string, registry: string): Promise<{ check: { ok: boolean; message: string } | null; message: string | null } | false> {
+  const name = registryName(registry);
+  const server = await ctx.store.findServer(uuid);
+  if (!server) return false;
+  const remote = ctx.remote ? await ctx.remote(server.id) : null;
+  if (!remote) throw new ServerError(REGISTRY_MESSAGES.loginUnavailable, null, 501);
+  const card = await registriesCard({ ...ctx, readDockerConfig: ctx.readDockerConfig ?? remoteDockerConfigReader(ctx.store, ctx.remote!) }, server);
+  if (!card.registries.some((row) => row.registry === name && row.logged_in)) return { check: null, message: null };
+  try {
+    await registryCheckLogin(remote, name);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    throw failure(REGISTRY_MESSAGES.loginDoesNotWork(name), message);
+  }
+  return { check: { ok: true, message: REGISTRY_MESSAGES.loginWorks }, message: REGISTRY_MESSAGES.loginWorksFor(name) };
 }
 
-/** ServerRegistries::logout(): `docker logout` on the server. */
-export async function logoutFromRegistry(ctx: RegistryContext, uuid: string, registry: string): Promise<false> {
-  registryName(registry);
-  if (!(await ctx.store.findServer(uuid))) return false;
-  throw new ServerError(REGISTRY_MESSAGES.logoutUnavailable, null, 501);
+/** ServerRegistries::logout(): `docker logout` on the server; a failure is "Logout failed." and docker's error. */
+export async function logoutFromRegistry(ctx: RegistryContext, uuid: string, registry: string): Promise<{ message: string } | false> {
+  const name = registryName(registry);
+  const server = await ctx.store.findServer(uuid);
+  if (!server) return false;
+  const remote = ctx.remote ? await ctx.remote(server.id) : null;
+  if (!remote) throw new ServerError(REGISTRY_MESSAGES.logoutUnavailable, null, 501);
+  try {
+    await registryLogout(remote, name);
+  } catch (e) {
+    throw failure(REGISTRY_MESSAGES.logoutFailed, e instanceof Error ? e.message : String(e));
+  }
+  return { message: REGISTRY_MESSAGES.loggedOut(name) };
 }

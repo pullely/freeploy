@@ -22,6 +22,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg, loadKek, orgDek, encryptField, decryptField, findServerByUuid, findServerCaCertificate, deleteSslCertificates, insertSslCertificate, updateSslCertificateContent, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import type { FieldCipher } from "../servers/settings.js";
+import { serverRemoteOf } from "../servers/remote.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { CaCertificateError, regenerateCaCertificate, saveCaCertificate, showCaCertificate, type CaCertificateContext, type CaCertificateStore } from "../ssl/ca-certificate.js";
 import { SslError } from "../ssl/ssl-helper.js";
@@ -66,7 +67,7 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 export const runCaCertificateInOrg: CaCertificateRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY) }));
+    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), remote: serverRemoteOf(tx, orgId, env) }));
   } finally {
     await db.dispose();
   }

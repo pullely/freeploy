@@ -9,15 +9,18 @@
 //   GET    /destinations/{uuid}             Show (General and Danger Zone)
 //   PATCH  /destinations/{uuid}             Show::submit { name }
 //   DELETE /destinations/{uuid}             Show::delete (no body: the edge does not forward one). A standalone
-//                                           destination's network must be removed on the server first: 501
+//                                           destination's network is removed on the server first (DP-150; 501
+//                                           without SSH_SESSION)
 //   GET    /destinations/{uuid}/resources   Resources: what is deployed to the destination
 //
 // and below /servers/{uuid}, routed and authorized by handleServers (servers.ts):
 //
 //   GET    /destinations                    Server/Destinations: the server's destinations
-//   POST   /destinations                    New/Docker::submit { name, network }: the row is stored; creating
-//                                           the network on the server is reported as not available yet
-//   POST   /destinations/scan               Server/Destinations::scan — needs SSH, not available yet (501)
+//   POST   /destinations                    New/Docker::submit { name, network }: the row is stored, then the
+//                                           network created on the server (DP-150; without SSH_SESSION reported
+//                                           as not available yet)
+//   POST   /destinations/scan               Server/Destinations::scan — `docker network ls` over SSH (DP-150):
+//                                           { networks, message }; 501 without SSH_SESSION
 //
 // Coolify's policies: view = team member, update/delete = team admin; adding
 // one needs update on the server. Here: deploy.resource.read and
@@ -45,6 +48,7 @@ import { fetchAuthorizationContext } from "../membership-client.js";
 import { authorizeViaPolicy, type AuthorizeResult } from "../policy-client.js";
 import { deniedResponse, errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import { ServerError } from "../servers/service.js";
+import { serverRemoteOf } from "../servers/remote.js";
 import {
   addDestination,
   deleteDestination,
@@ -84,7 +88,7 @@ function sqlStore(tx: SqlExecutor, orgId: string): DestinationStore {
 export const runDestinationsInOrg: DestinationRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId) }));
+    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), remote: serverRemoteOf(tx, orgId, env) }));
   } finally {
     await db.dispose();
   }
@@ -211,8 +215,8 @@ export interface ServerDestinationsCall {
 export async function serverDestinationsRoute(c: ServerDestinationsCall, runner: DestinationRunner): Promise<Response> {
   const { env, orgId, requestId, uuid } = c;
   if (c.action === "scan") {
-    const found = await runner(env, orgId, (ctx) => scanDestinations(ctx, uuid));
-    return found ? successResponse({}, requestId) : c.notFound();
+    const scanned = await runner(env, orgId, (ctx) => scanDestinations(ctx, uuid));
+    return scanned ? successResponse(scanned, requestId) : c.notFound();
   }
   if (c.method === "GET") {
     const data = await runner(env, orgId, (ctx) => serverDestinations(ctx, uuid));

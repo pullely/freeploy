@@ -5,18 +5,20 @@
 //
 // /v1/organizations/{org}/deploy/registries — Integrations → Registries.
 //
-//   GET    /registries                       DockerRegistries: a card per server (the registries its resources
-//                                            use; the logins cannot be read yet) and the login form's providers
+//   GET    /registries                       DockerRegistries: a card per server (its logins read over SSH, and
+//                                            the registries its resources use) and the login form's providers
 //   POST   /registries                       Login::login on the chosen servers { selectedServers, provider,
-//                                            registry, username, password } — needs SSH, not available yet (501)
+//                                            registry, username, password } — docker login over SSH (DP-150)
 //
 // and, routed here by handleServers (servers.ts), a server's Registries page:
 //
 //   GET    /servers/{uuid}/registries                    Registries: the server and its card
 //   POST   /servers/{uuid}/registries                    Login::login { provider, registry, username, password,
-//                                                        editRegistry } — not available yet (501)
-//   POST   /servers/{uuid}/registries/{registry}/check   ServerRegistries::testLogin — not available yet (501)
-//   DELETE /servers/{uuid}/registries/{registry}         ServerRegistries::logout — not available yet (501)
+//                                                        editRegistry } — docker login over SSH (DP-150)
+//   POST   /servers/{uuid}/registries/{registry}/check   ServerRegistries::testLogin — over SSH (DP-150)
+//   DELETE /servers/{uuid}/registries/{registry}         ServerRegistries::logout — over SSH (DP-150)
+//
+// Without the SSH executor (no SSH_SESSION) the commands answer 501 and the cards say the logins cannot be read.
 //
 // Nothing is stored by any of them: Coolify keeps a registry login only in the
 // Docker config on the server.
@@ -33,6 +35,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg, findServerByUuid, listRegistryServers, listServerImageUsers, listBuildServerApplications } from "@saas/db/deploy";
 import { errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import { ServerError } from "../servers/service.js";
+import { serverRemoteOf } from "../servers/remote.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import {
   checkRegistryLogin,
@@ -41,6 +44,8 @@ import {
   loginOnServers,
   logoutFromRegistry,
   registriesOverview,
+  RegistryFailure,
+  remoteDockerConfigReader,
   serverRegistries,
   type RegistryContext,
   type RegistryStore,
@@ -64,8 +69,12 @@ function sqlStore(tx: SqlExecutor): RegistryStore {
 export const runRegistriesInOrg: RegistryRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    // readDockerConfig: the SSH executor is not deployed, so no server's Docker config can be read.
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx), readDockerConfig: null }));
+    // DP-150: with the SSH executor each server's Docker config is read, and docker login/logout run, over SSH.
+    return await withOrg(db, orgId, (tx) => {
+      const store = sqlStore(tx);
+      const remote = serverRemoteOf(tx, orgId, env);
+      return fn({ store, readDockerConfig: remote ? remoteDockerConfigReader(store, remote) : null, remote });
+    });
   } finally {
     await db.dispose();
   }
@@ -74,7 +83,8 @@ export const runRegistriesInOrg: RegistryRunner = async (env, orgId, fn) => {
 function failure(e: unknown, requestId: string): Response {
   if (e instanceof ServerError) {
     const code = e.status === 501 ? "unsupported" : e.status === 403 ? "forbidden" : "validation_failed";
-    return errorResponse(code, e.message, e.status, requestId);
+    // DP-150: a command that failed on the server — the toast's title beside its details.
+    return errorResponse(code, e.message, e.status, requestId, e instanceof RegistryFailure ? { title: e.title } : undefined);
   }
   return errorResponse("internal_error", "Service unavailable", 503, requestId);
 }
@@ -118,7 +128,7 @@ export async function handleRegistries(
     const uuids = await runner(env, orgId, (c) => chosenServers(c, chosen.uuids));
     const v = validateRegistryLogin({ ...body, editRegistry: null });
     if (!v.ok) return validationError(requestId, v.errors);
-    return loginOnServers(uuids, v.input);
+    return successResponse(await runner(env, orgId, (c) => loginOnServers(c, uuids, v.input)), requestId);
   });
 }
 
@@ -170,18 +180,18 @@ export async function handleServerRegistries(
   async function login(): Promise<Response> {
     const v = validateRegistryLogin(await readJson(request));
     if (!v.ok) return validationError(requestId, v.errors);
-    await runner(env, orgId, (c) => loginOnServer(c, uuid, v.input));
-    return notFound();
+    const done = await runner(env, orgId, (c) => loginOnServer(c, uuid, v.input));
+    return done ? successResponse(done, requestId) : notFound();
   }
 
   async function check(): Promise<Response> {
-    await runner(env, orgId, (c) => checkRegistryLogin(c, uuid, registry));
-    return notFound();
+    const done = await runner(env, orgId, (c) => checkRegistryLogin(c, uuid, registry));
+    return done ? successResponse(done, requestId) : notFound();
   }
 
   async function logout(): Promise<Response> {
-    await runner(env, orgId, (c) => logoutFromRegistry(c, uuid, registry));
-    return notFound();
+    const done = await runner(env, orgId, (c) => logoutFromRegistry(c, uuid, registry));
+    return done ? successResponse(done, requestId) : notFound();
   }
 
   if (!UUID_RE.test(uuid)) return notFound();
