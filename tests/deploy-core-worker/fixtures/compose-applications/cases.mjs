@@ -517,11 +517,154 @@ add(
 `,
 );
 
+// ---- DP-149: previews. `preview` makes emit.php create the preview (and its preview variables) after "deploy",
+// generate its domains (generate_preview_fqdn_compose) and run the deployment's pull request parse.
+const previewCompose = `services:
+  app:
+    build: .
+    environment:
+      - SERVICE_URL_APP_3000
+      - DATABASE_URL=postgres://app:\${SERVICE_PASSWORD_DB}@db:5432/app
+      - API_KEY=\${API_KEY:-dev}
+      - EMPTY_FROM_DB=
+    volumes:
+      - uploads:/app/uploads
+      - ./config:/app/config
+    depends_on:
+      - db
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_PASSWORD=\${SERVICE_PASSWORD_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  uploads:
+  pgdata:
+`;
+add("preview.basic", previewCompose, {
+  domains: '{"app":{"domain":"https://app.example.com"}}',
+  variables: [{ key: "EMPTY_FROM_DB", value: "from-production" }],
+  preview: { pull_request_id: 7, variables: [{ key: "EMPTY_FROM_DB", value: "from-preview" }] },
+});
+add("preview.keep-existing", previewCompose, {
+  domains: '{"app":{"domain":"https://app.example.com,https://www.example.com"}}',
+  preview: { pull_request_id: 8, keepExistingDomains: true, docker_compose_domains: '{"app":{"domain":"https://custom-pr.example.com"}}', fqdn: "https://custom-pr.example.com" },
+});
+add("preview.port-domain", previewCompose, {
+  domains: '{"app":{"domain":"https://app.example.com:3000"}}',
+  preview: { pull_request_id: 9 },
+});
+add("preview.no-domain", previewCompose, { server: "wildcard", preview: { pull_request_id: 10, generateWithoutApplicationDomain: true } });
+add(
+  "preview.renames",
+  `services:
+  web:
+    image: nginx:1.27-alpine
+    environment:
+      - SERVICE_URL_WEB_80
+      - UPSTREAM=http://api:8080
+    networks:
+      - shared
+    depends_on:
+      api:
+        condition: service_started
+  api:
+    build:
+      context: ./api
+    environment:
+      - SERVICE_FQDN_API_8080
+    networks:
+      - shared
+networks:
+  shared:
+    name: shared-network
+`,
+  { preview: { pull_request_id: 12 } },
+);
+add("preview.connect-to-network", previewCompose, { settings: { connect_to_docker_network: true }, domains: '{"app":{"domain":"https://app.example.com"}}', preview: { pull_request_id: 13 } });
+add("preview.public", previewCompose, {
+  settings: { is_pr_deployments_public_enabled: true },
+  domains: '{"app":{"domain":"https://app.example.com"}}',
+  variables: [{ key: "EMPTY_FROM_DB", value: "same-value" }, { key: "SHARED", value: "{{project.NAME}}" }],
+  preview: { pull_request_id: 14 },
+});
+add("preview.public-keeps-values", previewCompose, {
+  settings: { is_pr_deployments_public_enabled: true },
+  domains: '{"app":{"domain":"https://app.example.com"}}',
+  variables: [{ key: "EMPTY_FROM_DB", value: "same-value" }],
+  preview: { pull_request_id: 15, keeps_production_values: true },
+});
+add("preview.pull-request-file", previewCompose, {
+  domains: '{"app":{"domain":"https://app.example.com"}}',
+  preview: {
+    pull_request_id: 16,
+    compose: `services:
+  app:
+    build: .
+    environment:
+      - SERVICE_URL_APP_3000
+      - NEW_IN_PR=\${NEW_IN_PR:-pr}
+    volumes:
+      - ./pr-config:/app/pr-config
+  worker:
+    image: busybox
+    command: sleep infinity
+`,
+  },
+});
+add(
+  "preview.volumes",
+  `services:
+  app:
+    image: alpine
+    volumes:
+      - shared:/shared
+      - nfsdata:/nfs
+      - hostdir:/host
+      - tmp:/tmp-volume
+      - type: bind
+        source: ./long
+        target: /long
+      - ./keep:/keep
+volumes:
+  shared:
+    external: true
+    name: team-shared
+  nfsdata:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=10.0.0.5,rw
+      device: ":/exports/data"
+  hostdir:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /srv/host-data
+  tmp:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+`,
+  {
+    fileStorages: [{ fs_path: "/data/coolify/applications/app0000000000000000000001/keep", mount_path: "/keep", is_directory: true, is_preview_suffix_enabled: false }],
+    preview: { pull_request_id: 17 },
+  },
+);
+add("preview.fqdn-declaration", `services:
+  web:
+    image: nginx:1.27-alpine
+    environment:
+      SERVICE_FQDN_WEB_80: /
+`, { preview: { pull_request_id: 18 } });
+
 // The server variants of emit.php for a selection: proxies' exact labels and a wildcard domain.
 const out = { defaults, cases: [] };
 for (const [id, value] of Object.entries(cases)) out.cases.push({ id, ...value });
 for (const variant of ["traefik-exact", "caddy-exact", "wildcard"]) {
-  for (const id of ["build-and-image", "fqdn-declaration", "service-names", "networks-and-labels", "user-domains", "settings-variants"]) {
+  for (const id of ["build-and-image", "fqdn-declaration", "service-names", "networks-and-labels", "user-domains", "settings-variants", "preview.basic"]) {
     out.cases.push({ id: `${variant}.${id}`, ...cases[id], server: variant });
   }
 }

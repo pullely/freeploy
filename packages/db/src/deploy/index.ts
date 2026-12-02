@@ -455,6 +455,7 @@ export {
   listApplicationComposeVolumes,
   updateApplicationComposeVolume,
   insertApplicationComposeVolume,
+  deleteApplicationComposeVolumesByName,
   listApplicationComposeFiles,
   updateApplicationComposeFile,
   insertApplicationComposeFile,

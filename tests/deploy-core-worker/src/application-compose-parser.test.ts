@@ -13,8 +13,12 @@ import {
   ApplicationComposeError,
   DEFAULT_APPLICATION_COMPOSE_SETTINGS,
   MemoryApplicationComposeStore,
+  generatePreviewFqdnCompose,
   loadApplicationComposeFile,
   parseApplicationCompose,
+  previewComposeVolumeNames,
+  previewSharedNetworkHostnameWarnings,
+  type ApplicationComposePreview,
   phpJsonDecodeArray,
   phpJsonEncodeArray,
   putComposeServiceDomain,
@@ -24,6 +28,7 @@ import {
   type ApplicationComposeSnapshot,
 } from "@deploy-core-worker/applications/compose-parser";
 import { PhpArray, type PhpValue } from "@deploy-core-worker/compose/php";
+import { dumpYaml } from "@deploy-core-worker/compose/yaml";
 import { ComposeError } from "@deploy-core-worker/services/compose-helpers";
 import { generateEnvValue } from "@deploy-core-worker/services/magic-values";
 import { EnvFormatError } from "@deploy-core-worker/environment-variables/env-format";
@@ -61,6 +66,7 @@ interface CaseInput {
   persistentStorages?: Row[];
   domains?: string | null;
   commit?: string;
+  preview?: PreviewInput;
 }
 interface Golden {
   before: State;
@@ -296,8 +302,107 @@ describe("the Compose parser of an application against Coolify's applicationPars
     const deployed = parseApplicationCompose(store, contextFor(variant, expected, shapeErrors), { commit: input.commit ?? cases.defaults.commit });
     expect(difference(asGolden(store, deployed.warnings), expected)).toBeNull();
     expect(shapeErrors).toEqual([]);
+
+    // DP-149: the preview of the case, after the deployment.
+    if (input.preview) previewSteps(input, golden, variant, store);
   });
 });
+
+interface PreviewInput {
+  pull_request_id: number;
+  fqdn?: string | null;
+  docker_compose_domains?: string | null;
+  domain_port_overrides?: Record<string, number> | null;
+  keeps_production_values?: boolean;
+  variables?: Row[];
+  generateWithoutApplicationDomain?: boolean;
+  keepExistingDomains?: boolean;
+  compose?: string;
+}
+interface PreviewRow {
+  fqdn: string | null;
+  docker_compose_domains: string | null;
+  domain_port_overrides: string | null;
+}
+interface PreviewGolden {
+  before: { state: State; preview: PreviewRow };
+  domains: { state: State; preview: PreviewRow };
+  parse: { compose: string; state: State; preview: PreviewRow; shared_network_warnings: string[] };
+  cleanup: { volumes: string[]; state: State };
+}
+
+const previewRowOf = (preview: ApplicationComposePreview): PreviewRow => ({ fqdn: preview.fqdn, docker_compose_domains: preview.docker_compose_domains, domain_port_overrides: asJson(preview.domain_port_overrides) });
+
+/** The preview parse replays the generated values of the preview variables. */
+function previewContextFor(variant: Variant, golden: State, shapeErrors: string[]): ApplicationComposeContext {
+  return contextFor(variant, { ...golden, environment_variables: golden.environment_variables.filter((row) => bool(row.is_preview)).map((row) => ({ ...row, is_preview: 0 })) }, shapeErrors);
+}
+
+function previewSteps(input: CaseInput, caseGolden: Golden, variant: Variant, store: MemoryApplicationComposeStore): void {
+  const previewInput = input.preview!;
+  const golden = (caseGolden as Golden & { preview?: PreviewGolden }).preview;
+  if (!golden) throw new Error("no preview golden");
+  const shapeErrors: string[] = [];
+  const settings = { ...DEFAULT_APPLICATION_COMPOSE_SETTINGS, ...(input.settings ?? {}) } as Row;
+  const publicPullRequests = bool(settings.is_pr_deployments_public_enabled);
+
+  // The preview variables of the case: a preview copy that exists is updated, else one is created.
+  for (const variable of previewInput.variables ?? []) {
+    const existing = store.environmentVariables().find((row) => row.is_preview && row.key === variable.key);
+    if (existing) existing.value = variable.value as string;
+    else
+      store.createEnvironmentVariable({ key: String(variable.key), value: variable.value as string, is_preview: true, is_required: false, is_shared: false, is_literal: false, is_multiline: false, is_runtime: true, is_buildtime: true, is_shown_once: false, comment: null, version: golden.before.state.environment_variables.find((row) => row.key === variable.key)?.version as string, preserve_compose_null: false, order: null });
+  }
+  expect(difference(asGolden(store, []), golden.before.state)).toBeNull();
+  const preview: ApplicationComposePreview = {
+    pull_request_id: previewInput.pull_request_id,
+    fqdn: previewInput.fqdn ?? null,
+    docker_compose_domains: previewInput.docker_compose_domains ?? null,
+    domain_port_overrides: previewInput.domain_port_overrides ?? null,
+    keeps_production_values: Boolean(previewInput.keeps_production_values),
+  };
+  expect(previewRowOf(preview)).toEqual(golden.before.preview);
+
+  // generate_preview_fqdn_compose()
+  const domains = generatePreviewFqdnCompose(store, previewContextFor(variant, golden.domains.state, shapeErrors), preview, {
+    publicPullRequests,
+    previewUrlTemplate: null,
+    generateWithoutApplicationDomain: Boolean(previewInput.generateWithoutApplicationDomain),
+    keepExistingDomains: Boolean(previewInput.keepExistingDomains),
+  });
+  Object.assign(preview, domains);
+  expect(previewRowOf(preview)).toEqual(golden.domains.preview);
+  expect(difference(asGolden(store, golden.domains.state.warnings), golden.domains.state)).toBeNull();
+
+  // The deployment's pull request parse, with the file of the pull request when the case gives one.
+  const raw = store.application.docker_compose_raw;
+  if (previewInput.compose !== undefined) store.application.docker_compose_raw = previewInput.compose;
+  const parsed = parseApplicationCompose(store, previewContextFor(variant, golden.parse.state, shapeErrors), {
+    pullRequestId: preview.pull_request_id,
+    preview,
+    publicPullRequests,
+    usesPullRequestComposeFile: previewInput.compose !== undefined,
+    previewUrlTemplate: null,
+    commit: input.commit ?? cases.defaults.commit,
+  });
+  const warnings = previewSharedNetworkHostnameWarnings(store.application, store.settings, store.environmentVariables().filter((row) => row.is_preview));
+  if (previewInput.compose !== undefined) store.application.docker_compose_raw = raw;
+  const yaml = dumpYaml(parsed.compose, 10, 2);
+  if (yaml !== golden.parse.compose) {
+    const a = yaml.split("\n");
+    const e = golden.parse.compose.split("\n");
+    const line = a.findIndex((text, index) => text !== e[index]);
+    throw new Error(`the preview's Compose file, line ${line + 1}: ${JSON.stringify(a[line])} instead of ${JSON.stringify(e[line])}`);
+  }
+  expect(difference(asGolden(store, parsed.warnings), golden.parse.state)).toBeNull();
+  expect(previewRowOf(preview)).toEqual(golden.parse.preview);
+  expect(warnings).toEqual(golden.parse.shared_network_warnings);
+
+  // The preview cleanup's volumes.
+  expect(previewComposeVolumeNames(store, previewContextFor(variant, golden.cleanup.state, shapeErrors), preview.pull_request_id, { pullRequestPreview: preview, publicPullRequests })).toEqual(golden.cleanup.volumes);
+  expect(difference(asGolden(store, golden.cleanup.state.warnings), golden.cleanup.state)).toBeNull();
+  expect(shapeErrors).toEqual([]);
+}
 
 describe("docker_compose_domains", () => {
   it("decodes and encodes as PHP's json_decode and json_encode do", () => {
@@ -319,9 +424,9 @@ describe("docker_compose_domains", () => {
     expect(phpJsonEncodeArray(rekeyComposeDomainsToServiceNames(phpJsonDecodeArray('{"my_app":{"domain":"https://a.example.com"},"my-app":{"domain":""}}'), ["my-app"]))).toBe('{"my-app":{"domain":"https:\\/\\/a.example.com"}}');
   });
 
-  it("refuses a pull request parse, which is not ported", () => {
+  it("parses a pull request into its own project: suffixed names, the preview network, and docker_compose left alone", () => {
     const store = new MemoryApplicationComposeStore({
-      application: { id: 1, uuid: "app1", name: "a", build_pack: "dockercompose", fqdn: null, git_branch: "main", base_directory: "/", docker_compose_location: "/docker-compose.yaml", docker_compose_raw: "services:\n  a:\n    image: nginx\n", docker_compose: null, docker_compose_domains: null, compose_parsing_version: "5", docker_compose_image_overrides: null, domain_port_overrides: null, noindex_domains: null },
+      application: { id: 1, uuid: "app1", name: "a", build_pack: "dockercompose", fqdn: null, git_branch: "main", base_directory: "/", docker_compose_location: "/docker-compose.yaml", docker_compose_raw: "services:\n  a:\n    image: nginx\n", docker_compose: "stored", docker_compose_domains: null, compose_parsing_version: "5", docker_compose_image_overrides: null, domain_port_overrides: null, noindex_domains: null },
       settings: DEFAULT_APPLICATION_COMPOSE_SETTINGS,
       environmentVariables: [],
       persistentVolumes: [],
@@ -329,6 +434,10 @@ describe("docker_compose_domains", () => {
     });
     const variant = goldens.variants.default;
     if (!variant) throw new Error("no default variant");
-    expect(() => parseApplicationCompose(store, contextFor(variant, { application: {}, environment_variables: [], persistent_volumes: [], file_volumes: [], warnings: [] }, []), { pullRequestId: 3 })).toThrow("Preview deployments are not available yet.");
+    const parsed = parseApplicationCompose(store, contextFor(variant, { application: {}, environment_variables: [], persistent_volumes: [], file_volumes: [], warnings: [] }, []), { pullRequestId: 3 });
+    expect(dataGetName(parsed.compose)).toBe("a-app1-pr-3");
+    expect(store.application.docker_compose).toBe("stored");
   });
 });
+
+const dataGetName = (compose: PhpArray): unknown => ((compose.get("services") as PhpArray).get("a") as PhpArray).get("container_name");

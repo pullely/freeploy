@@ -151,6 +151,8 @@ async function loadDeploymentPreview(tx: SqlExecutor, orgId: string, secret: str
           url_template: settings?.preview_url_template ?? null,
           public_enabled: settings?.is_pr_deployments_public_enabled ?? false,
           pull_request_issue_comment_id: row.pull_request_issue_comment_id,
+          docker_compose_domains: row.docker_compose_domains,
+          is_same_repository: Boolean(row.is_same_repository),
         }
       : null,
     previewVariables: await loadDeploymentVariables(tx, orgId, secret, application, true),
@@ -287,7 +289,7 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
       if (!outcome.ok) throw outcome.error;
       return { value: outcome.value };
     },
-    deploymentVariables: (application) => run((tx) => loadDeploymentVariables(tx, orgId, secret, application)),
+    deploymentVariables: (application, isPreview) => run((tx) => loadDeploymentVariables(tx, orgId, secret, application, Boolean(isPreview))),
   };
 }
 

@@ -217,6 +217,142 @@
    "compose": "services:\n  app:\n    image: alpine\n    volumes:\n      - type: bind\n        source: ./data\n        target: /data$(whoami)\n"
   },
   {
+   "id": "preview.basic",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "from-production"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 7,
+    "variables": [
+     {
+      "key": "EMPTY_FROM_DB",
+      "value": "from-preview"
+     }
+    ]
+   }
+  },
+  {
+   "id": "preview.keep-existing",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com,https://www.example.com\"}}",
+   "preview": {
+    "pull_request_id": 8,
+    "keepExistingDomains": true,
+    "docker_compose_domains": "{\"app\":{\"domain\":\"https://custom-pr.example.com\"}}",
+    "fqdn": "https://custom-pr.example.com"
+   }
+  },
+  {
+   "id": "preview.port-domain",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com:3000\"}}",
+   "preview": {
+    "pull_request_id": 9
+   }
+  },
+  {
+   "id": "preview.no-domain",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "server": "wildcard",
+   "preview": {
+    "pull_request_id": 10,
+    "generateWithoutApplicationDomain": true
+   }
+  },
+  {
+   "id": "preview.renames",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      - SERVICE_URL_WEB_80\n      - UPSTREAM=http://api:8080\n    networks:\n      - shared\n    depends_on:\n      api:\n        condition: service_started\n  api:\n    build:\n      context: ./api\n    environment:\n      - SERVICE_FQDN_API_8080\n    networks:\n      - shared\nnetworks:\n  shared:\n    name: shared-network\n",
+   "preview": {
+    "pull_request_id": 12
+   }
+  },
+  {
+   "id": "preview.connect-to-network",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "settings": {
+    "connect_to_docker_network": true
+   },
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "preview": {
+    "pull_request_id": 13
+   }
+  },
+  {
+   "id": "preview.public",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "settings": {
+    "is_pr_deployments_public_enabled": true
+   },
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "same-value"
+    },
+    {
+     "key": "SHARED",
+     "value": "{{project.NAME}}"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 14
+   }
+  },
+  {
+   "id": "preview.public-keeps-values",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "settings": {
+    "is_pr_deployments_public_enabled": true
+   },
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "same-value"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 15,
+    "keeps_production_values": true
+   }
+  },
+  {
+   "id": "preview.pull-request-file",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "preview": {
+    "pull_request_id": 16,
+    "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - NEW_IN_PR=${NEW_IN_PR:-pr}\n    volumes:\n      - ./pr-config:/app/pr-config\n  worker:\n    image: busybox\n    command: sleep infinity\n"
+   }
+  },
+  {
+   "id": "preview.volumes",
+   "compose": "services:\n  app:\n    image: alpine\n    volumes:\n      - shared:/shared\n      - nfsdata:/nfs\n      - hostdir:/host\n      - tmp:/tmp-volume\n      - type: bind\n        source: ./long\n        target: /long\n      - ./keep:/keep\nvolumes:\n  shared:\n    external: true\n    name: team-shared\n  nfsdata:\n    driver: local\n    driver_opts:\n      type: nfs\n      o: addr=10.0.0.5,rw\n      device: \":/exports/data\"\n  hostdir:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: /srv/host-data\n  tmp:\n    driver_opts:\n      type: tmpfs\n      device: tmpfs\n",
+   "fileStorages": [
+    {
+     "fs_path": "/data/coolify/applications/app0000000000000000000001/keep",
+     "mount_path": "/keep",
+     "is_directory": true,
+     "is_preview_suffix_enabled": false
+    }
+   ],
+   "preview": {
+    "pull_request_id": 17
+   }
+  },
+  {
+   "id": "preview.fqdn-declaration",
+   "compose": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n",
+   "preview": {
+    "pull_request_id": 18
+   }
+  },
+  {
    "id": "traefik-exact.build-and-image",
    "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n",
    "server": "traefik-exact"
@@ -254,6 +390,27 @@
     "is_stripprefix_enabled": false,
     "is_consistent_container_name_enabled": true,
     "custom_internal_name": "stable-name"
+   },
+   "server": "traefik-exact"
+  },
+  {
+   "id": "traefik-exact.preview.basic",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "from-production"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 7,
+    "variables": [
+     {
+      "key": "EMPTY_FROM_DB",
+      "value": "from-preview"
+     }
+    ]
    },
    "server": "traefik-exact"
   },
@@ -299,6 +456,27 @@
    "server": "caddy-exact"
   },
   {
+   "id": "caddy-exact.preview.basic",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "from-production"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 7,
+    "variables": [
+     {
+      "key": "EMPTY_FROM_DB",
+      "value": "from-preview"
+     }
+    ]
+   },
+   "server": "caddy-exact"
+  },
+  {
    "id": "wildcard.build-and-image",
    "compose": "services:\n  app:\n    build: .\n    ports:\n      - \"3000\"\n    environment:\n      - NODE_ENV=production\n      - SERVICE_URL_APP_3000\n  worker:\n    build:\n      context: ./worker\n      dockerfile: Dockerfile.worker\n      args:\n        - RELEASE=1\n    depends_on:\n      - redis\n  redis:\n    image: redis:7-alpine\n",
    "server": "wildcard"
@@ -336,6 +514,27 @@
     "is_stripprefix_enabled": false,
     "is_consistent_container_name_enabled": true,
     "custom_internal_name": "stable-name"
+   },
+   "server": "wildcard"
+  },
+  {
+   "id": "wildcard.preview.basic",
+   "compose": "services:\n  app:\n    build: .\n    environment:\n      - SERVICE_URL_APP_3000\n      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n      - API_KEY=${API_KEY:-dev}\n      - EMPTY_FROM_DB=\n    volumes:\n      - uploads:/app/uploads\n      - ./config:/app/config\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\nvolumes:\n  uploads:\n  pgdata:\n",
+   "domains": "{\"app\":{\"domain\":\"https://app.example.com\"}}",
+   "variables": [
+    {
+     "key": "EMPTY_FROM_DB",
+     "value": "from-production"
+    }
+   ],
+   "preview": {
+    "pull_request_id": 7,
+    "variables": [
+     {
+      "key": "EMPTY_FROM_DB",
+      "value": "from-preview"
+     }
+    ]
    },
    "server": "wildcard"
   }

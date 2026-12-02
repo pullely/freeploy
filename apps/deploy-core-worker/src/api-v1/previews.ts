@@ -11,8 +11,8 @@
 // and soft-deleted. What runs on the server answers 501 in Coolify's envelope after Coolify's own refusals and before
 // anything is stored: deploying a preview (store() unless instant_deploy is false), its container logs, and deleting a
 // preview of a functional server (CleanupPreviewDeployment stops its containers there). Opening a preview of a Docker
-// Compose application also answers 501: its per-service domains need the application Compose parser
-// (generate_preview_fqdn_compose() parses the file as a deployment would), which Freeploy does not have yet.
+// Compose application answers 501 there too; DP-149: where previews can be deployed, its per-service domains come from
+// generate_preview_fqdn_compose() (applications/compose-previews.ts), whose pull request parse runs on the rows.
 //
 // DP-143: where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, store() queues the preview's deployment as Coolify does
 // (queue_application_deployment() with the pull request, the commit, the preview's git type and tag, is_api) and hands it
@@ -35,6 +35,7 @@ import { queueDeployment } from "../deployments/service.js";
 import { dispatchPreviewJob } from "../deployments/preview-jobs.js";
 import type { DeployDeploymentRow } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
+import { generateComposePreviewDomains } from "../applications/compose-previews.js";
 import { functional } from "./applications.js";
 import { message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { cleanInput, readApiBody, requestBoolean, validationFailed, type Errors } from "./request.js";
@@ -301,7 +302,8 @@ async function storePreview(c: ApiV1Context, appUuid: string): Promise<CoolifyAn
       if (again) return again;
     }
     // Freeploy's: refused before anything is stored.
-    if (!preview && buildPack === "dockercompose") return unavailable(PREVIEWS_API_MESSAGES.composeUnavailable);
+    // DP-149: where previews can be deployed, a Compose preview's domains come from generate_preview_fqdn_compose().
+    if (!preview && buildPack === "dockercompose" && !canDeployApplications(c.env)) return unavailable(PREVIEWS_API_MESSAGES.composeUnavailable);
     const instantDeploy = inputBoolean(all, "instant_deploy", true);
     if (instantDeploy && !canDeployApplications(c.env)) return unavailable(PREVIEWS_API_MESSAGES.deployUnavailable);
 
@@ -318,7 +320,13 @@ async function storePreview(c: ApiV1Context, appUuid: string): Promise<CoolifyAn
         dockerRegistryImageTag: dockerTag,
       });
       id = Number(created.id);
-      await generatePreviewFqdn(tx, app, id, pullRequestId);
+      if (buildPack === "dockercompose") {
+        try {
+          await generateComposePreviewDomains(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, rowValue(app, "id") as number, created, { created: true });
+        } catch (e) {
+          return message(e instanceof Error ? e.message : String(e), 422);
+        }
+      } else await generatePreviewFqdn(tx, app, id, pullRequestId);
     } else {
       // fill(array_filter([...], not null)) and save(): only what changed is written.
       id = Number(rowValue(preview, "id"));

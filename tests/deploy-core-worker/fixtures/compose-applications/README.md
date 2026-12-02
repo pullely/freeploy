@@ -68,7 +68,12 @@ with PHP 8.3.6 (cli), Laravel 12.72.0, symfony/yaml v8.1.11 and Coolify 4.7.6.
 
 ## Not covered
 
-- A pull request (preview) parse: the port refuses it, as Freeploy deploys no previews.
+- DP-149 covers the pull request (preview) parse: a case with `preview` also emits, after `deploy`, the preview row and
+  its preview variables (`preview.before`), `generate_preview_fqdn_compose()` with the case's flags (`preview.domains`),
+  the deployment's `parse(pull_request_id, preview_id, commit)` — with the pull request's own file when the case gives
+  `compose` — with the Compose file it returns as `Yaml::dump(…, 10, 2)`, the rows and
+  `previewSharedNetworkHostnameWarnings()` (`preview.parse`), and the volumes the preview cleanup removes
+  (`preview.cleanup`). Not covered there: a Compose preview's file storages with content, log drains.
 - Servers with a log drain, with traffic analytics, or with a Caddy that supports `log_append`; a server in Coolify's
   development setup (`devHostDockerPath`).
 - Shared variable references (`{{team.X}}`) with a shared variable that exists, variables saved with

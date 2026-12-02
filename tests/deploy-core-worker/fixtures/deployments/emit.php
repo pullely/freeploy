@@ -366,7 +366,8 @@ function run(array $case): array
         // updates the job dispatched (ApplicationPullRequestUpdateJob, by status).
         'preview' => [
             'before' => array_intersect_key($preview->getAttributes(), array_flip(['pull_request_id', 'fqdn', 'domain_port_overrides', 'docker_registry_image_tag', 'keeps_production_values', 'is_same_repository'])),
-            'after' => (array) DB::table('application_previews')->where('id', $preview->id)->first(['fqdn', 'domain_port_overrides', 'status']),
+            // DP-149: a Compose application's preview also has its per-service domains.
+            'after' => (array) DB::table('application_previews')->where('id', $preview->id)->first(array_merge(['fqdn', 'domain_port_overrides', 'status'], $application->build_pack === 'dockercompose' ? ['docker_compose_domains'] : [])),
             'variables' => $previewVariablesBefore,
             'pullRequestUpdates' => pullRequestUpdates(),
         ],

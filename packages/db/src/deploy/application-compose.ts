@@ -227,6 +227,16 @@ export async function insertApplicationComposeVolume(tx: SqlExecutor, orgId: str
   return r.rows[0]!.id;
 }
 
+/**
+ * DP-149, the forceDeleting hook of a Compose application's preview: `$application->persistentStorages()->whereIn('name',
+ * $volumeNames)->delete()` — the preview's volumes are stored on the application. Answers how many rows went.
+ */
+export async function deleteApplicationComposeVolumesByName(tx: SqlExecutor, applicationId: string | number, names: string[]): Promise<number> {
+  if (names.length === 0) return 0;
+  const r = await tx.execute("DELETE FROM deploy.local_persistent_volumes WHERE resource_type = $1 AND resource_id = $2 AND name = ANY($3::text[]) RETURNING id", [APPLICATION_MORPH_CLASS, applicationId, names]);
+  return r.rows.length;
+}
+
 export interface DeployApplicationComposeFileRow extends SqlRow {
   id: string | number;
   fs_path: string | null;

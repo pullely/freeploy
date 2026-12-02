@@ -128,6 +128,13 @@ hook made, or add preview variables. A run with a preview also records, under `p
 job (`generate_preview_fqdn()` in its constructor), the preview variables in the order the job reads them, and the
 status of each `ApplicationPullRequestUpdateJob` it queued.
 
+DP-149 adds the `preview.dockercompose.*` runs (same script): a Docker Compose application (its `docker_compose_raw` and
+domains from earlier deployments) deployed for pull request #7 — the preview's domains (`generate_preview_fqdn_compose()`
+in the constructor), the base branch's file read on the server, or the pull request's own file read from the checkout
+(`is_same_repository`; a missing one stops the deployment), preview variables, a public preview, a preview domain it
+keeps, a renamed service on a named network, running preview containers, a failing build. The preview's `after` also has
+its `docker_compose_domains`.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -153,7 +160,7 @@ source only a public repository (the public GitHub source, or any host's reposit
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets or `content:` files, a build
-server, additional servers, a preview of a Docker Compose application or of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
+server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
 Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
 `preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot

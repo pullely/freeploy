@@ -186,9 +186,8 @@ export async function queueDeployment(
   return { status: "queued", message: DEPLOYMENT_MESSAGES.queued, deploymentUuid, redirect, dispatch: result.started ? result.deployment : null };
 }
 
-/** DP-143: what the engine cannot deploy as a preview yet (its start says the same). */
+/** DP-143: what the engine cannot deploy as a preview yet (its start says the same). DP-149: a Docker Compose application's previews are. */
 export function previewUnavailableReason(application: Pick<Application, "build_pack" | "has_dockerfile">): string | null {
-  if (application.build_pack === "dockercompose") return "Preview deployments of a Docker Compose application are not available yet.";
   if (application.build_pack !== "dockerimage" && application.has_dockerfile) return "Preview deployments of an application with a pasted Dockerfile are not available yet.";
   return null;
 }

@@ -120,6 +120,8 @@ describe("the deployments, replayed against Coolify's ApplicationDeploymentJob",
       expect(world.preview!.fqdn).toBe(golden.preview.after.fqdn);
       expect(world.preview!.domain_port_overrides).toEqual(golden.preview.after.domain_port_overrides === null ? null : JSON.parse(golden.preview.after.domain_port_overrides));
       expect(pullRequestUpdates(world.effects)).toEqual(golden.preview.pullRequestUpdates);
+      // DP-149: a Compose application's preview, its per-service domains (generate_preview_fqdn_compose()).
+      if ("docker_compose_domains" in golden.preview.after) expect(world.preview!.docker_compose_domains).toBe(golden.preview.after.docker_compose_domains);
     }
     // DP-72, a private Git source: what was asked of GitHub (Freeploy asks for one installation token where the
     // job asks twice) and the repository id stored.
@@ -160,7 +162,8 @@ describe("the preview deployments (DP-143)", () => {
     for (const run of previews.filter((r) => goldenRun(r.id).deployment!.status === "finished")) {
       const golden = goldenRun(run.id);
       const compose = golden.processes.find((p) => /docker-compose-pr-7\.yaml > \/dev\/null$/.test(p.script));
-      expect(compose?.input).toMatch(/container_name: (app0000000000000000000001|web)-pr-7\n/);
+      // DP-149: a Compose preview's services are "<service>-<uuid>-pr-7".
+      expect(compose?.input).toMatch(/container_name: (app0000000000000000000001|web|(web|web-pr-7)-app0000000000000000000001)-pr-7\n/);
       expect(compose?.input).toContain("coolify.pullRequestId=7");
       const fqdn = golden.preview!.after.fqdn;
       if (fqdn !== null) expect(compose?.input).toContain(`Host(\`${new URL(fqdn).host}\`)`);

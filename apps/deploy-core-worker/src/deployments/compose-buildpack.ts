@@ -453,8 +453,34 @@ export interface ComposeVariablesInput {
   projectName: string;
   environmentName: string;
   serverIp: string | null;
-  /** The production variables, in the order of the Environment Variables page (or by key, when sorted). */
+  /** The production variables, in the order of the Environment Variables page (or by key, when sorted); a preview's own. */
   variables: RuntimeVariable[];
+  /**
+   * DP-149, a preview deployment: `variables` are its deployed preview variables, fqdn and docker_compose_domains its
+   * own; SERVICE_NAME_* come from its Compose file (previewComposeServiceNameVariables()), the port forms of
+   * SERVICE_URL_* from the keys of the production variables, and its .env gets the production runtime variables
+   * it has no preview variable of (previewGetsProductionRuntimeFallback()).
+   */
+  preview?: { serviceNames: Array<[string, string]>; storedKeys: string[]; fallback: RuntimeVariable[] };
+}
+
+/** Application::MAX_DOCKER_COMPOSE_SIZE_BYTES's marker and the others of pullRequestComposeFileReadCommand(). */
+export const PULL_REQUEST_COMPOSE_MARKERS = { notFound: "__COOLIFY_COMPOSE_NOT_FOUND__", symlink: "__COOLIFY_COMPOSE_SYMLINK__", tooLarge: COMPOSE_TOO_LARGE_MARKER } as const;
+
+/**
+ * pullRequestComposeFileReadCommand() (DP-149): the content of a regular file inside the repository, or a marker when the
+ * file is missing, a symbolic link (also through a linked directory), or larger than the size limit.
+ */
+export function pullRequestComposeFileReadCommand(path: string, repositoryRoot: string): string {
+  return [
+    `file=${escapeshellarg(path)}; root=${escapeshellarg(repositoryRoot.replace(/\/+$/, ""))};`,
+    'if [ -L "$file" ]; then echo __COOLIFY_COMPOSE_SYMLINK__;',
+    'elif [ ! -f "$file" ]; then echo __COOLIFY_COMPOSE_NOT_FOUND__;',
+    'else case "$(realpath "$file")" in',
+    `"$root"/*) if [ "$(stat -c %s "$file")" -gt ${MAX_DOCKER_COMPOSE_SIZE_BYTES} ]; then echo __COOLIFY_COMPOSE_TOO_LARGE__; else cat "$file"; fi ;;`,
+    "*) echo __COOLIFY_COMPOSE_SYMLINK__ ;;",
+    "esac; fi",
+  ].join(" ");
 }
 
 const has = (variables: RuntimeVariable[], key: string): boolean => variables.some((variable) => variable.key === key);
@@ -530,8 +556,8 @@ export function composeEnvArgs(input: ComposeVariablesInput): Array<[string, str
 export function composeBuildtimeEnvironmentVariables(input: ComposeVariablesInput): string[] {
   const dict = new Map<string, string>();
   for (const [key, value] of composeCoolifyVariables(input, true)) dict.set(key, escapeBashEnvValue(value));
-  for (const [key, value] of serviceNameVariables(input.docker_compose)) dict.set(key, escapeBashEnvValue(value));
-  for (const [key, value] of composeServiceUrlVariables(input.docker_compose_domains, input.variables.map((variable) => variable.key))) dict.set(key, escapeBashEnvValue(value));
+  for (const [key, value] of input.preview?.serviceNames ?? serviceNameVariables(input.docker_compose)) dict.set(key, escapeBashEnvValue(value));
+  for (const [key, value] of composeServiceUrlVariables(input.docker_compose_domains, storedKeysOf(input))) dict.set(key, escapeBashEnvValue(value));
   for (const variable of buildtimeVariables(input.variables)) {
     if (isGeneratedComposeVariable(variable.key) || omitBlank(input, variable)) continue;
     if (usesRemoteSecretReferences(variable)) {
@@ -550,17 +576,26 @@ const isRuntimeScoped = (key: string): boolean => RUNTIME_BUILDPACK_CONTROL_VARI
 /** generate_runtime_environment_variables() of a Compose application: the lines of its .env file. */
 export function composeRuntimeEnvironmentVariables(input: ComposeVariablesInput): string[] {
   const lines = composeCoolifyVariables(input, false).map(([key, value]) => `${key}=${escapeComposeEnvFileValue(value)}`);
-  for (const [key, value] of composeServiceUrlVariables(input.docker_compose_domains, input.variables.map((variable) => variable.key))) lines.push(`${key}=${value}`);
-  for (const [key, value] of serviceNameVariables(input.docker_compose)) lines.push(`${key}=${value}`);
+  for (const [key, value] of composeServiceUrlVariables(input.docker_compose_domains, storedKeysOf(input))) lines.push(`${key}=${value}`);
+  for (const [key, value] of input.preview?.serviceNames ?? serviceNameVariables(input.docker_compose)) lines.push(`${key}=${value}`);
   const runtime = input.variables.filter((variable) => isRuntimeScoped(variable.key) && !isGeneratedComposeVariable(variable.key) && variable.is_runtime);
   const referencesService = (variable: RuntimeVariable): boolean => (variable.value ?? "").startsWith("$SERVICE_") || (variable.value ?? "").includes("${SERVICE_");
   for (const variable of [...runtime.filter((v) => !referencesService(v)), ...runtime.filter(referencesService)]) {
     if (omitBlank(input, variable)) continue;
     lines.push(runtimeEnvironmentAssignment(variable));
   }
+  if (input.preview) {
+    // The production runtime variables that have no preview variable; HOST unless the preview or a line sets it.
+    for (const variable of input.preview.fallback) if (!omitBlank(input, variable)) lines.push(runtimeEnvironmentAssignment(variable));
+    if (!has(input.variables, "HOST") && !lines.some((line) => line.startsWith("HOST="))) lines.push("HOST=0.0.0.0");
+    return lines;
+  }
   if (!has(input.variables, "HOST")) lines.push("HOST=0.0.0.0");
   return lines;
 }
+
+/** environment_variables()->pluck('key'): the production keys, whose port forms of SERVICE_URL_* are written. */
+const storedKeysOf = (input: ComposeVariablesInput): string[] => input.preview?.storedKeys ?? input.variables.map((variable) => variable.key);
 
 /** compose_build_interpolation_variables(): the runtime lines of the variables the file uses outside its build sections. */
 export function composeBuildInterpolationLines(composeFile: PhpArray, buildEnvironment: string[], runtimeLines: () => string[]): string[] {
