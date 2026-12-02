@@ -6,13 +6,19 @@
 // The server settings pages that only read and write deploy.server_settings.
 // Saving works as in Coolify; what Coolify then does on the server: a cleanup
 // runs in the server's Workflow (DP-146), and stopping the log drain (also what
-// enabling the CloudWatch drain does) over the SSH executor (DP-151). Starting a
-// Fluent Bit drain and restarting Sentinel (Freeploy has no Sentinel push
-// endpoint yet) are not available: the save is kept and the answer says so,
-// except a log drain's enabled flags, which roll back as Coolify's do on failure.
+// enabling the CloudWatch drain does) over the SSH executor (DP-151). DP-178:
+// restarting Sentinel is a "sentinel" instance of the server's Workflow, queued
+// by the caller after the save (Saved.restart). DP-179: starting a Fluent Bit
+// drain runs StartLogDrain over the SSH executor. Without the executor the save
+// is kept and the answer says so, except a log drain's enabled flags, which roll
+// back as Coolify's do on failure.
 import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChanges } from "@saas/db/deploy";
 import type { ServerRemoteOf } from "./remote.js";
 import { isFunctional, isSentinelEnabled, ServerError, serverShow, type ServerShow } from "./service.js";
+import { generateSentinelToken as sealSentinelToken, sentinelPushUrl } from "./sentinel.js";
+import { chartSeries, metricsCommand, MetricsError, SERVER_METRIC_TYPES, type MetricSeries } from "./sentinel-metrics.js";
+import { startLogDrainPlan, STOP_LOG_DRAIN_COMMAND } from "./log-drain.js";
+import { LOG_DRAIN_TIMEOUT_SECONDS } from "./log-drain-job.js";
 import {
   SETTINGS_MESSAGES,
   SENTINEL_TOKEN_RE,
@@ -21,6 +27,7 @@ import {
   type AdvancedInput,
   type DockerCleanupInput,
   type LogDrainsInput,
+  type MetricsSettingsInput,
   type SentinelInput,
   type SwarmInput,
 } from "./settings-validation.js";
@@ -36,6 +43,8 @@ export interface ServerSettingsStore {
   settings(serverId: string | number): Promise<DeployServerSettingsRow | null>;
   update(serverId: string | number, changes: ServerSettingsPageChanges): Promise<boolean>;
   usesSwarm(): Promise<boolean>;
+  /** DP-179: logDrainNetworkConnectCommands() — the destination networks of the server's services that connect to them. */
+  logDrainServiceNetworks?(serverId: string | number): Promise<string[]>;
   /** DP-146: DockerCleanupExecutions — the server's latest cleanups, newest first. */
   cleanupExecutions?(serverId: string | number): Promise<Array<{ uuid: string; status: string; message: string | null; cleanup_log: unknown; created_at: string | Date | null; finished_at: string | Date | null }>>;
 }
@@ -45,6 +54,11 @@ export interface ServerSettingsContext {
   cipher: FieldCipher;
   /** The servers' commands over the SSH executor (DP-151: stopping the log drain); absent or null without it. */
   remote?: ServerRemoteOf | null;
+  /**
+   * DP-178: Sentinel — the key its tokens are sealed with, the console URL the push endpoint is derived from, and
+   * whether a restart can be queued (SSH_SESSION and the server's Workflow are bound).
+   */
+  sentinel?: { secret: string | undefined; consoleUrl: string | undefined; canRestart: boolean };
 }
 
 /** The encrypted columns: Coolify's `encrypted` casts, and the log drain keys (Freeploy's). */
@@ -70,6 +84,18 @@ export const SETTINGS_SERVICE_MESSAGES = {
   logDrainFluentBitUnavailable: "Starting a New Relic, Axiom or custom log drain (Fluent Bit) on the server is not available yet.",
   logDrainStopUnavailable: "Stopping the log drain needs the SSH executor, which is not available yet.",
   sentinelRestartUnavailable: "Restarting Sentinel needs the SSH executor, which is not available yet.",
+  /** Sentinel::submit(), instantSave(), regenerateSentinelToken(), restoreDefaultConfiguration(), restartSentinel() (DP-178). */
+  sentinelUpdatedRestarting: "Sentinel settings updated. Restarting Sentinel.",
+  restartingSentinel: "Restarting Sentinel.",
+  tokenRegeneratedRestarting: "Token regenerated. Restarting Sentinel.",
+  defaultsRestoredRestarting: "Default Sentinel configuration restored. Restarting Sentinel.",
+  /** Charts::saveMetricsSettings() and toggleMetrics() (DP-178). */
+  metricsSaved: "Metrics settings updated. Restarting Sentinel.",
+  metricsEnabled: "Metrics enabled. Starting Sentinel.",
+  metricsDisabled: "Metrics disabled. Restarting Sentinel.",
+  /** Freeploy's: no SSH executor to ask Sentinel with; Sentinel did not answer (fetchOverSsh()'s null). */
+  metricsUnavailable: "Reading the metrics from Sentinel needs the SSH executor, which is not available yet.",
+  metricsNoAnswer: "Sentinel did not answer. It may still be starting; try again in a minute.",
 } as const;
 
 /** ServerSetting::DEFAULT_* */
@@ -84,6 +110,10 @@ export interface Saved<T> {
   unavailable: string | null;
   /** The action failed as Coolify's would: answered as an error (501), the save rolled back as Coolify rolls it back. */
   failed?: boolean;
+  /** DP-178: Sentinel to restart once the transaction is done (StartSentinel::dispatch($server, true)). */
+  restart?: { serverId: string; serverUuid: string };
+  /** DP-179: the action ran and failed (StartLogDrain's exception): Coolify's error toast (422). */
+  error?: string;
 }
 
 interface Loaded {
@@ -338,25 +368,55 @@ export async function saveLogDrains(ctx: ServerSettingsContext, uuid: string, in
   // DP-151: StartLogDrain's type is the first enabled of New Relic, Axiom, custom, CloudWatch. With none, StopLogDrain;
   // with CloudWatch, StartLogDrain only stops the Fluent Bit container (Docker's awslogs driver ships the logs). Both are
   // `docker rm -f coolify-log-drain` (throwError false) over the SSH executor; the flags are saved first, as syncData(true).
+  // DP-179: a Fluent Bit drain (New Relic, Axiom, custom) is StartLogDrain's batch (log-drain.ts), over the same executor.
   const fluentBit = input.isLogDrainNewRelicEnabled || input.isLogDrainAxiomEnabled || input.isLogDrainCustomEnabled;
-  const remote = !fluentBit && ctx.remote ? await ctx.remote(l.server.id) : null;
+  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
   if (remote) {
-    await ctx.store.update(l.server.id, {
-      is_logdrain_newrelic_enabled: false,
-      is_logdrain_axiom_enabled: false,
-      is_logdrain_custom_enabled: false,
-      is_logdrain_cloudwatch_enabled: input.isLogDrainCloudwatchEnabled,
-    });
-    await remote.run([STOP_LOG_DRAIN_COMMAND], false);
+    const flags = {
+      is_logdrain_newrelic_enabled: Boolean(input.isLogDrainNewRelicEnabled),
+      is_logdrain_axiom_enabled: Boolean(input.isLogDrainAxiomEnabled),
+      is_logdrain_custom_enabled: Boolean(input.isLogDrainCustomEnabled),
+      is_logdrain_cloudwatch_enabled: Boolean(input.isLogDrainCloudwatchEnabled),
+    };
+    await ctx.store.update(l.server.id, fluentBit ? flags : { ...flags, is_logdrain_newrelic_enabled: false, is_logdrain_axiom_enabled: false, is_logdrain_custom_enabled: false });
+    if (!fluentBit) await remote.run([STOP_LOG_DRAIN_COMMAND], false);
+    else {
+      try {
+        const plan = startLogDrainPlan({
+          ...flags,
+          serverName: l.server.name,
+          logdrain_newrelic_license_key: settings.logDrainNewRelicLicenseKey,
+          logdrain_newrelic_base_uri: settings.logDrainNewRelicBaseUri,
+          logdrain_axiom_dataset_name: settings.logDrainAxiomDatasetName,
+          logdrain_axiom_api_key: settings.logDrainAxiomApiKey,
+          // The stored domain (StartLogDrain trims it and falls back to the default).
+          logdrain_axiom_domain: after.logdrain_axiom_domain,
+          logdrain_custom_config: settings.logDrainCustomConfig,
+          logdrain_custom_config_parser: settings.logDrainCustomConfigParser,
+          serviceNetworks: (await ctx.store.logDrainServiceNetworks?.(l.server.id)) ?? [],
+        });
+        if (plan.kind === "start") await remote.run(plan.commands, true, LOG_DRAIN_TIMEOUT_SECONDS);
+      } catch (e) {
+        // toggleLogDrain(): the flags as they were stored, the other fields kept; Coolify's error toast.
+        await ctx.store.update(l.server.id, {
+          is_logdrain_newrelic_enabled: Boolean(l.settings.is_logdrain_newrelic_enabled),
+          is_logdrain_axiom_enabled: Boolean(l.settings.is_logdrain_axiom_enabled),
+          is_logdrain_custom_enabled: Boolean(l.settings.is_logdrain_custom_enabled),
+          is_logdrain_cloudwatch_enabled: Boolean(l.settings.is_logdrain_cloudwatch_enabled),
+        });
+        const restored = await logDrains(ctx, (await ctx.store.settings(l.server.id))!, true);
+        return { settings: restored, message: null, unavailable: null, failed: true, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
     const saved = await logDrains(ctx, (await ctx.store.settings(l.server.id))!, true);
     return { settings: saved, message: enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStarted : SETTINGS_SERVICE_MESSAGES.logDrainStopped, unavailable: null };
   }
-  const why = fluentBit && ctx.remote ? SETTINGS_SERVICE_MESSAGES.logDrainFluentBitUnavailable : enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable;
+  const why = enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable;
   return { settings, message: null, unavailable: why, failed: true };
 }
 
-/** StopLogDrain's command. */
-export const STOP_LOG_DRAIN_COMMAND = "docker rm -f coolify-log-drain";
+/** StopLogDrain's command (log-drain.ts). */
+export { STOP_LOG_DRAIN_COMMAND };
 
 // ---------------------------------------------------------------- Swarm
 
@@ -417,8 +477,13 @@ export function sentinelStatus(s: Pick<DeployServerSettingsRow, "sentinel_waitin
   return updated !== null && updated > now - Math.max(120, push * 3) * 1000 ? "in_sync" : "out_of_sync";
 }
 
-/** ServerSetting::generateSentinelToken(): Freeploy's is 32 random bytes, base64 (the token pattern's alphabet). */
-export function generateSentinelToken(): string {
+/**
+ * ServerSetting::generateSentinelToken(): DP-178 — the server's uuid sealed with the instance's key (sentinel.ts), so
+ * the push endpoint finds the server. Without the key (a worker without DEPLOY_ENCRYPTION_KEY) 32 random bytes,
+ * base64: a token no push is accepted with.
+ */
+export async function generateSentinelToken(ctx: Pick<ServerSettingsContext, "sentinel">, serverUuid: string): Promise<string> {
+  if (ctx.sentinel?.secret) return sealSentinelToken(ctx.sentinel.secret, serverUuid);
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 }
 
@@ -429,9 +494,14 @@ export function generateSentinelToken(): string {
 async function ensureSentinelToken(ctx: ServerSettingsContext, l: Loaded): Promise<string> {
   const token = await reveal(ctx, "sentinel_token", l.settings.sentinel_token);
   if (token !== null && SENTINEL_TOKEN_RE.test(token)) return token;
-  const fresh = generateSentinelToken();
+  const fresh = await generateSentinelToken(ctx, l.server.uuid);
   await ctx.store.update(l.server.id, { sentinel_token: await seal(ctx, "sentinel_token", fresh) });
   return fresh;
+}
+
+/** DP-178: the restart the caller queues after the transaction (StartSentinel::dispatch($server, true)). */
+function restartOf(ctx: ServerSettingsContext, l: Loaded): Pick<Saved<unknown>, "restart" | "unavailable"> {
+  return ctx.sentinel?.canRestart ? { restart: { serverId: String(l.server.id), serverUuid: l.server.uuid }, unavailable: null } : { unavailable: SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
 }
 
 async function sentinel(ctx: ServerSettingsContext, l: Loaded): Promise<SentinelSettings> {
@@ -484,40 +554,133 @@ export async function saveSentinel(ctx: ServerSettingsContext, uuid: string, inp
     is_sentinel_debug_enabled: debug,
   });
   const settings = await reload(ctx, l);
-  if (instant) return { settings, message: null, unavailable: changed ? SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable : null };
-  return { settings, message: SETTINGS_SERVICE_MESSAGES.sentinelUpdated, unavailable: SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
+  // The updated hook: StartSentinel again when a Sentinel setting changed and Sentinel is on (DP-178: the caller queues it).
+  const canRestart = Boolean(ctx.sentinel?.canRestart);
+  const restart = changed && l.server.is_sentinel_enabled === true && canRestart ? restartOf(ctx, l) : null;
+  if (instant) {
+    if (restart) return { settings, message: SETTINGS_SERVICE_MESSAGES.restartingSentinel, ...restart };
+    return { settings, message: null, unavailable: changed && !canRestart ? SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable : null };
+  }
+  if (restart) return { settings, message: SETTINGS_SERVICE_MESSAGES.sentinelUpdatedRestarting, ...restart };
+  return { settings, message: SETTINGS_SERVICE_MESSAGES.sentinelUpdated, unavailable: canRestart ? null : SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
 }
 
-/** Sentinel::regenerateSentinelToken(): a new token saved; restarting Sentinel needs SSH. */
+/** Sentinel::regenerateSentinelToken(): a new token saved; the updated hook restarts Sentinel while it is on. */
 export async function regenerateSentinelToken(ctx: ServerSettingsContext, uuid: string): Promise<Saved<SentinelSettings> | null> {
   const l = await load(ctx, uuid);
   if (!l) return null;
-  await ctx.store.update(l.server.id, { sentinel_token: await seal(ctx, "sentinel_token", generateSentinelToken()) });
-  return { settings: await reload(ctx, l), message: SETTINGS_SERVICE_MESSAGES.tokenRegenerated, unavailable: SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
+  await ctx.store.update(l.server.id, { sentinel_token: await seal(ctx, "sentinel_token", await generateSentinelToken(ctx, l.server.uuid)) });
+  const restart = l.server.is_sentinel_enabled === true ? restartOf(ctx, l) : { unavailable: SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
+  return { settings: await reload(ctx, l), message: "restart" in restart ? SETTINGS_SERVICE_MESSAGES.tokenRegeneratedRestarting : SETTINGS_SERVICE_MESSAGES.tokenRegenerated, ...restart };
 }
 
 /**
  * Sentinel::restoreDefaultConfiguration() → restoreDefaultSentinelConfiguration():
  * the collection defaults and debug off; the token and the metrics setting
- * stay. Coolify regenerates the URL from the instance's; Freeploy has no
- * Sentinel endpoint yet, so the URL is cleared. Restarting Sentinel needs SSH.
+ * stay; the URL generated again (generateSentinelUrl(): DP-178, the API's
+ * origin of this environment, sentinel.ts). Then restartSentinel().
  */
 export async function restoreSentinelDefaults(ctx: ServerSettingsContext, uuid: string): Promise<Saved<SentinelSettings> | null> {
   const l = await load(ctx, uuid);
   if (!l) return null;
   await ctx.store.update(l.server.id, {
-    sentinel_custom_url: null,
+    sentinel_custom_url: sentinelPushUrl(null, ctx.sentinel?.consoleUrl),
     sentinel_metrics_refresh_rate_seconds: SENTINEL_DEFAULTS.refreshRateSeconds,
     sentinel_metrics_history_days: SENTINEL_DEFAULTS.historyDays,
     sentinel_push_interval_seconds: SENTINEL_DEFAULTS.pushIntervalSeconds,
     is_sentinel_debug_enabled: false,
   });
-  return { settings: await reload(ctx, l), message: SETTINGS_SERVICE_MESSAGES.defaultsRestored, unavailable: SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable };
+  const restart = restartOf(ctx, l);
+  return { settings: await reload(ctx, l), message: "restart" in restart ? SETTINGS_SERVICE_MESSAGES.defaultsRestoredRestarting : SETTINGS_SERVICE_MESSAGES.defaultsRestored, ...restart };
 }
 
-/** Sentinel::restartSentinel() (the Restart / Sync button): needs SSH. */
-export async function restartSentinel(ctx: ServerSettingsContext, uuid: string): Promise<boolean> {
+// ---------------------------------------------------------------- Metrics (DP-178: Server/Charts)
+
+/** Charts's interval choices are minutes; Coolify's view offers 5 minutes to 30 days. */
+export const METRICS_MAX_INTERVAL_MINUTES = 30 * 24 * 60;
+
+export interface MetricsPage {
+  server: ServerShow;
+  isMetricsEnabled: boolean;
+  settings: { sentinelMetricsRefreshRateSeconds: number; sentinelMetricsHistoryDays: number; sentinelPushIntervalSeconds: number };
+  interval: number;
+  /** loadData()'s refreshChartData: null without metrics, or when Sentinel could not be asked. */
+  series: MetricSeries | null;
+  /** handleError()'s toast: Sentinel's error, or why it could not be asked. */
+  error: string | null;
+}
+
+/**
+ * Charts::mount() and loadData(): the settings, and — with metrics on — Sentinel's history over `interval` minutes,
+ * read over SSH (prefetchMetrics for the five types, one batch). The token stays in the batch.
+ */
+export async function showMetrics(ctx: ServerSettingsContext, uuid: string, interval: number, now = new Date()): Promise<MetricsPage | null> {
+  const l = await load(ctx, uuid);
+  if (!l) return null;
+  const s = l.settings;
+  const page: MetricsPage = {
+    server: serverShow(l.server),
+    isMetricsEnabled: Boolean(s.is_metrics_enabled),
+    settings: { sentinelMetricsRefreshRateSeconds: num(s.sentinel_metrics_refresh_rate_seconds), sentinelMetricsHistoryDays: num(s.sentinel_metrics_history_days), sentinelPushIntervalSeconds: num(s.sentinel_push_interval_seconds) },
+    interval,
+    series: null,
+    error: null,
+  };
+  if (!page.isMetricsEnabled) return page;
+  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
+  if (!remote) return { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsUnavailable };
+  const token = await ensureSentinelToken(ctx, l);
+  let output: string | null;
+  try {
+    // SentinelMetricsClient::fetchOverSsh(): timeout 8, a failure is no answer.
+    output = await remote.run([metricsCommand(SERVER_METRIC_TYPES, token, now, interval)], true, 8);
+  } catch {
+    output = null;
+  }
+  try {
+    const series = chartSeries(output, interval);
+    return series ? { ...page, series } : { ...page, error: SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
+  } catch (e) {
+    return { ...page, error: e instanceof MetricsError ? e.message : SETTINGS_SERVICE_MESSAGES.metricsNoAnswer };
+  }
+}
+
+/** Charts::saveMetricsSettings(): saved; the updated hook restarts Sentinel while it is on. */
+export async function saveMetricsSettings(ctx: ServerSettingsContext, uuid: string, input: MetricsSettingsInput): Promise<Saved<MetricsPage["settings"]> | null> {
+  const l = await load(ctx, uuid);
+  if (!l) return null;
+  const s = l.settings;
+  const changed =
+    num(s.sentinel_metrics_refresh_rate_seconds) !== input.sentinelMetricsRefreshRateSeconds ||
+    num(s.sentinel_metrics_history_days) !== input.sentinelMetricsHistoryDays ||
+    num(s.sentinel_push_interval_seconds) !== input.sentinelPushIntervalSeconds;
+  if (changed && l.server.is_sentinel_enabled === true && !ctx.sentinel?.canRestart) throw new ServerError(SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable, null, 501);
+  await ctx.store.update(l.server.id, {
+    sentinel_metrics_refresh_rate_seconds: input.sentinelMetricsRefreshRateSeconds,
+    sentinel_metrics_history_days: input.sentinelMetricsHistoryDays,
+    sentinel_push_interval_seconds: input.sentinelPushIntervalSeconds,
+  });
+  const restart = changed && l.server.is_sentinel_enabled === true ? restartOf(ctx, l) : { unavailable: null };
+  return { settings: input, message: SETTINGS_SERVICE_MESSAGES.metricsSaved, ...restart };
+}
+
+/**
+ * Charts::toggleMetrics(): is_metrics_enabled flipped (saved quietly), then Sentinel started (StartSentinel::run($server,
+ * true)) or restarted — the server's Workflow; refused before anything is saved without it.
+ */
+export async function toggleMetrics(ctx: ServerSettingsContext, uuid: string): Promise<Saved<{ isMetricsEnabled: boolean }> | null> {
+  const l = await load(ctx, uuid);
+  if (!l) return null;
+  if (!ctx.sentinel?.canRestart) throw new ServerError(SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable, null, 501);
+  const enabled = !l.settings.is_metrics_enabled;
+  await ctx.store.update(l.server.id, { is_metrics_enabled: enabled });
+  return { settings: { isMetricsEnabled: enabled }, message: enabled ? SETTINGS_SERVICE_MESSAGES.metricsEnabled : SETTINGS_SERVICE_MESSAGES.metricsDisabled, ...restartOf(ctx, l) };
+}
+
+/** Sentinel::restartSentinel() (the Restart / Sync button): StartSentinel::dispatch($server, true) — 501 without the Workflow. */
+export async function restartSentinel(ctx: ServerSettingsContext, uuid: string): Promise<{ message: string; restart: { serverId: string; serverUuid: string } } | false> {
   const server = await ctx.store.findServer(uuid);
   if (!server) return false;
-  throw new ServerError(SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable, null, 501);
+  if (!ctx.sentinel?.canRestart) throw new ServerError(SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable, null, 501);
+  return { message: SETTINGS_SERVICE_MESSAGES.restartingSentinel, restart: { serverId: String(server.id), serverUuid: server.uuid } };
 }

@@ -131,12 +131,45 @@ async function forward(request: Request, env: Env, requestId: string, target: "i
   }
 }
 
+/** routes/api.php: Route::post('/sentinel/push') in the v1 prefix, without auth:sanctum (DP-178). */
+export const SENTINEL_PUSH_PATH = "/api/v1/sentinel/push";
+/** What SentinelController::push() reads: the token, Sentinel's version, the body's type. */
+const SENTINEL_HEADERS = ["authorization", "content-type", "x-sentinel-version"];
+
+/**
+ * POST /api/v1/sentinel/push: throttle:api by the client's IP (Sentinel's token resolves to no user), then
+ * deploy-core-worker's /v1/internal/sentinel/push with the headers it reads and the body as it came. Any other method
+ * falls through to Coolify's fallback route (404).
+ */
+async function sentinelPush(request: Request, env: Env, requestId: string, limiter: LimiterStore, now: number, rateLimit: number, ip: string): Promise<Response> {
+  const throttle = await limiter.throttle(`api:ip:${ip}`, rateLimit, now);
+  if (!throttle.allowed) return new Response(TOO_MANY_ATTEMPTS_BODY, { status: 429, headers: { "content-type": "application/json", ...throttleHeaders(throttle) } });
+  const rl = throttleHeaders(throttle);
+  if (request.method.toUpperCase() !== "POST") return toResponse(COOLIFY_API.notFound(), rl);
+  if (!env.DEPLOY_CORE_WORKER) return toResponse(SERVICE_UNAVAILABLE, rl);
+  const headers = new Headers({ "x-request-id": requestId, "x-internal-caller": "api-edge" });
+  for (const name of SENTINEL_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  try {
+    const res = await env.DEPLOY_CORE_WORKER.fetch(`https://deploy-core.internal/v1/internal/sentinel/push`, { method: "POST", headers, body: await request.arrayBuffer() });
+    const out = new Response(res.body, { status: res.status, headers: res.headers });
+    for (const [k, v] of Object.entries(rl)) out.headers.set(k, v);
+    return out;
+  } catch {
+    return toResponse(SERVICE_UNAVAILABLE, rl);
+  }
+}
+
 /** Steps 2–8: the request inside ThrottleFailedApiRequests. */
 async function handleRoute(request: Request, env: Env, requestId: string, limiter: LimiterStore, now: number): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const ip = clientIp(request);
   const rateLimit = limitFromEnv(env.API_RATE_LIMIT, API_RATE_LIMIT_DEFAULT);
+  // DP-178: Sentinel's push, outside the authenticated groups: its bearer is a Sentinel token, never a user's.
+  if (path === SENTINEL_PUSH_PATH) return sentinelPush(request, env, requestId, limiter, now, rateLimit, ip);
   // $request->user(): the token's user, resolved by Sanctum's guard; none without a valid token.
   const token = bearerToken(request.headers.get("authorization")) === null ? ({ status: "unauthenticated" } as const) : await resolveToken(request, env, requestId);
   if (!token) return toResponse(SERVICE_UNAVAILABLE);

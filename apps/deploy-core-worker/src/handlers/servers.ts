@@ -330,7 +330,7 @@ export async function handleServers(
 
   async function settings(uuid: string, s: SettingsSection, action: string | null): Promise<Response> {
     const body = method === "GET" ? {} : await readJson(request);
-    return serverSettingsRoute({ env, orgId, requestId, uuid, section: s, action, body, method, canWrite, notFound }, settingsRunner);
+    return serverSettingsRoute({ env, orgId, requestId, uuid, section: s, action, body, method, canWrite, notFound, query: new URL(request.url).searchParams }, settingsRunner);
   }
 
   async function destinations(uuid: string, action: string | null): Promise<Response> {

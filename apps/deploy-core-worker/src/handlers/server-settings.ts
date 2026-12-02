@@ -15,24 +15,34 @@
 //   GET   /log-drains                       LogDrains (keys and Fluent Bit config only for writers)
 //   PATCH /log-drains                       LogDrains::submit, or instantSave (the Status listboxes): the fields
 //                                           saved; stopping the drain (and enabling CloudWatch) runs over SSH
-//                                           (DP-151); starting a Fluent Bit drain, or anything without
-//                                           SSH_SESSION: the enabled flags rolled back, 501
+//                                           (DP-151), and so does starting a Fluent Bit drain (DP-179: StartLogDrain;
+//                                           its refusal or failure rolls the enabled flags back, 422); anything
+//                                           without SSH_SESSION: the enabled flags rolled back, 501
 //   GET   /swarm                            Swarm
 //   PATCH /swarm                            Swarm::instantSave
 //   GET   /sentinel                         Sentinel/Show + Sentinel (viewSentinel: writers only)
-//   PATCH /sentinel                         Sentinel::submit / instantSave: saved; the restart is not available yet
-//   POST  /sentinel/restart                 Sentinel::restartSentinel — not available yet (501)
-//   POST  /sentinel/regenerate-token        Sentinel::regenerateSentinelToken: saved; restart not available yet
-//   POST  /sentinel/restore-defaults        Sentinel::restoreDefaultConfiguration: saved; restart not available yet
+//   PATCH /sentinel                         Sentinel::submit / instantSave: saved; Sentinel restarted while it is on (DP-178)
+//   POST  /sentinel/restart                 Sentinel::restartSentinel — a "sentinel" Workflow instance (DP-178; 501 without)
+//   POST  /sentinel/regenerate-token        Sentinel::regenerateSentinelToken: saved; restarted while it is on (DP-178)
+//   POST  /sentinel/restore-defaults        Sentinel::restoreDefaultConfiguration: saved; restarted (DP-178)
+//   GET   /metrics[?interval=N]             Charts::mount + loadData: the settings and Sentinel's series over N minutes,
+//                                           read over SSH (DP-178)
+//   PATCH /metrics                          Charts::saveMetricsSettings: saved; Sentinel restarted while it is on (DP-178)
+//   POST  /metrics/toggle                   Charts::toggleMetrics: Sentinel started or restarted (DP-178; 501 without)
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, type OrgDek } from "@saas/db/deploy";
+import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { serverRemoteOf } from "../servers/remote.js";
+import { dispatchSentinel } from "../servers/sentinel-job.js";
 import {
   logDrainFlags,
+  METRICS_MAX_INTERVAL_MINUTES,
+  saveMetricsSettings,
+  showMetrics,
+  toggleMetrics,
   regenerateSentinelToken,
   restartSentinel,
   restoreSentinelDefaults,
@@ -51,7 +61,7 @@ import {
   type ServerSettingsContext,
   type ServerSettingsStore,
 } from "../servers/settings.js";
-import { validateAdvanced, validateDockerCleanup, validateLogDrains, validateSentinel, validateSwarm } from "../servers/settings-validation.js";
+import { validateAdvanced, validateDockerCleanup, validateLogDrains, validateMetricsSettings, validateSentinel, validateSwarm } from "../servers/settings-validation.js";
 
 /** Runs fn with one org's server settings store, in one transaction confined to that org. */
 export type ServerSettingsRunner = <T>(env: Env, orgId: string, fn: (ctx: ServerSettingsContext) => Promise<T>) => Promise<T>;
@@ -63,6 +73,7 @@ function sqlStore(tx: SqlExecutor): ServerSettingsStore {
     update: (id, changes) => updateServerSettings(tx, id, changes),
     usesSwarm: () => orgUsesSwarm(tx),
     cleanupExecutions: (id) => listDockerCleanupExecutions(tx, id),
+    logDrainServiceNetworks: (id) => listLogDrainServiceNetworks(tx, id),
   };
 }
 
@@ -79,19 +90,36 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 export const runServerSettingsInOrg: ServerSettingsRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), remote: serverRemoteOf(tx, orgId, env) }));
+    return await withOrg(db, orgId, (tx) =>
+      fn({
+        store: sqlStore(tx),
+        cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
+        remote: serverRemoteOf(tx, orgId, env),
+        sentinel: { secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL, canRestart: canQueueSentinel(env) },
+      }),
+    );
   } finally {
     await db.dispose();
   }
 };
 
-export const SETTINGS_SECTIONS = ["advanced", "docker-cleanup", "log-drains", "swarm", "sentinel"] as const;
+/** DP-178: a Sentinel start, restart or stop can be queued (the SSH executor and the server's Workflow are bound). */
+export const canQueueSentinel = (env: Pick<Env, "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW">): boolean => Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW);
+
+/** DP-178: StartSentinel::dispatch($server, true) once the save's transaction is done. */
+export async function queueSentinelRestart(env: Env, orgId: string, restart: { serverId: string; serverUuid: string } | undefined): Promise<void> {
+  if (!restart) return;
+  await dispatchSentinel(env.SERVER_INSTALL_WORKFLOW, restart.serverUuid, { kind: "sentinel", orgId, serverId: restart.serverId, action: "restart" });
+}
+
+export const SETTINGS_SECTIONS = ["advanced", "docker-cleanup", "log-drains", "swarm", "sentinel", "metrics"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** The POST actions below a section. */
 export const SETTINGS_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   "docker-cleanup": ["run"],
   sentinel: ["restart", "regenerate-token", "restore-defaults"],
+  metrics: ["toggle"],
 };
 
 /** Which policy action a settings route needs: Sentinel is viewSentinel / manageSentinel (team admin). */
@@ -110,6 +138,8 @@ export interface SettingsCall {
   method: string;
   canWrite: boolean;
   notFound: () => Response;
+  /** DP-178: the query string (the metrics' `interval`). */
+  query?: URLSearchParams;
 }
 
 /** One settings route, once handleServers has authorized it. */
@@ -127,9 +157,15 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
     await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, q.serverUuid, { kind: "cleanup", orgId, serverId: q.serverId, trigger: "manual", deleteUnusedVolumes: q.deleteUnusedVolumes, deleteUnusedNetworks: q.deleteUnusedNetworks });
     return ok({ message: queued.message });
   }
-  if (c.action === "restart") return ok(await run((ctx) => restartSentinel(ctx, uuid)));
-  if (c.action === "regenerate-token") return ok(await run((ctx) => regenerateSentinelToken(ctx, uuid)));
-  if (c.action === "restore-defaults") return ok(await run((ctx) => restoreSentinelDefaults(ctx, uuid)));
+  // DP-178: each queues its restart after the transaction.
+  const restarted = async <T extends { restart?: { serverId: string; serverUuid: string } }>(saved: T | null | false): Promise<T | null | false> => {
+    if (saved) await queueSentinelRestart(env, orgId, saved.restart);
+    return saved;
+  };
+  if (c.action === "toggle") return ok(await restarted(await run((ctx) => toggleMetrics(ctx, uuid))));
+  if (c.action === "restart") return ok(await restarted(await run((ctx) => restartSentinel(ctx, uuid))));
+  if (c.action === "regenerate-token") return ok(await restarted(await run((ctx) => regenerateSentinelToken(ctx, uuid))));
+  if (c.action === "restore-defaults") return ok(await restarted(await run((ctx) => restoreSentinelDefaults(ctx, uuid))));
 
   const read = c.method === "GET";
   switch (c.section) {
@@ -155,7 +191,9 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
         return v.ok ? { saved: await saveLogDrains(ctx, uuid, v.input, instant) } : { invalid: v.errors };
       });
       if (r && "invalid" in r) return validationError(requestId, r.invalid);
-      // Starting or stopping the drain failed (needs SSH): Coolify's error toast, the flags as they were.
+      // Starting or stopping the drain failed (needs SSH; DP-179: or StartLogDrain refused or failed): Coolify's error
+      // toast, the flags as they were.
+      if (r?.saved?.failed && r.saved.error !== undefined) return errorResponse("validation_failed", r.saved.error, 422, requestId);
       if (r?.saved?.failed) return errorResponse("unsupported", r.saved.unavailable ?? "", 501, requestId);
       return ok(r?.saved ?? null);
     }
@@ -169,7 +207,18 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
       if (read) return ok(await run((ctx) => showSentinel(ctx, uuid)), { canUpdate: c.canWrite });
       const v = validateSentinel(body);
       if (!v.ok) return validationError(requestId, v.errors);
-      return ok(await run((ctx) => saveSentinel(ctx, uuid, v.input, instant)));
+      return ok(await restarted(await run((ctx) => saveSentinel(ctx, uuid, v.input, instant))));
+    }
+    case "metrics": {
+      if (read) {
+        // Charts::$interval: minutes, 5 unless the page asks for another.
+        const asked = Number(c.query?.get("interval") ?? "5");
+        const interval = Number.isInteger(asked) && asked >= 1 && asked <= METRICS_MAX_INTERVAL_MINUTES ? asked : 5;
+        return ok(await run((ctx) => showMetrics(ctx, uuid, interval)), { canUpdate: c.canWrite });
+      }
+      const v = validateMetricsSettings(body);
+      if (!v.ok) return validationError(requestId, v.errors);
+      return ok(await restarted(await run((ctx) => saveMetricsSettings(ctx, uuid, v.input))));
     }
   }
 }

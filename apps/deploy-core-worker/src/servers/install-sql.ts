@@ -34,7 +34,9 @@ export type ServerWorkflowParams =
   | import("../ssl/regenerate-job.js").RegenerateSslCertParams
   | import("./delete-server-job.js").DeleteServerParams
   | import("../private-keys/rotate.js").RotateKeyParams
-  | import("../image-scan/scan-jobs.js").ImageScanWorkflowParams;
+  | import("../image-scan/scan-jobs.js").ImageScanWorkflowParams
+  | import("./sentinel-job.js").SentinelParams
+  | import("./log-drain-job.js").LogDrainParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {

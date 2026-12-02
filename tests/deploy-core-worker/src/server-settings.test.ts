@@ -92,11 +92,16 @@ const cipher: FieldCipher = {
 
 type Body = { data?: Record<string, unknown> & { settings?: Record<string, unknown> }; error?: { code: string; message: string; details: { fields?: Record<string, string[]> } } };
 
-function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf | null } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf | null; workflow?: boolean } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
+  // DP-178: the server's Workflow, recording each instance it is asked to create.
+  const created: Array<{ id: string; params: unknown }> = [];
   const env: Env = {
     ENVIRONMENT: "test",
+    ...((opts.workflow
+      ? { SSH_SESSION: {}, SERVER_INSTALL_WORKFLOW: { create: async (o: { id: string; params: unknown }) => void created.push(o) }, DEPLOY_ENCRYPTION_KEY: "k".repeat(32), DEPLOY_CONSOLE_URL: "https://stage.freeploy.io" }
+      : {}) as Partial<Env>),
     PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive,
     MEMBERSHIP_WORKER: fetcher(() => json({ data: { memberships: [] } })),
     POLICY_WORKER: fetcher(async (req) => {
@@ -112,15 +117,15 @@ function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf 
   };
   const settingsRunner: ServerSettingsRunner = async (_env, orgId, fn) => {
     orgs.push(orgId);
-    return fn({ store, cipher, remote: opts.remote ?? null });
+    return fn({ store, cipher, remote: opts.remote ?? null, ...(opts.workflow ? { sentinel: { secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL, canRestart: true } } : {}) });
   };
   const call = async (method: string, path: string, body?: unknown) => {
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handleServers(env, "req_1", actor, ORG_UUID, path.split("/").filter(Boolean), new Request(`${BASE}/${path}`, init), runner, settingsRunner);
+    const res = await handleServers(env, "req_1", actor, ORG_UUID, path.split("?")[0]!.split("/").filter(Boolean), new Request(`${BASE}/${path}`, init), runner, settingsRunner);
     return { status: res.status, body: (await res.json()) as Body };
   };
-  return { store, asked, orgs, call };
+  return { store, asked, orgs, call, created };
 }
 
 const advanced = (over: Record<string, unknown> = {}) => ({
@@ -331,7 +336,7 @@ describe("Log Drains", () => {
     expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(true);
   });
 
-  it("instantSave over SSH (DP-151): stopping the drain and enabling CloudWatch run `docker rm -f coolify-log-drain`; a Fluent Bit drain stays 501", async () => {
+  it("instantSave over SSH (DP-151): stopping the drain and enabling CloudWatch run `docker rm -f coolify-log-drain`; a Fluent Bit start that fails rolls the flags back (DP-179)", async () => {
     const batches: string[][] = [];
     const remote: ServerRemoteOf = async () =>
       serverRemote(async (_path, init) => {
@@ -349,9 +354,34 @@ describe("Log Drains", () => {
     expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(false);
     expect(batches).toEqual([[STOP_LOG_DRAIN_COMMAND], [STOP_LOG_DRAIN_COMMAND]]);
     const axiom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainAxiomEnabled: true, logDrainAxiomApiKey: "xaat-fake-0001", logDrainAxiomDatasetName: "logs" }));
-    expect([axiom.status, axiom.body.error?.message]).toEqual([501, "Starting a New Relic, Axiom or custom log drain (Fluent Bit) on the server is not available yet."]);
+    // DP-179: StartLogDrain's batch runs (throwError true); this server fails it, so the flags roll back (toggleLogDrain()).
+    expect(axiom.status).toBe(422);
     expect(t.store.row.is_logdrain_axiom_enabled).toBe(false);
+    expect(t.store.row.logdrain_axiom_api_key).toBe("enc:server_settings.logdrain_axiom_api_key:xaat-fake-0001");
+    expect(batches).toHaveLength(3);
+    expect(batches[2]!.at(-1)).toBe("docker compose -f /data/coolify/log-drains/docker-compose.yml up -d");
+  });
+
+  it("instantSave over SSH (DP-179): a Fluent Bit drain (Axiom, then custom) is started with StartLogDrain's batch", async () => {
+    const batches: string[][] = [];
+    const remote: ServerRemoteOf = async () =>
+      serverRemote(async (_path, init) => {
+        batches.push((JSON.parse(init.body) as { commands: string[] }).commands);
+        return new Response([{ t: "exit", code: 0 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+      }, async () => ({ host: "203.0.113.10", port: 22, user: "root", privateKey: "KEY", hostKey: "" }));
+    const t = setup({ remote });
+    const axiom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainAxiomEnabled: true, logDrainAxiomApiKey: "xaat-fake-0001", logDrainAxiomDatasetName: "logs" }));
+    expect(axiom.status).toBe(200);
+    expect(axiom.body.data).toMatchObject({ message: "Log drain service started.", settings: { isLogDrainAxiomEnabled: true, isLogDrainEnabled: true } });
+    expect(t.store.row.is_logdrain_axiom_enabled).toBe(true);
+    expect(batches).toHaveLength(1);
+    const env = batches[0]!.find((c) => c.endsWith("/data/coolify/log-drains/.env > /dev/null"))!;
+    expect(atob(env.split("'")[1]!)).toBe("AXIOM_DOMAIN=us-east-1.aws.edge.axiom.co\nAXIOM_DATASET_NAME=logs\nAXIOM_API_KEY=xaat-fake-0001\n");
+    const custom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainCustomEnabled: true, logDrainCustomConfig: "[INPUT]\n    Name forward\n" }));
+    expect(custom.status).toBe(200);
+    expect(t.store.row).toMatchObject({ is_logdrain_custom_enabled: true, is_logdrain_axiom_enabled: false });
     expect(batches).toHaveLength(2);
+    expect(atob(batches[1]!.find((c) => c.endsWith("/data/coolify/log-drains/fluent-bit.conf > /dev/null"))!.split("'")[1]!)).toBe("[INPUT]\n    Name forward\n");
   });
 
   it("an empty Axiom domain reads as the US default", async () => {
@@ -427,6 +457,87 @@ describe("Sentinel", () => {
   });
 });
 
+describe("Sentinel with the server's Workflow (DP-178)", () => {
+  const restarts = (created: Array<{ id: string; params: unknown }>) => created.map((c) => c.params);
+  const restart = { kind: "sentinel", orgId: ORG_UUID, serverId: "1", action: "restart" };
+
+  it("a new token names the server; a change restarts Sentinel while it is on, queued after the save", async () => {
+    const t = setup({ workflow: true });
+    t.store.server = { ...t.store.server, is_reachable: true, is_usable: true };
+    const page = await t.call("GET", `${UUID}/sentinel`);
+    const token = page.body.data?.settings?.sentinelToken as string;
+    const { openSentinelToken } = await import("@deploy-core-worker/servers/sentinel");
+    expect(await openSentinelToken("k".repeat(32), token)).toEqual({ server_uuid: UUID });
+    const saved = await t.call("PATCH", `${UUID}/sentinel`, { sentinelToken: token, sentinelCustomUrl: null, isSentinelDebugEnabled: true });
+    expect(saved.body.data).toMatchObject({ message: "Sentinel settings updated. Restarting Sentinel.", unavailable: null });
+    expect(restarts(t.created)).toEqual([restart]);
+    const same = await t.call("PATCH", `${UUID}/sentinel`, { sentinelToken: token, sentinelCustomUrl: null, isSentinelDebugEnabled: true, instantSave: true });
+    expect(same.body.data).toMatchObject({ message: null, unavailable: null });
+    expect(t.created).toHaveLength(1);
+    t.store.server = { ...t.store.server, is_sentinel_enabled: false };
+    const off = await t.call("PATCH", `${UUID}/sentinel`, { sentinelToken: token, sentinelCustomUrl: null, isSentinelDebugEnabled: false, instantSave: true });
+    expect(off.body.data).toMatchObject({ message: null, unavailable: null });
+    expect(t.created).toHaveLength(1);
+  });
+
+  it("regenerate, restore (the generated push URL) and restart queue a restart", async () => {
+    const t = setup({ workflow: true });
+    const regen = await t.call("POST", `${UUID}/sentinel/regenerate-token`, {});
+    expect(regen.body.data).toMatchObject({ message: "Token regenerated. Restarting Sentinel.", unavailable: null });
+    const restored = await t.call("POST", `${UUID}/sentinel/restore-defaults`, {});
+    expect(restored.body.data).toMatchObject({ message: "Default Sentinel configuration restored. Restarting Sentinel.", settings: { sentinelCustomUrl: "https://api-stage.freeploy.io" } });
+    const button = await t.call("POST", `${UUID}/sentinel/restart`, {});
+    expect(button.body.data).toMatchObject({ message: "Restarting Sentinel." });
+    expect(restarts(t.created)).toEqual([restart, restart, restart]);
+  });
+});
+
+describe("Metrics (Server/Charts, DP-178)", () => {
+  it("shows the settings; no series without metrics; saving validates and restarts Sentinel", async () => {
+    const t = setup({ workflow: true });
+    const page = await t.call("GET", `${UUID}/metrics?interval=60`);
+    expect(page.body.data).toMatchObject({ isMetricsEnabled: false, interval: 60, series: null, error: null, settings: { sentinelMetricsRefreshRateSeconds: 10, sentinelMetricsHistoryDays: 7, sentinelPushIntervalSeconds: 60 }, canUpdate: true });
+    const bad = await t.call("PATCH", `${UUID}/metrics`, { sentinelMetricsRefreshRateSeconds: 0, sentinelMetricsHistoryDays: "", sentinelPushIntervalSeconds: 5 });
+    expect(bad.body.error?.details.fields).toEqual({
+      sentinelMetricsRefreshRateSeconds: ["The sentinel metrics refresh rate seconds field must be at least 1."],
+      sentinelMetricsHistoryDays: ["The sentinel metrics history days field is required."],
+      sentinelPushIntervalSeconds: ["The sentinel push interval seconds field must be at least 10."],
+    });
+    const saved = await t.call("PATCH", `${UUID}/metrics`, { sentinelMetricsRefreshRateSeconds: 5, sentinelMetricsHistoryDays: 14, sentinelPushIntervalSeconds: 30 });
+    expect(saved.body.data).toMatchObject({ message: "Metrics settings updated. Restarting Sentinel." });
+    expect(t.store.row).toMatchObject({ sentinel_metrics_refresh_rate_seconds: 5, sentinel_metrics_history_days: 14, sentinel_push_interval_seconds: 30 });
+    expect(t.created).toHaveLength(1);
+    const toggled = await t.call("POST", `${UUID}/metrics/toggle`, {});
+    expect(toggled.body.data).toMatchObject({ message: "Metrics enabled. Starting Sentinel.", settings: { isMetricsEnabled: true } });
+    expect(t.store.row.is_metrics_enabled).toBe(true);
+  });
+
+  it("reads Sentinel over SSH, the token in the batch; Sentinel's error is the page's", async () => {
+    const batches: string[][] = [];
+    let answer = "";
+    const remote: ServerRemoteOf = async () => ({ run: async (commands) => (batches.push(commands), answer), exec: async () => ({ stdout: [], stderr: [], exitCode: 0, hostKey: null, error: null }) });
+    const t = setup({ workflow: true, remote });
+    t.store.row.is_metrics_enabled = true;
+    const row = (time: number) => ({ time, percent: 12.5, usedPercent: 40, load1: 0.5, rxBytesPerSec: 1, txBytesPerSec: 2 });
+    answer = ["cpu", "memory", "disk", "load", "network"].map(() => JSON.stringify([row(1000), row(2000)])).join("\x1e");
+    const page = await t.call("GET", `${UUID}/metrics`);
+    expect(page.body.data).toMatchObject({ error: null, series: { cpu: [[1000, 12.5], [2000, 12.5]], memory: [[1000, 40], [2000, 40]], load: [[1000, 0.5], [2000, 0.5]], network: { rx: [[1000, 1], [2000, 1]], tx: [[1000, 2], [2000, 2]] } } });
+    expect(batches[0]![0]).toContain("docker exec -i coolify-sentinel sh -s <<'COOLIFY_SENTINEL_SCRIPT'");
+    expect(batches[0]![0]).toContain(`Authorization: Bearer ${String(t.store.row.sentinel_token).replace("enc:server_settings.sentinel_token:", "")}`);
+    answer = ['{"error":"Unauthorized"}', "[]", "[]", "[]", "[]"].join("\x1e");
+    expect((await t.call("GET", `${UUID}/metrics`)).body.data?.error).toBe("Unauthorized, please check your metrics token or restart Sentinel to set a new token.");
+    answer = "";
+    expect((await t.call("GET", `${UUID}/metrics`)).body.data?.error).toBe("Sentinel did not answer. It may still be starting; try again in a minute.");
+  });
+
+  it("without the Workflow, toggling is refused before anything is saved", async () => {
+    const t = setup();
+    const r = await t.call("POST", `${UUID}/metrics/toggle`, {});
+    expect(r.status).toBe(501);
+    expect(t.store.row.is_metrics_enabled).toBe(false);
+  });
+});
+
 describe("routing and authorization", () => {
   it("reads ask deploy.resource.read and report canUpdate; saves need deploy.resource.write", async () => {
     const reader = setup({ write: false });
@@ -442,7 +553,7 @@ describe("routing and authorization", () => {
   it("404s an unknown server, section or action; 405s a method a path does not take", async () => {
     const t = setup();
     expect((await t.call("GET", "nosuchserver/advanced")).status).toBe(404);
-    expect((await t.call("GET", `${UUID}/metrics`)).status).toBe(404);
+    expect((await t.call("GET", `${UUID}/charts`)).status).toBe(404);
     expect((await t.call("POST", `${UUID}/advanced/run`)).status).toBe(404);
     expect((await t.call("POST", `${UUID}/advanced`)).status).toBe(405);
     expect((await t.call("GET", `${UUID}/sentinel/restart`)).status).toBe(405);

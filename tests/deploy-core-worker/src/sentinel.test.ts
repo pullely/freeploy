@@ -1,0 +1,318 @@
+// DP-178: Sentinel — StartSentinel's and StopSentinel's batches and the metrics reads held to Coolify's own PHP
+// (fixtures/sentinel/goldens.json, emitted by emit.php), the token, the push URL, the CheckAndStartSentinelJob decision,
+// and the push endpoint (POST /api/v1/sentinel/push): its token authentication and its processing of the containers.
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  edgeOriginOf,
+  generateSentinelToken,
+  hashEquals,
+  openSentinelToken,
+  sentinelNeedsStart,
+  sentinelPushUrl,
+  startSentinelCommands,
+  STOP_SENTINEL_COMMAND,
+  tokenNamesServer,
+  type SentinelStartInput,
+} from "@deploy-core-worker/servers/sentinel";
+import { chartSeries, metricRows, metricsCommand, SERVER_METRIC_TYPES } from "@deploy-core-worker/servers/sentinel-metrics";
+import { pushedContainers, sentinelPush, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
+import { handleSentinelPush } from "@deploy-core-worker/handlers/sentinel-push";
+import { dispatchSentinel, runSentinelJob, sentinelInstanceId } from "@deploy-core-worker/servers/sentinel-job";
+import { sudoCommands } from "@deploy-core-worker/executor";
+import type { StatusUpdate } from "@deploy-core-worker/servers/status-check";
+import type { Env } from "@deploy-core-worker/env";
+import type { MonitoredResourceRow, SentinelServerRow } from "@saas/db/deploy";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+interface Golden {
+  now: string;
+  token: string;
+  pushUrl: string;
+  version: string;
+  start: Record<string, { server: { uuid: string; user: string }; settings: Record<string, unknown>; proxy: string | null; batches: string[] }>;
+  stop: string[];
+  metrics: Record<string, unknown> & Record<"m5" | "m1440" | "m2880", { mins: number; count: number; stepMs: number; startMs: number; prefetchBatches: string[]; singleBatches: string[]; single: unknown; result: Record<string, unknown> }> & { unauthorized: string; error: string };
+}
+const GOLDENS = JSON.parse(readFileSync(resolve(here, "../fixtures/sentinel/goldens.json"), "utf8")) as Golden;
+const SECRET = "test-deploy-encryption-key-0000000000";
+
+/** ServerSetting's column defaults with a case's settings. */
+function input(settings: Record<string, unknown>, proxy: string | null): SentinelStartInput {
+  return {
+    token: GOLDENS.token,
+    pushUrl: GOLDENS.pushUrl,
+    proxyType: proxy,
+    isBuildServer: false,
+    isSwarm: false,
+    isLocalhost: false,
+    version: GOLDENS.version,
+    settings: {
+      is_metrics_enabled: false,
+      is_sentinel_debug_enabled: false,
+      sentinel_metrics_refresh_rate_seconds: 10,
+      sentinel_metrics_history_days: 7,
+      sentinel_push_interval_seconds: 60,
+      is_traffic_analytics_enabled: false,
+      traffic_topn: 50,
+      traffic_sample_threshold: 0,
+      traffic_retention_1h_days: 30,
+      traffic_retention_1d_days: 395,
+      is_geoip_enabled: true,
+      geoip_refresh_days: 30,
+      geoip_maxmind_license_key: null,
+      traffic_ip_mode: "full",
+      ...(settings as Partial<SentinelStartInput["settings"]>),
+    },
+  };
+}
+
+describe("StartSentinel and StopSentinel (goldens)", () => {
+  for (const [id, c] of Object.entries(GOLDENS.start)) {
+    it(`${id}: the batch Coolify runs`, () => {
+      const commands = startSentinelCommands(input(c.settings, c.proxy));
+      expect(c.batches).toHaveLength(1);
+      // DP-162: a non-root SSH user's batch with sudo, as the session sends it.
+      expect(sudoCommands({ user: c.server.user }, commands).join("\n")).toBe(c.batches[0]);
+    });
+  }
+
+  it("StopSentinel", () => {
+    expect(GOLDENS.stop).toEqual([STOP_SENTINEL_COMMAND]);
+  });
+
+  it("a setting with a line break is refused (envFileContent)", () => {
+    expect(() => startSentinelCommands({ ...input({}, "TRAEFIK"), pushUrl: "https://x\nEVIL=1" })).toThrow("The Sentinel setting PUSH_ENDPOINT must not contain a line break.");
+  });
+});
+
+/** The rows emit.php made up. */
+function rows(count: number, stepMs: number, startMs: number, mounts = false): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < count; i++) {
+    const row = { time: startMs + i * stepMs, percent: ((i * 37) % 1000) / 10, usedPercent: ((i * 13) % 100) + 0.25, used: 1048576 * (100 + (i % 50)), load1: (i % 7) / 4, rxBytesPerSec: i * 3, txBytesPerSec: i * 5 };
+    if (mounts) for (const mount of ["/", "/boot"]) out.push({ ...row, mount });
+    else out.push(row);
+  }
+  return out;
+}
+
+describe("the metrics (HasMetrics goldens)", () => {
+  const now = new Date(`${GOLDENS.now.replace(" ", "T")}Z`);
+  for (const id of ["m5", "m1440", "m2880"] as const) {
+    const g = GOLDENS.metrics[id];
+    it(`${id}: the batch, and the series made of Sentinel's answers`, () => {
+      expect([metricsCommand(SERVER_METRIC_TYPES, GOLDENS.token, now, g.mins)]).toEqual(g.prefetchBatches);
+      expect([metricsCommand(["cpu"], GOLDENS.token, now, g.mins)]).toEqual(g.singleBatches);
+      const answers = SERVER_METRIC_TYPES.map((t) => JSON.stringify(rows(g.count, g.stepMs, g.startMs, t === "disk"))).join("\x1e");
+      const series = chartSeries(answers, g.mins)!;
+      expect(series.cpu).toEqual(g.result.cpu);
+      expect(series.memory).toEqual(g.result.memory);
+      expect(series.disk).toEqual(g.result.disk);
+      expect(series.load).toEqual(g.result.load);
+      expect(series.network).toEqual(g.result.network);
+      expect(series.cpu).toEqual(g.single);
+    });
+  }
+
+  it("Sentinel's errors", () => {
+    expect(() => metricRows('{"error":"Unauthorized"}')).toThrow(GOLDENS.metrics.unauthorized);
+    expect(() => metricRows('{"error":"database is locked"}')).toThrow(GOLDENS.metrics.error);
+    expect(chartSeries("[]\x1e[]", 5)).toBeNull();
+    expect(chartSeries(null, 5)).toBeNull();
+  });
+});
+
+describe("the token and the push URL", () => {
+  it("names its server, and opens only with the key it was sealed with", async () => {
+    const token = await generateSentinelToken(SECRET, "srv-1");
+    expect(token).toMatch(/^[a-zA-Z0-9._\-+=/]+$/);
+    expect(await openSentinelToken(SECRET, token)).toEqual({ server_uuid: "srv-1" });
+    expect(await openSentinelToken("another-key", token)).toBeNull();
+    expect(await openSentinelToken(SECRET, "fake-token-0001")).toBeNull();
+    expect(await tokenNamesServer(SECRET, token, "srv-1")).toBe(true);
+    expect(await tokenNamesServer(SECRET, token, "srv-2")).toBe(false);
+    expect(await generateSentinelToken(SECRET, "srv-1")).not.toBe(token);
+    expect(hashEquals(token, token)).toBe(true);
+    expect(hashEquals(token, `${token}x`)).toBe(false);
+  });
+
+  it("is the API's origin of the console's (edgeBase()), unless the server has its own", () => {
+    expect(edgeOriginOf("https://stage.freeploy.io")).toBe("https://api-stage.freeploy.io");
+    expect(edgeOriginOf("https://app.freeploy.io/")).toBe("https://api.freeploy.io");
+    expect(edgeOriginOf("https://freeploy-deploy-web-stage.nexo.workers.dev")).toBe("https://freeploy-api-edge-stage.nexo.workers.dev");
+    expect(edgeOriginOf(undefined)).toBeNull();
+    expect(edgeOriginOf("http://localhost:3000")).toBeNull();
+    expect(sentinelPushUrl("https://sentinel.example.com", "https://app.freeploy.io")).toBe("https://sentinel.example.com");
+    expect(sentinelPushUrl(null, "https://app.freeploy.io")).toBe("https://api.freeploy.io");
+  });
+});
+
+describe("CheckAndStartSentinelJob's decision", () => {
+  const now = Date.parse("2026-12-01T10:00:00Z");
+  const fresh = { sentinel_waiting_since: null, sentinel_updated_at: "2026-12-01 09:59:00", sentinel_push_interval_seconds: 60 };
+  it("starts a missing, stopped or unhealthy Sentinel; restarts a stalled one at most hourly", () => {
+    expect(sentinelNeedsStart(null, fresh, now)).toBe("missing");
+    expect(sentinelNeedsStart({ Status: "exited" }, fresh, now)).toBe("missing");
+    expect(sentinelNeedsStart({ Status: "running", Health: { Status: "unhealthy" } }, fresh, now)).toBe("unhealthy");
+    expect(sentinelNeedsStart({ Status: "running", Health: { Status: "healthy" } }, fresh, now)).toBeNull();
+    expect(sentinelNeedsStart({ Status: "running" }, { ...fresh, sentinel_updated_at: "2026-12-01 09:40:00" }, now)).toBe("stalled");
+    expect(sentinelNeedsStart({ Status: "running" }, { ...fresh, sentinel_waiting_since: "2026-12-01 09:40:00" }, now)).toBeNull();
+    expect(sentinelNeedsStart({ Status: "running" }, { ...fresh, sentinel_waiting_since: "2026-12-01 08:50:00" }, now)).toBe("stalled");
+  });
+});
+
+describe("the sentinel Workflow instance", () => {
+  it("one per server, action and minute; nothing without the Workflow", async () => {
+    const at = new Date("2026-12-01T10:00:30Z");
+    const created: unknown[] = [];
+    const params = { kind: "sentinel" as const, orgId: "org", serverId: "5", action: "restart" as const };
+    expect(await dispatchSentinel({ create: async (o) => void created.push(o) }, "srv-1", params, at)).toBe(true);
+    expect(created).toEqual([{ id: sentinelInstanceId("srv-1", "restart", at), params }]);
+    expect(await dispatchSentinel(undefined, "srv-1", params, at)).toBe(false);
+    expect(await dispatchSentinel({ create: async () => Promise.reject(new Error("exists")) }, "srv-1", params, at)).toBe(false);
+  });
+
+  it("a missing server is no start, and the step answers no secret", async () => {
+    const result = await runSentinelJob(
+      { do: async (_n, fn) => fn() },
+      { db: () => ({ execute: async () => ({ rows: [] }), transaction: async (fn: (tx: unknown) => unknown) => fn({ execute: async () => ({ rows: [] }) }), dispose: async () => undefined }) as never, executorFetch: () => async () => new Response("{}"), secret: SECRET, consoleUrl: "https://app.freeploy.io" },
+      { kind: "sentinel", orgId: "00000000-0000-0000-0000-00000000000a", serverId: "5", action: "start" },
+    );
+    expect(result).toEqual({ action: "start", ran: false, reason: "Server not found." });
+  });
+});
+
+// ── the push endpoint ───────────────────────────────────────────────────────
+
+const ORG = "00000000-0000-0000-0000-00000000000a";
+const SERVER_UUID = "srvaaaaaaaaaaaaaaaaaaaaa";
+
+function serverRow(over: Partial<SentinelServerRow> = {}): SentinelServerRow {
+  return {
+    id: "5", uuid: SERVER_UUID, name: "prod-1", ip: "203.0.113.10", user: "root", proxy: { type: "TRAEFIK" }, server_metadata: null,
+    sentinel_updated_at: null, sentinel_waiting_since: "2026-12-01 09:59:00", is_reachable: true, is_usable: true, force_disabled: false, is_build_server: false,
+    server_role: "both", is_swarm_manager: false, is_swarm_worker: false, is_sentinel_enabled: true, is_metrics_enabled: false, is_sentinel_debug_enabled: false,
+    sentinel_token: "sealed", sentinel_custom_url: null, sentinel_metrics_refresh_rate_seconds: 10, sentinel_metrics_history_days: 7, sentinel_push_interval_seconds: 60,
+    is_traffic_analytics_enabled: false, traffic_topn: 50, traffic_sample_threshold: 0, traffic_retention_1h_days: 30, traffic_retention_1d_days: 395, is_geoip_enabled: true,
+    geoip_refresh_days: 30, geoip_maxmind_license_key: null, traffic_ip_mode: "full",
+    ...over,
+  };
+}
+
+function application(over: Partial<MonitoredResourceRow> = {}): MonitoredResourceRow {
+  return {
+    kind: "application", table: "applications", morph_class: "App\\Models\\Application", id: "10", uuid: "appaaaaaaaaaaaaaaaaaaaa", name: "web", status: "exited", fqdn: null,
+    restart_count: 0, max_restart_count: 10, restart_limit_reached: false, last_restart_at: null, docker_compose_raw: null, git_branch: "main", service_id: null, service_uuid: null,
+    environment_uuid: null, environment_name: null, project_uuid: null, project_name: null, deploying: false, additional_servers: false,
+    ...over,
+  };
+}
+
+function pushWorld(token: string, over: { server?: SentinelServerRow | null; stored?: string | null; resources?: MonitoredResourceRow[] } = {}) {
+  const pushes: Array<{ id: string; live: number }> = [];
+  const updates: StatusUpdate[] = [];
+  const confirmed: unknown[] = [];
+  const store: SentinelPushOrgStore = {
+    server: async (id) => (id === "5" ? (over.server === undefined ? serverRow() : over.server) : null),
+    decryptToken: async () => (over.stored === undefined ? token : over.stored),
+    recordPush: async (id, live) => (pushes.push({ id, live }), { wasLive: false }),
+    resources: async () => over.resources ?? [],
+    update: async (u) => void updates.push(u),
+  };
+  const deps: SentinelPushDeps = {
+    secret: SECRET,
+    findServerOrg: async (uuid) => (uuid === SERVER_UUID ? { org_id: ORG, id: "5" } : null),
+    inOrg: async (orgId, fn) => {
+      expect(orgId).toBe(ORG);
+      return fn(store);
+    },
+    confirmStopped: async (orgId, server, stopped) => void confirmed.push({ orgId, server, stopped }),
+    now: () => new Date("2026-12-01T10:00:00Z"),
+  };
+  return { deps, pushes, updates, confirmed };
+}
+
+const container = (over: Record<string, unknown> = {}) => ({ name: "web-1", state: "running", health_status: "healthy", restart_count: 0, labels: { "coolify.managed": "true", "coolify.applicationId": "10", "coolify.applicationUuid": "appaaaaaaaaaaaaaaaaaaaa", "com.docker.compose.service": "appaaaaaaaaaaaaaaaaaaaa" }, ...over });
+
+describe("POST /api/v1/sentinel/push (SentinelController::push)", () => {
+  let token: string;
+  beforeAll(async () => {
+    token = await generateSentinelToken(SECRET, SERVER_UUID);
+  });
+
+  it("refuses a push without a token, with another instance's token, or for a server that is gone", async () => {
+    const w = pushWorld("");
+    expect(await sentinelPush(w.deps, null, {})).toEqual({ status: 401, body: { message: "Unauthorized" } });
+    expect(await sentinelPush(w.deps, "Bearer fake-token-0001", {})).toEqual({ status: 401, body: { message: "Invalid token" }, headers: { "Retry-After": "3600" } });
+    const other = await generateSentinelToken("another-instance", SERVER_UUID);
+    expect((await sentinelPush(w.deps, `Bearer ${other}`, {})).status).toBe(401);
+    const gone = await generateSentinelToken(SECRET, "srvbbbbbbbbbbbbbbbbbbbbb");
+    expect(await sentinelPush(w.deps, `Bearer ${gone}`, {})).toEqual({ status: 410, body: { message: "Server not found" }, headers: { "Retry-After": "86400" } });
+    expect(w.pushes).toEqual([]);
+  });
+
+  it("refuses a server that is not functional, and a token that is not the stored one", async () => {
+    const off = pushWorld(token, { server: serverRow({ is_reachable: false }) });
+    expect(await sentinelPush(off.deps, `Bearer ${token}`, { containers: [] })).toEqual({ status: 401, body: { message: "Server is not functional" }, headers: { "Retry-After": "300" } });
+    // A token regenerated meanwhile: the one Sentinel still sends names the server but is not the stored one.
+    const regenerated = pushWorld(token, { stored: await generateSentinelToken(SECRET, SERVER_UUID) });
+    expect(await sentinelPush(regenerated.deps, `Bearer ${token}`, { containers: [] })).toEqual({ status: 401, body: { message: "Unauthorized" } });
+    const undecryptable = pushWorld(token, { stored: null });
+    expect((await sentinelPush(undecryptable.deps, `Bearer ${token}`, { containers: [] })).status).toBe(401);
+    expect([...off.pushes, ...regenerated.pushes, ...undecryptable.pushes]).toEqual([]);
+  });
+
+  it("validates the payload (containers present, an array)", async () => {
+    const w = pushWorld(token);
+    expect(await sentinelPush(w.deps, `Bearer ${token}`, {})).toEqual({ status: 422, body: { message: "Validation failed.", errors: { containers: ["The containers field must be present."] } } });
+    expect(await sentinelPush(w.deps, `Bearer ${token}`, { containers: "x" })).toEqual({ status: 422, body: { message: "Validation failed.", errors: { containers: ["The containers field must be an array."] } } });
+    expect(w.pushes).toEqual([]);
+  });
+
+  it("records the heartbeat and writes the statuses Sentinel's containers give", async () => {
+    const w = pushWorld(token, { resources: [application()] });
+    expect(await sentinelPush(w.deps, `Bearer ${token}`, { containers: [container(), { name: "unmanaged", state: "running", labels: {} }], filesystem_usage_root: { used_percentage: 12 } })).toEqual({ status: 200, body: { message: "ok" } });
+    expect(w.pushes).toEqual([{ id: "5", live: 180 }]);
+    expect(w.updates.map((u) => [u.resource.id, u.changes])).toEqual([["10", { container_present: true, status: "running:healthy" }]]);
+    expect(w.confirmed).toEqual([]);
+  });
+
+  it("an application that was up and has no container: exited, and the confirmation queued", async () => {
+    const w = pushWorld(token, { resources: [application({ status: "running:healthy" })] });
+    await sentinelPush(w.deps, `Bearer ${token}`, { containers: [{ name: "coolify-proxy", state: "running", labels: { "coolify.managed": "true", "coolify.proxy": "true" } }] });
+    expect(w.updates.map((u) => [u.resource.id, u.changes.status])).toEqual([["10", "exited"]]);
+    expect(w.confirmed).toEqual([{ orgId: ORG, server: { id: "5", uuid: SERVER_UUID }, stopped: [{ kind: "application", id: "10" }] }]);
+  });
+
+  it("a partial snapshot marks nothing exited; an empty partial one changes nothing", async () => {
+    const w = pushWorld(token, { resources: [application({ status: "running:healthy" })] });
+    await sentinelPush(w.deps, `Bearer ${token}`, { containers: [], snapshot: { complete: false } });
+    await sentinelPush(w.deps, `Bearer ${token}`, { containers: [container({ name: "other", labels: { "coolify.managed": "true" } })], snapshot: { complete: false } });
+    expect(w.updates).toEqual([]);
+    expect(w.pushes).toHaveLength(2);
+  });
+
+  it("Sentinel's containers as the status check reads them (state, health, coolify.managed)", () => {
+    expect(pushedContainers([container({ state: "exited", health_status: null, restart_count: 3 }), "junk", { labels: { "coolify.managed": "" } }])).toEqual([
+      { name: "web-1", state: { Status: "exited", Health: null }, labels: container().labels, restartCount: 3 },
+      { name: "", state: { Status: "exited", Health: null }, labels: { "coolify.managed": "" }, restartCount: 0 },
+    ]);
+  });
+
+  it("the internal route: POST only, the JSON body, Coolify's answers", async () => {
+    const w = pushWorld(token, { resources: [application()] });
+    const env: Env = { ENVIRONMENT: "test" };
+    const get = await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push"), env, w.deps);
+    expect(get.status).toBe(404);
+    const ok = await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ containers: [container()] }) }), env, w.deps);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ message: "ok" });
+    const invalid = await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push", { method: "POST", headers: { authorization: "Bearer nope" }, body: "{" }), env, w.deps);
+    expect(invalid.status).toBe(401);
+    expect(invalid.headers.get("retry-after")).toBe("3600");
+    expect((await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push", { method: "POST" }), env)).status).toBe(503);
+  });
+});

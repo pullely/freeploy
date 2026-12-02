@@ -34,6 +34,8 @@ import { normalizeSshHostKeys } from "./servers.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
 import { dispatchPrepareScanner, forgetPrepareState, markPreparing } from "../image-scan/scan-jobs.js";
+import { canQueueSentinel, queueSentinelRestart } from "../handlers/server-settings.js";
+import { dispatchLogDrain } from "../servers/log-drain-job.js";
 
 export const SERVER_SETTINGS_API_MESSAGES = {
   /** Freeploy's: what Coolify then runs on the server. */
@@ -265,6 +267,7 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
   if (invalid) return invalid;
   // StartProxy::dispatch() once the new type is committed: the Workflow reads the server afresh.
   const queued: Array<{ id: string | number; uuid: string }> = [];
+  let sentinelRestart: { serverId: string; serverUuid: string } | undefined;
   const startProxy = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
   const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
@@ -288,7 +291,9 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
       // …and Sentinel again when traffic analytics reads the proxy's log.
       const restartsSentinel = setting(f, "is_sentinel_enabled") === true && sentinelEnabled(f) && setting(f, "is_traffic_analytics_enabled") === true;
       if (startsProxy && !startProxy) return unavailable(SERVER_SETTINGS_API_MESSAGES.startProxyUnavailable);
-      if (restartsSentinel) return unavailable(SERVER_SETTINGS_API_MESSAGES.sentinelRestartUnavailable);
+      if (restartsSentinel && !canQueueSentinel(c.env)) return unavailable(SERVER_SETTINGS_API_MESSAGES.sentinelRestartUnavailable);
+      // DP-178: restartSentinel() once the new type is committed.
+      if (restartsSentinel) sentinelRestart = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")) };
     }
     if ((redirectChanged || resolverChanged) && functional(f)) return unavailable(SERVER_SETTINGS_API_MESSAGES.redirectUnavailable);
 
@@ -310,6 +315,7 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
     return coolifyJson(proxyPayload(c, await fresh(tx, f)));
   });
   for (const server of queued) await startProxy!(server, "start");
+  if (answer.status === 200) await queueSentinelRestart(c.env, c.orgId, sentinelRestart);
   return answer;
 }
 
@@ -378,7 +384,8 @@ async function updateSentinel(c: ApiV1Context, uuid: string): Promise<CoolifyAns
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let restart: { serverId: string; serverUuid: string } | undefined;
+  const answered = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, requestUuid(c, all, uuid));
     if (!f) return notFound();
     const no = await denied(c, true);
@@ -427,11 +434,16 @@ async function updateSentinel(c: ApiV1Context, uuid: string): Promise<CoolifyAns
         changes[k] = v ?? null;
       }
     }
-    // The updated hook: StartSentinel again while Sentinel is on.
-    if (changed && setting(f, "is_sentinel_enabled") === true) return unavailable(SERVER_SETTINGS_API_MESSAGES.sentinelRestartUnavailable);
+    // The updated hook: StartSentinel again while Sentinel is on (DP-178: queued once the transaction is done).
+    if (changed && setting(f, "is_sentinel_enabled") === true) {
+      if (!canQueueSentinel(c.env)) return unavailable(SERVER_SETTINGS_API_MESSAGES.sentinelRestartUnavailable);
+      restart = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")) };
+    }
     await saveSettings(tx, f, changes);
     return coolifyJson(await sentinelPayload(tx, c, await fresh(tx, f)));
   });
+  await queueSentinelRestart(c.env, c.orgId, restart);
+  return answered;
 }
 
 // ── log drains ──────────────────────────────────────────────────────────────
@@ -486,7 +498,8 @@ async function updateLogDrains(c: ApiV1Context, uuid: string): Promise<CoolifyAn
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let drain: { serverId: string; serverUuid: string; flags: Parameters<typeof dispatchLogDrain>[4] } | undefined;
+  const answered = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, requestUuid(c, all, uuid));
     if (!f) return notFound();
     const no = await denied(c, true);
@@ -535,13 +548,25 @@ async function updateLogDrains(c: ApiV1Context, uuid: string): Promise<CoolifyAn
       if (blank(merged.logdrain_cloudwatch_group)) e.logdrain_cloudwatch_group = ["The CloudWatch log group is required when Amazon CloudWatch Logs is enabled."];
       if (Object.keys(e).length) return fail(e);
     }
-    // After the save Coolify starts or stops the log drain on a functional server.
-    if (functional(f)) return unavailable(SERVER_SETTINGS_API_MESSAGES.logDrainUnavailable);
+    // After the save Coolify starts or stops the log drain on a functional server (StartLogDrain::dispatch() /
+    // StopLogDrain::dispatch(): DP-179, a "log-drain" instance of the server's Workflow, queued after the transaction).
+    if (functional(f)) {
+      if (!canQueueSentinel(c.env)) return unavailable(SERVER_SETTINGS_API_MESSAGES.logDrainUnavailable);
+      const flags = {
+        is_logdrain_newrelic_enabled: merged.is_logdrain_newrelic_enabled === true,
+        is_logdrain_axiom_enabled: merged.is_logdrain_axiom_enabled === true,
+        is_logdrain_custom_enabled: merged.is_logdrain_custom_enabled === true,
+        is_logdrain_cloudwatch_enabled: merged.is_logdrain_cloudwatch_enabled === true,
+      };
+      drain = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")), flags };
+    }
     const changes: Record<string, unknown> = {};
     for (const k of LOG_DRAIN_FIELDS) if (k in all) changes[k] = LOG_DRAIN_ENCRYPTED.includes(k) ? await sealed(tx, c, k, merged[k]) : merged[k];
     await saveSettings(tx, f, changes);
     return coolifyJson(logDrainsPayload(c, merged));
   });
+  if (drain && answered.status === 200) await dispatchLogDrain(c.env.SERVER_INSTALL_WORKFLOW, drain.serverUuid, c.orgId, drain.serverId, drain.flags);
+  return answered;
 }
 
 // ── image scanning ──────────────────────────────────────────────────────────
