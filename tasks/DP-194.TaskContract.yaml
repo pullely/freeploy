@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-194
+  title: "Database backups: the hourly missed-backup check (BackupMissing)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's CheckMissingDatabaseBackupsJob runs hourly from deploy-core-worker's cron: every enabled backup
+    schedule with missing_backup_notification_days set whose last activity is that many days old sends BackupMissing to
+    the org's backup_failure channels, once for each period without backup activity (NotificationThrottle::sendOnce).
+  affects:
+    - packages/db/src/deploy/missing-backups.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/databases/missing-backups.ts
+    - apps/deploy-core-worker/src/index.ts
+    - tests/deploy-core-worker/src/missing-backups.test.ts
+    - tests/deploy-core-worker/fixtures/missing-backups/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/missing-backups.test.ts replays the emitter's three runs of Coolify's job: the same notifications (webhook, Telegram, Discord text) and throttle rows at each step"
+    - "the new SQL runs on Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a schedule with 'notify after 1 day' and no execution for a day sends one BackupMissing to a configured channel within the hour"
+  gates: []

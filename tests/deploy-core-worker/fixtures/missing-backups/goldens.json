@@ -1,0 +1,195 @@
+{
+    "now": "2026-11-20 10:11:12",
+    "steps": [
+        {
+            "at": "2026-11-20 10:11:12",
+            "notifications": [
+                {
+                    "backup": "edge",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "pg-edge",
+                        "days": 2,
+                        "last_execution_at": "2026-11-18 10:11:12",
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "edge"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for pg-edge has produced no executions in the last 2 day(s).",
+                    "discord": "The enabled backup schedule for pg-edge has produced no executions in the last 2 day(s)."
+                },
+                {
+                    "backup": "gone",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "gone",
+                        "days": 1,
+                        "last_execution_at": null,
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "gone"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for gone has produced no executions in the last 1 day(s).",
+                    "discord": "The enabled backup schedule for gone has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "gone-described",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "nightly",
+                        "days": 1,
+                        "last_execution_at": null,
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "gone-described"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for nightly has produced no executions in the last 1 day(s).",
+                    "discord": "The enabled backup schedule for nightly has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "never-ran",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "pg-never-ran",
+                        "days": 1,
+                        "last_execution_at": null,
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "never-ran"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for pg-never-ran has produced no executions in the last 1 day(s).",
+                    "discord": "The enabled backup schedule for pg-never-ran has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "old-log",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "pg-old-log",
+                        "days": 2,
+                        "last_execution_at": "2026-11-15 10:11:12",
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "old-log"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for pg-old-log has produced no executions in the last 2 day(s).",
+                    "discord": "The enabled backup schedule for pg-old-log has produced no executions in the last 2 day(s)."
+                }
+            ],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "old-log",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone-described",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        },
+        {
+            "at": "2026-11-20 11:11:12",
+            "notifications": [],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "old-log",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone-described",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        },
+        {
+            "at": "2026-11-23 10:11:12",
+            "before": "an execution of never-ran at 2026-11-20 12:11:12",
+            "notifications": [
+                {
+                    "backup": "never-ran",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "pg-never-ran",
+                        "days": 1,
+                        "last_execution_at": "2026-11-20 12:11:12",
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "never-ran"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for pg-never-ran has produced no executions in the last 1 day(s).",
+                    "discord": "The enabled backup schedule for pg-never-ran has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "recent",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "database_name": "pg-recent",
+                        "days": 2,
+                        "last_execution_at": "2026-11-19 10:11:12",
+                        "success": false,
+                        "message": "Scheduled database backup missing",
+                        "event": "backup_missing",
+                        "backup_uuid": "recent"
+                    },
+                    "telegram": "Coolify: The enabled backup schedule for pg-recent has produced no executions in the last 2 day(s).",
+                    "discord": "The enabled backup schedule for pg-recent has produced no executions in the last 2 day(s)."
+                }
+            ],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-23 10:11:12"
+                },
+                {
+                    "backup": "recent",
+                    "sent_at": "2026-11-23 10:11:12"
+                },
+                {
+                    "backup": "old-log",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone-described",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "gone",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        }
+    ]
+}
