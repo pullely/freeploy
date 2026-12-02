@@ -19,6 +19,11 @@
 //                              forceHttps          updateForceHttps { isForceHttpsEnabled }
 //                              permanentRedirect   updatePermanentRedirect { isPermanentRedirectEnabled }
 //                              checkDns            checkDomainDns { url } / checkAllDns
+//                              createDnsRecord     createManagedDnsRecord { hostname, zoneId } (DP-213)
+//                              replaceDnsRecord    replaceManagedDnsRecord { hostname, zoneId, conflict } (DP-213)
+//                            DP-213: add, update and remove (with deleteManagedDns) are followed by their managed DNS
+//                            step once the save's transaction is done (managed-dns/domains-dns-route.ts): `dns` answers
+//                            its toasts, the Configure DNS dialog's proposals and the conflicts
 //   GET   /advanced          Advanced
 //   PATCH /advanced          Advanced::submit (the GPU form), or instantSave with { instantSave: true }, or one of the
 //                            fields that save themselves, named by `save`: customName, customNamePrefix,
@@ -71,6 +76,9 @@ import {
 import { serverSshOf } from "../servers/connection-sql.js";
 import { isFunctional } from "../servers/service.js";
 import { addDomain, checkDomainsDns, generateDomain, regenerateHostname, removeDomain, setRedirect, setRedirectSwitch, showDomains, updateDomain } from "../applications/domains-page.js";
+import { DNS_DIALOG_ACTIONS, dnsAfterSave, dnsAnswer, dnsBefore, dnsDialogAction } from "../managed-dns/domains-dns-route.js";
+import { domainsDnsContextOf } from "../managed-dns/domains-dns-sql.js";
+import type { DomainsDnsContext } from "../managed-dns/domains-dns.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -192,6 +200,8 @@ export async function handleApplicationSettings(
   section: ApplicationSettingsSection,
   request: Request,
   runner: ApplicationSettingsRunner = runApplicationSettingsInOrg,
+  /** DP-213: managed DNS; by default the org's database when the runner is, none with another runner. */
+  dns?: DomainsDnsContext | null,
 ): Promise<Response> {
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   if (!UUID_RE.test(uuid)) return notFound();
@@ -223,9 +233,27 @@ export async function handleApplicationSettings(
     const body = await readJson(request);
     switch (section) {
       case "domains": {
+        const dnsCtx = dns === undefined ? (runner === runApplicationSettingsInOrg ? domainsDnsContextOf(env, orgId) : null) : dns;
+        // DP-213: the Configure DNS dialog's actions, then the page as it is now.
+        if ((DNS_DIALOG_ACTIONS as readonly unknown[]).includes(body.action)) {
+          if (!dnsCtx) return validationError(requestId, { action: ["The selected action is invalid."] });
+          const shown = await run((c) => showDomains(c, uuid, canWrite));
+          if (!shown) return notFound();
+          const outcome = await dnsDialogAction(dnsCtx, "application", uuid, body, shown.domains.serverIp);
+          if (!outcome) return notFound();
+          const now = await run((c) => showDomains(c, uuid, canWrite));
+          return saved(now ? { ...now, message: null, notices: [], warning: null, unavailable: null, dns: dnsAnswer(outcome) } : null);
+        }
+        const before = dnsCtx ? await dnsBefore(dnsCtx, "application", uuid, body.action) : null;
         const result = domainsAction(run, uuid, body);
         if (!result) return validationError(requestId, { action: ["The selected action is invalid."] });
-        return saved(await result);
+        const data = (await result) as (Record<string, unknown> & { domains?: { serverIp: string | null } }) | null;
+        if (!data || !dnsCtx || !before) return saved(data);
+        const step = await dnsAfterSave(dnsCtx, "application", uuid, body, before, data.domains?.serverIp ?? null);
+        if (!step) return saved(data);
+        const now = await run((c) => showDomains(c, uuid, canWrite));
+        // A DNS check Freeploy cannot run is not reported for the URLs whose DNS the provider manages.
+        return saved({ ...data, ...(now ? { domains: now.domains } : {}), ...(step.handled ? { unavailable: null } : {}), dns: dnsAnswer(step.outcome) });
       }
       case "advanced": {
         const result = advancedSave(run, uuid, body);

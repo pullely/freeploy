@@ -17,8 +17,9 @@
 // Coolify host. Freeploy has no such job yet, so a check takes the path
 // Coolify takes when the job cannot be queued — the row is stored as skipped,
 // "DNS check could not be started." — except for an sslip.io host, which the
-// check accepts without asking DNS. Managed DNS records (Cloudflare Domain
-// Connect, DNS providers) and the container labels are not ported.
+// check accepts without asking DNS. DP-213: managed DNS records at the org's
+// DNS provider follow a save in its handler (managed-dns/domains-dns-route.ts).
+// Cloudflare Domain Connect and the container labels are not ported.
 import type { ApplicationConfigurationChanges, DeployApplicationConfigurationRow } from "@saas/db/deploy";
 import { blank, type FieldErrors } from "../private-keys/validation.js";
 import { isIpv4, isIpv6 } from "../servers/ip.js";

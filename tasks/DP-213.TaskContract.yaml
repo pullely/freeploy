@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-213
+  title: "Managed DNS in an application's and a service's Domains pages"
+spec:
+  goal: >-
+    Coolify 91b7e3e's InteractsWithDnsProviders on the console's Domains pages: after a domain is added, its record made
+    at the org's Cloudflare zone at once (ConfigureDnsRecordJob, for one zone with automatic DNS) or through the
+    Configure DNS dialog (create, replace a conflict); the hostnames an edit drops released; a removed domain's record
+    deleted at Cloudflare on request ("Also delete the DNS record"); the rows' DNS statuses and Coolify's messages; over
+    DP-105's Cloudflare code, the token never answered or logged; and the status notes brought up to date.
+  affects:
+    - apps/deploy-core-worker/src/managed-dns/domains-dns.ts
+    - apps/deploy-core-worker/src/managed-dns/domains-dns-sql.ts
+    - apps/deploy-core-worker/src/managed-dns/domains-dns-route.ts
+    - apps/deploy-core-worker/src/handlers/application-settings.ts
+    - apps/deploy-core-worker/src/handlers/config-subpages.ts
+    - apps/deploy-core-worker/src/applications/domains-page.ts
+    - apps/deploy-core-worker/src/services/domains-page.ts
+    - apps/deploy-web/src/components/DnsProviderDialog.tsx
+    - apps/deploy-web/src/pages/ApplicationDomains.tsx
+    - apps/deploy-web/src/pages/ServiceDomains.tsx
+    - tests/deploy-core-worker/src/domains-dns.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/domains-dns.test.ts holds the automatic record, the conflict and its replacement, the dialog's proposals and create, the release on remove and edit, and the stored statuses"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, adding a domain of a connected Cloudflare zone creates its record and removing it with the box checked deletes it"
+  gates: []

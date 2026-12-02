@@ -30,6 +30,10 @@
 //                                              forceHttps          updateForceHttps { serviceApplicationUuid, enabled }
 //                                              permanentRedirect   updatePermanentRedirect { serviceApplicationUuid, enabled }
 //                                              checkDns            checkDomainDns { serviceApplicationUuid, url } / checkAllDns
+//                                              createDnsRecord     createManagedDnsRecord { hostname, zoneId } (DP-213)
+//                                              replaceDnsRecord    replaceManagedDnsRecord { hostname, zoneId, conflict } (DP-213)
+//                                            DP-213: add, update and remove (with deleteManagedDns) are followed by their
+//                                            managed DNS step once the save's transaction is done; `dns` answers it
 //
 // Coolify's policies: view to read, update to write. Here: deploy.resource.read and deploy.resource.write; a denial
 // answers 404 and runs nothing.
@@ -64,8 +68,13 @@ import {
   setServiceDomainSwitch,
   showServiceDomains,
   updateServiceDomain,
+  SERVICE_DOMAINS_MESSAGES,
   type ServiceDomainsContext,
+  type ServiceDomainsSaved,
 } from "../services/domains-page.js";
+import { DNS_DIALOG_ACTIONS, dnsAfterSave, dnsAnswer, dnsBefore, dnsDialogAction, type DnsBefore } from "../managed-dns/domains-dns-route.js";
+import { domainsDnsContextOf } from "../managed-dns/domains-dns-sql.js";
+import type { DomainsDnsContext } from "../managed-dns/domains-dns.js";
 import { serviceResourcesContext } from "./service-configuration.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -87,6 +96,29 @@ export const runConfigSubpagesInOrg: ConfigSubpagesRunner = async (env, orgId, f
     await db.dispose();
   }
 };
+
+/**
+ * DP-213: a service Domains PATCH's managed DNS, once its transaction is done — the dialog's action, or the save's DNS
+ * step — and the page as it is then. When the provider manages the added URLs' DNS, addDomain() answers only "Domain
+ * added." (its DNS checks do not apply).
+ */
+async function withServiceDns(env: Env, orgId: string, uuid: string, body: Body, dns: DomainsDnsContext, before: DnsBefore | null, data: ServiceDomainsSaved, runner: ConfigSubpagesRunner): Promise<object> {
+  const serverIp = data.domains.serverIp;
+  const fresh = async () => (await runner(env, orgId, (tx) => showServiceDomains(domainsContext(tx, env, orgId), uuid)))?.domains ?? data.domains;
+  if ((DNS_DIALOG_ACTIONS as readonly unknown[]).includes(body.action)) {
+    const outcome = await dnsDialogAction(dns, "service", uuid, body, serverIp);
+    return { ...data, domains: await fresh(), toasts: [], dns: dnsAnswer(outcome) };
+  }
+  if (!before) return data;
+  const step = await dnsAfterSave(dns, "service", uuid, body, before, serverIp);
+  if (!step) return data;
+  let toasts = data.toasts ?? [];
+  if (step.handled && body.action === "add") {
+    const dnsCheck: string[] = [SERVICE_DOMAINS_MESSAGES.someDnsNotStarted, SERVICE_DOMAINS_MESSAGES.addedDnsStarted, SERVICE_DOMAINS_MESSAGES.added];
+    toasts = [...toasts.filter((t) => !dnsCheck.includes(t.message)), { type: "success", message: SERVICE_DOMAINS_MESSAGES.added }];
+  }
+  return { ...data, domains: await fresh(), toasts, dns: dnsAnswer(step.outcome) };
+}
 
 /** A refusal of one action: Coolify's toast (or field messages) with its status. */
 class PageError extends Error {
@@ -207,6 +239,8 @@ export async function handleConfigSubpages(
   segments: string[],
   request: Request,
   runner: ConfigSubpagesRunner = runConfigSubpagesInOrg,
+  /** DP-213: managed DNS; by default the org's database when the runner is, none with another runner. */
+  dns?: DomainsDnsContext | null,
 ): Promise<Response> {
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   const [uuid, page] = segments;
@@ -219,9 +253,13 @@ export async function handleConfigSubpages(
   if (!auth.ok) return auth.response;
   const canWrite = auth.canWrite;
   const body = read ? {} : await readJson(request);
-  if (!read && page === "domains" && !["add", "update", "remove", "generate", "regenerateHostname", "redirect", "forceHttps", "permanentRedirect", "checkDns"].includes(String(body.action))) {
+  const dnsCtx = page !== "domains" || kind !== "service" ? null : dns === undefined ? (runner === runConfigSubpagesInOrg ? domainsDnsContextOf(env, orgId) : null) : dns;
+  const dialogAction = (DNS_DIALOG_ACTIONS as readonly unknown[]).includes(body.action);
+  if (!read && page === "domains" && !["add", "update", "remove", "generate", "regenerateHostname", "redirect", "forceHttps", "permanentRedirect", "checkDns"].includes(String(body.action)) && !(dialogAction && dnsCtx)) {
     return validationError(requestId, { action: ["The selected action is invalid."] });
   }
+  // DP-213: the service's URLs and hostnames before a save with a DNS step.
+  const before = !read && dnsCtx && !dialogAction ? await dnsBefore(dnsCtx, "service", uuid, body.action) : null;
 
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
@@ -253,9 +291,11 @@ export async function handleConfigSubpages(
         const shown = await showServiceDomains(ctx, uuid);
         return shown ? { ...frame, domains: shown.domains } : null;
       }
+      if (dialogAction) return showServiceDomains(ctx, uuid);
       return (await domainsAction(ctx, uuid, body)) ?? null;
     });
     if (!data) return notFound();
+    if (dnsCtx && !read && page === "domains") return successResponse(await withServiceDns(env, orgId, uuid, body, dnsCtx, before, data as ServiceDomainsSaved, runner), requestId);
     return successResponse(data, requestId);
   } catch (e) {
     if (e instanceof PageError || e instanceof ServiceDomainsError) {

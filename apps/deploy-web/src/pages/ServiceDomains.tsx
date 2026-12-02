@@ -6,9 +6,10 @@
 // /project/{uuid}/environment/{env_uuid}/service/{service_uuid}/domains (project.service.domains): the domains of the
 // service's applications, one group per application with its two redirect switches; adding a domain to an
 // application, generating one, editing (address, search indexing, the application's www redirect), removing, and the
-// DNS checks. Not here: Coolify's managed DNS (Cloudflare Domain Connect, DNS providers, the manual records dialog and
-// the remove dialog's "Also delete the DNS record" checkbox), the favicons, the suggested www rows, and the DNS check
-// itself — the API stores a check as not started and says so.
+// DNS checks. DP-213: managed DNS — the added hostnames' records made at the org's DNS provider after a save, or the
+// "Configure DNS" dialog, and the remove dialog's "Also delete the DNS record" checkbox. Not here: Cloudflare Domain
+// Connect, the manual records dialog, the favicons, the suggested www rows, and the DNS check itself — the API stores a
+// check as not started and says so.
 import { useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
 import { notify, toast } from "../lib/toast";
@@ -19,6 +20,7 @@ import { useResourceSection, yesNo, type ServiceSectionData } from "./Applicatio
 import { ResourceWorkspace } from "./ResourceWorkspace";
 import { DNS_LABEL, DNS_TYPE, Dialog, DomainInput, EMPTY_PARTS, type Conflict } from "./ApplicationDomains";
 import type { ServiceInfo } from "./ServiceChrome";
+import { DnsProviderDialog, nextDnsDialog, showDnsToasts, type DnsDialogState, type DnsOutcome } from "../components/DnsProviderDialog";
 import {
   DIRECTION_TITLE,
   DOMAIN_REDIRECT_LABEL,
@@ -45,6 +47,8 @@ interface Saved {
   service: ServiceInfo;
   domains: Domains;
   toasts: Array<{ type: "success" | "warning" | "error"; message: string }>;
+  /** DP-213: what managed DNS did after the save. */
+  dns?: DnsOutcome | null;
 }
 
 interface Editing {
@@ -68,6 +72,7 @@ function ServiceDomainsContent() {
   const [editError, setEditError] = useState<string | undefined>();
   const [conflict, setConflict] = useState<{ conflicts: Conflict[]; retry: () => void } | null>(null);
   const [portWarning, setPortWarning] = useState<{ requiredPort: number; requestedPort: number; retry: () => void } | null>(null);
+  const [dnsDialog, setDnsDialog] = useState<DnsDialogState | null>(null);
   if (!data) return null;
   const { canUpdate, domains } = data;
   const groups = domainGroups(domains.rows, domains.apps);
@@ -99,6 +104,9 @@ function ServiceDomainsContent() {
       else if (t.type === "error") notify.error(message);
       else notify.success(message);
     }
+    // DP-213: the DNS step's toasts, and the Configure DNS dialog when it opens.
+    showDnsToasts(r.data.dns);
+    setDnsDialog((current) => nextDnsDialog(current, r.data.dns));
     // dispatch('close-modal') / 'edit-domain-saved'
     if (body.action === "add") {
       setAdding(false);
@@ -245,10 +253,11 @@ function ServiceDomainsContent() {
                           </button>
                         }
                         actions={["This domain will be removed from the service application.", "Redeploy or restart may be required for proxy changes."]}
+                        checkboxes={[{ id: "deleteManagedDns", label: "Also delete the DNS record created by Freeploy, if present.", checked: true }]}
                         confirmationText={null}
                         step2ButtonText="Remove domain"
-                        onSubmit={async () => {
-                          await run({ action: "remove", serviceApplicationUuid: app.uuid, url: row.url });
+                        onSubmit={async (selected) => {
+                          await run({ action: "remove", serviceApplicationUuid: app.uuid, url: row.url, deleteManagedDns: selected.includes("deleteManagedDns") });
                         }}
                       />
                     </div>
@@ -521,6 +530,26 @@ function ServiceDomainsContent() {
               </Button>
             </div>
           </Dialog>
+        ) : null}
+
+        {dnsDialog ? (
+          <DnsProviderDialog
+            state={dnsDialog}
+            canUpdate={canUpdate}
+            onClose={() => setDnsDialog(null)}
+            onCreate={async (p) => {
+              await run({ action: "createDnsRecord", hostname: p.hostname, zoneId: p.zoneId });
+            }}
+            onReplace={async (p, c) => {
+              await run({ action: "replaceDnsRecord", hostname: p.hostname, zoneId: p.zoneId, conflict: c });
+              setDnsDialog((d) => {
+                if (!d) return d;
+                const conflicts = { ...d.conflicts };
+                delete conflicts[`${p.hostname}|${p.zoneId}`];
+                return { ...d, conflicts };
+              });
+            }}
+          />
         ) : null}
 
         {portWarning ? (
