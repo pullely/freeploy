@@ -1,0 +1,26 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-228
+  title: "Sentinel extras: the version check from a push, and the Sentinel's and the proxy's logs"
+spec:
+  goal: >-
+    Two of the Sentinel pieces DP-178 left out of Coolify 91b7e3e: SentinelController::updateSentinelIfOutdated() — an
+    accepted push whose X-Sentinel-Version is older than the version Freeploy starts restarts Sentinel through the
+    server's Workflow, at most once an hour — and GetLogs of the coolify-sentinel and coolify-proxy containers on the
+    server pages, read over the SSH executor. ServerStorageCheckJob from the pushed disk usage and the proxy's and log
+    drain's restart from a push stay open.
+  affects:
+    - apps/deploy-core-worker/src/servers/sentinel-push.ts
+    - apps/deploy-core-worker/src/handlers/sentinel-push.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - tests/deploy-core-worker/src/sentinel.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "an outdated x.y.z version asks for one Sentinel restart an hour, anything else for none, and a failing dispatch does not fail the push (sentinel.test.ts)"
+    - "the Sentinel's and the proxy's logs are read with GetLogs' command from a functional server, nothing from one that is not, 501 without the SSH executor (server-pages.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Server → Sentinel → Logs shows the container's recent lines"
+  gates: []

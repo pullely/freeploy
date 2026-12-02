@@ -14,13 +14,13 @@
 //
 // Departures: every push is processed (Coolify dispatches the job only when the container state's hash changed, or
 // every push_force_interval_seconds; Freeploy has no cache to keep the hash); the unpaid subscription check (isCloud()),
-// rememberSentinelPushProblem() and the audit log of a refused push, the version check (updateSentinelIfOutdated), the
-// disk usage notification (ServerStorageCheckJob), the proxy's restart when its container is missing
+// rememberSentinelPushProblem() and the audit log of a refused push, the reported-version cache (DP-228 ports the
+// version check itself, updateSentinelIfOutdated), the disk usage notification (ServerStorageCheckJob), the proxy's restart when its container is missing
 // (updateProxyStatus), the log drain's restart (checkLogDrainContainer), ComplexStatusCheck of applications on several
 // servers and the restart limit (the scheduled check enforces it from the restart counts this writes) are not ported.
 import type { MonitoredResourceRow, SentinelServerRow } from "@saas/db/deploy";
 import { containersStatusChanges, type ServerCheckResult, type ServerContainer, type StatusUpdate } from "./status-check.js";
-import { hashEquals, openSentinelToken, waitBeforeDoingSshCheck } from "./sentinel.js";
+import { hashEquals, openSentinelToken, SENTINEL_VERSION, waitBeforeDoingSshCheck } from "./sentinel.js";
 import { sentinelServerFunctional } from "./sentinel-job.js";
 
 export interface SentinelPushOrgStore {
@@ -39,6 +39,8 @@ export interface SentinelPushDeps {
   findServerOrg(uuid: string): Promise<{ org_id: string; id: string } | null>;
   /** One transaction in the org. */
   inOrg<T>(orgId: string, fn: (store: SentinelPushOrgStore) => Promise<T>): Promise<T>;
+  /** DP-228: updateSentinelIfOutdated()'s CheckAndStartSentinelJob::dispatch(), at most once an hour; absent without the Workflow. */
+  updateOutdated?(orgId: string, server: { id: string; uuid: string }): Promise<void>;
   /** NotifyResourceStoppedJob::dispatchForStopped(): the server's Workflow confirms after the delay; absent without it. */
   confirmStopped?(orgId: string, server: { id: string; uuid: string }, stopped: ServerCheckResult["stopped"]): Promise<void>;
   now?: () => Date;
@@ -91,7 +93,19 @@ export interface PushProcessed {
 }
 
 /** SentinelController::push(), then PushServerUpdateJob::handle(). */
-export async function sentinelPush(deps: SentinelPushDeps, authorization: string | null, body: unknown): Promise<PushAnswer> {
+/**
+ * DP-228: updateSentinelIfOutdated()'s check — the X-Sentinel-Version header is an x.y.z version older than the one
+ * Freeploy starts (version_compare). A Sentinel that sends no such header is left to the scheduled check.
+ */
+export function sentinelOutdated(runningVersion: string | null | undefined, latest: string = SENTINEL_VERSION): boolean {
+  if (typeof runningVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(runningVersion)) return false;
+  const a = runningVersion.split(".").map(Number);
+  const b = latest.split(".").map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) if (a[i] !== (b[i] ?? 0)) return a[i]! < (b[i] ?? 0);
+  return false;
+}
+
+export async function sentinelPush(deps: SentinelPushDeps, authorization: string | null, body: unknown, sentinelVersion: string | null = null): Promise<PushAnswer> {
   if (!authorization) return answer(401, "Unauthorized");
   const naked = authorization.split("Bearer ").join("");
   const payload = deps.secret ? await openSentinelToken(deps.secret, naked) : null;
@@ -118,6 +132,14 @@ export async function sentinelPush(deps: SentinelPushDeps, authorization: string
 
     // The heartbeat on every push: what isSentinelLive() and sentinelStatus() read.
     await store.recordPush(server.id, waitBeforeDoingSshCheck(server.sentinel_push_interval_seconds));
+    // DP-228: updateSentinelIfOutdated() — an outdated Sentinel is found without SSH and restarted with the current image.
+    if (sentinelOutdated(sentinelVersion) && deps.updateOutdated) {
+      try {
+        await deps.updateOutdated(target.org_id, { id: server.id, uuid: server.uuid });
+      } catch {
+        // The next push asks again.
+      }
+    }
     const processed = await processPush(store, server, list, all, deps.now?.() ?? new Date());
     if (processed.stopped.length && deps.confirmStopped) {
       try {

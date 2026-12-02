@@ -38,9 +38,10 @@ const resolve: HostResolver = async (host) => (host === "private.example" ? ["10
 type Body = { data?: Record<string, unknown>; error?: { code: string; message: string } };
 
 /** The handler over the case's database: policy-worker allows read and write as given. */
-function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}) {
+function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}, extra: Partial<Env> = {}) {
   const asked: string[] = [];
   const env: Env = {
+    ...extra,
     ENVIRONMENT: "test",
     DEPLOY_ENCRYPTION_KEY: TEST_KEK,
     DEPLOY_CONSOLE_URL: "https://console.example",
@@ -327,6 +328,36 @@ describe("Sentinel logs", () => {
       expect((await c.call("POST", "sentinel/logs")).body.data).toEqual({ logs: "" });
       await makeFunctional(db);
       expect((await c.call("POST", "sentinel/logs")).body.error?.message).toBe(UNAVAILABLE("Reading the Sentinel logs on the server"));
+    });
+  });
+});
+
+describe("DP-228: the Sentinel's and the proxy's logs over the SSH executor", () => {
+  it("GetLogs reads the container's last 100 lines with timestamps from a functional server; nothing from one that is not", async () => {
+    await fixture.inCase(async (db) => {
+      const batches: string[] = [];
+      const ssh = {
+        idFromName: (n: string) => n,
+        get: () => ({
+          fetch: async (req: Request) => {
+            const commands = ((await req.json()) as { commands: string[] }).commands;
+            batches.push(commands.join("\n"));
+            const events = [{ t: "out", line: "2026-12-02T10:00:01.000000000Z pushed" }, { t: "out", line: "2026-12-02T10:00:00.000000000Z started" }, { t: "exit", code: 0 }];
+            return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+          },
+        }),
+      } as unknown as NonNullable<Env["SSH_SESSION"]>;
+      const c = client(db, {}, { SSH_SESSION: ssh });
+      expect((await c.call("POST", "sentinel/logs")).body.data).toEqual({ logs: "" });
+      expect(batches).toEqual([]);
+      await makeFunctional(db);
+      const sentinel = await c.call("POST", "sentinel/logs");
+      expect(sentinel.status).toBe(200);
+      // Sorted back by their timestamps, as runLogCommand() sorts them.
+      expect(sentinel.body.data).toEqual({ logs: "2026-12-02T10:00:00.000000000Z started\n2026-12-02T10:00:01.000000000Z pushed" });
+      expect(batches.some((b) => b.includes("docker logs -n 100 -t coolify-sentinel") && b.includes("head -c"))).toBe(true);
+      expect((await c.call("POST", "proxy/logs")).status).toBe(200);
+      expect(batches.some((b) => b.includes("docker logs -n 100 -t coolify-proxy"))).toBe(true);
     });
   });
 });
