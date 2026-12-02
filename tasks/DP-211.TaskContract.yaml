@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-211
+  title: "GitHub runners: triaged, not ported"
+spec:
+  goal: >-
+    Decide whether Coolify 91b7e3e's GitHub runners (the server's GithubRunners page, InstallSysbox, the workflow_job
+    demand in the GitHub App webhook, ProvisionGithubRunnerJob, CleanupGithubRunnerJob, DeregisterGithubRunnerJob and
+    ReconcileGithubRunnersJob) can be ported in one item; they cannot (about 2,000 lines of PHP, a third of them shell
+    commands and GitHub API calls needing their own goldens, with JIT configs and installation tokens that must stay out
+    of Workflow state), so the status records exactly what exists, what Freeploy answers today, and the three items that
+    would port it.
+  affects:
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "IMPLEMENTATION-STATUS.md's DP4 notes name each part of Coolify's GitHub runners with its size, what Freeploy already has (the tables, the webhook's answers) and the next items, and Remaining gaps points to it"
+    - "no code changes"
+  gates: []
