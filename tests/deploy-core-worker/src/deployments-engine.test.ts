@@ -321,7 +321,6 @@ describe("the engine, where no golden run reaches", () => {
     // Gitea App is still refused.
     ["a GitLab App source", (ctx: ReturnType<typeof contextOf>) => void Object.assign(ctx.build, { source_id: 12, source_type: "App\\Models\\GitlabApp" }), "App\\Exceptions\\DeploymentException: Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
     ["a Gitea App source", (ctx: ReturnType<typeof contextOf>) => void Object.assign(ctx.build, { source_id: 3, source_type: "App\\Models\\GiteaApp" }), "App\\Exceptions\\DeploymentException: Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
-    ["HTTPS credentials", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.has_git_https_credentials = true), "App\\Exceptions\\DeploymentException: Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed."],
     ["a base directory that is no safe path", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app; rm -rf /"), "RuntimeException: Invalid base_directory: contains forbidden characters."],
     ["a base directory that leaves the repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.base_directory = "/app/../.."), "RuntimeException: Invalid base_directory: path traversal detected."],
   ])("a build with %s is refused before anything runs on the server", async (_what, change, thrown) => {

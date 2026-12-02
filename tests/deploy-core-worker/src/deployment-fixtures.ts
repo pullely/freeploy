@@ -356,6 +356,8 @@ export function contextOf(run: RunCase): DeploymentContext {
     // The stored key, as the saving hook formats it (formatPrivateKey: one line break at its end).
     deployKey: run.deployKey === undefined ? null : formatPrivateKey(run.deployKey),
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
+    // DP-175: the application's HTTPS credential, when it has a password.
+    gitHttpsCredential: typeof run.application.git_https_password === "string" && run.application.git_https_password.trim() !== "" ? { username: text(run.application.git_https_username), password: run.application.git_https_password } : null,
     // DP-143: the preview of a pull request's deployment, and its variables.
     ...(run.preview ? { preview: previewOf(run), previewVariables: previewVariablesOf(run) } : {}),
   };

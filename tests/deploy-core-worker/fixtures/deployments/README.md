@@ -195,6 +195,17 @@ engine's second executor (`buildExecutor`), which must ask for each where Coolif
 runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
 checkout to the next, so a full emit changes runs no case touched.
 
+## HTTPS credentials (DP-175)
+
+`https-cases.py` writes the `https.*` runs (`python3 https-cases.py cases.json`, then a partial emit with the prefix
+`https.` merged with `merge.php`): a repository on a custom Git host cloned by its http(s) URL with `git_https_username`
+and `git_https_password` — the `git -c 'http.<origin>.extraHeader=Authorization: Basic …'` option of
+`gitHttpsCredentialConfigOption()` on the ls-remote, the clone and the later git commands (a pinned commit, a short commit
+of a shallow clone, submodules, Git LFS, a GitLab merge request's ref), a token without a username, an http URL with a
+port, an SSH URL (no header, the password still redacted), a Nixpacks build, a clone and an ls-remote the host refuses
+(the password and the header's value redacted from the log), and a Docker Compose application whose file is read on the
+server with the header on the ls-remote and the clone only.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -217,11 +228,11 @@ checkout to the next, so a full emit changes runs no case touched.
 Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
 application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
-private one through a GitHub App, and one with a deploy key. A build server
+private one through a GitHub App, one with a deploy key, and one with HTTPS credentials (DP-175). A build server
 (DP-156) is emitted for the `buildserver.*` runs. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets, additional servers, Docker Swarm, a
-Git source on GitLab or Gitea, HTTPS credentials,
+Git source on GitLab or Gitea,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

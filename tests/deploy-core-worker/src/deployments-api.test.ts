@@ -303,7 +303,6 @@ describe("Deploy and Restart", () => {
     // DP-136: a Docker Compose application from a public repository is queued (below), and DP-138 one with a deploy key or
     // through a GitHub App; these are not ported.
     ["a Docker Compose application from a GitLab App", { build_pack: "dockercompose" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
-    ["a Docker Compose application with HTTPS credentials", { build_pack: "dockercompose" }, { source_id: null, source_type: null, has_git_https_credentials: true }, "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed."],
     ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
     ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
     ["a Railpack application", { build_pack: "railpack" }, {}, "Deploying the railpack build pack is not available yet."],
@@ -312,7 +311,6 @@ describe("Deploy and Restart", () => {
     // DP-72: a deploy key and a GitHub App are queued (below); GitLab and Gitea Apps are not ported.
     ["a GitLab App", { build_pack: "static" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
     ["a Gitea App", { build_pack: "nixpacks" }, { source_id: 2, source_type: "App\\Models\\GiteaApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
-    ["HTTPS credentials", { build_pack: "nixpacks" }, { source_id: null, source_type: null, has_git_https_credentials: true }, "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed."],
   ])("%s is refused with its reason, and nothing is queued", async (_what, application, build, message) => {
     const t = setup({ ssh: true });
     t.store.application = { ...t.store.application, ...application };
@@ -326,6 +324,9 @@ describe("Deploy and Restart", () => {
   it.each([
     ["a deploy key", { build_pack: "dockerfile" }, { private_key_id: 4 }],
     ["a GitHub App", { build_pack: "static" }, { source_id: 7 }],
+    // DP-175: HTTPS credentials of a custom Git host.
+    ["HTTPS credentials", { build_pack: "nixpacks" }, { source_id: null, source_type: null, has_git_https_credentials: true }],
+    ["HTTPS credentials of a Docker Compose application", { build_pack: "dockercompose" }, { source_id: null, source_type: null, has_git_https_credentials: true, git_repository: "https://git.example.com/acme/app.git" }],
   ])("a build from a private repository through %s is queued (DP-72)", async (_what, application, build) => {
     const t = setup({ ssh: true });
     t.store.application = { ...t.store.application, ...application };

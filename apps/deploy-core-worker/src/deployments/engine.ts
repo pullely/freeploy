@@ -111,6 +111,9 @@ import {
   gitPullRequestEchoCommand,
   gitSshCommand,
   gitTokenUrlRewriteOptions,
+  gitHttpsCredentialBasicToken,
+  gitHttpsCredentialConfigOption,
+  type GitHttpsCredential,
   HELPER_DOCKER_CONFIG,
   LARAVEL_NIXPACKS_VARIABLES,
   NIXPACKS_PLAN_PATH,
@@ -250,6 +253,11 @@ export interface DeploymentContext {
   deployKey?: string | null;
   /** DP-72: the application's repository_project_id, which update_repository_project_id() compares. */
   repositoryProjectId?: number | null;
+  /**
+   * DP-175: the username and the decrypted password or token of a custom Git host's repository (git_https_username,
+   * git_https_password), when a password is stored. Read again for every step; never kept in the engine's state.
+   */
+  gitHttpsCredential?: GitHttpsCredential | null;
   /**
    * DP-143: the preview of a preview deployment (pull_request_id ≠ 0), as findPreviewByApplicationAndPullId() finds it;
    * null when it is gone. With the application's preview settings.
@@ -732,15 +740,15 @@ function publicGitSource(build: Pick<DeployDeploymentBuildRow, "source_id" | "so
 
 /**
  * Why the engine cannot deploy an application's build yet, or null: Railpack, a build server, "Preserve repository",
- * a GitLab or Gitea source, HTTPS credentials, and what a Docker Compose application does not have yet
- * (composeUnavailableReason). A Docker image, a Dockerfile, Nixpacks (Coolify's default build pack, DP-61; deployed
- * through the Workflow, DP-139), a static site and Docker Compose are deployed, from a public repository, with a
- * deploy key or through a GitHub App. Asked before a deployment is queued, and again before one runs anything on the
+ * a GitLab or Gitea source, and what a Docker Compose application does not have yet (composeUnavailableReason). A
+ * Docker image, a Dockerfile, Nixpacks (Coolify's default build pack, DP-61; deployed through the Workflow, DP-139), a
+ * static site and Docker Compose are deployed, from a public repository, with a deploy key, through a GitHub App or
+ * with HTTPS credentials (DP-175). Asked before a deployment is queued, and again before one runs anything on the
  * server.
  */
 export function buildUnavailableReason(
   application: Pick<DeployDeploymentApplicationRow, "build_pack" | "has_dockerfile">,
-  build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "has_git_https_credentials" | "server_role"> & ComposeBuildColumns,
+  build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "server_role"> & ComposeBuildColumns,
   restartOnly: boolean,
   /** DP-157: a preview, which clones the repository whatever the build pack (deploy_pull_request()). */
   pullRequest = false,
@@ -757,7 +765,6 @@ export function buildUnavailableReason(
   if (build.private_key_id === null && filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
     return "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed.";
   }
-  if (build.has_git_https_credentials) return "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed.";
   return null;
 }
 
@@ -769,19 +776,18 @@ type ComposeBuildColumns = Partial<Pick<DeployDeploymentBuildRow, "git_repositor
  * the server, which Freeploy does for a public repository only (the public GitHub source, or an http(s) URL).
  */
 function composeUnavailableReason(
-  build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "has_git_https_credentials" | "server_role"> & ComposeBuildColumns,
+  build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "server_role"> & ComposeBuildColumns,
 ): string | null {
   // DP-156: Compose does not use build servers (supportsBuildServer()): the setting and a deployments-only server do not count.
   if (build.is_preserve_repository_enabled) return 'Deploying with "Preserve Repository During Deployment" is not available yet.';
   if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
   if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
   // DP-138: a deploy key (which wins over the source) and a GitHub App are read on the server as the other build packs
-  // clone; a GitLab or Gitea App and HTTPS credentials are not ported.
+  // clone, and so are HTTPS credentials (DP-175); a GitLab or Gitea App is not ported.
   if (build.private_key_id !== null) return null;
   if (filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
     return "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed.";
   }
-  if (build.has_git_https_credentials) return "Deploying from a repository with HTTPS credentials is not available yet: only public repositories can be deployed.";
   const hasSource = filled(build.source_type) && build.source_id !== null;
   // A repository without a source or a key is read over HTTPS; one over SSH would need the server's own key.
   if (!hasSource && !/^https?:\/\//i.test(build.git_repository ?? "")) {
@@ -828,9 +834,9 @@ export function composeRepositoryUrl(build: Pick<DeployDeploymentBuildRow, "git_
 export async function composeServerGit(
   build: Pick<DeployDeploymentBuildRow, "git_repository" | "source_id" | "source_type" | "private_key_id">,
   knownHosts: string | null,
-  privateSource: Pick<DeploymentContext, "githubApp" | "deployKey">,
+  privateSource: Pick<DeploymentContext, "githubApp" | "deployKey" | "gitHttpsCredential">,
   token: (credentials: GithubAppCredentials) => Promise<string>,
-): Promise<Pick<ServerCheckoutInput, "repositoryUrl" | "gitConfigOptions" | "deployKey">> {
+): Promise<Pick<ServerCheckoutInput, "repositoryUrl" | "gitConfigOptions" | "httpsCredentialOption" | "deployKey">> {
   const unreadable = (message: string): ComposeReadError => new ComposeReadError(`Failed to read Git source. Please verify repository access and try again.${gitFailureReason(message)}`.replace(/<br>/g, "\n"));
   const github = publicGitSource(build) === null ? (privateSource.githubApp ?? null) : null;
   const source = publicGitSource(build) ?? github?.source ?? null;
@@ -853,6 +859,9 @@ export async function composeServerGit(
     const host = url.host ?? "";
     return { repositoryUrl: `${scheme}://x-access-token:${encoded}@${host}/${repository}`, gitConfigOptions: gitTokenUrlRewriteOptions(`${scheme}://x-access-token:${encoded}@${host}/`, `${scheme}://${host}/`, host, github.source.customUser) };
   }
+  // DP-175: an HTTPS credential's Basic auth header, for the ls-remote and the clone.
+  const credentialOption = gitHttpsCredentialConfigOption(build.git_repository, type, privateSource.gitHttpsCredential);
+  if (credentialOption !== null) return { repositoryUrl: composeRepositoryUrl(build), httpsCredentialOption: credentialOption };
   return { repositoryUrl: composeRepositoryUrl(build) };
 }
 
@@ -899,6 +908,14 @@ class Job {
     this.config = deps.config ?? DEFAULT_ENGINE_CONFIG;
     // A preview's log hides the values of the production and of the preview variables.
     this.secrets = logRedactionSecretsFor(this.pr !== 0 ? [...ctx.variables, ...(ctx.previewVariables ?? [])] : ctx.variables, ctx.application.redact_all_env_values_in_logs !== false);
+    // DP-175, logRedactionSecretsFor(): the HTTPS credential's password and its Basic auth value come first.
+    const credential = ctx.gitHttpsCredential;
+    if (credential && credential.password.trim() !== "") this.secrets.locked.unshift(credential.password, gitHttpsCredentialBasicToken(credential));
+  }
+
+  /** DP-175: gitHttpsCredentialConfigOption() — the `-c` option that sends the HTTPS credential, or null. */
+  private get httpsCredentialOption(): string | null {
+    return gitHttpsCredentialConfigOption(this.build.git_repository, this.gitDeploymentType, this.ctx.gitHttpsCredential);
   }
 
   /** $this->pull_request_id: 0 for a deployment that is no preview (DP-143). */
@@ -2687,7 +2704,7 @@ class Job {
       if (deployKey) {
         await this.exec(...this.deployKeyCommands(false), { command: executeInDocker(this.uuid, gitLsRemoteCommand(this.uuid, port, fullRepoUrl, ref, this.deployKeyLocation)), hidden: true, save: "git_commit_sha" });
       } else {
-        await this.exec({ command: executeInDocker(this.uuid, gitLsRemoteCommand(this.uuid, port, fullRepoUrl, ref)), hidden: true, save: "git_commit_sha" });
+        await this.exec({ command: executeInDocker(this.uuid, gitLsRemoteCommand(this.uuid, port, fullRepoUrl, ref, null, this.httpsCredentialOption)), hidden: true, save: "git_commit_sha" });
       }
     } catch (e) {
       await this.logGitHint(failureOf(e).message);
@@ -2812,7 +2829,8 @@ class Job {
         this.pr !== 0 && fetchesPullRequestRef(this.ctx.deployment.git_type) ? [{ command: gitPullRequestEchoCommand(this.uuid, this.pr, this.ctx.deployment.git_type, this.app.git_branch), hidden: true }] : [];
       commands = [...this.deployKeyCommands(true), ...echo, { command: gitImportCommand({ ...git, isPublic: false, sshCommand: gitSshCommand(this.uuid, repository.port, this.deployKeyLocation) }), hidden: true }];
     } else {
-      commands = [{ command: gitImportCommand(git), hidden: true }];
+      // DP-175: an HTTPS credential's `-c` option on every git command; submodule URLs are rewritten (public: true).
+      commands = [{ command: gitImportCommand({ ...git, gitConfigOptions: this.httpsCredentialOption }), hidden: true }];
     }
     try {
       await this.exec(...commands);

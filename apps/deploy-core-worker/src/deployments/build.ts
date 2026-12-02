@@ -17,7 +17,7 @@ import { parseUrl } from "../applications/domains.js";
 import { isValidEnvironmentVariableKey } from "../environment-variables/validation.js";
 import { escapeShellValue } from "../helpers/docker.js";
 import { gitSshConfigFile } from "./git-ssh.js";
-import { escapeshellarg, jsonValidate, phpFloatToString, phpTrim } from "./php.js";
+import { base64Encode, escapeshellarg, jsonValidate, phpFloatToString, phpTrim } from "./php.js";
 import { containsVaultReference, displayEnvironmentVariableKey, escapeBashEnvValue, escapeEnvVariables, hostsFromFqdn, validDomains, type EnvLogEntry, type RuntimeVariable } from "./runtime-env.js";
 
 // ── Paths in the helper container ───────────────────────────────────────────────────────────────────────
@@ -671,8 +671,10 @@ export interface GitImportAuth {
 }
 
 /** gitLsRemoteCommand(): the head of the branch, by its exact ref; with a deploy key, through its identity file. */
-export function gitLsRemoteCommand(deploymentUuid: string, port: string | number, fullRepoUrl: string, ref: string, identityFile: string | null = null): string {
-  return `GIT_SSH_COMMAND="${gitSshCommand(deploymentUuid, port, identityFile)}" git ls-remote -- ${escapeshellarg(fullRepoUrl)} ${escapeshellarg(ref)}`;
+export function gitLsRemoteCommand(deploymentUuid: string, port: string | number, fullRepoUrl: string, ref: string, identityFile: string | null = null, gitConfigOptions: string | null = null): string {
+  // DP-175: an HTTPS credential's `-c` option (gitHttpsCredentialConfigOption()).
+  const git = gitConfigOptions ? `git ${gitConfigOptions}` : "git";
+  return `GIT_SSH_COMMAND="${gitSshCommand(deploymentUuid, port, identityFile)}" ${git} ls-remote -- ${escapeshellarg(fullRepoUrl)} ${escapeshellarg(ref)}`;
 }
 
 /**
@@ -682,6 +684,38 @@ export function gitLsRemoteCommand(deploymentUuid: string, port: string | number
 export function gitTokenUrlRewriteOptions(tokenBaseUrl: string, httpsBaseUrl: string, sshHost: string, sshUser: string | null): string {
   const user = sshUser !== null && sshUser.trim() !== "" ? sshUser : "git";
   return [httpsBaseUrl, `${user}@${sshHost}:`, `ssh://${user}@${sshHost}/`].map((prefix) => `-c ${escapeshellarg(`url.${tokenBaseUrl}.insteadOf=${prefix}`)}`).join(" ");
+}
+
+/** DP-175: the username and the password or token an application clones a custom Git host's repository with over HTTP(S). */
+export interface GitHttpsCredential {
+  username: string | null;
+  /** The decrypted git_https_password. */
+  password: string;
+}
+
+/** gitHttpsCredentialOrigin(): `scheme://host[:port]/` of an http(s) repository URL, or null. */
+export function gitHttpsCredentialOrigin(gitRepository: string | null): string | null {
+  const url = parseUrl(gitRepository ?? "");
+  const scheme = (url?.scheme ?? "").toLowerCase();
+  if ((scheme !== "http" && scheme !== "https") || url?.host === undefined || url.host.trim() === "") return null;
+  return `${scheme}://${url.host}${url.port !== undefined ? `:${url.port}` : ""}/`;
+}
+
+/** gitHttpsCredentialBasicToken(): the value of the Basic auth header, also redacted from the logs. */
+export function gitHttpsCredentialBasicToken(credential: GitHttpsCredential): string {
+  return base64Encode(`${credential.username ?? ""}:${credential.password}`);
+}
+
+/**
+ * gitHttpsCredentialConfigOption(): a `git -c` option that sends the HTTPS credential as a Basic auth header, only to
+ * the repository's host — for a repository cloned by its http(s) URL (deploymentType() 'other') with a password. Git
+ * does not save `-c` options in .git/config, and passes them on to submodule and Git LFS commands.
+ */
+export function gitHttpsCredentialConfigOption(gitRepository: string | null, deploymentType: "deploy_key" | "source" | "other", credential: GitHttpsCredential | null | undefined): string | null {
+  if (!credential || credential.password.trim() === "" || deploymentType !== "other") return null;
+  const origin = gitHttpsCredentialOrigin(gitRepository);
+  if (origin === null) return null;
+  return `-c ${escapeshellarg(`http.${origin}.extraHeader=Authorization: Basic ${gitHttpsCredentialBasicToken(credential)}`)}`;
 }
 
 /** The commit of `git ls-remote`'s answer: the 40 hex characters before the tab, whatever warnings stand around them. */

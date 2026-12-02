@@ -198,9 +198,10 @@ async function loadDeploymentPreview(tx: SqlExecutor, orgId: string, secret: str
 
 /**
  * DP-72: what a private repository is cloned with — the application's GitHub App (its row and its private key,
- * decrypted; the installation token is asked of GitHub at deploy time), and its deploy key (decrypted).
+ * decrypted; the installation token is asked of GitHub at deploy time), and its deploy key (decrypted). DP-175: and
+ * the HTTPS credential of a custom Git host's repository (its password decrypted).
  */
-export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId">> {
+export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secret: string | undefined, build: DeployDeploymentBuildRow): Promise<Pick<DeploymentContext, "githubApp" | "deployKey" | "repositoryProjectId" | "gitHttpsCredential">> {
   const keyCipher = columnCipher(tx, orgId, secret, "private_keys.private_key");
   let githubApp: DeploymentContext["githubApp"] = null;
   if (build.source_type === GITHUB_APP_MORPH_CLASS && build.source_id !== null && String(build.source_id) !== String(PUBLIC_GITHUB_SOURCE.id)) {
@@ -223,11 +224,18 @@ export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secre
     }
   }
   const deployKeyRow = build.private_key_id === null ? null : await findGithubAppPrivateKey(tx, build.private_key_id);
-  const projectId = await tx.execute<{ repository_project_id: number | null }>("SELECT repository_project_id FROM deploy.applications WHERE id = $1", [build.application_id]);
+  const projectId = await tx.execute<{ repository_project_id: number | null; git_https_username: string | null; git_https_password: string | null }>(
+    "SELECT repository_project_id, git_https_username, git_https_password FROM deploy.applications WHERE id = $1",
+    [build.application_id],
+  );
+  const row = projectId.rows[0];
+  // DP-175: the HTTPS credential of a custom Git host's repository, decrypted when a password is stored (filled()).
+  const password = row?.git_https_password ? await columnCipher(tx, orgId, secret, "applications.git_https_password").decrypt(row.git_https_password) : null;
   return {
     githubApp,
     deployKey: deployKeyRow ? await keyCipher.decrypt(deployKeyRow.private_key) : null,
-    repositoryProjectId: projectId.rows[0]?.repository_project_id ?? null,
+    repositoryProjectId: row?.repository_project_id ?? null,
+    gitHttpsCredential: password !== null && password.trim() !== "" ? { username: row?.git_https_username ?? null, password } : null,
   };
 }
 

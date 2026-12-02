@@ -60,6 +60,11 @@ export interface ServerCheckoutInput {
    * same host too (the token is also in `repositoryUrl`, `scheme://x-access-token:<token>@host/<owner/repo>`).
    */
   gitConfigOptions?: string;
+  /**
+   * DP-175, HTTPS credentials: the `-c` option of the Basic auth header (gitHttpsCredentialConfigOption()), on the
+   * ls-remote and the clone. Coolify's `git` of the later commands (the submodule update) is plain `git` for them.
+   */
+  httpsCredentialOption?: string;
   /** DP-138, a deploy key: the key (decrypted), the repository's SSH port, and the application's saved SSH host keys. */
   deployKey?: { privateKey: string; port: string | number | null; knownHosts: string | null };
 }
@@ -90,7 +95,7 @@ const deployKeySshCommand = (input: ServerCheckoutInput): string => gitSshComman
  * A GitHub App's URL carries the token; a deploy key is written first and given to ssh.
  */
 export function serverLsRemoteCommand(input: ServerCheckoutInput): string {
-  if (!input.deployKey) return `git ls-remote -- ${escapeshellarg(input.repositoryUrl)}`;
+  if (!input.deployKey) return `${input.httpsCredentialOption ? `git ${input.httpsCredentialOption}` : "git"} ls-remote -- ${escapeshellarg(input.repositoryUrl)}`;
   return `${serverGitSshSetupPrefix(input)}${[...serverDeployKeyCommands(input), `GIT_SSH_COMMAND="${deployKeySshCommand(input)}" git ls-remote -- ${escapeshellarg(input.repositoryUrl)}`].join(" && ")}`;
 }
 
@@ -105,7 +110,8 @@ function serverCheckoutCommand(input: ServerCheckoutInput, checkoutDir: string):
   const depth = input.isShallowCloneEnabled ? " --depth=1" : "";
   const submodules = input.isSubmodulesEnabled ? ` --recurse-submodules${input.isShallowCloneEnabled ? " --shallow-submodules" : ""}` : "";
   const baseDir = escapeshellarg(checkoutDir);
-  const git = input.gitConfigOptions ? `git ${input.gitConfigOptions}` : "git";
+  const options = input.gitConfigOptions ?? input.httpsCredentialOption;
+  const git = options ? `git ${options}` : "git";
   // A deploy key's clone carries its GIT_SSH_COMMAND in front; the later git commands get it from setGitImportSettings().
   const keySsh = input.deployKey ? `GIT_SSH_COMMAND="${deployKeySshCommand(input)}"` : null;
   // setGitImportSettings(onlyCheckout: true): no LFS objects, no submodule update.

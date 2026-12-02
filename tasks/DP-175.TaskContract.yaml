@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-175
+  title: "Deploying a repository with HTTPS credentials"
+spec:
+  goal: >-
+    An application whose custom Git host repository has HTTPS credentials (git_https_username, git_https_password) is
+    deployed as Coolify 91b7e3e deploys it: the credential sent as a Basic auth header in a `git -c
+    http.<origin>.extraHeader` option on the ls-remote, the clone and the later git commands (and on the server's read of
+    a Docker Compose file), never in the URL, with the password and the header's value redacted from the log.
+  affects:
+    - apps/deploy-core-worker/src/deployments/build.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/compose-buildpack.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the ten https.* golden runs of Coolify's ApplicationDeploymentJob process by process and log entry by entry"
+    - "POST /applications/{uuid}/deploy queues an application with HTTPS credentials instead of refusing it"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Dockerfile application from a private repository on a self-hosted Git host with a username and an access token deploys, and its deployment log shows <REDACTED> where the header is"
+  gates: []

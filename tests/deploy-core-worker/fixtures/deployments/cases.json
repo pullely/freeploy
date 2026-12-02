@@ -22103,6 +22103,320 @@
       "settings": {
         "is_build_server_enabled": true
       }
+    },
+    {
+      "id": "https.dockerfile",
+      "about": "HTTPS credentials: a Dockerfile in a private repository of a custom Git host, with a username and a token",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.token-only",
+      "about": "HTTPS credentials: a token without a username, a pinned commit, no shallow clone, no submodules, no Git LFS",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": null,
+        "git_https_password": "glpat-Abc123",
+        "git_commit_sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_git_shallow_clone_enabled": false,
+        "is_git_submodules_enabled": false,
+        "is_git_lfs_enabled": false
+      }
+    },
+    {
+      "id": "https.port",
+      "about": "HTTPS credentials: an http URL with a port, and a short commit fetched from a shallow clone",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "http://git.internal:3000/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "git_commit_sha": "0a1b2c3"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.ssh-url",
+      "about": "HTTPS credentials: a password with an SSH URL: no header is sent, the password is still redacted",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.nixpacks",
+      "about": "HTTPS credentials: a Nixpacks application",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.clone-fails",
+      "about": "HTTPS credentials: the Git host refuses the clone, and its answer names the token",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "clone",
+          "errorOutput": "remote: HTTP Basic: Access denied. The token s3cr3t-T0ken has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.ls-remote-fails",
+      "about": "HTTPS credentials: the Git host refuses the ls-remote",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "errorOutput": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.preview.gitlab",
+      "about": "HTTPS credentials: a preview deployment of a GitLab merge request",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://gitlab.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.example.com/acme/app/-/merge_requests/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      }
+    },
+    {
+      "id": "https.dockercompose",
+      "about": "HTTPS credentials: a Docker Compose application: its file read on the server with the header",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "https.dockercompose.no-repository",
+      "about": "HTTPS credentials: a Docker Compose application whose repository the server cannot read",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://git.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "git_https_username": "deploy",
+        "git_https_password": "s3cr3t-T0ken",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote -- 'https",
+          "errorOutput": "fatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
     }
   ],
   "functions": [

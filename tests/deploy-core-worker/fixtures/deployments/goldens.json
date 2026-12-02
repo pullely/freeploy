@@ -508,7 +508,14 @@
         "services:\n    app0000000000000000000001-pr-7:\n        image: 'app0000000000000000000001:latest'\n        container_name: app0000000000000000000001-pr-7\n        restart: unless-stopped\n        expose:\n            - '3000'\n        networks:\n            coolify:\n                aliases:\n                    - app0000000000000000000001-pr-7\n        mem_limit: '0'\n        memswap_limit: '0'\n        mem_swappiness: 60\n        mem_reservation: '0'\n        cpus: 0.0\n        cpu_shares: 1024\n        env_file:\n            - .env\n        labels:\n            - traefik.enable=true\n            - 'traefik.http.middlewares.0-app0000000000000000000001-pr-7-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow'\n            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'\n            - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https\n            - traefik.http.routers.http-0-app0000000000000000000001-pr-7.entryPoints=http\n            - 'traefik.http.routers.http-0-app0000000000000000000001-pr-7.middlewares=0-app0000000000000000000001-pr-7-noindex,redirect-to-https'\n            - 'traefik.http.routers.http-0-app0000000000000000000001-pr-7.rule=Host(`7.app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.http-0-app0000000000000000000001-pr-7.service=http-0-app0000000000000000000001-pr-7\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.entryPoints=https\n            - 'traefik.http.routers.https-0-app0000000000000000000001-pr-7.middlewares=gzip-no-media,0-app0000000000000000000001-pr-7-noindex'\n            - 'traefik.http.routers.https-0-app0000000000000000000001-pr-7.rule=Host(`7.app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.service=https-0-app0000000000000000000001-pr-7\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.tls.certresolver=letsencrypt\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.tls=true\n            - traefik.http.services.http-0-app0000000000000000000001-pr-7.loadbalancer.server.port=3000\n            - traefik.http.services.https-0-app0000000000000000000001-pr-7.loadbalancer.server.port=3000\n            - 'caddy_0.encode=zstd gzip'\n            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h\n            - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'\n            - 'caddy_0.handle_path=/*'\n            - caddy_0.header.0_-Server=\n            - 'caddy_0.header.1_X-Robots-Tag=\"noindex, nofollow\"'\n            - 'caddy_0.try_files={path} /index.html /index.php'\n            - 'caddy_0=https://7.app.example.com'\n            - caddy_ingress_network=coolify\n            - coolify.managed=true\n            - coolify.version=4.7.6\n            - coolify.applicationUuid=app0000000000000000000001\n            - coolify.type=application\n            - coolify.name=app0000000000000000000001\n            - coolify.resourceName=app\n            - coolify.projectName=proj\n            - coolify.serviceName=app\n            - coolify.environmentName=production\n            - coolify.pullRequestId=7\nnetworks:\n    coolify:\n        external: true\n        name: coolify\n        attachable: true\n",
         "services:\n    app0000000000000000000001-pr-7:\n        image: 'ghcr.io/acme/app:latest'\n        container_name: app0000000000000000000001-pr-7\n        restart: unless-stopped\n        expose:\n            - '3000'\n        networks:\n            coolify:\n                aliases:\n                    - app0000000000000000000001-pr-7\n        mem_limit: '0'\n        memswap_limit: '0'\n        mem_swappiness: 60\n        mem_reservation: '0'\n        cpus: 0.0\n        cpu_shares: 1024\n        env_file:\n            - .env\n        labels:\n            - traefik.enable=true\n            - 'traefik.http.middlewares.0-app0000000000000000000001-pr-7-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow'\n            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'\n            - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https\n            - traefik.http.routers.http-0-app0000000000000000000001-pr-7.entryPoints=http\n            - 'traefik.http.routers.http-0-app0000000000000000000001-pr-7.middlewares=0-app0000000000000000000001-pr-7-noindex,redirect-to-https'\n            - 'traefik.http.routers.http-0-app0000000000000000000001-pr-7.rule=Host(`7.app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.http-0-app0000000000000000000001-pr-7.service=http-0-app0000000000000000000001-pr-7\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.entryPoints=https\n            - 'traefik.http.routers.https-0-app0000000000000000000001-pr-7.middlewares=gzip-no-media,0-app0000000000000000000001-pr-7-noindex'\n            - 'traefik.http.routers.https-0-app0000000000000000000001-pr-7.rule=Host(`7.app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.service=https-0-app0000000000000000000001-pr-7\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.tls.certresolver=letsencrypt\n            - traefik.http.routers.https-0-app0000000000000000000001-pr-7.tls=true\n            - traefik.http.services.http-0-app0000000000000000000001-pr-7.loadbalancer.server.port=3000\n            - traefik.http.services.https-0-app0000000000000000000001-pr-7.loadbalancer.server.port=3000\n            - 'caddy_0.encode=zstd gzip'\n            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h\n            - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'\n            - 'caddy_0.handle_path=/*'\n            - caddy_0.header.0_-Server=\n            - 'caddy_0.header.1_X-Robots-Tag=\"noindex, nofollow\"'\n            - 'caddy_0.try_files={path} /index.html /index.php'\n            - 'caddy_0=https://7.app.example.com'\n            - caddy_ingress_network=coolify\n            - coolify.managed=true\n            - coolify.version=4.7.6\n            - coolify.applicationUuid=app0000000000000000000001\n            - coolify.type=application\n            - coolify.name=app0000000000000000000001\n            - coolify.resourceName=app\n            - coolify.projectName=proj\n            - coolify.serviceName=app\n            - coolify.environmentName=production\n            - coolify.pullRequestId=7\nnetworks:\n    coolify:\n        external: true\n        name: coolify\n        attachable: true\n",
         "docker run -d --name dep0000000000000000000001  --rm -v /root/.docker/config.json:/root/.docker/config.json:ro -v /root/.docker/buildx:/root/.docker/buildx --mount type=bind,source=/etc/ssl/certs/ca-certificates.crt,target=/etc/ssl/certs/coolify-host-ca-certificates.crt,readonly -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19",
-        "COOLIFY_URL='https://app.example.com' COOLIFY_FQDN='app.example.com' COOLIFY_BRANCH='main' COOLIFY_RESOURCE_UUID='app0000000000000000000001'  docker compose --project-name app0000000000000000000001 --project-directory /data/coolify/applications/app0000000000000000000001 -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml up --pull always --build -d"
+        "COOLIFY_URL='https://app.example.com' COOLIFY_FQDN='app.example.com' COOLIFY_BRANCH='main' COOLIFY_RESOURCE_UUID='app0000000000000000000001'  docker compose --project-name app0000000000000000000001 --project-directory /data/coolify/applications/app0000000000000000000001 -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml up --pull always --build -d",
+        "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' ls-remote -- '\\''https://git.example.com/acme/app.git'\\'' '\\''refs/heads/main'\\'''",
+        "docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' clone --depth=1 --recurse-submodules --shallow-submodules -b '\\''main'\\'' -- '\\''https://git.example.com/acme/app.git'\\'' '\\''/artifacts/dep0000000000000000000001'\\'' && cd '\\''/artifacts/dep0000000000000000000001'\\'' && echo '\\''Fetching the commit.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' fetch --depth=1 origin '\\''4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b'\\'' && git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' -c advice.detachedHead=false checkout '\\''4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b'\\'' >/dev/null 2>&1 && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if [ -f .gitmodules ]; then sed -i \"s#[A-Za-z0-9._-]*@\\(.*\\):#https://\\1/#g\" '\\''/artifacts/dep0000000000000000000001'\\''/.gitmodules || true && echo '\\''Updating submodules.'\\'' && git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule sync && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule update --init --recursive --depth=1; fi && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs ls-files -n | grep -q .; then echo '\\''Downloading Git LFS objects.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs pull; fi'",
+        "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>",
+        "services:\n    app0000000000000000000001-20261120T101112:\n        image: 'app0000000000000000000001:0a1b2c3d4e5f60718293a4b5c6d7e8f901234567'\n        container_name: app0000000000000000000001-20261120T101112\n        restart: unless-stopped\n        expose:\n            - '3000'\n        networks:\n            coolify:\n                aliases:\n                    - app0000000000000000000001-20261120T101112\n        mem_limit: '0'\n        memswap_limit: '0'\n        mem_swappiness: 60\n        mem_reservation: '0'\n        cpus: 0.0\n        cpu_shares: 1024\n        env_file:\n            - .env\n        labels:\n            - traefik.enable=true\n            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'\n            - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https\n            - traefik.http.routers.http-0-app0000000000000000000001.entryPoints=http\n            - traefik.http.routers.http-0-app0000000000000000000001.middlewares=redirect-to-https\n            - 'traefik.http.routers.http-0-app0000000000000000000001.rule=Host(`app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.http-0-app0000000000000000000001.service=http-0-app0000000000000000000001\n            - traefik.http.routers.https-0-app0000000000000000000001.entryPoints=https\n            - traefik.http.routers.https-0-app0000000000000000000001.middlewares=gzip-no-media\n            - 'traefik.http.routers.https-0-app0000000000000000000001.rule=Host(`app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.https-0-app0000000000000000000001.service=https-0-app0000000000000000000001\n            - traefik.http.routers.https-0-app0000000000000000000001.tls.certresolver=letsencrypt\n            - traefik.http.routers.https-0-app0000000000000000000001.tls=true\n            - traefik.http.services.http-0-app0000000000000000000001.loadbalancer.server.port=3000\n            - traefik.http.services.https-0-app0000000000000000000001.loadbalancer.server.port=3000\n            - 'caddy_0.encode=zstd gzip'\n            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h\n            - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'\n            - 'caddy_0.handle_path=/*'\n            - caddy_0.header=-Server\n            - 'caddy_0.try_files={path} /index.html /index.php'\n            - 'caddy_0=https://app.example.com'\n            - caddy_ingress_network=coolify\n            - coolify.managed=true\n            - coolify.version=4.7.6\n            - coolify.applicationUuid=app0000000000000000000001\n            - coolify.type=application\n            - coolify.name=app0000000000000000000001\n            - coolify.resourceName=app\n            - coolify.projectName=proj\n            - coolify.serviceName=app\n            - coolify.environmentName=production\n            - coolify.pullRequestId=0\nnetworks:\n    coolify:\n        external: true\n        name: coolify\n        attachable: true\n",
+        "services:\n    app0000000000000000000001-20261120T101112:\n        image: 'app0000000000000000000001:0a1b2c3'\n        container_name: app0000000000000000000001-20261120T101112\n        restart: unless-stopped\n        expose:\n            - '3000'\n        networks:\n            coolify:\n                aliases:\n                    - app0000000000000000000001-20261120T101112\n        mem_limit: '0'\n        memswap_limit: '0'\n        mem_swappiness: 60\n        mem_reservation: '0'\n        cpus: 0.0\n        cpu_shares: 1024\n        env_file:\n            - .env\n        labels:\n            - traefik.enable=true\n            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'\n            - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https\n            - traefik.http.routers.http-0-app0000000000000000000001.entryPoints=http\n            - traefik.http.routers.http-0-app0000000000000000000001.middlewares=redirect-to-https\n            - 'traefik.http.routers.http-0-app0000000000000000000001.rule=Host(`app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.http-0-app0000000000000000000001.service=http-0-app0000000000000000000001\n            - traefik.http.routers.https-0-app0000000000000000000001.entryPoints=https\n            - traefik.http.routers.https-0-app0000000000000000000001.middlewares=gzip-no-media\n            - 'traefik.http.routers.https-0-app0000000000000000000001.rule=Host(`app.example.com`) && PathPrefix(`/`)'\n            - traefik.http.routers.https-0-app0000000000000000000001.service=https-0-app0000000000000000000001\n            - traefik.http.routers.https-0-app0000000000000000000001.tls.certresolver=letsencrypt\n            - traefik.http.routers.https-0-app0000000000000000000001.tls=true\n            - traefik.http.services.http-0-app0000000000000000000001.loadbalancer.server.port=3000\n            - traefik.http.services.https-0-app0000000000000000000001.loadbalancer.server.port=3000\n            - 'caddy_0.encode=zstd gzip'\n            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h\n            - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'\n            - 'caddy_0.handle_path=/*'\n            - caddy_0.header=-Server\n            - 'caddy_0.try_files={path} /index.html /index.php'\n            - 'caddy_0=https://app.example.com'\n            - caddy_ingress_network=coolify\n            - coolify.managed=true\n            - coolify.version=4.7.6\n            - coolify.applicationUuid=app0000000000000000000001\n            - coolify.type=application\n            - coolify.name=app0000000000000000000001\n            - coolify.resourceName=app\n            - coolify.projectName=proj\n            - coolify.serviceName=app\n            - coolify.environmentName=production\n            - coolify.pullRequestId=0\nnetworks:\n    coolify:\n        external: true\n        name: coolify\n        attachable: true\n",
+        "git -c 'http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg==' ls-remote -- 'https://git.example.com/acme/app.git'",
+        "services:\n    web:\n        build:\n            context: .\n            labels:\n                - coolify.build-fingerprint=8ded45554fb12992c8a15070b049942bb1a45eb9dbb979c82618c5f7869f622c\n        environment:\n            SERVICE_URL_WEB_3000: 'http://web-app0000000000000000000001.10.0.0.5.sslip.io:3000'\n            COOLIFY_BRANCH: '\"main\"'\n            COOLIFY_RESOURCE_UUID: app0000000000000000000001\n            COOLIFY_CONTAINER_NAME: web-app0000000000000000000001-20261120T101112\n            SERVICE_URL_WEB: 'http://web-app0000000000000000000001.10.0.0.5.sslip.io'\n            SERVICE_FQDN_WEB: web-app0000000000000000000001.10.0.0.5.sslip.io\n            COOLIFY_URL: 'http://web-app0000000000000000000001.10.0.0.5.sslip.io'\n            COOLIFY_FQDN: web-app0000000000000000000001.10.0.0.5.sslip.io\n            COOLIFY_APP_NAME: app\n            COOLIFY_PROJECT_NAME: proj\n            COOLIFY_ENVIRONMENT_NAME: production\n            COOLIFY_SERVER_IP: 10.0.0.5\n            SERVICE_NAME_WEB: web\n        container_name: web-app0000000000000000000001-20261120T101112\n        restart: unless-stopped\n        labels:\n            - coolify.managed=true\n            - coolify.version=4.7.6\n            - coolify.applicationUuid=app0000000000000000000001\n            - coolify.type=application\n            - coolify.name=web-app0000000000000000000001-20261120t101112\n            - coolify.resourceName=app\n            - coolify.projectName=proj\n            - coolify.serviceName=app\n            - coolify.environmentName=production\n            - coolify.pullRequestId=0\n            - traefik.docker.network=app0000000000000000000001\n            - traefik.enable=true\n            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'\n            - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https\n            - traefik.http.routers.http-0-app0000000000000000000001-web-2567.entryPoints=http\n            - traefik.http.routers.http-0-app0000000000000000000001-web-2567.middlewares=gzip-no-media\n            - 'traefik.http.routers.http-0-app0000000000000000000001-web-2567.rule=Host(`web-app0000000000000000000001.10.0.0.5.sslip.io`) && PathPrefix(`/`)'\n            - traefik.http.routers.http-0-app0000000000000000000001-web-2567.service=http-0-app0000000000000000000001-web-2567\n            - traefik.http.services.http-0-app0000000000000000000001-web-2567.loadbalancer.server.port=3000\n            - 'caddy_0.encode=zstd gzip'\n            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h\n            - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'\n            - 'caddy_0.handle_path=/*'\n            - caddy_0.header=-Server\n            - 'caddy_0.try_files={path} /index.html /index.php'\n            - 'caddy_0=http://web-app0000000000000000000001.10.0.0.5.sslip.io'\n            - caddy_ingress_network=app0000000000000000000001\n        networks:\n            app0000000000000000000001: null\n        env_file:\n            - .env\n        image: 'app0000000000000000000001_web:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b'\nnetworks:\n    app0000000000000000000001:\n        name: app0000000000000000000001\n        external: true\n"
     ],
     "runs": {
         "run.first": {
@@ -211393,6 +211400,3168 @@
             ],
             "jobs": [
                 "GetContainersStatus"
+            ]
+        },
+        "https.dockerfile": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": {
+                        "$string": 509
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 98
+                    }
+                },
+                {
+                    "script": "docker images -q app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b 2>/dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 99
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 100
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 101
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": {
+                        "$string": 102
+                    }
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": {
+                        "$string": 103
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 105
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of https://git.example.com/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "Image not found (app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b). Building new image."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 12
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 14
+                    },
+                    {
+                        "output": "Final Dockerfile:",
+                        "type": "info",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Rolling update started."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Rolling update completed."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ]
+        },
+        "https.token-only": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic OmdscGF0LUFiYzEyMw=='\\'' ls-remote -- '\\''https://git.example.com/acme/app.git'\\'' '\\''refs/heads/main'\\'''",
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'export GIT_LFS_SKIP_SMUDGE=1 && git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic OmdscGF0LUFiYzEyMw=='\\'' clone -b '\\''main'\\'' -- '\\''https://git.example.com/acme/app.git'\\'' '\\''/artifacts/dep0000000000000000000001'\\'' && cd '\\''/artifacts/dep0000000000000000000001'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic OmdscGF0LUFiYzEyMw=='\\'' -c advice.detachedHead=false checkout '\\''0a1b2c3d4e5f60718293a4b5c6d7e8f901234567'\\'' >/dev/null 2>&1'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cd /artifacts/dep0000000000000000000001 && git log -1 '\\''0a1b2c3d4e5f60718293a4b5c6d7e8f901234567'\\'' --pretty=%B'"
+                },
+                {
+                    "script": "docker images -q app0000000000000000000001:0a1b2c3d4e5f60718293a4b5c6d7e8f901234567 2>/dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 99
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 100
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'echo '\\''Y2QgL2FydGlmYWN0cy9kZXAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxICYmIHNldCAtYSAmJiBzb3VyY2UgL2FydGlmYWN0cy9idWlsZC10aW1lLmVudiAmJiBzZXQgK2EgJiYgZXhwb3J0IERPQ0tFUl9DT05GSUc9L3Jvb3QvLmRvY2tlciAmJiBET0NLRVJfQlVJTERLSVQ9MSBkb2NrZXIgYnVpbGQgICAtLW5ldHdvcmsgaG9zdCAtZiAvYXJ0aWZhY3RzL2RlcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvRG9ja2VyZmlsZSAtLXByb2dyZXNzIHBsYWluIC10IGFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6MGExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwMTIzNDU2NyAtLWJ1aWxkLWFyZyAnQ09PTElGWV9VUkwnIC0tYnVpbGQtYXJnICdDT09MSUZZX0ZRRE4nIC0tYnVpbGQtYXJnICdDT09MSUZZX0JSQU5DSCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfUkVTT1VSQ0VfVVVJRCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfQlVJTERfU0VDUkVUU19IQVNIPTgyOGJkNDYwNjkzMThmODBlZDNiMTg1YTkyMGY3ZGM2ZjI5MDEwZGMyZWUwY2VlMWQ2ZTFjMzNiYjdkZjY1YTAnIC0tYnVpbGQtYXJnICdDT09MSUZZX1VSTCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfRlFETicgLS1idWlsZC1hcmcgJ0NPT0xJRllfQlJBTkNIJyAtLWJ1aWxkLWFyZyAnQ09PTElGWV9SRVNPVVJDRV9VVUlEJyAvYXJ0aWZhY3RzL2RlcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE='\\'' | base64 -d | tee /artifacts/build.sh > /dev/null'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -f /artifacts/dep0000000000000000000001/.env && echo '\\''U09VUkNFX0NPTU1JVD0iMGExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwMTIzNDU2NyIKQ09PTElGWV9VUkw9Imh0dHBzOi8vYXBwLmV4YW1wbGUuY29tIgpDT09MSUZZX0ZRRE49ImFwcC5leGFtcGxlLmNvbSIKQ09PTElGWV9CUkFOQ0g9Im1haW4iCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9DT05UQUlORVJfTkFNRT0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS0yMDI2MTEyMFQxMDExMTIiCkNPT0xJRllfQVBQX05BTUU9ImFwcCIKQ09PTElGWV9QUk9KRUNUX05BTUU9InByb2oiCkNPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT0icHJvZHVjdGlvbiIKQ09PTElGWV9TRVJWRVJfSVA9IjEwLjAuMC41IgpQT1JUPTMwMDAKSE9TVD0wLjAuMC4w'\\'' | base64 -d | tee /artifacts/dep0000000000000000000001/.env > /dev/null'"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "echo 'U09VUkNFX0NPTU1JVD0iMGExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwMTIzNDU2NyIKQ09PTElGWV9VUkw9Imh0dHBzOi8vYXBwLmV4YW1wbGUuY29tIgpDT09MSUZZX0ZRRE49ImFwcC5leGFtcGxlLmNvbSIKQ09PTElGWV9CUkFOQ0g9Im1haW4iCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9DT05UQUlORVJfTkFNRT0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS0yMDI2MTEyMFQxMDExMTIiCkNPT0xJRllfQVBQX05BTUU9ImFwcCIKQ09PTElGWV9QUk9KRUNUX05BTUU9InByb2oiCkNPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT0icHJvZHVjdGlvbiIKQ09PTElGWV9TRVJWRVJfSVA9IjEwLjAuMC41IgpQT1JUPTMwMDAKSE9TVD0wLjAuMC4w' | base64 -d | tee /data/coolify/applications/app0000000000000000000001/.env > /dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 511
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 105
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 511
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of https://git.example.com/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "Image not found (app0000000000000000000001:0a1b2c3d4e5f60718293a4b5c6d7e8f901234567). Building new image."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 12
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 14
+                    },
+                    {
+                        "output": "Final Dockerfile:",
+                        "type": "info",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Rolling update started."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Rolling update completed."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 0,
+                    "is_git_lfs_enabled": 0,
+                    "is_git_shallow_clone_enabled": 0,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ]
+        },
+        "https.port": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 3000 -o Port=3000 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' ls-remote -- '\\''http://git.internal:3000/acme/app.git'\\'' '\\''refs/heads/main'\\'''",
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' clone --depth=1 --recurse-submodules --shallow-submodules -b '\\''main'\\'' -- '\\''http://git.internal:3000/acme/app.git'\\'' '\\''/artifacts/dep0000000000000000000001'\\'' && cd '\\''/artifacts/dep0000000000000000000001'\\'' && echo '\\''Fetching the commit.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' fetch --depth=1 origin '\\''+refs/heads/*:refs/remotes/origin/*'\\'' && (git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' -c advice.detachedHead=false checkout '\\''0a1b2c3'\\'' >/dev/null 2>&1 || (echo '\\''The commit is not a branch tip. Fetching the full history.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' fetch --unshallow origin '\\''+refs/heads/*:refs/remotes/origin/*'\\'' && git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' -c advice.detachedHead=false checkout '\\''0a1b2c3'\\'' >/dev/null 2>&1)) && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if [ -f .gitmodules ]; then sed -i \"s#[A-Za-z0-9._-]*@\\(.*\\):#https://\\1/#g\" '\\''/artifacts/dep0000000000000000000001'\\''/.gitmodules || true && echo '\\''Updating submodules.'\\'' && git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule sync && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule update --init --recursive --depth=1; fi && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs ls-files -n | grep -q .; then echo '\\''Downloading Git LFS objects.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs pull; fi'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cd /artifacts/dep0000000000000000000001 && git log -1 '\\''0a1b2c3'\\'' --pretty=%B'"
+                },
+                {
+                    "script": "docker images -q app0000000000000000000001:0a1b2c3 2>/dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 99
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 100
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'echo '\\''Y2QgL2FydGlmYWN0cy9kZXAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxICYmIHNldCAtYSAmJiBzb3VyY2UgL2FydGlmYWN0cy9idWlsZC10aW1lLmVudiAmJiBzZXQgK2EgJiYgZXhwb3J0IERPQ0tFUl9DT05GSUc9L3Jvb3QvLmRvY2tlciAmJiBET0NLRVJfQlVJTERLSVQ9MSBkb2NrZXIgYnVpbGQgICAtLW5ldHdvcmsgaG9zdCAtZiAvYXJ0aWZhY3RzL2RlcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvRG9ja2VyZmlsZSAtLXByb2dyZXNzIHBsYWluIC10IGFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6MGExYjJjMyAtLWJ1aWxkLWFyZyAnQ09PTElGWV9VUkwnIC0tYnVpbGQtYXJnICdDT09MSUZZX0ZRRE4nIC0tYnVpbGQtYXJnICdDT09MSUZZX0JSQU5DSCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfUkVTT1VSQ0VfVVVJRCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfQlVJTERfU0VDUkVUU19IQVNIPTgyOGJkNDYwNjkzMThmODBlZDNiMTg1YTkyMGY3ZGM2ZjI5MDEwZGMyZWUwY2VlMWQ2ZTFjMzNiYjdkZjY1YTAnIC0tYnVpbGQtYXJnICdDT09MSUZZX1VSTCcgLS1idWlsZC1hcmcgJ0NPT0xJRllfRlFETicgLS1idWlsZC1hcmcgJ0NPT0xJRllfQlJBTkNIJyAtLWJ1aWxkLWFyZyAnQ09PTElGWV9SRVNPVVJDRV9VVUlEJyAvYXJ0aWZhY3RzL2RlcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE='\\'' | base64 -d | tee /artifacts/build.sh > /dev/null'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -f /artifacts/dep0000000000000000000001/.env && echo '\\''U09VUkNFX0NPTU1JVD0iMGExYjJjMyIKQ09PTElGWV9VUkw9Imh0dHBzOi8vYXBwLmV4YW1wbGUuY29tIgpDT09MSUZZX0ZRRE49ImFwcC5leGFtcGxlLmNvbSIKQ09PTElGWV9CUkFOQ0g9Im1haW4iCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9DT05UQUlORVJfTkFNRT0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS0yMDI2MTEyMFQxMDExMTIiCkNPT0xJRllfQVBQX05BTUU9ImFwcCIKQ09PTElGWV9QUk9KRUNUX05BTUU9InByb2oiCkNPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT0icHJvZHVjdGlvbiIKQ09PTElGWV9TRVJWRVJfSVA9IjEwLjAuMC41IgpQT1JUPTMwMDAKSE9TVD0wLjAuMC4w'\\'' | base64 -d | tee /artifacts/dep0000000000000000000001/.env > /dev/null'"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "echo 'U09VUkNFX0NPTU1JVD0iMGExYjJjMyIKQ09PTElGWV9VUkw9Imh0dHBzOi8vYXBwLmV4YW1wbGUuY29tIgpDT09MSUZZX0ZRRE49ImFwcC5leGFtcGxlLmNvbSIKQ09PTElGWV9CUkFOQ0g9Im1haW4iCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9DT05UQUlORVJfTkFNRT0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS0yMDI2MTEyMFQxMDExMTIiCkNPT0xJRllfQVBQX05BTUU9ImFwcCIKQ09PTElGWV9QUk9KRUNUX05BTUU9InByb2oiCkNPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT0icHJvZHVjdGlvbiIKQ09PTElGWV9TRVJWRVJfSVA9IjEwLjAuMC41IgpQT1JUPTMwMDAKSE9TVD0wLjAuMC4w' | base64 -d | tee /data/coolify/applications/app0000000000000000000001/.env > /dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 512
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 105
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 512
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of http://git.internal:3000/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 3000 -o Port=3000 -o LogLevel=ERROR\" git -c '\\''http.http://git.internal:3000/.extraHeader=Authorization: <REDACTED>",
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing http://git.internal:3000/acme/app.git:main (commit sha 0a1b2c3) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "Image not found (app0000000000000000000001:0a1b2c3). Building new image."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 12
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 14
+                    },
+                    {
+                        "output": "Final Dockerfile:",
+                        "type": "info",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Rolling update started."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Rolling update completed."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "0a1b2c3",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "http://git.internal:3000/acme/app.git",
+                    "git_commit_sha": "0a1b2c3",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ]
+        },
+        "https.ssh-url": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git ls-remote -- '\\''git@git.example.com:acme/app.git'\\'' '\\''refs/heads/main'\\'''",
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'git clone --depth=1 --recurse-submodules --shallow-submodules -b '\\''main'\\'' -- '\\''git@git.example.com:acme/app.git'\\'' '\\''/artifacts/dep0000000000000000000001'\\'' && cd '\\''/artifacts/dep0000000000000000000001'\\'' && echo '\\''Fetching the commit.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git fetch --depth=1 origin '\\''4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b'\\'' && git -c advice.detachedHead=false checkout '\\''4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b'\\'' >/dev/null 2>&1 && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if [ -f .gitmodules ]; then sed -i \"s#[A-Za-z0-9._-]*@\\(.*\\):#https://\\1/#g\" '\\''/artifacts/dep0000000000000000000001'\\''/.gitmodules || true && echo '\\''Updating submodules.'\\'' && git submodule sync && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git submodule update --init --recursive --depth=1; fi && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if git lfs ls-files -n | grep -q .; then echo '\\''Downloading Git LFS objects.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git lfs pull; fi'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 98
+                    }
+                },
+                {
+                    "script": "docker images -q app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b 2>/dev/null"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 99
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 100
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 101
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": {
+                        "$string": 102
+                    }
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": {
+                        "$string": 103
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 105
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of <REDACTED>:acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git ls-remote -- '\\''<REDACTED>:acme/app.git'\\'' '\\''refs/heads/main'\\'''",
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing <REDACTED>:acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "Image not found (app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b). Building new image."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 12
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 14
+                    },
+                    {
+                        "output": "Final Dockerfile:",
+                        "type": "info",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Rolling update started."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Rolling update completed."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "git@git.example.com:acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ]
+        },
+        "https.nixpacks": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker images -q app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b 2>/dev/null"
+                },
+                {
+                    "script": {
+                        "$string": 509
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 98
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": {
+                        "$string": 181
+                    },
+                    "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'nixpacks detect /artifacts/dep0000000000000000000001'",
+                    "output": "node\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 183
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'echo '\\''ewogICAgInByb3ZpZGVycyI6IFtdLAogICAgImJ1aWxkSW1hZ2UiOiAiZ2hjci5pb1wvcmFpbHdheWFwcFwvbml4cGFja3M6dWJ1bnR1LTE3NDU4ODUwNjciLAogICAgInZhcmlhYmxlcyI6IHsKICAgICAgICAiQ0kiOiAidHJ1ZSIsCiAgICAgICAgIk5JWFBBQ0tTX01FVEFEQVRBIjogIm5vZGUiLAogICAgICAgICJOT0RFX0VOViI6ICJwcm9kdWN0aW9uIiwKICAgICAgICAiTlBNX0NPTkZJR19QUk9EVUNUSU9OIjogImZhbHNlIiwKICAgICAgICAiQ09PTElGWV9VUkwiOiAiaHR0cHM6XC9cL2FwcC5leGFtcGxlLmNvbSIsCiAgICAgICAgIkNPT0xJRllfRlFETiI6ICJhcHAuZXhhbXBsZS5jb20iLAogICAgICAgICJDT09MSUZZX0JSQU5DSCI6ICJtYWluIiwKICAgICAgICAiQ09PTElGWV9SRVNPVVJDRV9VVUlEIjogImFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiCiAgICB9LAogICAgInBoYXNlcyI6IHsKICAgICAgICAiaW5zdGFsbCI6IHsKICAgICAgICAgICAgImRlcGVuZHNPbiI6IFsKICAgICAgICAgICAgICAgICJzZXR1cCIKICAgICAgICAgICAgXSwKICAgICAgICAgICAgImNtZHMiOiBbCiAgICAgICAgICAgICAgICAibnBtIGNpIgogICAgICAgICAgICBdLAogICAgICAgICAgICAiY2FjaGVEaXJlY3RvcmllcyI6IFsKICAgICAgICAgICAgICAgICJcL3Jvb3RcLy5ucG0iCiAgICAgICAgICAgIF0KICAgICAgICB9LAogICAgICAgICJzZXR1cCI6IHsKICAgICAgICAgICAgIm5peFBrZ3MiOiBbCiAgICAgICAgICAgICAgICAibm9kZWpzXzIyIiwKICAgICAgICAgICAgICAgICJucG0tOV94IgogICAgICAgICAgICBdLAogICAgICAgICAgICAibml4T3ZlcmxheXMiOiBbXSwKICAgICAgICAgICAgIm5peHBrZ3NBcmNoaXZlIjogImZmZWViZjBhY2YzYWU4YjI5ZjhjNzA0OWNkOTExYjk2MzZlZmQ3ZTciLAogICAgICAgICAgICAiYXB0UGtncyI6IFsKICAgICAgICAgICAgICAgICJjdXJsIiwKICAgICAgICAgICAgICAgICJ3Z2V0IgogICAgICAgICAgICBdCiAgICAgICAgfQogICAgfSwKICAgICJzdGFydCI6IHsKICAgICAgICAiY21kIjogIm5wbSBydW4gc3RhcnQiCiAgICB9Cn0='\\'' | base64 -d | tee /artifacts/thegameplan.json > /dev/null'"
+                },
+                {
+                    "script": {
+                        "$string": 185
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile'"
+                },
+                {
+                    "script": {
+                        "$string": 187
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm /artifacts/thegameplan.json'"
+                },
+                {
+                    "script": {
+                        "$string": 102
+                    }
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": {
+                        "$string": 103
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 105
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 104
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of https://git.example.com/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "Image not found (app0000000000000000000001:4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b). Building new image."
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": {
+                            "$string": 188
+                        }
+                    },
+                    {
+                        "command": {
+                            "$string": 181
+                        },
+                        "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}",
+                        "hidden": true,
+                        "batch": 11
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'nixpacks detect /artifacts/dep0000000000000000000001'",
+                        "output": "node",
+                        "hidden": true,
+                        "batch": 11
+                    },
+                    {
+                        "output": "Found application type: node."
+                    },
+                    {
+                        "output": "If you need further customization, please check the documentation of Nixpacks: https://nixpacks.com/docs/providers/node"
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "⚠️ NIXPACKS_NODE_VERSION not set. Nixpacks will use Node.js 18 by default, which is EOL."
+                    },
+                    {
+                        "output": "You can override this by setting NIXPACKS_NODE_VERSION=22 in your environment variables."
+                    },
+                    {
+                        "output": "Final Nixpacks plan: {\n    \"providers\": [],\n    \"buildImage\": \"ghcr.io\\/railwayapp\\/nixpacks:ubuntu-1745885067\",\n    \"phases\": {\n        \"install\": {\n            \"dependsOn\": [\n                \"setup\"\n            ],\n            \"cmds\": [\n                \"npm ci\"\n            ],\n            \"cacheDirectories\": [\n                \"\\/root\\/.npm\"\n            ]\n        },\n        \"setup\": {\n            \"nixPkgs\": [\n                \"nodejs_22\",\n                \"npm-9_x\"\n            ],\n            \"nixOverlays\": [],\n            \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\",\n            \"aptPkgs\": [\n                \"curl\",\n                \"wget\"\n            ]\n        }\n    },\n    \"start\": {\n        \"cmd\": \"npm run start\"\n    }\n}",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Rolling update started."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Rolling update completed."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [
+                    {
+                        "id": 1,
+                        "key": "NIXPACKS_NODE_VERSION",
+                        "value": "22",
+                        "is_literal": false,
+                        "is_multiline": false,
+                        "is_runtime": false,
+                        "is_buildtime": true
+                    }
+                ],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ]
+        },
+        "https.clone-fails": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": null,
+            "thrown": "App\\Exceptions\\DeploymentException: Command execution failed (exit code 128): docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>\nError: remote: HTTP Basic: Access denied. The token <REDACTED> has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": {
+                        "$string": 509
+                    },
+                    "errorOutput": "remote: HTTP Basic: Access denied. The token s3cr3t-T0ken has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+                    "exitCode": 128
+                },
+                {
+                    "script": {
+                        "$string": 18
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "failed",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of https://git.example.com/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>",
+                        "output": "remote: HTTP Basic: Access denied. The token <REDACTED> has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'",
+                        "type": "stderr",
+                        "hidden": true,
+                        "batch": 5
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Deployment failed: Command execution failed (exit code 128): docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>\nError: remote: HTTP Basic: Access denied. The token <REDACTED> has expired.\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Error type: App\\Exceptions\\DeploymentException",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Error code: 128",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Location: /tmp/claude-0/-home-user/a390f38c-ea68-59af-ab07-e5b28baba242/scratchpad/coolify/app/Traits/ExecuteRemoteCommand.php:263",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Deployment failed. Removing the new version of your application.",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": null,
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentFailed"
+            ],
+            "jobs": [
+                "CleanupHelperContainersJob"
+            ]
+        },
+        "https.ls-remote-fails": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": null,
+            "thrown": "App\\Exceptions\\DeploymentException: Command execution failed (exit code 128): docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>\nError: remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "errorOutput": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+                    "exitCode": 128
+                },
+                {
+                    "script": {
+                        "$string": 18
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "failed",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of https://git.example.com/acme/app.git:main to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'",
+                        "type": "stderr",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Deployment failed: Command execution failed (exit code 128): docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://git.example.com/.extraHeader=Authorization: <REDACTED>\nError: remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://git.example.com/acme/app.git/'",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Error type: App\\Exceptions\\DeploymentException",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Error code: 128",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Location: /tmp/claude-0/-home-user/a390f38c-ea68-59af-ab07-e5b28baba242/scratchpad/coolify/app/Traits/ExecuteRemoteCommand.php:263",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Deployment failed. Removing the new version of your application.",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": null,
+                "build_server_id": null,
+                "commit": "HEAD",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentFailed"
+            ],
+            "jobs": [
+                "CleanupHelperContainersJob"
+            ]
+        },
+        "https.preview.gitlab": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' ls-remote -- '\\''https://gitlab.example.com/acme/app.git'\\'' '\\''refs/merge-requests/7/head'\\'''",
+                    "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'echo '\\''Checking out merge-requests/7/head:pr-7-coolify'\\''' && docker exec dep0000000000000000000001 bash -c 'git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' clone --depth=1 --recurse-submodules --shallow-submodules -b '\\''main'\\'' -- '\\''https://gitlab.example.com/acme/app.git'\\'' '\\''/artifacts/dep0000000000000000000001'\\'' && cd '\\''/artifacts/dep0000000000000000000001'\\'' && echo '\\''Fetching the commit.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' fetch --depth=1 origin '\\''9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d'\\'' && git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' -c advice.detachedHead=false checkout '\\''9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d'\\'' >/dev/null 2>&1 && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if [ -f .gitmodules ]; then sed -i \"s#[A-Za-z0-9._-]*@\\(.*\\):#https://\\1/#g\" '\\''/artifacts/dep0000000000000000000001'\\''/.gitmodules || true && echo '\\''Updating submodules.'\\'' && git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule sync && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule update --init --recursive --depth=1; fi && cd '\\''/artifacts/dep0000000000000000000001'\\'' && if git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs ls-files -n | grep -q .; then echo '\\''Downloading Git LFS objects.'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' lfs pull; fi && cd '\\''/artifacts/dep0000000000000000000001'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR -i /root/.ssh/id_rsa\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' fetch origin merge-requests/7/head:pr-7-coolify && git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' checkout '\\''pr-7-coolify'\\'' && GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR -i /root/.ssh/id_rsa\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' submodule update --init --recursive'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001-pr-7"
+                },
+                {
+                    "script": {
+                        "$string": 369
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001-pr-7"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 370
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                    "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+                },
+                {
+                    "script": {
+                        "$string": 371
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 372
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/build.sh'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'bash /artifacts/build.sh'"
+                },
+                {
+                    "script": {
+                        "$string": 373
+                    }
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001-pr-7/.env"
+                },
+                {
+                    "script": {
+                        "$string": 374
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 375
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'app0000000000000000000001-pr-7'"
+                },
+                {
+                    "script": {
+                        "$string": 376
+                    }
+                },
+                {
+                    "script": "touch /data/coolify/applications/app0000000000000000000001-pr-7/.env"
+                },
+                {
+                    "script": "docker network connect 'coolify' coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 377
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001-pr-7"
+                },
+                {
+                    "script": {
+                        "$string": 378
+                    }
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001-pr-7/docker-compose-pr-7.yaml > /dev/null",
+                    "input": {
+                        "$string": 375
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 379
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting pull request (#7) deployment of https://gitlab.example.com/acme/app.git:main."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'GIT_SSH_COMMAND=\"ssh -F /root/.ssh/coolify_git_dep0000000000000000000001.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR\" git -c '\\''http.https://gitlab.example.com/.extraHeader=Authorization: <REDACTED>",
+                        "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://gitlab.example.com/acme/app.git:main (commit sha 9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "Checking out tag pull/7/head."
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 11
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "command": "docker exec dep0000000000000000000001 bash -c 'cat /artifacts/dep0000000000000000000001/Dockerfile'",
+                        "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]",
+                        "hidden": true,
+                        "batch": 13
+                    },
+                    {
+                        "output": "Final Dockerfile:",
+                        "type": "info",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Building docker image started."
+                    },
+                    {
+                        "output": "To check the current progress, click on Show Debug Logs."
+                    },
+                    {
+                        "output": "Building docker image completed."
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Pull request deployment, rolling update is not supported."
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://gitlab.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "GetContainersStatus"
+            ],
+            "preview": {
+                "before": {
+                    "pull_request_id": 7,
+                    "fqdn": null,
+                    "docker_registry_image_tag": null,
+                    "domain_port_overrides": null,
+                    "keeps_production_values": 0,
+                    "is_same_repository": 0
+                },
+                "after": {
+                    "fqdn": "https://7.app.example.com",
+                    "domain_port_overrides": null,
+                    "status": "exited"
+                },
+                "variables": [],
+                "pullRequestUpdates": []
+            }
+        },
+        "https.dockercompose": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": {
+                "status": "queued",
+                "message": "Deployment queued.",
+                "deployment_uuid": "dep0000000000000000000001"
+            },
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": {
+                        "$string": 509
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 98
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": {
+                        "$string": 513
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "rm -rf /tmp/z8khxwuwc6khxvtive3iplzo\nmkdir -p /tmp/z8khxwuwc6khxvtive3iplzo\ncd /tmp/z8khxwuwc6khxvtive3iplzo\nsh -c 'exec >&2 && export GIT_LFS_SKIP_SMUDGE=1 && git -c '\\''http.https://git.example.com/.extraHeader=Authorization: Basic ZGVwbG95OnMzY3IzdC1UMGtlbg=='\\'' clone --quiet --depth=1 --recurse-submodules --shallow-submodules --no-checkout -b '\\''main'\\'' -- '\\''https://git.example.com/acme/app.git'\\'' '\\''/tmp/z8khxwuwc6khxvtive3iplzo/checkout'\\'' && cd '\\''/tmp/z8khxwuwc6khxvtive3iplzo/checkout'\\'' && git read-tree HEAD && git ls-files -s | while read -r mode object stage path; do if [ \"$mode\" = 160000 ]; then case '\\''docker-compose.yaml'\\'' in \"$path\"/*) git submodule update --init --recursive --depth=1 -- \"$path\" >/dev/null || exit 1 ;; esac; fi; done'\ncd /tmp/z8khxwuwc6khxvtive3iplzo/checkout\nsh -c 'file='\\''docker-compose.yaml'\\''; while sub=$(git ls-tree -r HEAD | while read -r mode type object path; do if [ \"$mode\" = 160000 ]; then case \"$file\" in \"$path\"/*) echo \"$path\"; break ;; esac; fi; done) && [ -n \"$sub\" ]; do cd \"$sub\" || exit 1; file=\"${file#\"$sub\"/}\"; done; git ls-tree HEAD -- \"$file\" | { read -r mode type object path; case \"$mode\" in 100644|100755) ;; 120000) echo '\\''The Docker Compose file is a symbolic link.'\\'' >&2; exit 1 ;; *) echo '\\''No such file'\\'' >&2; exit 1 ;; esac; if [ \"$(git cat-file -s \"$object\")\" -gt 5242880 ]; then echo '\\''__COOLIFY_COMPOSE_TOO_LARGE__'\\''; else git cat-file blob \"$object\"; fi; }'",
+                    "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+                },
+                {
+                    "script": "rm -rf /tmp/z8khxwuwc6khxvtive3iplzo"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 rm -f /artifacts/dep0000000000000000000001/docker-compose.yaml"
+                },
+                {
+                    "script": "docker exec -i dep0000000000000000000001 tee /artifacts/dep0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 514
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 339
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'echo '\\''Q09PTElGWV9VUkw9JycKQ09PTElGWV9GUUROPScnClNFUlZJQ0VfTkFNRV9XRUI9J3dlYicKU0VSVklDRV9VUkxfV0VCPSdodHRwOi8vd2ViLWFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEuMTAuMC4wLjUuc3NsaXAuaW8nClNFUlZJQ0VfRlFETl9XRUI9J3dlYi1hcHAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLjEwLjAuMC41LnNzbGlwLmlvJwpTRVJWSUNFX1VSTF9XRUJfMzAwMD0naHR0cDovL3dlYi1hcHAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLjEwLjAuMC41LnNzbGlwLmlvOjMwMDAn'\\'' | base64 -d | tee /artifacts/build-time.env > /dev/null'"
+                },
+                {
+                    "script": {
+                        "$string": 341
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -f /artifacts/dep0000000000000000000001/.env && echo '\\''U09VUkNFX0NPTU1JVD0iNGEzYzJiMWQwZTlmOGE3YjZjNWQ0ZTNmMmExYjBjOWQ4ZTdmNmE1YiIKQ09PTElGWV9VUkw9IiIKQ09PTElGWV9GUUROPSIiCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9BUFBfTkFNRT0iYXBwIgpDT09MSUZZX1BST0pFQ1RfTkFNRT0icHJvaiIKQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FPSJwcm9kdWN0aW9uIgpDT09MSUZZX1NFUlZFUl9JUD0iMTAuMC4wLjUiClNFUlZJQ0VfVVJMX1dFQj1odHRwOi8vd2ViLWFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEuMTAuMC4wLjUuc3NsaXAuaW8KU0VSVklDRV9GUUROX1dFQj13ZWItYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS4xMC4wLjAuNS5zc2xpcC5pbwpTRVJWSUNFX1VSTF9XRUJfMzAwMD1odHRwOi8vd2ViLWFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEuMTAuMC4wLjUuc3NsaXAuaW86MzAwMApTRVJWSUNFX05BTUVfV0VCPXdlYgpIT1NUPTAuMC4wLjA='\\'' | base64 -d | tee /artifacts/dep0000000000000000000001/.env > /dev/null'"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/.env"
+                },
+                {
+                    "script": "echo 'U09VUkNFX0NPTU1JVD0iNGEzYzJiMWQwZTlmOGE3YjZjNWQ0ZTNmMmExYjBjOWQ4ZTdmNmE1YiIKQ09PTElGWV9VUkw9IiIKQ09PTElGWV9GUUROPSIiCkNPT0xJRllfUkVTT1VSQ0VfVVVJRD0iYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSIKQ09PTElGWV9BUFBfTkFNRT0iYXBwIgpDT09MSUZZX1BST0pFQ1RfTkFNRT0icHJvaiIKQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FPSJwcm9kdWN0aW9uIgpDT09MSUZZX1NFUlZFUl9JUD0iMTAuMC4wLjUiClNFUlZJQ0VfVVJMX1dFQj1odHRwOi8vd2ViLWFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEuMTAuMC4wLjUuc3NsaXAuaW8KU0VSVklDRV9GUUROX1dFQj13ZWItYXBwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS4xMC4wLjAuNS5zc2xpcC5pbwpTRVJWSUNFX1VSTF9XRUJfMzAwMD1odHRwOi8vd2ViLWFwcDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEuMTAuMC4wLjUuc3NsaXAuaW86MzAwMApTRVJWSUNFX05BTUVfV0VCPXdlYgpIT1NUPTAuMC4wLjA=' | base64 -d | tee /data/coolify/applications/app0000000000000000000001/.env > /dev/null"
+                },
+                {
+                    "script": {
+                        "$string": 7
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 345
+                    }
+                },
+                {
+                    "script": "docker network connect app0000000000000000000001 coolify-proxy >/dev/null 2>&1 || true"
+                },
+                {
+                    "script": {
+                        "$string": 346
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 347
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 514
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": "rm -f /data/coolify/applications/app0000000000000000000001/docker-compose.yaml /data/coolify/applications/app0000000000000000000001/README.md"
+                },
+                {
+                    "script": "tee /data/coolify/applications/app0000000000000000000001/docker-compose.yaml > /dev/null",
+                    "input": {
+                        "$string": 514
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 10
+                    }
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "finished",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of app to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "No build-time variables to add to Dockerfiles."
+                    },
+                    {
+                        "output": "Pulling & building required images."
+                    },
+                    {
+                        "output": "Creating build-time .env file in /artifacts (outside Docker context).",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Creating .env file with runtime variables for container.",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Removing old containers."
+                    },
+                    {
+                        "output": "Starting new application."
+                    },
+                    {
+                        "output": {
+                            "$string": 348
+                        },
+                        "hidden": true
+                    },
+                    {
+                        "output": "New container started."
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": "2026-11-20 10:11:12",
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": [
+                    {
+                        "key": "SERVICE_URL_WEB_3000",
+                        "value": "http://web-app0000000000000000000001.10.0.0.5.sslip.io:3000",
+                        "is_preview": false
+                    },
+                    {
+                        "key": "SERVICE_URL_WEB_3000",
+                        "value": null,
+                        "is_preview": true
+                    },
+                    {
+                        "key": "SERVICE_URL_WEB",
+                        "value": "http://web-app0000000000000000000001.10.0.0.5.sslip.io",
+                        "is_preview": false
+                    },
+                    {
+                        "key": "SERVICE_URL_WEB",
+                        "value": "http://web-app0000000000000000000001.10.0.0.5.sslip.io",
+                        "is_preview": true
+                    },
+                    {
+                        "key": "SERVICE_FQDN_WEB",
+                        "value": "web-app0000000000000000000001.10.0.0.5.sslip.io",
+                        "is_preview": false
+                    },
+                    {
+                        "key": "SERVICE_FQDN_WEB",
+                        "value": "web-app0000000000000000000001.10.0.0.5.sslip.io",
+                        "is_preview": true
+                    }
+                ]
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentSuccess"
+            ],
+            "jobs": [
+                "ServerFilesFromServerJob",
+                "GetContainersStatus"
+            ]
+        },
+        "https.dockercompose.no-repository": {
+            "uuids": {
+                "application": "app0000000000000000000001"
+            },
+            "result": null,
+            "thrown": "RuntimeException: Failed to read Git source. Please verify repository access and try again.<br><br>Reason: fatal: Authentication failed for &#039;https://git.example.com/acme/app.git/&#039;",
+            "processes": [
+                {
+                    "script": "docker network inspect 'coolify' -f '{{json .Containers}}' "
+                },
+                {
+                    "script": "docker version --format '{{.Server.Version}}'",
+                    "output": "27.0.3\n"
+                },
+                {
+                    "script": "docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'",
+                    "output": "available\n"
+                },
+                {
+                    "script": "echo $HOME",
+                    "output": "/root\n"
+                },
+                {
+                    "script": "mkdir -p /root/.docker/buildx"
+                },
+                {
+                    "script": "test -f /root/.docker/config.json && echo 'OK' || echo 'NOK'",
+                    "output": "OK\n"
+                },
+                {
+                    "script": {
+                        "$string": 0
+                    },
+                    "output": "/etc/ssl/certs/ca-certificates.crt\n"
+                },
+                {
+                    "script": {
+                        "$string": 1
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 2
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /etc/ssl/certs/coolify-host-ca-certificates.crt >> /etc/ssl/certs/ca-certificates.crt'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": {
+                        "$string": 3
+                    }
+                },
+                {
+                    "script": {
+                        "$string": 508
+                    },
+                    "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": {
+                        "$string": 509
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'cat /root/.ssh/coolify_git_dep0000000000000000000001.known_hosts'"
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'mkdir -p /artifacts/dep0000000000000000000001'"
+                },
+                {
+                    "script": "mkdir -p /data/coolify/applications/app0000000000000000000001"
+                },
+                {
+                    "script": {
+                        "$string": 98
+                    }
+                },
+                {
+                    "script": "docker exec dep0000000000000000000001 bash -c 'rm -fr /artifacts/dep0000000000000000000001/.git'"
+                },
+                {
+                    "script": {
+                        "$string": 513
+                    },
+                    "errorOutput": "fatal: Authentication failed for 'https://git.example.com/acme/app.git/'\n",
+                    "exitCode": 128
+                },
+                {
+                    "script": "docker stop --time=30 'dep0000000000000000000001'"
+                }
+            ],
+            "deployment": {
+                "status": "failed",
+                "logs": [
+                    {
+                        "output": "Docker 27.0.3 with BuildKit and Buildx detected on deployment server (srv)."
+                    },
+                    {
+                        "output": "Starting deployment of app to srv."
+                    },
+                    {
+                        "output": "Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19"
+                    },
+                    {
+                        "command": {
+                            "$string": 510
+                        },
+                        "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main",
+                        "hidden": true,
+                        "batch": 3
+                    },
+                    {
+                        "output": "----------------------------------------"
+                    },
+                    {
+                        "output": "Importing https://git.example.com/acme/app.git:main (commit sha 4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b) to /artifacts/dep0000000000000000000001."
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Deployment failed: Failed to read Git source. Please verify repository access and try again.<br><br>Reason: fatal: Authentication failed for &#039;https://git.example.com/acme/app.git/&#039;",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Error type: RuntimeException",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Error code: 0",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "Location: /tmp/claude-0/-home-user/a390f38c-ea68-59af-ab07-e5b28baba242/scratchpad/coolify/app/Models/Application.php:2989",
+                        "type": "stderr",
+                        "hidden": true
+                    },
+                    {
+                        "output": "========================================",
+                        "type": "stderr"
+                    },
+                    {
+                        "output": "Gracefully shutting down build container: dep0000000000000000000001"
+                    }
+                ],
+                "finished_at": "2026-11-20 10:11:12",
+                "deploy_started_at": null,
+                "build_server_id": null,
+                "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+                "deployment_url": "/project/prj0000000000000000000001/environment/env0000000000000000000001/application/app0000000000000000000001/deployment/dep0000000000000000000001",
+                "application_name": "app",
+                "server_name": "srv",
+                "commit_message": null,
+                "force_rebuild": false,
+                "restart_only": false,
+                "rollback": false
+            },
+            "application": {
+                "status": "exited",
+                "custom_labels": null,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "restart_limit_reached": false
+            },
+            "build": {
+                "configurationDiff": {
+                    "legacyFallback": true,
+                    "requiresBuild": true
+                },
+                "row": {
+                    "git_repository": "https://git.example.com/acme/app.git",
+                    "git_commit_sha": "HEAD",
+                    "base_directory": "/",
+                    "publish_directory": null,
+                    "dockerfile": null,
+                    "dockerfile_location": null,
+                    "install_command": null,
+                    "build_command": null,
+                    "start_command": null,
+                    "static_image": "nginx:alpine",
+                    "custom_nginx_configuration": null,
+                    "source_id": null,
+                    "source_type": null,
+                    "private_key_id": null,
+                    "custom_healthcheck_found": 0,
+                    "git_ssh_known_hosts": null,
+                    "is_static": 0,
+                    "is_spa": 0,
+                    "is_git_submodules_enabled": 1,
+                    "is_git_lfs_enabled": 1,
+                    "is_git_shallow_clone_enabled": 1,
+                    "disable_build_cache": 0,
+                    "inject_build_args_to_dockerfile": 1,
+                    "include_source_commit_in_build": 0,
+                    "is_build_server_enabled": 0,
+                    "is_preserve_repository_enabled": 0,
+                    "include_network_hosts_in_build": 1
+                },
+                "variables": [],
+                "health_check_enabled": false,
+                "health_check_interval": 5,
+                "health_check_timeout": 5,
+                "health_check_retries": 10,
+                "health_check_start_period": 5,
+                "custom_healthcheck_found": false,
+                "git_ssh_known_hosts": null,
+                "createdVariables": []
+            },
+            "otherDeployments": [],
+            "sleeps": [],
+            "notifications": [
+                "DeploymentFailed"
+            ],
+            "jobs": [
+                "CleanupHelperContainersJob"
             ]
         }
     },
