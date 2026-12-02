@@ -46,6 +46,8 @@ import {
   findApplicationPreview,
   findApplicationPreviewSettings,
   updateApplicationPreview,
+  listBuildServerCandidates,
+  setDeploymentBuildServer,
   type DeployDeploymentApplicationRow,
   type DeployDeploymentBuildRow,
   type SharedVariableRefScope,
@@ -260,6 +262,9 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
       });
     },
     rememberDockerVersion: (serverId, version) => run((tx) => rememberServerDockerVersion(tx, serverId, version)),
+    // DP-156: Application::buildServerCandidates($server) and the job's pick, saved for the cancel.
+    buildServerCandidates: async (applicationId, serverId) => (serverId === null ? [] : run((tx) => listBuildServerCandidates(tx, applicationId, serverId))),
+    setBuildServer: (id, serverId) => run((tx) => setDeploymentBuildServer(tx, id, serverId)),
     startNextQueued: async (applicationId, serverId) => (await run((tx) => startNextQueuedDeployments(tx, applicationId, serverId))).map((d) => d.deployment_uuid),
     setCommit: (id, commit) => run((tx) => setDeploymentCommit(tx, id, commit)),
     setCommitMessage: (applicationId, commit, message) => run((tx) => setDeploymentCommitMessage(tx, applicationId, commit, message)),

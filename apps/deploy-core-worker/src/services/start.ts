@@ -12,8 +12,11 @@
 //
 // Not run here, each named where Coolify runs it: the image scans and ImageStartPin (the security updates), the
 // maintenance page, ServerFilesFromServerJob, the log drain's network, the volume warnings of the last parse, the Docker
-// cleanup after a stop, and a non-root server user (sudo; refused, as for a database).
+// cleanup after a stop. DP-162: a non-root server user's commands run with sudo (resource-jobs.ts), its files are written
+// with `sudo tee` and Docker Compose pulls with its own registry logins.
 import { PhpArray, type PhpValue } from "../compose/php.js";
+import { isNonRootUser } from "../helpers/sudo.js";
+import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { dataGet } from "../compose/support.js";
 import { parseDockerComposeYaml } from "../compose/yaml.js";
 import { composeContainersWithRemovedVolumes, dockerComposeEnvironmentVariableShouldBeUnset } from "../deployments/compose-buildpack.js";
@@ -107,13 +110,15 @@ export function predefinedNetworkConnectCommand(uuid: string, destinationNetwork
 }
 
 /** The files saveComposeConfigs() writes, in its order: the directory, docker-compose.yml, then .env through a temporary file. */
-export function serviceConfigFiles(input: ServiceStartInput, tmpName: string): Array<{ script: string; input?: string }> {
+export function serviceConfigFiles(input: ServiceStartInput, tmpName: string, user = "root"): Array<{ script: string; input?: string }> {
   const workdir = serviceWorkdir(input.uuid);
   const tmp = `${workdir}/${tmpName}.env.tmp`;
+  // DP-162: instant_remote_write_file(): `sudo tee` for a non-root SSH user (the other two go through the sudo parser).
+  const tee = isNonRootUser(user) ? "sudo tee" : "tee";
   return [
     { script: `mkdir -p ${workdir}` },
-    { script: `tee ${escapeshellarg(`${workdir}/docker-compose.yml`)} > /dev/null`, input: input.docker_compose ?? "" },
-    { script: `tee ${escapeshellarg(tmp)} > /dev/null`, input: serviceEnvironmentFile(input) },
+    { script: `${tee} ${escapeshellarg(`${workdir}/docker-compose.yml`)} > /dev/null`, input: input.docker_compose ?? "" },
+    { script: `${tee} ${escapeshellarg(tmp)} > /dev/null`, input: serviceEnvironmentFile(input) },
     { script: `mv ${tmp} ${workdir}/.env` },
   ];
 }
@@ -126,6 +131,8 @@ export interface ServiceStartOptions {
   contentFileEchoes: string[];
   /** removeContainersWithRemovedVolumesCommands()'s read of the project's mounts (composeProjectMountsCommand()). */
   projectMounts: string;
+  /** DP-162: the SSH user: a non-root one runs Docker Compose with its own registry logins (serverDockerConfigPrefix()). */
+  user?: string;
 }
 
 /** Service::networks() (getTopLevelNetworks()): the service has a network of its own to create. */
@@ -152,7 +159,7 @@ function removedVolumeCommands(input: ServiceStartInput, projectMounts: string):
 
 export function serviceStartCommands(input: ServiceStartInput, options: ServiceStartOptions): string[] {
   const workdir = serviceWorkdir(input.uuid);
-  const compose = serviceComposeCommand(input.uuid);
+  const compose = serverDockerConfigPrefix({ user: options.user ?? "root" }) + serviceComposeCommand(input.uuid);
   const commands = [`echo 'Saved configuration files to ${workdir}.'`, `touch ${workdir}/.env`, ...options.contentFileEchoes];
   if (options.pullLatestImages) commands.push("echo 'Pulling images.'", `${compose} pull < /dev/null`);
   if (hasNetworks(input.docker_compose)) {
@@ -220,10 +227,9 @@ export function servicePartStatuses(output: string, uuid: string, partNames: rea
   return out;
 }
 
-/** Freeploy's: the start runs where the server's user is root, as for a database. */
+/** What a start, stop, restart or delete answers. */
 export const SERVICE_START_MESSAGES = {
   serverNotFunctional: "Server is not functional",
-  nonRootServer: "Starting a service on a server with a non-root user is not available yet.",
   noPrivateKey: "The server has no private key.",
   /** ServicesController */
   startQueued: "Service starting request queued.",

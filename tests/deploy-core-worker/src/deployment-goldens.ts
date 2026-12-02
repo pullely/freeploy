@@ -45,6 +45,8 @@ export interface RunCase {
   /** DP-143: a pull request's deployment: its preview (ApplicationPreview) and the values of its preview variables. */
   preview?: Json & { pull_request_id: number };
   previewVariables?: Json[];
+  /** DP-156: the team's build servers (name, ip, user, and `settings` that differ from a usable build server's). */
+  buildServers?: Array<Json & { name: string; settings?: Json }>;
 }
 
 export interface FunctionCase {
@@ -55,6 +57,8 @@ export interface FunctionCase {
 
 export interface GoldenProcess {
   script: string;
+  /** DP-156: the build server it ran on, by name; absent: the deployment's server. */
+  server?: string;
   input?: string;
   output?: string;
   errorOutput?: string;

@@ -6,18 +6,22 @@
 // batch goes to the server's SshSession (apps/ssh-executor) as the deployments' and the proxy's do; anything long
 // (pulling images, scans) runs in the server's Workflow instead. Content a command reads — a password, a certificate —
 // travels inside the batch (base64 on the remote shell's stdin, as Coolify writes it), never as an SSH argument, and
-// is never logged.
+// is never logged. DP-162: a server reached as an SSH user that is not root gets each command with sudo, as
+// instant_remote_process() and DockerRegistryLogins give it.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { findServerSshState } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { sessionFetch } from "../deployments/session-executor.js";
-import { execBatch, instantRemoteProcess, RemoteProcessError, type ExecResult, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { execBatch, instantRemoteProcess, RemoteProcessError, sudoCommands, type ExecResult, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { SERVER_CONNECTION_MESSAGES } from "./connection.js";
 
 export interface ServerRemote {
-  /** instant_remote_process($commands, $server, $throwError): the trimmed output, or the error it throws. */
-  run(commands: string[], throwError?: boolean, timeout?: number): Promise<string | null>;
+  /**
+   * instant_remote_process($commands, $server, $throwError, $no_sudo): the trimmed output, or the error it throws.
+   * DP-162: with sudo for a non-root SSH user, unless `noSudo`.
+   */
+  run(commands: string[], throwError?: boolean, timeout?: number, noSudo?: boolean): Promise<string | null>;
   /** Process::run() of one SSH batch, as DockerRegistryLogins::run() reads it: stdout, stderr and the exit code. */
   exec(commands: string[], timeout?: number): Promise<ExecResult>;
 }
@@ -32,18 +36,19 @@ export type ServerRemoteOf = (serverId: string | number) => Promise<ServerRemote
 export function serverRemote(fetcher: ExecutorFetch, connection: () => Promise<ExecutorConn | null>): ServerRemote {
   const conn = connection;
   return {
-    async run(commands, throwError = true, timeout) {
+    async run(commands, throwError = true, timeout, noSudo = false) {
       const c = await conn();
       if (!c) {
         if (!throwError) return null;
         throw new RemoteProcessError(SERVER_CONNECTION_MESSAGES.noPrivateKey, 255);
       }
-      return (await instantRemoteProcess(fetcher, c, commands, { throwError, ...(timeout ? { timeout } : {}) })).output;
+      return (await instantRemoteProcess(fetcher, c, commands, { throwError, noSudo, ...(timeout ? { timeout } : {}) })).output;
     },
     async exec(commands, timeout) {
       const c = await conn();
       if (!c) return { stdout: [], stderr: [], exitCode: 255, hostKey: null, error: SERVER_CONNECTION_MESSAGES.noPrivateKey };
-      return execBatch(fetcher, c, commands, timeout);
+      // DP-162: DockerRegistryLogins::run(): parseCommandsByLineForSudo() for a non-root SSH user.
+      return execBatch(fetcher, c, sudoCommands(c, commands), timeout);
     },
   };
 }

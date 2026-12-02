@@ -22,14 +22,14 @@
 //   the attempt; a connection that works gives it back here (refundValidationAttempt). The cloud provider status
 //   refreshes before a validation are not ported; nor are ServerReachabilityChanged / ServerValidated (no listeners
 //   here yet).
-// - Commands run as given: the sudo prefixes of a non-root user (parseCommandsByLineForSudo) are not ported, as in
-//   the rest of the SSH paths.
+// - DP-162: a non-root SSH user's commands run with sudo (parseCommandsByLineForSudo, in instantRemoteProcess()), but
+//   `command -v docker` (no_sudo).
 // - Installing the prerequisites or Docker (DP-128) is servers/install.ts: where Coolify starts an installation, the
 //   validation starts the installation Workflow (ServerSsh.installer, when SERVER_INSTALL_WORKFLOW is bound) and
 //   answers at once; without it the validation stops with installUnavailable (501). Starting the proxy after a
 //   validation (DP-129) is servers/proxy.ts, through ServerSsh.startProxy when the server's Workflow is bound.
 import type { DeployServerSshStateRow, ServerSshSettingsChanges } from "@saas/db/deploy";
-import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorMessage, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorMessage, sudoCommands, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { dockerEngineVersionFromJson, parseDockerEngineVersion } from "../helpers/docker.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
@@ -212,14 +212,14 @@ export function connectionOf(state: ServerSshState): ExecutorConn | null {
   return hostKeyCheckingMode(state.row) === "off" ? { ...state.conn, hostKey: "" } : state.conn;
 }
 
-/** instant_remote_process($commands, $server, $throwError). */
-async function remote(ssh: ServerSsh, state: ServerSshState, commands: string[], throwError = true): Promise<string | null> {
+/** instant_remote_process($commands, $server, $throwError, $no_sudo): DP-162: with sudo for a non-root SSH user. */
+async function remote(ssh: ServerSsh, state: ServerSshState, commands: string[], throwError = true, noSudo = false): Promise<string | null> {
   const conn = connectionOf(state);
   if (!conn) {
     if (!throwError) return null;
     throw new Error(SERVER_CONNECTION_MESSAGES.noPrivateKey);
   }
-  return (await instantRemoteProcess(ssh.fetcher, conn, commands, { throwError })).output;
+  return (await instantRemoteProcess(ssh.fetcher, conn, commands, { throwError, noSudo })).output;
 }
 
 /**
@@ -261,7 +261,8 @@ export async function validateConnection(ssh: ServerSsh, justCheckingNewKey = fa
   else {
     // One attempt only: retries would repeat failed logins on a host that may not belong to the user.
     try {
-      const r = await execBatch(ssh.fetcher, conn, ["ls /"]);
+      // instant_remote_process(['ls /']): DP-162: `sudo ls /` for a non-root SSH user, so sudo is checked too.
+      const r = await execBatch(ssh.fetcher, conn, sudoCommands(conn, ["ls /"]));
       seen = r.hostKey;
       if (r.error !== null) error = r.error;
       else if (r.exitCode !== 0) error = remoteErrorMessage(r.stderr.join("\n"), r.exitCode);
@@ -308,7 +309,7 @@ export async function validateOS(ssh: ServerSsh, state: ServerSshState): Promise
 }
 
 /** ValidatePrerequisites: git, curl and jq. */
-async function validatePrerequisites(ssh: ServerSsh, state: ServerSshState): Promise<{ success: boolean; missing: string[] }> {
+export async function validatePrerequisites(ssh: ServerSsh, state: ServerSshState): Promise<{ success: boolean; missing: string[] }> {
   const missing: string[] = [];
   for (const cmd of ["git", "curl", "jq"]) {
     const result = await remote(ssh, state, [`command -v ${cmd}`], false);
@@ -324,8 +325,9 @@ async function validateCoolifyNetwork(ssh: ServerSsh, state: ServerSshState, swa
 }
 
 /** Server::validateDockerEngine() */
-async function validateDockerEngine(ssh: ServerSsh, state: ServerSshState, throwError = false): Promise<boolean> {
-  if ((await remote(ssh, state, ["command -v docker"], false)) === null) {
+export async function validateDockerEngine(ssh: ServerSsh, state: ServerSshState, throwError = false): Promise<boolean> {
+  // no_sudo: the SSH user's own PATH finds the binary.
+  if ((await remote(ssh, state, ["command -v docker"], false, true)) === null) {
     await ssh.store.saveSettings({ is_usable: false });
     if (throwError) throw new Error(SERVER_CONNECTION_MESSAGES.dockerNotInstalled);
     return false;
@@ -343,7 +345,7 @@ async function validateDockerEngine(ssh: ServerSsh, state: ServerSshState, throw
 }
 
 /** Server::validateDockerCompose() */
-async function validateDockerCompose(ssh: ServerSsh, state: ServerSshState): Promise<boolean> {
+export async function validateDockerCompose(ssh: ServerSsh, state: ServerSshState): Promise<boolean> {
   if ((await remote(ssh, state, ["docker compose version"], false)) === null) {
     await ssh.store.saveSettings({ is_usable: false });
     return false;
@@ -369,7 +371,7 @@ export function checkMinimumDockerEngineVersion(version: string | null): string 
 }
 
 /** Server::validateDockerEngineVersion(): also remembers the Docker and Compose versions it read. */
-async function validateDockerEngineVersion(ssh: ServerSsh, state: ServerSshState): Promise<{ ok: boolean; dockerVersion: string | null }> {
+export async function validateDockerEngineVersion(ssh: ServerSsh, state: ServerSshState): Promise<{ ok: boolean; dockerVersion: string | null }> {
   const dockerVersion = dockerEngineVersionFromJson(await remote(ssh, state, ["docker version --format json"], false));
   await ssh.store.saveSettings({ docker_version: parseDockerEngineVersion(dockerVersion) });
   const compose = await remote(ssh, state, ["docker compose version --short"], false);

@@ -47,6 +47,18 @@
       ]
     },
     { "id": "after-stop.below-threshold", "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "50\n" }] },
-    { "id": "after-stop.above-threshold", "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "85\n" }] }
+    { "id": "after-stop.above-threshold", "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "85\n" }] },
+    {
+      "id": "nonroot.job",
+      "server": { "user": "deploy" },
+      "run": { "kind": "job", "manual": true, "deleteUnusedVolumes": true, "deleteUnusedNetworks": true },
+      "applications": [{ "uuid": "app0000000000000000000001", "docker_images_to_keep": 1 }],
+      "responses": [
+        { "match": "df /", "sequence": [{ "output": "85\n" }, { "output": "61\n" }] },
+        { "match": "docker ps -a --format '{{.Names}}#{{.Image}}'", "output": "app0000000000000000000001-1#app0000000000000000000001:c2\n" },
+        { "match": "docker images --format '{{.Repository}}#{{.Tag}}#{{.CreatedAt}}'", "output": "app0000000000000000000001#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001#c3#2026-11-03 10:00:00 +0000 UTC\n" }
+      ]
+    },
+    { "id": "nonroot.after-stop", "server": { "user": "deploy" }, "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "85\n" }] }
   ]
 }

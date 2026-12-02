@@ -378,6 +378,16 @@ for (const [engine, e] of Object.entries(ENGINES)) {
   if (e.tcp !== false) run("stop public and the proxy fails", "stop", { database: { status: "running:healthy", is_public: true, public_port: 15432 }, responses: [{ match: "-proxy", errorOutput: "permission denied\n", exitCode: 1 }] });
   run("stop on an unreachable server", "stop", { database: { status: "running:healthy" }, serverSettings: { is_reachable: false } });
   run("stop on docker 29", "stop", { database: { status: "running:healthy" }, serverSettings: { docker_version: "29.0.1" } });
+  // DP-162: a server reached as the SSH user `deploy`: every command with sudo, the pull with the user's registry logins.
+  if (engine === "postgresql" || engine === "redis") {
+    const deploy = { server: { user: "deploy" } };
+    start("non-root start", deploy);
+    if (e.mount) start("non-root start with ssl", givenSsl({ ...deploy, database: { enable_ssl: true } }));
+    run("non-root restart", "restart", { ...deploy, database: { status: "running:healthy" } });
+    run("non-root stop", "stop", { ...deploy, database: { status: "running:healthy", started_at: "2026-11-01 08:00:00" } });
+    run("non-root proxy start", "proxy-start", { ...deploy, database: { status: "running:healthy", is_public: true, public_port: 15432 } });
+    run("non-root proxy stop", "proxy-stop", { ...deploy, database: { status: "running:healthy", is_public: true, public_port: 15432 } });
+  }
   if (e.tcp === false) continue;
   run("proxy start", "proxy-start", { database: { status: "running:healthy", is_public: true, public_port: 15432 } });
   run("proxy start with ipv6 and a timeout", "proxy-start", { database: { status: "running:healthy", is_public: true, public_port: 15432, public_port_timeout: 120 }, responses: [{ match: "docker network inspect", output: "true\n" }] });

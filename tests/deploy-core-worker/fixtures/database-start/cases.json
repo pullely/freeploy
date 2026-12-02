@@ -1916,6 +1916,134 @@
    }
   },
   {
+   "id": "postgresql.non-root start",
+   "engine": "postgresql",
+   "action": "start",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine"
+   },
+   "variables": [],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "postgresql.non-root start with ssl",
+   "engine": "postgresql",
+   "action": "start",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine",
+    "enable_ssl": true
+   },
+   "variables": [],
+   "caCertificate": {
+    "ssl_certificate": "@text:ca-certificate",
+    "ssl_private_key": "@text:ca-private-key"
+   },
+   "certificate": {
+    "ssl_certificate": "@text:leaf-certificate",
+    "ssl_private_key": "@text:leaf-private-key",
+    "configuration_dir": "/data/coolify/databases/db0000000000000000000001",
+    "mount_path": "/var/lib/postgresql/certs",
+    "subject_alternative_names": [
+     "DNS:db0000000000000000000001",
+     "IP:10.0.0.5"
+    ]
+   },
+   "fileStorages": [
+    {
+     "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.crt",
+     "mount_path": "/var/lib/postgresql/certs/server.crt",
+     "content": "@text:leaf-certificate",
+     "chmod": "644"
+    },
+    {
+     "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.key",
+     "mount_path": "/var/lib/postgresql/certs/server.key",
+     "content": "@text:leaf-private-key",
+     "chmod": "600"
+    }
+   ],
+   "responses": [
+    {
+     "match": "sh -c 'i=0",
+     "output": "1:file\n2:file\n"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "postgresql.non-root restart",
+   "engine": "postgresql",
+   "action": "restart",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine",
+    "status": "running:healthy"
+   },
+   "variables": [],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "postgresql.non-root stop",
+   "engine": "postgresql",
+   "action": "stop",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine",
+    "status": "running:healthy",
+    "started_at": "2026-11-01 08:00:00"
+   },
+   "variables": [],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "postgresql.non-root proxy start",
+   "engine": "postgresql",
+   "action": "proxy-start",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine",
+    "status": "running:healthy",
+    "is_public": true,
+    "public_port": 15432
+   },
+   "variables": [],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "postgresql.non-root proxy stop",
+   "engine": "postgresql",
+   "action": "proxy-stop",
+   "database": {
+    "name": "postgresql-database-db0000000000000000000001",
+    "postgres_password": "S3cretPass",
+    "image": "postgres:17-alpine",
+    "status": "running:healthy",
+    "is_public": true,
+    "public_port": 15432
+   },
+   "variables": [],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
    "id": "postgresql.proxy start",
    "engine": "postgresql",
    "action": "proxy-start",
@@ -4256,6 +4384,182 @@
    ],
    "serverSettings": {
     "docker_version": "29.0.1"
+   }
+  },
+  {
+   "id": "redis.non-root start",
+   "engine": "redis",
+   "action": "start",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2"
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "redis.non-root start with ssl",
+   "engine": "redis",
+   "action": "start",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2",
+    "enable_ssl": true
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "caCertificate": {
+    "ssl_certificate": "@text:ca-certificate",
+    "ssl_private_key": "@text:ca-private-key"
+   },
+   "certificate": {
+    "ssl_certificate": "@text:leaf-certificate",
+    "ssl_private_key": "@text:leaf-private-key",
+    "configuration_dir": "/data/coolify/databases/db0000000000000000000001",
+    "mount_path": "/etc/redis/certs",
+    "subject_alternative_names": [
+     "DNS:db0000000000000000000001",
+     "IP:10.0.0.5"
+    ]
+   },
+   "fileStorages": [
+    {
+     "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.crt",
+     "mount_path": "/etc/redis/certs/server.crt",
+     "content": "@text:leaf-certificate",
+     "chmod": "644"
+    },
+    {
+     "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.key",
+     "mount_path": "/etc/redis/certs/server.key",
+     "content": "@text:leaf-private-key",
+     "chmod": "600"
+    }
+   ],
+   "responses": [
+    {
+     "match": "sh -c 'i=0",
+     "output": "1:file\n2:file\n"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "redis.non-root restart",
+   "engine": "redis",
+   "action": "restart",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2",
+    "status": "running:healthy"
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "redis.non-root stop",
+   "engine": "redis",
+   "action": "stop",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2",
+    "status": "running:healthy",
+    "started_at": "2026-11-01 08:00:00"
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "redis.non-root proxy start",
+   "engine": "redis",
+   "action": "proxy-start",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2",
+    "status": "running:healthy",
+    "is_public": true,
+    "public_port": 15432
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "server": {
+    "user": "deploy"
+   }
+  },
+  {
+   "id": "redis.non-root proxy stop",
+   "engine": "redis",
+   "action": "proxy-stop",
+   "database": {
+    "name": "redis-database-db0000000000000000000001",
+    "image": "redis:7.2",
+    "status": "running:healthy",
+    "is_public": true,
+    "public_port": 15432
+   },
+   "variables": [
+    {
+     "key": "REDIS_PASSWORD",
+     "value": "S3cretPass"
+    },
+    {
+     "key": "REDIS_USERNAME",
+     "value": "default"
+    }
+   ],
+   "server": {
+    "user": "deploy"
    }
   },
   {

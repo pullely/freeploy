@@ -289,6 +289,17 @@ describe("Deploy and Restart", () => {
   });
 
   it.each([
+    ["\"Use a Build Server\"", { build_pack: "nixpacks" }, { is_build_server_enabled: true }],
+    ["a server for deployments only", { build_pack: "dockerfile" }, { server_role: "deployment" }],
+    ["a Docker Compose application with \"Use a Build Server\" (Compose does not use one)", { build_pack: "dockercompose" }, { is_build_server_enabled: true, private_key_id: 4, source_id: null, source_type: null }],
+  ])("DP-156: an application with %s is queued: the job picks the build server", async (_what, application, build) => {
+    const t = setup({ ssh: true });
+    t.store.application = { ...t.store.application, ...application };
+    t.store.build = { ...t.store.build, ...build };
+    expect((await t.call("POST", `${APP}/deploy`, {})).status).toBe(201);
+  });
+
+  it.each([
     // DP-136: a Docker Compose application from a public repository is queued (below), and DP-138 one with a deploy key or
     // through a GitHub App; these are not ported.
     ["a Docker Compose application from a GitLab App", { build_pack: "dockercompose" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],
@@ -296,8 +307,7 @@ describe("Deploy and Restart", () => {
     ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
     ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
     ["a Railpack application", { build_pack: "railpack" }, {}, "Deploying the railpack build pack is not available yet."],
-    ["a build server", { build_pack: "nixpacks" }, { is_build_server_enabled: true }, "Building on a build server is not available yet: turn off \"Use a Build Server\" to build on the application's server."],
-    ["a server for deployments only", { build_pack: "dockerfile" }, { server_role: "deployment" }, "The application's server is set to deployments only, so the application is built on a build server, which is not available yet."],
+    // DP-156: a build server, and a server for deployments only (which builds on one), are queued (below).
     ["a preserved repository", { build_pack: "nixpacks" }, { is_preserve_repository_enabled: true }, "Deploying with \"Preserve Repository During Deployment\" is not available yet."],
     // DP-72: a deploy key and a GitHub App are queued (below); GitLab and Gitea Apps are not ported.
     ["a GitLab App", { build_pack: "static" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }, "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed."],

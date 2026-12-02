@@ -38,6 +38,8 @@ export interface ServerStore {
   delete(id: string | number): Promise<boolean>;
   sshEndpointInUse(ip: string, port: number, exceptId?: string | number | null): Promise<boolean>;
   otherBuildServerExists(exceptId: string | number): Promise<boolean>;
+  /** DP-156: !Server::isEmpty() — the server has applications, databases or services. Without it, none. */
+  hasResources?(id: string | number): Promise<boolean>;
   privateKeys(): Promise<DeployServerPrivateKeyRow[]>;
   findPrivateKey(uuid: string): Promise<DeployPrivateKeyWithSecretRow | null>;
   /** A server-wide shared variable of the server (the created hook's predefined variables); `value` is encrypted. */
@@ -74,6 +76,7 @@ export const SERVER_SERVICE_MESSAGES = {
   invalidTimezone: "Invalid timezone.",
   updated: "Server settings updated.",
   deploymentNeedsBuildServer: "Add a usable build server before you set this server to deployments only.",
+  buildOnlyWithResources: "Move or remove the existing resources before you set this server to build only.",
   sentinelDisabled: "Sentinel has been disabled as build servers cannot run Sentinel.",
   keyNotAllowed: "You are not allowed to use this private key.",
   keyOfTransferred: "The private key of a transferred server cannot be changed.",
@@ -305,7 +308,9 @@ export async function changeServerRole(ctx: ServerContext, uuid: string, role: S
   const server = await ctx.store.findByUuid(uuid);
   if (!server) return null;
   const current = effectiveServerRole(server);
-  // hasEnabledGithubRunners() and isEmpty() have nothing to find yet: GitHub runners and resources are not ported.
+  // hasEnabledGithubRunners() has nothing to find yet: GitHub runners are not ported.
+  // DP-156: a build server hosts no resources (canHostResources()), so a server that has some cannot become one.
+  if (role === "build" && (await ctx.store.hasResources?.(server.id))) throw new ServerError(SERVER_SERVICE_MESSAGES.buildOnlyWithResources);
   if (role === "deployment" && !(await ctx.store.otherBuildServerExists(server.id))) throw new ServerError(SERVER_SERVICE_MESSAGES.deploymentNeedsBuildServer);
   if (role === "both" && current !== "both" && !confirmed) return { confirm: true };
   const disableSentinel = role === "build" && isSentinelEnabled(server);

@@ -9,7 +9,9 @@ for byte, and every action process by process.
 - `cases.mjs` — writes `cases.json` (`node cases.mjs cases.json`). The cases are generated so that
   each of the nine engines gets the same ones (SQLite, which has no TCP proxy, none of the public-port, port-mapping
   and proxy runs, and one with its database files).
-- `cases.json` — the cases: 698 runs (SQLite's 54 since DP-112, after the eight engines' 644). A run is one action on one database: the engine, the action
+- `cases.json` — the cases: 710 runs (SQLite's 54 since DP-112, after the eight engines' 644; DP-162's twelve
+  `postgresql.non-root *` and `redis.non-root *` runs on a server reached as the SSH user `deploy`, emitted with a
+  prefix and put into `goldens.json` with `../deployments/merge.php`, so the other runs stay as they were). A run is one action on one database: the engine, the action
   (`start`, `restart`, `stop`, `proxy-start`, `proxy-stop`), the database's row, its variables,
   volumes, file mounts and certificates, its server and destination (only what differs from
   `defaults`), and what each SSH process answers (`responses`). A value `"@text:<name>"` stands for
@@ -131,7 +133,7 @@ their two new `strings` (indices 64 and 65) were appended.
 
 ## How the tests use it
 
-`src/database-start.test.ts` replays all 698 runs through the engine with an executor that plays
+`src/database-start.test.ts` replays all 710 runs through the engine with an executor that plays
 the same server: it refuses a process that is not the one Coolify started at that point, and
 answers what the case scripted. All 698 match: no case is excluded, and nothing but what is listed
 below is read with a rule.

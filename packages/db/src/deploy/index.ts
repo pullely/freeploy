@@ -782,3 +782,5 @@ export * from "./monitoring.js";
 export * from "./database-backup-runs.js";
 // DP-146: a server's Docker cleanup — the servers the cron finds due, the applications and deployments it reads, the executions.
 export * from "./docker-cleanup.js";
+// DP-156: build servers — the ones a deployment can build on, the least busy one, the deployment's reservation.
+export * from "./build-servers.js";

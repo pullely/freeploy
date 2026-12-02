@@ -66,7 +66,11 @@
         "This ClickHouse database keeps its current data in the unnamed Docker volume 0123456789abcdef, not in its data volume. A start or restart would use the data volume, and the current data would seem lost. On the database's General page, click \"Keep current data\" first.",
         "mkdir -p /data/coolify/databases/db0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDE1NDMyOwogICAgICAgIHNldCAkdXBzdHJlYW0gZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjkwMDA7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/db0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5OgogICAgaW1hZ2U6ICduZ2lueDpzdGFibGUtYWxwaW5lJwogICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eQogICAgcmVzdGFydDogdW5sZXNzLXN0b3BwZWQKICAgIGxhYmVsczoKICAgICAgY29vbGlmeS5kYXRhYmFzZVByb3h5Q29uZmlnVmVyc2lvbjogJzInCiAgICBwb3J0czoKICAgICAgLSAnMTU0MzI6MTU0MzInCiAgICBuZXR3b3JrczoKICAgICAgLSBjb29saWZ5CiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvcHJveHkvbmdpbnguY29uZiwgdGFyZ2V0OiAvZXRjL25naW54L25naW54LmNvbmYgfQogICAgaGVhbHRoY2hlY2s6CiAgICAgIHRlc3Q6IFtDTUQsIHN0YXQsIC9ldGMvbmdpbngvbmdpbnguY29uZl0KICAgICAgaW50ZXJ2YWw6IDVzCiAgICAgIHRpbWVvdXQ6IDVzCiAgICAgIHJldHJpZXM6IDMKICAgICAgc3RhcnRfcGVyaW9kOiAxcwpuZXR3b3JrczoKICBjb29saWZ5OgogICAgZXh0ZXJuYWw6IHRydWUKICAgIG5hbWU6IGNvb2xpZnkKICAgIGF0dGFjaGFibGU6IHRydWUK' | base64 -d | tee /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''db0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml up -d",
         "echo 'Starting database.'\nmkdir -p /data/coolify/databases/db0000000000000000000001\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdwZWFraW1hZ2VzL3NxbGl0ZTozLjU0LjEtdjAuMi4wJwogICAgICAgIGNvbnRhaW5lcl9uYW1lOiBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICBlbnZpcm9ubWVudDoKICAgICAgICAgICAgLSBTUUxJVEVfREFUQUJBU0VTPWRhdGFiYXNlLnNxbGl0ZQogICAgICAgICAgICAtIENPT0xJRllfUkVTT1VSQ0VfVVVJRD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0NPTlRBSU5FUl9OQU1FPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIENPT0xJRllfQVBQX05BTUU9c3FsaXRlLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtICdDT09MSUZZX1BST0pFQ1RfTkFNRT1NeSBQcm9qZWN0JwogICAgICAgICAgICAtIENPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT1wcm9kdWN0aW9uCiAgICAgICAgICAgIC0gQ09PTElGWV9TRVJWRVJfSVA9MTAuMC4wLjUKICAgICAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgICAgIG5ldHdvcmtzOgogICAgICAgICAgICAtIGNvb2xpZnkKICAgICAgICBsYWJlbHM6CiAgICAgICAgICAgIC0gY29vbGlmeS5tYW5hZ2VkPXRydWUKICAgICAgICAgICAgLSBjb29saWZ5LnR5cGU9ZGF0YWJhc2UKICAgICAgICAgICAgLSBjb29saWZ5LmRhdGFiYXNlVXVpZD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBjb29saWZ5LnJlc291cmNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5wcm9qZWN0TmFtZT1teS1wcm9qZWN0CiAgICAgICAgICAgIC0gY29vbGlmeS5lbnZpcm9ubWVudE5hbWU9cHJvZHVjdGlvbgogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2Uuc3ViVHlwZT1zdGFuZGFsb25lLXNxbGl0ZQogICAgICAgIGhlYWx0aGNoZWNrOgogICAgICAgICAgICB0ZXN0OgogICAgICAgICAgICAgICAgLSBDTUQKICAgICAgICAgICAgICAgIC0gaGVhbHRoY2hlY2suc2gKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3NxbGl0ZS1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTovdmFyL2xpYi9zcWxpdGUnCm5ldHdvcmtzOgogICAgY29vbGlmeToKICAgICAgICBleHRlcm5hbDogdHJ1ZQogICAgICAgIG5hbWU6IGNvb2xpZnkKICAgICAgICBhdHRhY2hhYmxlOiB0cnVlCnZvbHVtZXM6CiAgICBzcWxpdGUtZGF0YS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgbmFtZTogc3FsaXRlLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgZXh0ZXJuYWw6IGZhbHNlCg==' | base64 -d | tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: sqlite-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling peakimages/sqlite:3.54.1-v0.2.0 image.'\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\ndocker stop --time=30 db0000000000000000000001 2>/dev/null || true\ndocker rm -f db0000000000000000000001 2>/dev/null || true\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'",
-        "echo 'Starting database.'\nmkdir -p /data/coolify/databases/db0000000000000000000001\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdwZWFraW1hZ2VzL3NxbGl0ZTozLjU0LjEtdjAuMi4wJwogICAgICAgIGNvbnRhaW5lcl9uYW1lOiBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICBlbnZpcm9ubWVudDoKICAgICAgICAgICAgLSAnU1FMSVRFX0RBVEFCQVNFUz1hcHAuc3FsaXRlLGNhY2hlLmRiJwogICAgICAgICAgICAtIENPT0xJRllfUkVTT1VSQ0VfVVVJRD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0NPTlRBSU5FUl9OQU1FPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIENPT0xJRllfQVBQX05BTUU9c3FsaXRlLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtICdDT09MSUZZX1BST0pFQ1RfTkFNRT1NeSBQcm9qZWN0JwogICAgICAgICAgICAtIENPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT1wcm9kdWN0aW9uCiAgICAgICAgICAgIC0gQ09PTElGWV9TRVJWRVJfSVA9MTAuMC4wLjUKICAgICAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgICAgIG5ldHdvcmtzOgogICAgICAgICAgICAtIGNvb2xpZnkKICAgICAgICBsYWJlbHM6CiAgICAgICAgICAgIC0gY29vbGlmeS5tYW5hZ2VkPXRydWUKICAgICAgICAgICAgLSBjb29saWZ5LnR5cGU9ZGF0YWJhc2UKICAgICAgICAgICAgLSBjb29saWZ5LmRhdGFiYXNlVXVpZD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBjb29saWZ5LnJlc291cmNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5wcm9qZWN0TmFtZT1teS1wcm9qZWN0CiAgICAgICAgICAgIC0gY29vbGlmeS5lbnZpcm9ubWVudE5hbWU9cHJvZHVjdGlvbgogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2Uuc3ViVHlwZT1zdGFuZGFsb25lLXNxbGl0ZQogICAgICAgIGhlYWx0aGNoZWNrOgogICAgICAgICAgICB0ZXN0OgogICAgICAgICAgICAgICAgLSBDTUQKICAgICAgICAgICAgICAgIC0gaGVhbHRoY2hlY2suc2gKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3NxbGl0ZS1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTovdmFyL2xpYi9zcWxpdGUnCm5ldHdvcmtzOgogICAgY29vbGlmeToKICAgICAgICBleHRlcm5hbDogdHJ1ZQogICAgICAgIG5hbWU6IGNvb2xpZnkKICAgICAgICBhdHRhY2hhYmxlOiB0cnVlCnZvbHVtZXM6CiAgICBzcWxpdGUtZGF0YS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgbmFtZTogc3FsaXRlLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgZXh0ZXJuYWw6IGZhbHNlCg==' | base64 -d | tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: sqlite-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling peakimages/sqlite:3.54.1-v0.2.0 image.'\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\ndocker stop --time=30 db0000000000000000000001 2>/dev/null || true\ndocker rm -f db0000000000000000000001 2>/dev/null || true\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'"
+        "echo 'Starting database.'\nmkdir -p /data/coolify/databases/db0000000000000000000001\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdwZWFraW1hZ2VzL3NxbGl0ZTozLjU0LjEtdjAuMi4wJwogICAgICAgIGNvbnRhaW5lcl9uYW1lOiBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICBlbnZpcm9ubWVudDoKICAgICAgICAgICAgLSAnU1FMSVRFX0RBVEFCQVNFUz1hcHAuc3FsaXRlLGNhY2hlLmRiJwogICAgICAgICAgICAtIENPT0xJRllfUkVTT1VSQ0VfVVVJRD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0NPTlRBSU5FUl9OQU1FPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIENPT0xJRllfQVBQX05BTUU9c3FsaXRlLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtICdDT09MSUZZX1BST0pFQ1RfTkFNRT1NeSBQcm9qZWN0JwogICAgICAgICAgICAtIENPT0xJRllfRU5WSVJPTk1FTlRfTkFNRT1wcm9kdWN0aW9uCiAgICAgICAgICAgIC0gQ09PTElGWV9TRVJWRVJfSVA9MTAuMC4wLjUKICAgICAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgICAgIG5ldHdvcmtzOgogICAgICAgICAgICAtIGNvb2xpZnkKICAgICAgICBsYWJlbHM6CiAgICAgICAgICAgIC0gY29vbGlmeS5tYW5hZ2VkPXRydWUKICAgICAgICAgICAgLSBjb29saWZ5LnR5cGU9ZGF0YWJhc2UKICAgICAgICAgICAgLSBjb29saWZ5LmRhdGFiYXNlVXVpZD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBjb29saWZ5LnJlc291cmNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1zcWxpdGUtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5wcm9qZWN0TmFtZT1teS1wcm9qZWN0CiAgICAgICAgICAgIC0gY29vbGlmeS5lbnZpcm9ubWVudE5hbWU9cHJvZHVjdGlvbgogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2Uuc3ViVHlwZT1zdGFuZGFsb25lLXNxbGl0ZQogICAgICAgIGhlYWx0aGNoZWNrOgogICAgICAgICAgICB0ZXN0OgogICAgICAgICAgICAgICAgLSBDTUQKICAgICAgICAgICAgICAgIC0gaGVhbHRoY2hlY2suc2gKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3NxbGl0ZS1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTovdmFyL2xpYi9zcWxpdGUnCm5ldHdvcmtzOgogICAgY29vbGlmeToKICAgICAgICBleHRlcm5hbDogdHJ1ZQogICAgICAgIG5hbWU6IGNvb2xpZnkKICAgICAgICBhdHRhY2hhYmxlOiB0cnVlCnZvbHVtZXM6CiAgICBzcWxpdGUtZGF0YS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgbmFtZTogc3FsaXRlLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgZXh0ZXJuYWw6IGZhbHNlCg==' | base64 -d | tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: sqlite-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling peakimages/sqlite:3.54.1-v0.2.0 image.'\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\ndocker stop --time=30 db0000000000000000000001 2>/dev/null || true\ndocker rm -f db0000000000000000000001 2>/dev/null || true\ndocker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'",
+        "echo 'Starting database.'\necho 'Creating directories.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001 && sudo find /data/coolify/databases/db0000000000000000000001 -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/ && sudo find /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/ -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/\necho 'Directories created successfully.'\nsudo rm -rf /data/coolify/databases/db0000000000000000000001/ssl\nsudo find /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || sudo true\nsudo rm -f /data/coolify/databases/db0000000000000000000001/custom-postgres.conf\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdwb3N0Z3JlczoxNy1hbHBpbmUnCiAgICAgICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgIGVudmlyb25tZW50OgogICAgICAgICAgICAtIFBPU1RHUkVTX1VTRVI9cG9zdGdyZXMKICAgICAgICAgICAgLSBQR1VTRVI9cG9zdGdyZXMKICAgICAgICAgICAgLSBQT1NUR1JFU19QQVNTV09SRD1TM2NyZXRQYXNzCiAgICAgICAgICAgIC0gUEdQQVNTV09SRD1TM2NyZXRQYXNzCiAgICAgICAgICAgIC0gUE9TVEdSRVNfREI9cG9zdGdyZXMKICAgICAgICAgICAgLSBDT09MSUZZX1JFU09VUkNFX1VVSUQ9ZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gQ09PTElGWV9DT05UQUlORVJfTkFNRT1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0FQUF9OQU1FPXBvc3RncmVzcWwtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gJ0NPT0xJRllfUFJPSkVDVF9OQU1FPU15IFByb2plY3QnCiAgICAgICAgICAgIC0gQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FPXByb2R1Y3Rpb24KICAgICAgICAgICAgLSBDT09MSUZZX1NFUlZFUl9JUD0xMC4wLjAuNQogICAgICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCiAgICAgICAgbmV0d29ya3M6CiAgICAgICAgICAgIC0gY29vbGlmeQogICAgICAgIGxhYmVsczoKICAgICAgICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAgICAgICAtIGNvb2xpZnkudHlwZT1kYXRhYmFzZQogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2VVdWlkPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkucmVzb3VyY2VOYW1lPXBvc3RncmVzcWwtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1wb3N0Z3Jlc3FsLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkucHJvamVjdE5hbWU9bXktcHJvamVjdAogICAgICAgICAgICAtIGNvb2xpZnkuZW52aXJvbm1lbnROYW1lPXByb2R1Y3Rpb24KICAgICAgICAgICAgLSBjb29saWZ5LmRhdGFiYXNlLnN1YlR5cGU9c3RhbmRhbG9uZS1wb3N0Z3Jlc3FsCiAgICAgICAgaGVhbHRoY2hlY2s6CiAgICAgICAgICAgIHRlc3Q6CiAgICAgICAgICAgICAgICAtIENNRAogICAgICAgICAgICAgICAgLSBwc3FsCiAgICAgICAgICAgICAgICAtICctVScKICAgICAgICAgICAgICAgIC0gcG9zdGdyZXMKICAgICAgICAgICAgICAgIC0gJy1kJwogICAgICAgICAgICAgICAgLSBwb3N0Z3JlcwogICAgICAgICAgICAgICAgLSAnLWMnCiAgICAgICAgICAgICAgICAtICdTRUxFQ1QgMScKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3Bvc3RncmVzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOi92YXIvbGliL3Bvc3RncmVzcWwvZGF0YScKbmV0d29ya3M6CiAgICBjb29saWZ5OgogICAgICAgIGV4dGVybmFsOiB0cnVlCiAgICAgICAgbmFtZTogY29vbGlmeQogICAgICAgIGF0dGFjaGFibGU6IHRydWUKdm9sdW1lczoKICAgIHBvc3RncmVzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOgogICAgICAgIG5hbWU6IHBvc3RncmVzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgZXh0ZXJuYWw6IGZhbHNlCg==' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: postgresql-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | sudo tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling postgres:17-alpine image.'\nsudo DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(sudo find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\nsudo docker stop --time=30 db0000000000000000000001 2>/dev/null || sudo true\nsudo docker rm -f db0000000000000000000001 2>/dev/null || sudo true\nsudo docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'",
+        "sudo bash -c 'sh -c '\\''i=0\nfor path in \"$@\"; do\n    i=$((i + 1))\n    if [ -L \"$path\" ]; then\n        if [ -f \"$path\" ]; then state=file; else state=other; fi\n    elif [ -f \"$path\" ]; then\n        state=file\n    elif [ -d \"$path\" ]; then\n        state=directory\n        if entries=$(ls -A \"$path\" 2>/dev/null); then\n            if [ -z \"$entries\" ]; then state=empty-directory; fi\n        fi\n    elif [ -e \"$path\" ]; then\n        state=other\n    else\n        state=missing\n    fi\n    printf \"%s:%s\\n\" \"$i\" \"$state\"\ndone'\\'' sh '\\''/data/coolify/databases/db0000000000000000000001/ssl/server.crt'\\'' '\\''/data/coolify/databases/db0000000000000000000001/ssl/server.key'\\'''",
+        "sudo bash -c 'output=$(docker rm -f '\\''db0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'",
+        "echo 'Starting database.'\necho 'Creating directories.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001 && sudo find /data/coolify/databases/db0000000000000000000001 -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001\necho 'Directories created successfully.'\nsudo rm -rf /data/coolify/databases/db0000000000000000000001/ssl\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdyZWRpczo3LjInCiAgICAgICAgY29tbWFuZDogInJlZGlzLXNlcnZlciAtLXJlcXVpcmVwYXNzICdTM2NyZXRQYXNzJyAtLWFwcGVuZG9ubHkgeWVzIgogICAgICAgIGNvbnRhaW5lcl9uYW1lOiBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICBlbnZpcm9ubWVudDoKICAgICAgICAgICAgLSBSRURJU19QQVNTV09SRD1TM2NyZXRQYXNzCiAgICAgICAgICAgIC0gUkVESVNfVVNFUk5BTUU9ZGVmYXVsdAogICAgICAgICAgICAtIENPT0xJRllfUkVTT1VSQ0VfVVVJRD1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0NPTlRBSU5FUl9OQU1FPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIENPT0xJRllfQVBQX05BTUU9cmVkaXMtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gJ0NPT0xJRllfUFJPSkVDVF9OQU1FPU15IFByb2plY3QnCiAgICAgICAgICAgIC0gQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FPXByb2R1Y3Rpb24KICAgICAgICAgICAgLSBDT09MSUZZX1NFUlZFUl9JUD0xMC4wLjAuNQogICAgICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCiAgICAgICAgbmV0d29ya3M6CiAgICAgICAgICAgIC0gY29vbGlmeQogICAgICAgIGxhYmVsczoKICAgICAgICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAgICAgICAtIGNvb2xpZnkudHlwZT1kYXRhYmFzZQogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2VVdWlkPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkucmVzb3VyY2VOYW1lPXJlZGlzLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkuc2VydmljZU5hbWU9cmVkaXMtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5wcm9qZWN0TmFtZT1teS1wcm9qZWN0CiAgICAgICAgICAgIC0gY29vbGlmeS5lbnZpcm9ubWVudE5hbWU9cHJvZHVjdGlvbgogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2Uuc3ViVHlwZT1zdGFuZGFsb25lLXJlZGlzCiAgICAgICAgaGVhbHRoY2hlY2s6CiAgICAgICAgICAgIHRlc3Q6CiAgICAgICAgICAgICAgICAtIENNRAogICAgICAgICAgICAgICAgLSByZWRpcy1jbGkKICAgICAgICAgICAgICAgIC0gJy1hJwogICAgICAgICAgICAgICAgLSBTM2NyZXRQYXNzCiAgICAgICAgICAgICAgICAtICctLW5vLWF1dGgtd2FybmluZycKICAgICAgICAgICAgICAgIC0gJy1lJwogICAgICAgICAgICAgICAgLSBwaW5nCiAgICAgICAgICAgIGludGVydmFsOiAxNXMKICAgICAgICAgICAgdGltZW91dDogNXMKICAgICAgICAgICAgcmV0cmllczogNQogICAgICAgICAgICBzdGFydF9wZXJpb2Q6IDVzCiAgICAgICAgbWVtX2xpbWl0OiAnMCcKICAgICAgICBtZW1zd2FwX2xpbWl0OiAnMCcKICAgICAgICBtZW1fc3dhcHBpbmVzczogNjAKICAgICAgICBtZW1fcmVzZXJ2YXRpb246ICcwJwogICAgICAgIGNwdXM6IDAuMAogICAgICAgIGNwdV9zaGFyZXM6IDEwMjQKICAgICAgICB2b2x1bWVzOgogICAgICAgICAgICAtICdyZWRpcy1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTovZGF0YScKbmV0d29ya3M6CiAgICBjb29saWZ5OgogICAgICAgIGV4dGVybmFsOiB0cnVlCiAgICAgICAgbmFtZTogY29vbGlmeQogICAgICAgIGF0dGFjaGFibGU6IHRydWUKdm9sdW1lczoKICAgIHJlZGlzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOgogICAgICAgIG5hbWU6IHJlZGlzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgZXh0ZXJuYWw6IGZhbHNlCg==' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: redis-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | sudo tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling redis:7.2 image.'\nsudo DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(sudo find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\nsudo docker stop --time=30 db0000000000000000000001 2>/dev/null || sudo true\nsudo docker rm -f db0000000000000000000001 2>/dev/null || sudo true\nsudo docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'"
     ],
     "runs": {
         "postgresql.defaults": {
@@ -40896,6 +40900,668 @@
             "jobs": [],
             "events": [
                 "ServiceStatusChanged"
+            ]
+        },
+        "postgresql.non-root start": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 66
+                    },
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "postgresql.non-root start with ssl": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 67
+                    }
+                },
+                {
+                    "script": "echo 'Starting database.'\necho 'Creating directories.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001 && sudo find /data/coolify/databases/db0000000000000000000001 -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/ && sudo find /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/ -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d/\necho 'Directories created successfully.'\necho 'Setting up SSL for this database.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001/ssl && sudo find /data/coolify/databases/db0000000000000000000001/ssl -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/ssl\nsudo mkdir -p /data/coolify/ssl && sudo find /data/coolify/ssl -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/ssl\nsudo chown 9999:root /data/coolify/ssl\nsudo chmod 700 /data/coolify/ssl\nsudo find /data/coolify/ssl -mindepth 1 -maxdepth 1 -name coolify-ca.crt -type d -exec rm -rf {} +\necho 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUNaakNDQWNpZ0F3SUJBZ0lJRFM0WVU2NUVWL1l3Q2dZSUtvWkl6ajBFQXdRd1VqRWZNQjBHQTFVRUF3d1cKUTI5dmJHbG1lU0JEUVNCRFpYSjBhV1pwWTJGMFpURVFNQTRHQTFVRUNnd0hRMjl2YkdsbWVURUxNQWtHQTFVRQpCaE1DV0ZneEVEQU9CZ05WQkFnTUIwUmxabUYxYkhRd0hoY05Nall4TVRJME1qRTFNakkwV2hjTk16WXhNVEl4Ck1qRTFNakkwV2pCU01SOHdIUVlEVlFRRERCWkRiMjlzYVdaNUlFTkJJRU5sY25ScFptbGpZWFJsTVJBd0RnWUQKVlFRS0RBZERiMjlzYVdaNU1Rc3dDUVlEVlFRR0V3SllXREVRTUE0R0ExVUVDQXdIUkdWbVlYVnNkRENCbXpBUQpCZ2NxaGtqT1BRSUJCZ1VyZ1FRQUl3T0JoZ0FFQU1zTW5uR0NHWTl2cC9NZEpKSmZER0dpL2JzZW1TdUVyNTdRCjZReDk4emY3cEZoeFhXSVVhcUNuT2FIcE1jcldNaVBMZ2xRN3hnMWdVdGdwYlpFYUh6NC9BRHU2MzU5VEYyOUcKVnIwR05VbXh5OFE1bmdNNUIrTndzeTdlSSs4OTVnanljUFZ3ZG9UZEdQOVZhWU1yWHYrbVFRWmdEdk5JZWtPOQpEeElKY1QxanhGbWhvMFV3UXpBU0JnTlZIUk1CQWY4RUNEQUdBUUgvQWdFQU1BNEdBMVVkRHdFQi93UUVBd0lCCkJqQWRCZ05WSFE0RUZnUVUvUjlBNU9uR2pTRXBIKzEvMlFFZ0QrRWZXalF3Q2dZSUtvWkl6ajBFQXdRRGdZc0EKTUlHSEFrSUIwbkVXWHAySDRBZktQQ2RsU2xxT2RKY2pRekU4MFNudXJza29IS3RQQ3lOUXBQcWkra1pCL0lnNApuT1NHWVJGd2FNZFhwb1lOT0N1WkxZR0tRbFNrcXQ4Q1FSUWVxU1N0NjQycDNkcjBROE1sRW9MdEJ4S0pBZzVmClJWUHA0NlF2WWI1T3JJMlA3L3pnKzdyTld5NWxaSXJnWFExWUpFZERCM1pjMjd0aDhFdkpUV2VzCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K' | sudo base64 -d | sudo tee /data/coolify/ssl/coolify-ca.crt > /dev/null\nsudo chmod 644 /data/coolify/ssl/coolify-ca.crt\necho 'Warning: Coolify cannot check the configuration file /data/coolify/databases/db0000000000000000000001/ssl/server.crt on the server.'\necho 'Warning: Coolify cannot check the configuration file /data/coolify/databases/db0000000000000000000001/ssl/server.key on the server.'\nsudo find /data/coolify/databases/db0000000000000000000001/docker-entrypoint-initdb.d -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || sudo true\nsudo rm -f /data/coolify/databases/db0000000000000000000001/custom-postgres.conf\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdwb3N0Z3JlczoxNy1hbHBpbmUnCiAgICAgICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgIGVudmlyb25tZW50OgogICAgICAgICAgICAtIFBPU1RHUkVTX1VTRVI9cG9zdGdyZXMKICAgICAgICAgICAgLSBQR1VTRVI9cG9zdGdyZXMKICAgICAgICAgICAgLSBQT1NUR1JFU19QQVNTV09SRD1TM2NyZXRQYXNzCiAgICAgICAgICAgIC0gUEdQQVNTV09SRD1TM2NyZXRQYXNzCiAgICAgICAgICAgIC0gUE9TVEdSRVNfREI9cG9zdGdyZXMKICAgICAgICAgICAgLSBDT09MSUZZX1JFU09VUkNFX1VVSUQ9ZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gQ09PTElGWV9DT05UQUlORVJfTkFNRT1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBDT09MSUZZX0FQUF9OQU1FPXBvc3RncmVzcWwtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gJ0NPT0xJRllfUFJPSkVDVF9OQU1FPU15IFByb2plY3QnCiAgICAgICAgICAgIC0gQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FPXByb2R1Y3Rpb24KICAgICAgICAgICAgLSBDT09MSUZZX1NFUlZFUl9JUD0xMC4wLjAuNQogICAgICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCiAgICAgICAgbmV0d29ya3M6CiAgICAgICAgICAgIC0gY29vbGlmeQogICAgICAgIGxhYmVsczoKICAgICAgICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAgICAgICAtIGNvb2xpZnkudHlwZT1kYXRhYmFzZQogICAgICAgICAgICAtIGNvb2xpZnkuZGF0YWJhc2VVdWlkPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkucmVzb3VyY2VOYW1lPXBvc3RncmVzcWwtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1wb3N0Z3Jlc3FsLWRhdGFiYXNlLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIGNvb2xpZnkucHJvamVjdE5hbWU9bXktcHJvamVjdAogICAgICAgICAgICAtIGNvb2xpZnkuZW52aXJvbm1lbnROYW1lPXByb2R1Y3Rpb24KICAgICAgICAgICAgLSBjb29saWZ5LmRhdGFiYXNlLnN1YlR5cGU9c3RhbmRhbG9uZS1wb3N0Z3Jlc3FsCiAgICAgICAgaGVhbHRoY2hlY2s6CiAgICAgICAgICAgIHRlc3Q6CiAgICAgICAgICAgICAgICAtIENNRAogICAgICAgICAgICAgICAgLSBwc3FsCiAgICAgICAgICAgICAgICAtICctVScKICAgICAgICAgICAgICAgIC0gcG9zdGdyZXMKICAgICAgICAgICAgICAgIC0gJy1kJwogICAgICAgICAgICAgICAgLSBwb3N0Z3JlcwogICAgICAgICAgICAgICAgLSAnLWMnCiAgICAgICAgICAgICAgICAtICdTRUxFQ1QgMScKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3Bvc3RncmVzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOi92YXIvbGliL3Bvc3RncmVzcWwvZGF0YScKICAgICAgICAgICAgLSAnL2RhdGEvY29vbGlmeS9kYXRhYmFzZXMvZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3NzbC9zZXJ2ZXIuY3J0Oi92YXIvbGliL3Bvc3RncmVzcWwvY2VydHMvc2VydmVyLmNydCcKICAgICAgICAgICAgLSAnL2RhdGEvY29vbGlmeS9kYXRhYmFzZXMvZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3NzbC9zZXJ2ZXIua2V5Oi92YXIvbGliL3Bvc3RncmVzcWwvY2VydHMvc2VydmVyLmtleScKICAgICAgICBjb21tYW5kOgogICAgICAgICAgICAtIHBvc3RncmVzCiAgICAgICAgICAgIC0gJy1jJwogICAgICAgICAgICAtIHNzbD1vbgogICAgICAgICAgICAtICctYycKICAgICAgICAgICAgLSBzc2xfY2VydF9maWxlPS92YXIvbGliL3Bvc3RncmVzcWwvY2VydHMvc2VydmVyLmNydAogICAgICAgICAgICAtICctYycKICAgICAgICAgICAgLSBzc2xfa2V5X2ZpbGU9L3Zhci9saWIvcG9zdGdyZXNxbC9jZXJ0cy9zZXJ2ZXIua2V5Cm5ldHdvcmtzOgogICAgY29vbGlmeToKICAgICAgICBleHRlcm5hbDogdHJ1ZQogICAgICAgIG5hbWU6IGNvb2xpZnkKICAgICAgICBhdHRhY2hhYmxlOiB0cnVlCnZvbHVtZXM6CiAgICBwb3N0Z3Jlcy1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgICAgICBuYW1lOiBwb3N0Z3Jlcy1kYXRhLWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgIGV4dGVybmFsOiBmYWxzZQo=' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: postgresql-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | sudo tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling postgres:17-alpine image.'\nsudo DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(sudo find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\nsudo docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml run --rm --no-deps --user root --entrypoint chown db0000000000000000000001 postgres:postgres /var/lib/postgresql/certs/server.key /var/lib/postgresql/certs/server.crt < /dev/null\nsudo docker stop --time=30 db0000000000000000000001 2>/dev/null || sudo true\nsudo docker rm -f db0000000000000000000001 2>/dev/null || sudo true\nsudo docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'",
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [
+                {
+                    "given": true,
+                    "is_ca_certificate": true,
+                    "resource": null,
+                    "common_name": "Coolify CA Certificate",
+                    "subject_alternative_names": null,
+                    "configuration_dir": null,
+                    "mount_path": null,
+                    "valid_until": "2036-11-17T10:11:12.000000Z"
+                },
+                {
+                    "given": true,
+                    "is_ca_certificate": false,
+                    "resource": "database",
+                    "common_name": "db0000000000000000000001",
+                    "subject_alternative_names": [
+                        "DNS:db0000000000000000000001",
+                        "IP:10.0.0.5"
+                    ],
+                    "configuration_dir": "/data/coolify/databases/db0000000000000000000001",
+                    "mount_path": "/var/lib/postgresql/certs",
+                    "valid_until": "2027-11-20T10:11:12.000000Z"
+                }
+            ],
+            "fileStorages": [
+                {
+                    "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.crt",
+                    "mount_path": "/var/lib/postgresql/certs/server.crt",
+                    "content": {
+                        "$string": 10
+                    },
+                    "is_directory": false,
+                    "chmod": "644",
+                    "chown": null
+                },
+                {
+                    "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.key",
+                    "mount_path": "/var/lib/postgresql/certs/server.key",
+                    "content": {
+                        "$string": 11
+                    },
+                    "is_directory": false,
+                    "chmod": "600",
+                    "chown": null
+                }
+            ],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "postgresql.non-root restart": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 66
+                    },
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "postgresql.non-root stop": {
+            "result": "Database stopped successfully",
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": "sudo docker stop --time=30 db0000000000000000000001\nsudo docker rm -f db0000000000000000000001"
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "exited:unhealthy",
+                "started_at": "2026-11-01 08:00:00",
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": [
+                "ServiceStatusChanged"
+            ]
+        },
+        "postgresql.non-root proxy start": {
+            "result": null,
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": "sudo docker network inspect 'coolify' --format '{{.EnableIPv6}}'",
+                    "output": "false\n"
+                },
+                {
+                    "script": "sudo mkdir -p /data/coolify/databases/db0000000000000000000001/proxy && sudo find /data/coolify/databases/db0000000000000000000001/proxy -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDE1NDMyOwogICAgICAgIHNldCAkdXBzdHJlYW0gZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5OgogICAgaW1hZ2U6ICduZ2lueDpzdGFibGUtYWxwaW5lJwogICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eQogICAgcmVzdGFydDogdW5sZXNzLXN0b3BwZWQKICAgIGxhYmVsczoKICAgICAgY29vbGlmeS5kYXRhYmFzZVByb3h5Q29uZmlnVmVyc2lvbjogJzInCiAgICBwb3J0czoKICAgICAgLSAnMTU0MzI6MTU0MzInCiAgICBuZXR3b3JrczoKICAgICAgLSBjb29saWZ5CiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvcHJveHkvbmdpbnguY29uZiwgdGFyZ2V0OiAvZXRjL25naW54L25naW54LmNvbmYgfQogICAgaGVhbHRoY2hlY2s6CiAgICAgIHRlc3Q6IFtDTUQsIHN0YXQsIC9ldGMvbmdpbngvbmdpbnguY29uZl0KICAgICAgaW50ZXJ2YWw6IDVzCiAgICAgIHRpbWVvdXQ6IDVzCiAgICAgIHJldHJpZXM6IDMKICAgICAgc3RhcnRfcGVyaW9kOiAxcwpuZXR3b3JrczoKICBjb29saWZ5OgogICAgZXh0ZXJuYWw6IHRydWUKICAgIG5hbWU6IGNvb2xpZnkKICAgIGF0dGFjaGFibGU6IHRydWUK' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml > /dev/null\nsudo docker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml pull\nsudo bash -c 'output=$(docker rm -f '\\''db0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\nsudo docker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml up -d"
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-01 00:00:00",
+                "is_public": true,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": []
+        },
+        "postgresql.non-root proxy stop": {
+            "result": null,
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 68
+                    }
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-01 00:00:00",
+                "is_public": true,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": [
+                "DatabaseProxyStopped"
+            ]
+        },
+        "redis.non-root start": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 69
+                    },
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "redis.non-root start with ssl": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 67
+                    }
+                },
+                {
+                    "script": "echo 'Starting database.'\necho 'Creating directories.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001 && sudo find /data/coolify/databases/db0000000000000000000001 -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001\necho 'Directories created successfully.'\necho 'Setting up SSL for this database.'\nsudo mkdir -p /data/coolify/databases/db0000000000000000000001/ssl && sudo find /data/coolify/databases/db0000000000000000000001/ssl -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/ssl\nsudo mkdir -p /data/coolify/ssl && sudo find /data/coolify/ssl -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/ssl\nsudo chown 9999:root /data/coolify/ssl\nsudo chmod 700 /data/coolify/ssl\nsudo find /data/coolify/ssl -mindepth 1 -maxdepth 1 -name coolify-ca.crt -type d -exec rm -rf {} +\necho 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUNaakNDQWNpZ0F3SUJBZ0lJRFM0WVU2NUVWL1l3Q2dZSUtvWkl6ajBFQXdRd1VqRWZNQjBHQTFVRUF3d1cKUTI5dmJHbG1lU0JEUVNCRFpYSjBhV1pwWTJGMFpURVFNQTRHQTFVRUNnd0hRMjl2YkdsbWVURUxNQWtHQTFVRQpCaE1DV0ZneEVEQU9CZ05WQkFnTUIwUmxabUYxYkhRd0hoY05Nall4TVRJME1qRTFNakkwV2hjTk16WXhNVEl4Ck1qRTFNakkwV2pCU01SOHdIUVlEVlFRRERCWkRiMjlzYVdaNUlFTkJJRU5sY25ScFptbGpZWFJsTVJBd0RnWUQKVlFRS0RBZERiMjlzYVdaNU1Rc3dDUVlEVlFRR0V3SllXREVRTUE0R0ExVUVDQXdIUkdWbVlYVnNkRENCbXpBUQpCZ2NxaGtqT1BRSUJCZ1VyZ1FRQUl3T0JoZ0FFQU1zTW5uR0NHWTl2cC9NZEpKSmZER0dpL2JzZW1TdUVyNTdRCjZReDk4emY3cEZoeFhXSVVhcUNuT2FIcE1jcldNaVBMZ2xRN3hnMWdVdGdwYlpFYUh6NC9BRHU2MzU5VEYyOUcKVnIwR05VbXh5OFE1bmdNNUIrTndzeTdlSSs4OTVnanljUFZ3ZG9UZEdQOVZhWU1yWHYrbVFRWmdEdk5JZWtPOQpEeElKY1QxanhGbWhvMFV3UXpBU0JnTlZIUk1CQWY4RUNEQUdBUUgvQWdFQU1BNEdBMVVkRHdFQi93UUVBd0lCCkJqQWRCZ05WSFE0RUZnUVUvUjlBNU9uR2pTRXBIKzEvMlFFZ0QrRWZXalF3Q2dZSUtvWkl6ajBFQXdRRGdZc0EKTUlHSEFrSUIwbkVXWHAySDRBZktQQ2RsU2xxT2RKY2pRekU4MFNudXJza29IS3RQQ3lOUXBQcWkra1pCL0lnNApuT1NHWVJGd2FNZFhwb1lOT0N1WkxZR0tRbFNrcXQ4Q1FSUWVxU1N0NjQycDNkcjBROE1sRW9MdEJ4S0pBZzVmClJWUHA0NlF2WWI1T3JJMlA3L3pnKzdyTld5NWxaSXJnWFExWUpFZERCM1pjMjd0aDhFdkpUV2VzCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K' | sudo base64 -d | sudo tee /data/coolify/ssl/coolify-ca.crt > /dev/null\nsudo chmod 644 /data/coolify/ssl/coolify-ca.crt\necho 'Warning: Coolify cannot check the configuration file /data/coolify/databases/db0000000000000000000001/ssl/server.crt on the server.'\necho 'Warning: Coolify cannot check the configuration file /data/coolify/databases/db0000000000000000000001/ssl/server.key on the server.'\necho 'c2VydmljZXM6CiAgICBkYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgaW1hZ2U6ICdyZWRpczo3LjInCiAgICAgICAgY29tbWFuZDogInJlZGlzLXNlcnZlciAtLXJlcXVpcmVwYXNzICdTM2NyZXRQYXNzJyAtLWFwcGVuZG9ubHkgeWVzIC0tdGxzLXBvcnQgNjM4MCAtLXRscy1jZXJ0LWZpbGUgL2V0Yy9yZWRpcy9jZXJ0cy9zZXJ2ZXIuY3J0IC0tdGxzLWtleS1maWxlIC9ldGMvcmVkaXMvY2VydHMvc2VydmVyLmtleSAtLXRscy1jYS1jZXJ0LWZpbGUgL2V0Yy9yZWRpcy9jZXJ0cy9jb29saWZ5LWNhLmNydCAtLXRscy1hdXRoLWNsaWVudHMgb3B0aW9uYWwiCiAgICAgICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgIGVudmlyb25tZW50OgogICAgICAgICAgICAtIFJFRElTX1BBU1NXT1JEPVMzY3JldFBhc3MKICAgICAgICAgICAgLSBSRURJU19VU0VSTkFNRT1kZWZhdWx0CiAgICAgICAgICAgIC0gQ09PTElGWV9SRVNPVVJDRV9VVUlEPWRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMQogICAgICAgICAgICAtIENPT0xJRllfQ09OVEFJTkVSX05BTUU9ZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gQ09PTElGWV9BUFBfTkFNRT1yZWRpcy1kYXRhYmFzZS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSAnQ09PTElGWV9QUk9KRUNUX05BTUU9TXkgUHJvamVjdCcKICAgICAgICAgICAgLSBDT09MSUZZX0VOVklST05NRU5UX05BTUU9cHJvZHVjdGlvbgogICAgICAgICAgICAtIENPT0xJRllfU0VSVkVSX0lQPTEwLjAuMC41CiAgICAgICAgcmVzdGFydDogdW5sZXNzLXN0b3BwZWQKICAgICAgICBuZXR3b3JrczoKICAgICAgICAgICAgLSBjb29saWZ5CiAgICAgICAgbGFiZWxzOgogICAgICAgICAgICAtIGNvb2xpZnkubWFuYWdlZD10cnVlCiAgICAgICAgICAgIC0gY29vbGlmeS50eXBlPWRhdGFiYXNlCiAgICAgICAgICAgIC0gY29vbGlmeS5kYXRhYmFzZVV1aWQ9ZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5yZXNvdXJjZU5hbWU9cmVkaXMtZGF0YWJhc2UtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICAgICAgICAgIC0gY29vbGlmeS5zZXJ2aWNlTmFtZT1yZWRpcy1kYXRhYmFzZS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICAgICAgLSBjb29saWZ5LnByb2plY3ROYW1lPW15LXByb2plY3QKICAgICAgICAgICAgLSBjb29saWZ5LmVudmlyb25tZW50TmFtZT1wcm9kdWN0aW9uCiAgICAgICAgICAgIC0gY29vbGlmeS5kYXRhYmFzZS5zdWJUeXBlPXN0YW5kYWxvbmUtcmVkaXMKICAgICAgICBoZWFsdGhjaGVjazoKICAgICAgICAgICAgdGVzdDoKICAgICAgICAgICAgICAgIC0gQ01ECiAgICAgICAgICAgICAgICAtIHJlZGlzLWNsaQogICAgICAgICAgICAgICAgLSAnLWEnCiAgICAgICAgICAgICAgICAtIFMzY3JldFBhc3MKICAgICAgICAgICAgICAgIC0gJy0tbm8tYXV0aC13YXJuaW5nJwogICAgICAgICAgICAgICAgLSAnLWUnCiAgICAgICAgICAgICAgICAtIHBpbmcKICAgICAgICAgICAgaW50ZXJ2YWw6IDE1cwogICAgICAgICAgICB0aW1lb3V0OiA1cwogICAgICAgICAgICByZXRyaWVzOiA1CiAgICAgICAgICAgIHN0YXJ0X3BlcmlvZDogNXMKICAgICAgICBtZW1fbGltaXQ6ICcwJwogICAgICAgIG1lbXN3YXBfbGltaXQ6ICcwJwogICAgICAgIG1lbV9zd2FwcGluZXNzOiA2MAogICAgICAgIG1lbV9yZXNlcnZhdGlvbjogJzAnCiAgICAgICAgY3B1czogMC4wCiAgICAgICAgY3B1X3NoYXJlczogMTAyNAogICAgICAgIHZvbHVtZXM6CiAgICAgICAgICAgIC0gJ3JlZGlzLWRhdGEtZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOi9kYXRhJwogICAgICAgICAgICAtICcvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvc3NsL3NlcnZlci5jcnQ6L2V0Yy9yZWRpcy9jZXJ0cy9zZXJ2ZXIuY3J0JwogICAgICAgICAgICAtICcvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvc3NsL3NlcnZlci5rZXk6L2V0Yy9yZWRpcy9jZXJ0cy9zZXJ2ZXIua2V5JwogICAgICAgICAgICAtCiAgICAgICAgICAgICAgICB0eXBlOiBiaW5kCiAgICAgICAgICAgICAgICBzb3VyY2U6IC9kYXRhL2Nvb2xpZnkvc3NsL2Nvb2xpZnktY2EuY3J0CiAgICAgICAgICAgICAgICB0YXJnZXQ6IC9ldGMvcmVkaXMvY2VydHMvY29vbGlmeS1jYS5jcnQKICAgICAgICAgICAgICAgIHJlYWRfb25seTogdHJ1ZQpuZXR3b3JrczoKICAgIGNvb2xpZnk6CiAgICAgICAgZXh0ZXJuYWw6IHRydWUKICAgICAgICBuYW1lOiBjb29saWZ5CiAgICAgICAgYXR0YWNoYWJsZTogdHJ1ZQp2b2x1bWVzOgogICAgcmVkaXMtZGF0YS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6CiAgICAgICAgbmFtZTogcmVkaXMtZGF0YS1kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEKICAgICAgICBleHRlcm5hbDogZmFsc2UK' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/docker-compose.yml > /dev/null\necho 'Resource name: redis-database-db0000000000000000000001\nLatest Deployment Date: 2026-11-20 10:11:12' | sudo tee /data/coolify/databases/db0000000000000000000001/README.md > /dev/null\necho 'Pulling redis:7.2 image.'\nsudo DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(sudo find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml pull\nsudo chown -R 999:999 /data/coolify/databases/db0000000000000000000001/ssl/server.key /data/coolify/databases/db0000000000000000000001/ssl/server.crt\nsudo docker stop --time=30 db0000000000000000000001 2>/dev/null || sudo true\nsudo docker rm -f db0000000000000000000001 2>/dev/null || sudo true\nsudo docker compose -f /data/coolify/databases/db0000000000000000000001/docker-compose.yml up -d\necho 'Database started.'",
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [
+                {
+                    "given": true,
+                    "is_ca_certificate": true,
+                    "resource": null,
+                    "common_name": "Coolify CA Certificate",
+                    "subject_alternative_names": null,
+                    "configuration_dir": null,
+                    "mount_path": null,
+                    "valid_until": "2036-11-17T10:11:12.000000Z"
+                },
+                {
+                    "given": true,
+                    "is_ca_certificate": false,
+                    "resource": "database",
+                    "common_name": "db0000000000000000000001",
+                    "subject_alternative_names": [
+                        "DNS:db0000000000000000000001",
+                        "IP:10.0.0.5"
+                    ],
+                    "configuration_dir": "/data/coolify/databases/db0000000000000000000001",
+                    "mount_path": "/etc/redis/certs",
+                    "valid_until": "2027-11-20T10:11:12.000000Z"
+                }
+            ],
+            "fileStorages": [
+                {
+                    "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.crt",
+                    "mount_path": "/etc/redis/certs/server.crt",
+                    "content": {
+                        "$string": 10
+                    },
+                    "is_directory": false,
+                    "chmod": "644",
+                    "chown": null
+                },
+                {
+                    "fs_path": "/data/coolify/databases/db0000000000000000000001/ssl/server.key",
+                    "mount_path": "/etc/redis/certs/server.key",
+                    "content": {
+                        "$string": 11
+                    },
+                    "is_directory": false,
+                    "chmod": "600",
+                    "chown": null
+                }
+            ],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "redis.non-root restart": {
+            "result": {
+                "activity": true
+            },
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 69
+                    },
+                    "output": "Starting database.\nDatabase started.\n"
+                },
+                {
+                    "script": "sudo docker container inspect 'db0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"Name\":\"/db0000000000000000000001\",\"State\":{\"Status\":\"running\",\"Health\":{\"Status\":\"healthy\"}}}\n"
+                }
+            ],
+            "activity": {
+                "status": "finished",
+                "exitCode": 0,
+                "error": null,
+                "operation": "database-start",
+                "log": [
+                    {
+                        "type": "out",
+                        "output": "Starting database.\nDatabase started.\n"
+                    }
+                ]
+            },
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [
+                "DatabaseStartJob"
+            ],
+            "events": [
+                "DatabaseStatusChanged"
+            ]
+        },
+        "redis.non-root stop": {
+            "result": "Database stopped successfully",
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": "sudo docker stop --time=30 db0000000000000000000001\nsudo docker rm -f db0000000000000000000001"
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "exited:unhealthy",
+                "started_at": "2026-11-01 08:00:00",
+                "last_online_at": "2026-11-20 10:11:12",
+                "is_public": false,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": [
+                "ServiceStatusChanged"
+            ]
+        },
+        "redis.non-root proxy start": {
+            "result": null,
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": "sudo docker network inspect 'coolify' --format '{{.EnableIPv6}}'",
+                    "output": "false\n"
+                },
+                {
+                    "script": "sudo mkdir -p /data/coolify/databases/db0000000000000000000001/proxy && sudo find /data/coolify/databases/db0000000000000000000001/proxy -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/databases/db0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDE1NDMyOwogICAgICAgIHNldCAkdXBzdHJlYW0gZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjYzNzk7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5OgogICAgaW1hZ2U6ICduZ2lueDpzdGFibGUtYWxwaW5lJwogICAgY29udGFpbmVyX25hbWU6IGRiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eQogICAgcmVzdGFydDogdW5sZXNzLXN0b3BwZWQKICAgIGxhYmVsczoKICAgICAgY29vbGlmeS5kYXRhYmFzZVByb3h5Q29uZmlnVmVyc2lvbjogJzInCiAgICBwb3J0czoKICAgICAgLSAnMTU0MzI6MTU0MzInCiAgICBuZXR3b3JrczoKICAgICAgLSBjb29saWZ5CiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9kYjAwMDAwMDAwMDAwMDAwMDAwMDAwMDEvcHJveHkvbmdpbnguY29uZiwgdGFyZ2V0OiAvZXRjL25naW54L25naW54LmNvbmYgfQogICAgaGVhbHRoY2hlY2s6CiAgICAgIHRlc3Q6IFtDTUQsIHN0YXQsIC9ldGMvbmdpbngvbmdpbnguY29uZl0KICAgICAgaW50ZXJ2YWw6IDVzCiAgICAgIHRpbWVvdXQ6IDVzCiAgICAgIHJldHJpZXM6IDMKICAgICAgc3RhcnRfcGVyaW9kOiAxcwpuZXR3b3JrczoKICBjb29saWZ5OgogICAgZXh0ZXJuYWw6IHRydWUKICAgIG5hbWU6IGNvb2xpZnkKICAgIGF0dGFjaGFibGU6IHRydWUK' | sudo base64 -d | sudo tee /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml > /dev/null\nsudo docker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml pull\nsudo bash -c 'output=$(docker rm -f '\\''db0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\nsudo docker compose --project-directory /data/coolify/databases/db0000000000000000000001/proxy -f /data/coolify/databases/db0000000000000000000001/proxy/docker-compose.yaml up -d"
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-01 00:00:00",
+                "is_public": true,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": []
+        },
+        "redis.non-root proxy stop": {
+            "result": null,
+            "thrown": null,
+            "jobThrown": null,
+            "processes": [
+                {
+                    "script": {
+                        "$string": 68
+                    }
+                }
+            ],
+            "activity": null,
+            "database": {
+                "status": "running:healthy",
+                "started_at": null,
+                "last_online_at": "2026-11-01 00:00:00",
+                "is_public": true,
+                "restart_count": 0,
+                "last_restart_at": null,
+                "last_restart_type": null,
+                "conf": null
+            },
+            "certificates": [],
+            "fileStorages": [],
+            "variables": [
+                {
+                    "key": "REDIS_PASSWORD",
+                    "value": "S3cretPass"
+                },
+                {
+                    "key": "REDIS_USERNAME",
+                    "value": "default"
+                }
+            ],
+            "generated": null,
+            "sleeps": [],
+            "notifications": [],
+            "jobs": [],
+            "events": [
+                "DatabaseProxyStopped"
             ]
         }
     }

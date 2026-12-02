@@ -3,7 +3,8 @@
 What Coolify's own PHP does when it cleans a server's Docker data, so that the TypeScript port in
 `apps/deploy-core-worker/src/servers/docker-cleanup.ts` can be held to it (`src/docker-cleanup.test.ts`).
 
-- `cases.json` — the cases, written by hand: `defaults` and 13 `runs`, each what differs from the
+- `cases.json` — the cases, written by hand: `defaults` and 15 `runs` (DP-162's two `nonroot.*` on a server
+  reached as the SSH user `deploy`, its `server`), each what differs from the
   defaults — the server's settings (`force_docker_cleanup`, `docker_cleanup_threshold`, the two prune
   switches, `disable_application_image_retention`, reachability), its applications (uuid, registry
   image name, `docker_images_to_keep`), a deployment queued or running on it, what runs (`job`: a

@@ -4,8 +4,10 @@
 //
 // The client side of apps/ssh-executor (DP4): send a batch, read its NDJSON
 // stream, and give back what instant_remote_process gives back — the trimmed
-// output, null for "null", sanitized UTF-8 — or throw the error it throws.
+// output, null for "null", sanitized UTF-8 — or throw the error it throws. DP-162: a server reached as an SSH user that
+// is not root gets its commands with sudo (sudoCommands()), as every SSH batch of Coolify's does.
 import { sanitize_utf8_text } from "./helpers/remote-process.js";
+import { isNonRootUser, parseCommandsByLineForSudo } from "./helpers/sudo.js";
 
 export interface ExecutorConn {
   host: string;
@@ -122,9 +124,21 @@ export async function uploadFile(fetcher: ExecutorFetch, conn: ExecutorConn, pat
   if (r.error || exit !== 0) throw new RemoteProcessError(r.error ? remoteErrorMessage(r.error, exit) : `SSH command failed with exit code: ${exit}`, exit);
 }
 
-/** instant_remote_process(): the batch's output, or throw (when throwError) like Coolify. */
-export async function instantRemoteProcess(fetcher: ExecutorFetch, conn: ExecutorConn, commands: string[], opts: { throwError?: boolean; timeout?: number } = {}): Promise<{ output: string | null; hostKey: string | null }> {
-  const r = await execBatch(fetcher, conn, commands, opts.timeout);
+/**
+ * DP-162: "if ($server->isNonRoot()) $command = parseCommandsByLineForSudo(collect($command), $server);" — what
+ * instant_remote_process() (unless `no_sudo`), remote_process() and Coolify's other SSH batches do with the commands of
+ * a server reached as an SSH user that is not root: each runs as root through sudo (helpers/sudo.ts).
+ */
+export function sudoCommands(conn: Pick<ExecutorConn, "user">, commands: string[]): string[] {
+  return isNonRootUser(conn.user) ? parseCommandsByLineForSudo(commands, conn.user) : commands;
+}
+
+/**
+ * instant_remote_process(): the batch's output, or throw (when throwError) like Coolify. DP-162: a non-root SSH user's
+ * commands run with sudo, unless `noSudo` (Coolify's `no_sudo: true`).
+ */
+export async function instantRemoteProcess(fetcher: ExecutorFetch, conn: ExecutorConn, commands: string[], opts: { throwError?: boolean; timeout?: number; noSudo?: boolean } = {}): Promise<{ output: string | null; hostKey: string | null }> {
+  const r = await execBatch(fetcher, conn, opts.noSudo ? commands : sudoCommands(conn, commands), opts.timeout);
   if (r.error) {
     if (opts.throwError === false) return { output: null, hostKey: r.hostKey };
     throw new RemoteProcessError(r.error, r.exitCode);

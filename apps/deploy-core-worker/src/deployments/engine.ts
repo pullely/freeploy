@@ -61,7 +61,14 @@
 // parseCommandsByLineForSudo(), each execute_remote_command() through parseLineForSudo() (`sudo docker exec` for
 // `docker exec`), root's Docker config after the user's, and the user's registry logins for a pull (helpers/sudo.ts).
 //
-// What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
+// DP-156: a build server (selectBuildServer()): "Use a Build Server", or a deployment server set to deployments only,
+// builds on the least busy build server of the org — $this->server switches between the two as Coolify's job switches
+// it (EngineState.onBuildServer; the build server's executor is its own SshSession, EngineDeps.buildExecutor): the
+// helper, the clone and the build on the build server, the push to the application's registry, then the .env and
+// compose files written to the deployment server, which pulls the image and starts it with `docker compose up --pull
+// always`. Docker image and Docker Compose applications never use one (supportsBuildServer()).
+//
+// What Coolify does here and Freeploy does not yet (each named where it would happen):
 // additional servers, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
@@ -70,7 +77,7 @@
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
 // none: the executor owns the connection).
 import type { ApplicationHealthcheckChanges, DeployDeploymentApplicationRow, DeployDeploymentBuildRow, DeployDeploymentRow, DeployFileStorageRow, DeployPersistentStorageRow, NewDeploymentLogEntry } from "@saas/db/deploy";
-import { DEPLOYMENT_STATUS, GIT_SOURCE_MORPH_CLASS, PUBLIC_GITHUB_SOURCE } from "@saas/db/deploy";
+import { DEPLOYMENT_STATUS, GIT_SOURCE_MORPH_CLASS, PUBLIC_GITHUB_SOURCE, isBuildServerEnabled, leastBusyBuildServer, mustBuildOnBuildServer } from "@saas/db/deploy";
 import { base64Decode as storedBase64Decode, defaultNginxConfiguration, STATIC_IMAGES } from "../applications/build.js";
 import { dockerfileHealthcheckInstruction, dockerfileHealthcheckOptions } from "../applications/dockerfile.js";
 import { convertGitUrl, deploymentType, type ResolvedSource } from "../applications/source.js";
@@ -284,6 +291,27 @@ export interface KnownHostsMerge {
   conflicting: string[];
 }
 
+/** DP-156: a build server a deployment can build on (DeployBuildServerRow): no credentials, only what is named and counted. */
+export interface BuildServerCandidate {
+  id: number;
+  uuid: string;
+  name: string;
+  user: string;
+  concurrent_builds: number;
+  active_builds: number;
+  docker_version: string | null;
+}
+
+/** DP-156: the build server a deployment builds on, as the state between two steps keeps it. */
+export interface EngineBuildServer {
+  id: number;
+  uuid: string;
+  name: string;
+  user: string;
+  /** Its Docker version: the one the job asked it for, or the stored one. */
+  dockerVersion: string | null;
+}
+
 /** What a deployment writes. Every method is its own transaction, as each of Coolify's queries is. */
 export interface DeploymentStore {
   /** $deployment->refresh()->status; null when the deployment is gone. */
@@ -297,6 +325,15 @@ export interface DeploymentStore {
   setFinishedAt(deploymentId: string | number): Promise<void>;
   updateApplication(applicationId: string | number, changes: { status?: string; restart_count?: number; last_restart_at?: null; last_restart_type?: null; restart_limit_reached?: boolean; container_present?: boolean; custom_labels?: string }): Promise<void>;
   rememberDockerVersion(serverId: string | number, version: string | null): Promise<void>;
+  /**
+   * DP-156: Application::buildServerCandidates($server) — the org's usable build servers a deployment of the application
+   * on that server can build on, with their running builds. Without it, there are none.
+   */
+  buildServerCandidates?(applicationId: string | number, serverId: string | number | null): Promise<BuildServerCandidate[]>;
+  /** DP-156: the build server the job picked, on the deployment (the cancel looks for the helper container there). */
+  setBuildServer?(deploymentId: string | number, serverId: number): Promise<void>;
+  /** DP-156: the team's is_build_server_fallback_enabled (Coolify's default: true). */
+  buildServerFallback?(): Promise<boolean>;
   /** queue_next_deployment(): start what can run now; the uuids of the deployments it started. */
   startNextQueued(applicationId: string | number, serverId: string | number | null): Promise<string[]>;
   /** The commit the branch's head resolved to, on the deployment. */
@@ -378,6 +415,13 @@ export interface EngineDeps {
   newUuid?: () => string;
   /** The generated values of a Compose file's magic variables (generateEnvValue()); a test replays Coolify's. */
   composeMagicValue?: ApplicationComposeContext["magicValue"];
+  /**
+   * DP-156: the executor of a build server (its own SshSession), for a deployment that builds there. Without it, every
+   * command on a build server fails as a closed connection does.
+   */
+  buildExecutor?: (server: EngineBuildServer) => Promise<DeploymentExecutor>;
+  /** DP-156: least_busy_build_server()'s shuffle among equally busy build servers. */
+  random?: () => number;
 }
 
 // ── Errors, as PHP classes ──────────────────────────────────────────────────────────────────────────────
@@ -497,6 +541,10 @@ export interface EngineState {
   preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null; dockerComposeDomains?: string | null } | null;
   /** DP-143: rolling_update() of a preview turned consistent container names on for the rest of the job. */
   previewConsistent?: boolean;
+  /** DP-156: $this->build_server once selectBuildServer() picked one ($this->use_build_server); null: none. */
+  buildServer?: EngineBuildServer | null;
+  /** DP-156: $this->server is the build server (true) or the deployment's server. */
+  onBuildServer?: boolean;
 }
 
 /** The build packs that keep their image over a restart: the others need the cloned repository to start. */
@@ -700,9 +748,7 @@ export function buildUnavailableReason(
   if (application.build_pack === "dockercompose") return composeUnavailableReason(build);
   if (!BUILD_PACKS.includes(application.build_pack)) return `Deploying the ${application.build_pack} build pack is not available yet.`;
   if (application.build_pack === "dockerimage") return null;
-  if (build.is_build_server_enabled) return "Building on a build server is not available yet: turn off \"Use a Build Server\" to build on the application's server.";
-  // mustBuildOnBuildServer(): a server for deployments only never builds.
-  if (build.server_role === "deployment") return "The application's server is set to deployments only, so the application is built on a build server, which is not available yet.";
+  // DP-156: a build server ("Use a Build Server", or a server for deployments only) builds it: selectBuildServer().
   if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
   // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
   if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
@@ -725,8 +771,7 @@ type ComposeBuildColumns = Partial<Pick<DeployDeploymentBuildRow, "git_repositor
 function composeUnavailableReason(
   build: Pick<DeployDeploymentBuildRow, "is_build_server_enabled" | "is_preserve_repository_enabled" | "private_key_id" | "source_id" | "source_type" | "has_git_https_credentials" | "server_role"> & ComposeBuildColumns,
 ): string | null {
-  if (build.is_build_server_enabled) return 'Building on a build server is not available yet: turn off "Use a Build Server" to build on the application\'s server.';
-  if (build.server_role === "deployment") return "The application's server is set to deployments only, so the application is built on a build server, which is not available yet.";
+  // DP-156: Compose does not use build servers (supportsBuildServer()): the setting and a deployments-only server do not count.
   if (build.is_preserve_repository_enabled) return 'Deploying with "Preserve Repository During Deployment" is not available yet.';
   if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
   if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
@@ -1080,14 +1125,45 @@ class Job {
     if (this.pr !== 0 && !this.simple) return `${name}:${previewImageTag(this.pr, this.ctx.deployment.commit ?? "HEAD", this.uuid, true)}`;
     return this.simple ? `${name}:build` : `${name}:${this.state.commit.slice(0, 128)}-build`;
   }
-  /** DP-155: the SSH user when it is not root (Server::isNonRoot()): every command runs with sudo. */
+  /** DP-156: $this->use_build_server — a build server was picked (and just_restart() has not turned it off for now). */
+  private get useBuildServer(): boolean {
+    return this.state.buildServer != null && !this.restartWithoutBuildServer;
+  }
+  /** DP-156: just_restart() prepares its helper on the deployment server, with use_build_server off until should_skip_build(). */
+  private restartWithoutBuildServer = false;
+  /** DP-156: $this->server is the build server. */
+  private get onBuildServer(): boolean {
+    return this.state.buildServer != null && this.state.onBuildServer === true;
+  }
+  /** DP-156: $this->server: its id, name and SSH user — the build server's, or the deployment server's. */
+  private get server(): { id: string | number | null; name: string; user: string | null } {
+    const build = this.state.buildServer;
+    return this.onBuildServer && build ? { id: build.id, name: build.name, user: build.user } : { id: this.app.server_id, name: this.app.server_name ?? "", user: this.app.server_user };
+  }
+  /** DP-156: the Docker version `docker stop` is written for: the one of $this->server. */
+  private get serverDockerVersion(): string | null {
+    return this.onBuildServer ? (this.state.buildServer?.dockerVersion ?? null) : this.state.dockerVersion;
+  }
+  /** DP-156: the build server's executor, made once a step. */
+  private buildServerExecutor: Promise<DeploymentExecutor> | null = null;
+  /** DP-156: the executor of $this->server. */
+  private get executor(): DeploymentExecutor {
+    const build = this.state.buildServer;
+    if (!this.onBuildServer || !build) return this.deps.executor;
+    const resolve = (): Promise<DeploymentExecutor> =>
+      (this.buildServerExecutor ??= this.deps.buildExecutor ? this.deps.buildExecutor(build) : Promise.resolve({ run: async () => ({ exitCode: 255, stdout: "", stderr: "The build server cannot be reached.\n" }) }));
+    return { run: async (process, onOutput) => (await resolve()).run(process, onOutput) };
+  }
+  /** DP-155: the SSH user when it is not root (Server::isNonRoot()): every command runs with sudo. DP-156: $this->server's. */
   private get sudoUser(): string | null {
-    return isNonRootUser(this.app.server_user) ? this.app.server_user : null;
+    const user = this.server.user;
+    return isNonRootUser(user) ? user : null;
   }
   /** DP-155: the executor for instant_remote_process() outside the engine (content files), with the SSH user's sudo. */
   private get instantExecutor(): DeploymentExecutor {
     const user = this.sudoUser;
-    return user === null ? this.deps.executor : { run: (process, onOutput) => this.deps.executor.run(process, onOutput), nonRootUser: user };
+    const executor = this.executor;
+    return user === null ? executor : { run: (process, onOutput) => executor.run(process, onOutput), nonRootUser: user };
   }
   private get consistentName(): boolean {
     return Boolean(this.app.is_consistent_container_name_enabled) || Boolean(this.state.previewConsistent);
@@ -1131,7 +1207,7 @@ class Job {
   private async instant(commands: string[], throwError = true): Promise<string | null> {
     // DP-155: Server::isNonRoot(): parseCommandsByLineForSudo().
     const script = (this.sudoUser !== null ? parseCommandsByLineForSudo(commands, this.sudoUser) : commands).join("\n");
-    const result = await this.deps.executor.run({ script });
+    const result = await this.executor.run({ script });
     if (result.exitCode !== 0) {
       if (!throwError) return null;
       // excludeCertainErrors()
@@ -1170,7 +1246,7 @@ class Job {
           this.state.saved[c.save] = c.append === false ? phpTrim(piece) : (this.state.saved[c.save] ?? "") + piece;
         }
       };
-      const result = await this.deps.executor.run(c.input === undefined ? { script: c.command } : { script: c.command, input: c.input }, onOutput);
+      const result = await this.executor.run(c.input === undefined ? { script: c.command } : { script: c.command, input: c.input }, onOutput);
       // What is left when the process ends, in the order the streams first spoke.
       for (const [stream, waiting] of pending) {
         const remaining = waiting.replace(UNFINISHED_PRIVATE_KEY, REDACTED);
@@ -1197,7 +1273,7 @@ class Job {
       hints += "\nDocker Engine on this server reports a Docker network gateway with a prefix length, which is a Docker Engine bug fixed in 28.0.1. Run 'systemctl restart docker' on the server (this restarts all containers) or upgrade Docker Engine, then deploy again.";
     }
     if (/pull access denied|requested access to the resource is denied|no basic auth credentials|unauthorized: authentication required|\/v2\/[^"\s]*": (?:unauthorized|denied)/i.test(redacted)) {
-      hints += `\nThe registry refused access to the image. Deployments use the Docker registry logins of the SSH user (${this.app.server_user ?? "root"}) on the server ${this.app.server_name ?? ""}. Log in to the registry on the Registries page of this server, then deploy again. If a 'docker pull' of the image on the server also fails, the token cannot read the image: check its scopes.`;
+      hints += `\nThe registry refused access to the image. Deployments use the Docker registry logins of the SSH user (${this.server.user ?? "root"}) on the server ${this.server.name}. Log in to the registry on the Registries page of this server, then deploy again. If a 'docker pull' of the image on the server also fails, the token cannot read the image: check its scopes.`;
     }
     if (exitCode === 255) {
       hints += "\nExit code 255 usually means that the SSH connection to the server closed before the command finished. Check the network between Freeploy and the server, and the sshd logs and memory usage of the server, then deploy again.";
@@ -1491,9 +1567,12 @@ class Job {
     if (app.dockerfile_target_build !== null && app.dockerfile_target_build !== "" && app.dockerfile_target_build !== "0" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(app.dockerfile_target_build)) {
       throw runtimeException("Invalid dockerfile_target_build: contains forbidden characters.");
     }
-    // networkHostFlags(): the --add-host flags of a build, from the containers on the destination network.
+    // DP-156: selectBuildServer()
+    await this.selectBuildServer();
+    // networkHostFlags(): the --add-host flags of a build, from the containers on the destination network. A build
+    // server gets none: the addresses are on the network of the deployment server.
     this.state.addHosts = "";
-    if (app.include_network_hosts_in_build !== false) {
+    if (!this.useBuildServer && app.include_network_hosts_in_build !== false) {
       const all = await this.instant([`docker network inspect ${escapeshellarg(this.network)} -f '{{json .Containers}}' `]);
       const containers = all === null ? [] : parseContainers(all);
       if (containers.length > 0) {
@@ -1504,16 +1583,72 @@ class Job {
         this.state.addHosts = addHostFlags(containers[0], (name) => helpers.includes(name));
       }
     }
+    this.state.next = this.state.restartOnly ? "restart" : "prepare";
+    await this.detectBuildKitCapabilities();
+  }
+
+  /**
+   * DP-156: selectBuildServer() — the build server a deployment builds on: the one admission reserved, or the least
+   * busy one. A server for deployments only must have one, and a name to pull the built image by.
+   */
+  private async selectBuildServer(): Promise<void> {
+    const app = this.app;
+    // An additional server pulls the image the main server pushed: Freeploy deploys to the application's server only.
+    const need = { build_pack: app.build_pack, server_role: this.build.server_role ?? "both", is_build_server_enabled: Boolean(this.build.is_build_server_enabled) };
+    const mustBuildElsewhere = mustBuildOnBuildServer(need);
+    if (!mustBuildElsewhere && !isBuildServerEnabled(need)) return;
+    const restartOnly = this.state.restartOnly;
+    if (mustBuildElsewhere && !restartOnly && !filled(app.docker_registry_image_name)) {
+      throw deploymentException(`The deployment server (${this.server.name}) is set to deployments only, so this application is built on a build server. Set a Docker image name in the application's General settings so the deployment server can pull the built image.`);
+    }
+    const candidates = (await this.deps.store.buildServerCandidates?.(app.id, app.server_id)) ?? [];
+    if (candidates.length === 0) {
+      // A restart only rebuilds when the image is missing, so it may still run on the deployment server.
+      if (mustBuildElsewhere && !restartOnly) {
+        throw deploymentException(`The deployment server (${this.server.name}) is set to deployments only, and no usable build server was found. Add a build server or change the server role.`);
+      }
+      // A restart that has to rebuild selects again in should_skip_build().
+      if (!((await this.deps.store.buildServerFallback?.()) ?? true) && !restartOnly) {
+        throw deploymentException("No available dedicated build server was found. Enable a usable build server for this team or allow fallback to the deployment server in the team settings.");
+      }
+      await this.log("No suitable build server found. Using the deployment server.");
+      return;
+    }
+    // Admission reserved a build server with a free build slot. A forced start reserved none, and the reserved server
+    // can become unusable before the job runs.
+    const reserved = this.ctx.deployment.build_server_id;
+    const random = this.deps.random ?? Math.random;
+    const picked = (reserved === null || reserved === undefined ? undefined : candidates.find((c) => String(c.id) === String(reserved))) ?? leastBusyBuildServer(candidates, true, random) ?? leastBusyBuildServer(candidates, false, random)!;
+    // Saved now: the cancel action looks for the helper container on this server.
+    await this.deps.store.setBuildServer?.(this.id, picked.id);
+    await this.log(`Found a suitable build server (${picked.name}).`);
+    this.state.buildServer = { id: picked.id, uuid: picked.uuid, name: picked.name, user: picked.user, dockerVersion: picked.docker_version };
+    this.buildServerExecutor = null;
+  }
+
+  /** detectBuildKitCapabilities(): on the build server when there is one, else on the deployment server. */
+  private async detectBuildKitCapabilities(): Promise<void> {
+    const app = this.app;
     this.state.buildkit = false;
     this.state.secretsSupported = false;
-    this.state.next = this.state.restartOnly ? "restart" : "prepare";
+    // The check runs on $serverToCheck, while $this->server stays what it is.
+    const wasOnBuildServer = this.state.onBuildServer === true;
+    this.state.onBuildServer = this.useBuildServer;
+    try {
+      await this.detectOnServer(app);
+    } finally {
+      this.state.onBuildServer = wasOnBuildServer;
+    }
+  }
 
-    const serverName = `deployment server (${app.server_name ?? ""})`;
+  private async detectOnServer(app: DeployDeploymentApplicationRow): Promise<void> {
+    const serverName = this.useBuildServer ? `build server (${this.server.name})` : `deployment server (${this.server.name})`;
     try {
       const dockerVersion = await this.instant(["docker version --format '{{.Server.Version}}'"]);
       const remembered = parseDockerEngineVersion(dockerVersion);
-      await this.deps.store.rememberDockerVersion(app.server_id ?? 0, remembered);
-      this.state.dockerVersion = remembered;
+      await this.deps.store.rememberDockerVersion(this.server.id ?? 0, remembered);
+      if (this.onBuildServer && this.state.buildServer) this.state.buildServer = { ...this.state.buildServer, dockerVersion: remembered };
+      else this.state.dockerVersion = remembered;
       const parts = (dockerVersion ?? "").split(".");
       const major = parseInt(parts[0] ?? "", 10) || 0;
       const minor = parseInt(parts[1] ?? "", 10) || 0;
@@ -1574,12 +1709,18 @@ class Job {
     } else if (this.pr !== 0) {
       // deploy_pull_request(): the new version counts as healthy, and the Dockerfile's location was checked by the constructor.
       if (this.pack === "dockerfile" && truthy(this.build.dockerfile_location)) await this.guard(() => validatePathField(this.build.dockerfile_location!, "dockerfile_location"));
+      // DP-156: "if ($this->use_build_server) $this->server = $this->build_server;" — the build runs there.
+      if (this.useBuildServer) this.state.onBuildServer = true;
       this.state.newVersionHealthy = true;
       await this.log(`Starting pull request (#${this.pr}) deployment of ${this.repository.name}:${app.git_branch}.`);
     } else if (this.simple) {
-      await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
+      if (this.useBuildServer) this.state.onBuildServer = true;
+      await this.log(`Starting deployment of ${app.name} to ${this.server.name}.`);
     } else {
-      await this.log(`Starting deployment of ${this.repository.name}:${app.git_branch} to ${app.server_name ?? ""}.`);
+      // A Dockerfile's first line names the deployment server; Nixpacks and a static site switch to the build server first.
+      if (this.useBuildServer && this.pack !== "dockerfile") this.state.onBuildServer = true;
+      await this.log(`Starting deployment of ${this.repository.name}:${app.git_branch} to ${this.server.name}.`);
+      if (this.useBuildServer) this.state.onBuildServer = true;
       if (this.pack === "dockerfile" && truthy(this.build.dockerfile_location)) await this.guard(() => validatePathField(this.build.dockerfile_location!, "dockerfile_location"));
     }
     await this.prepareBuilderImage(true);
@@ -1649,13 +1790,22 @@ class Job {
     const bundle = await this.instant([`for f in ${HOST_CA_BUNDLE_PATHS.join(" ")}; do if [ -f "$f" ]; then echo "$f"; break; fi; done`], false);
     // Unlike -v, --mount does not create a missing source as a directory on the server.
     const hostCaBundleVolume = bundle !== null && HOST_CA_BUNDLE_PATHS.includes(bundle) ? ` --mount type=bind,source=${bundle},target=${HELPER_HOST_CA_BUNDLE_PATH},readonly` : "";
-    // docker compose runs in this helper and reads seccomp profile files from the custom Docker options
-    const seccompMounts = this.pr === 0 ? seccompProfileMountFlags(app.custom_docker_run_options) : "";
-    const safeNetwork = escapeshellarg(this.network);
-    const runCommand =
-      this.state.dockerConfigPath !== null
-        ? `docker run -d --network ${safeNetwork} --name ${this.uuid} ${envFlags} --rm -v ${this.state.dockerConfigPath}:/root/.docker/config.json:ro ${buildxMetadataVolume}${hostCaBundleVolume} -v /var/run/docker.sock:/var/run/docker.sock ${seccompMounts} ${helperImage}`
-        : `docker run -d --network ${safeNetwork} --name ${this.uuid} ${envFlags} --rm ${buildxMetadataVolume}${hostCaBundleVolume} -v /var/run/docker.sock:/var/run/docker.sock ${seccompMounts} ${helperImage}`;
+    let runCommand: string;
+    if (this.useBuildServer) {
+      // DP-156: a build server pushes the image with the registry logins of its SSH user, outside any Docker network.
+      if (this.state.dockerConfigPath === null) {
+        throw deploymentException(`Docker config file (~/.docker/config.json) of the SSH user (${this.server.user ?? ""}) not found on the build server (${this.server.name}). Log in to your registry under Server → Docker Registries on the build server.`);
+      }
+      runCommand = `docker run -d --name ${this.uuid} ${envFlags} --rm -v ${this.state.dockerConfigPath}:/root/.docker/config.json:ro ${buildxMetadataVolume}${hostCaBundleVolume} -v /var/run/docker.sock:/var/run/docker.sock ${helperImage}`;
+    } else {
+      // docker compose runs in this helper and reads seccomp profile files from the custom Docker options
+      const seccompMounts = this.pr === 0 ? seccompProfileMountFlags(app.custom_docker_run_options) : "";
+      const safeNetwork = escapeshellarg(this.network);
+      runCommand =
+        this.state.dockerConfigPath !== null
+          ? `docker run -d --network ${safeNetwork} --name ${this.uuid} ${envFlags} --rm -v ${this.state.dockerConfigPath}:/root/.docker/config.json:ro ${buildxMetadataVolume}${hostCaBundleVolume} -v /var/run/docker.sock:/var/run/docker.sock ${seccompMounts} ${helperImage}`
+          : `docker run -d --network ${safeNetwork} --name ${this.uuid} ${envFlags} --rm ${buildxMetadataVolume}${hostCaBundleVolume} -v /var/run/docker.sock:/var/run/docker.sock ${seccompMounts} ${helperImage}`;
+    }
     if (firstTry) await this.log(`Preparing container with helper image: ${helperImage}`);
     else await this.log("Preparing container with helper image with updated envs.");
 
@@ -1676,7 +1826,7 @@ class Job {
     await this.exec({ command: dockerRemoveCommandWithTimeout(containerName), hidden: true, ignoreErrors: true, save: key, append: false });
     if (!(this.state.saved[key] ?? "").includes(CONTAINER_REMOVE_TIMEOUT_MARKER)) return;
     await this.log(`Warning: Removing container ${containerName} timed out after 60 seconds. The deployment will continue and cleanup will be retried in 5 minutes.`, "stderr");
-    await this.deps.effect({ type: "job", job: "RemoveContainerJob", serverId: this.app.server_id, container: containerName, delayMinutes: 5 });
+    await this.deps.effect({ type: "job", job: "RemoveContainerJob", serverId: this.server.id, container: containerName, delayMinutes: 5 });
   }
 
   /** resolveCommandContainer(): the one container, or the one named for an application with several. */
@@ -1767,6 +1917,14 @@ class Job {
 
   /** The Compose columns as the job holds them: what the last parse left. */
   private composeColumns: { fqdn: string | null; docker_compose_raw: string | null; docker_compose: string | null; docker_compose_domains: string | null } = { fqdn: null, docker_compose_raw: null, docker_compose: null, docker_compose_domains: null };
+
+  /**
+   * DP-156: $this->docker_compose_location of a built image's deployment once write_deployment_configurations() wrote
+   * the compose file to the application's folder: a preview's file has its pull request in its name.
+   */
+  private get deploymentComposeLocation(): string {
+    return this.pr !== 0 ? `/docker-compose-pr-${this.pr}.yaml` : "/docker-compose.yaml";
+  }
 
   /** $this->docker_compose_location */
   private get composeLocation(): string {
@@ -2319,7 +2477,18 @@ class Job {
 
   /** create_workdir() */
   private async createWorkdir(): Promise<void> {
+    if (this.useBuildServer) {
+      // DP-156: the application's folder on the deployment server too, where its compose file goes.
+      await this.onMainServer(() => this.exec({ command: `mkdir -p ${this.configurationDir}` }));
+    }
     await this.exec({ command: executeInDocker(this.uuid, `mkdir -p ${this.workdir}`) }, { command: `mkdir -p ${this.configurationDir}` });
+  }
+
+  /** DP-156: "$this->server = $this->mainServer; …": what runs on the deployment server; $this->server is the build server after it. */
+  private async onMainServer(fn: () => Promise<void>): Promise<void> {
+    this.state.onBuildServer = false;
+    await fn();
+    this.state.onBuildServer = true;
   }
 
   /** generate_compose_file() */
@@ -2390,8 +2559,10 @@ class Job {
     // Each .env write first removes the file: Coolify writes a regular file, never through a link.
     if (env.lines.length === 0) {
       if (this.pack !== "dockerimage") {
-        // A built image's compose file is started without an .env file: an earlier one is removed.
-        await this.exec({ command: `rm -f ${this.configurationDir}/.env`, hidden: true, ignoreErrors: true });
+        // A built image's compose file is started without an .env file: an earlier one is removed. DP-156: on both servers.
+        const remove: Command = { command: `rm -f ${this.configurationDir}/.env`, hidden: true, ignoreErrors: true };
+        if (this.useBuildServer) await this.onMainServer(() => this.exec(remove));
+        await this.exec(remove);
         return;
       }
       // The compose file always references .env, so an empty one is created.
@@ -2403,7 +2574,10 @@ class Job {
     const encoded = base64Encode(env.lines.join("\n"));
     await this.log("Creating .env file with runtime variables for container.", "stdout", true);
     await this.exec({ command: executeInDocker(this.uuid, `rm -f ${this.workdir}/.env && echo '${encoded}' | base64 -d | tee ${this.workdir}/.env > /dev/null`), skipCommandLog: true });
-    await this.exec({ command: `rm -f ${this.configurationDir}/.env`, hidden: true }, { command: `echo '${encoded}' | base64 -d | tee ${this.configurationDir}/.env > /dev/null`, skipCommandLog: true });
+    const write = (): Promise<void> => this.exec({ command: `rm -f ${this.configurationDir}/.env`, hidden: true }, { command: `echo '${encoded}' | base64 -d | tee ${this.configurationDir}/.env > /dev/null`, skipCommandLog: true });
+    // DP-156: the .env file goes into the application's folder on the deployment server.
+    if (this.useBuildServer) await this.onMainServer(write);
+    else await write();
   }
 
   // ── A build: the repository ──
@@ -2411,10 +2585,16 @@ class Job {
   /** just_restart(): a restart starts the image of the commit when it is there, and deploys in full when it is not. */
   async restart(): Promise<void> {
     const s = this.state;
-    await this.log(`Restarting ${this.repository.name}:${this.app.git_branch} on ${this.app.server_name ?? ""}.`);
-    await this.prepareBuilderImage(true);
-    await this.checkGit();
-    await this.checkImageLocallyOrRemotely();
+    await this.log(`Restarting ${this.repository.name}:${this.app.git_branch} on ${this.server.name}.`);
+    // DP-156: a restart does not need the build server, so the helper is made on the deployment server.
+    this.restartWithoutBuildServer = true;
+    try {
+      await this.prepareBuilderImage(true);
+      await this.checkGit();
+      await this.checkImageLocallyOrRemotely();
+    } finally {
+      this.restartWithoutBuildServer = false;
+    }
     if (await this.shouldSkipBuild()) {
       s.restartSkipsPost = true;
       s.next = "configure";
@@ -2422,6 +2602,11 @@ class Job {
     }
     // The image is missing, or its build changed: the build pack's own deployment, from its start.
     s.restartOnly = false;
+    if (!this.useBuildServer) {
+      // The restart skipped build server selection.
+      await this.selectBuildServer();
+      if (this.useBuildServer) await this.detectBuildKitCapabilities();
+    }
     s.next = "prepare";
   }
 
@@ -2473,8 +2658,10 @@ class Job {
     if (message.includes("Host key verification failed")) {
       await this.log(GIT_HOST_KEY_CHANGED_HINT, "stderr");
     } else if (/ssh: connect to host \S+ port \d+: |ssh: Could not resolve hostname |Could not resolve host: |Failed to connect to \S+ port \d+/.test(message)) {
+      // DP-156: gitHostUnreachableHint() — a build server's helper is in no Docker network of the deployment.
+      const where = this.useBuildServer ? `on the build server ${this.server.name}` : `in the Docker network ${this.network} on the server ${this.server.name}`;
       await this.log(
-        `The deployment helper container in the Docker network ${this.network} on the server ${this.app.server_name ?? ""} cannot connect to the Git host. The helper container can reach different hosts than the server itself, so a Docker Compose file can load (Freeploy reads it on the server) while the clone fails. Check that the firewall of the server and of the Git host accept connections from Docker networks to the Git host and port, and that the Git host name resolves to an address that the container can reach (Docker containers do not use the /etc/hosts file of the server).`,
+        `The deployment helper container ${where} cannot connect to the Git host. The helper container can reach different hosts than the server itself, so a Docker Compose file can load (Freeploy reads it on the server) while the clone fails. Check that the firewall of the server and of the Git host accept connections from Docker networks to the Git host and port, and that the Git host name resolves to an address that the container can reach (Docker containers do not use the /etc/hosts file of the server).`,
         "stderr",
       );
     }
@@ -2657,7 +2844,7 @@ class Job {
     if ((this.state.saved.local_image_found ?? "") === "" && truthy(this.app.docker_registry_image_name)) {
       await this.log(`Image (${image}) not found on the server. Pulling it from the Docker registry.`);
       // serverDockerConfigPrefix(): a non-root SSH user pulls with its own registry logins (DP-155).
-      await this.exec({ command: `${serverDockerConfigPrefix({ user: this.app.server_user ?? "root" })}docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
+      await this.exec({ command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}docker pull ${escapeshellarg(image)} 2>/dev/null`, ignoreErrors: true, hidden: true });
       await this.exec({ command: `docker images -q ${image} 2>/dev/null`, hidden: true, save: "local_image_found" });
     }
   }
@@ -3035,6 +3222,11 @@ class Job {
         { command: `docker exec ${this.uuid} rm -f ${this.workdir}/docker-compose.yaml`, hidden: true },
         { command: `docker exec -i ${this.uuid} tee ${this.workdir}/docker-compose.yaml > /dev/null`, input: compose.yaml, hidden: true },
       );
+      if (this.useBuildServer) {
+        // DP-156: the compose file goes to the deployment server, which pulls the pushed image and starts it.
+        await this.writeDeploymentConfigurations();
+        this.state.onBuildServer = false;
+      }
       const mapped = explodeList(app.ports_mappings).length > 0;
       const customIp = (app.custom_docker_run_options ?? "").includes("--ip");
       if (mapped || this.consistentName || this.pr !== 0 || customIp) {
@@ -3075,6 +3267,14 @@ class Job {
       if (this.pack === "dockerimage") {
         await this.pullDockerImage(project);
         await this.exec({ command: executeInDocker(this.uuid, `${variables} ${project} up --build -d`), hidden: true });
+      } else if (this.useBuildServer) {
+        // DP-156: no helper on the deployment server — Docker Compose on the server itself, with its SSH user's registry
+        // logins, pulls the image the build server pushed.
+        const dir = this.configurationDir;
+        await this.exec({
+          command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}${variables} docker compose --project-name ${this.composeProject} --project-directory ${dir} -f ${dir}${this.deploymentComposeLocation} up --pull always --build -d`,
+          hidden: true,
+        });
       } else {
         await this.exec({ command: executeInDocker(this.uuid, `${variables} ${project} -f ${this.workdir}/docker-compose.yaml up --build -d`), hidden: true });
       }
@@ -3277,7 +3477,7 @@ class Job {
   /** graceful_shutdown_container() */
   private async gracefulShutdownContainer(containerName: string, skipRemove = false): Promise<void> {
     try {
-      const stop = dockerStopCommand(stopGracePeriodSeconds(this.app.stop_grace_period), escapeshellarg(containerName), this.state.dockerVersion);
+      const stop = dockerStopCommand(stopGracePeriodSeconds(this.app.stop_grace_period), escapeshellarg(containerName), this.serverDockerVersion);
       if (skipRemove) {
         // The helper container (started with --rm) must also stop when the deployment was cancelled.
         await this.exec({ command: stop, hidden: true, ignoreErrors: true, skipCancellationCheck: true });
@@ -3361,11 +3561,19 @@ class Job {
     const failure = this.state.failure!;
     const s = this.state;
     s.next = s.cleanupAfterFailure ? "finish" : "done";
+    // DP-156: Laravel runs failed() on a fresh instance of the job, whose $this->server is the deployment server.
+    s.onBuildServer = false;
     // handle()'s catch around the deployment: a GitHub source's preview is told it failed.
     if (s.cleanupAfterFailure) await this.pullRequestUpdate("error");
     await this.transitionToStatus("failed");
     try {
-      await this.deps.effect({ type: "job", job: "CleanupHelperContainersJob", serverId: this.ctx.deployment.server_id, delayMinutes: 10 });
+      // queueHelperContainerCleanup(): the helper can be on the deployment server and on the build server (the one the
+      // job picked, or the one admission reserved).
+      const buildServerId = s.buildServer?.id ?? this.ctx.deployment.build_server_id;
+      const serverIds = [this.ctx.deployment.server_id, buildServerId].filter((id): id is number => id !== null && id !== undefined);
+      for (const serverId of serverIds.filter((id, i) => serverIds.findIndex((other) => String(other) === String(id)) === i)) {
+        await this.deps.effect({ type: "job", job: "CleanupHelperContainersJob", serverId, delayMinutes: 10 });
+      }
     } catch (e) {
       await this.logSideEffectFailure("Queueing the helper container cleanup failed", e);
     }
@@ -3403,7 +3611,9 @@ class Job {
       // finished_at is not critical
     }
     try {
-      await this.writeDeploymentConfigurations();
+      // DP-156: a build server's deployment wrote them in its rolling update; its helper is on the build server.
+      if (this.state.buildServer != null) this.state.onBuildServer = true;
+      else await this.writeDeploymentConfigurations();
     } catch (e) {
       await this.log(`Warning: Failed to write deployment configurations: ${failureOf(e).message}`, "stderr");
     }
@@ -3427,13 +3637,18 @@ class Job {
     const composeFile = `${dir}/${this.pr !== 0 ? `docker-compose-pr-${this.pr}` : "docker-compose"}.yaml`;
     // The deployment's updated_at: finished_at was written to it just before.
     const readme = generateReadmeFile(this.app.name, dateTimeString(this.deps.now()));
-    await this.exec(
-      { command: `mkdir -p ${dir}` },
-      // Remove what could be symlinks first, so that regular files are written.
-      { command: `rm -f ${composeFile} ${dir}/README.md`, hidden: true },
-      { command: `tee ${composeFile} > /dev/null`, input: this.pack === "dockercompose" ? (composeYaml ?? (await this.storedComposeYaml())) : this.compose().yaml },
-      { command: `echo '${readme}' | tee ${dir}/README.md > /dev/null` },
-    );
+    const input = this.pack === "dockercompose" ? (composeYaml ?? (await this.storedComposeYaml())) : this.compose().yaml;
+    const write = (): Promise<void> =>
+      this.exec(
+        { command: `mkdir -p ${dir}` },
+        // Remove what could be symlinks first, so that regular files are written.
+        { command: `rm -f ${composeFile} ${dir}/README.md`, hidden: true },
+        { command: `tee ${composeFile} > /dev/null`, input },
+        { command: `echo '${readme}' | tee ${dir}/README.md > /dev/null` },
+      );
+    // DP-156: on the deployment server, whatever server the job is on.
+    if (this.useBuildServer) await this.onMainServer(write);
+    else await write();
   }
 }
 

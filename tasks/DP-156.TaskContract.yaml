@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-156
+  title: "Builds on a build server"
+spec:
+  goal: >-
+    The engine no longer refuses "Use a Build Server" or a deployment server set to deployments only. As Coolify's
+    ApplicationDeploymentJob does, admission reserves a build slot of the least busy usable build server of the org
+    (next_queuable(), least_busy_build_server()), the job picks it (selectBuildServer(), with Coolify's refusals and the
+    team's fallback), builds and pushes on the build server over its own SSH session, then writes the .env and compose
+    files to the deployment server, which pulls the image and starts it. Docker image and Docker Compose applications
+    never use a build server. The console's role change refuses a server with resources becoming a build server.
+  affects:
+    - packages/db/src/deploy/build-servers.ts
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/index.ts
+    - packages/db/src/membership/team.ts
+    - packages/db/src/membership/index.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/membership-client.ts
+    - apps/deploy-core-worker/src/servers/service.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/membership-worker/src/handlers/team-build-settings.ts
+    - apps/membership-worker/src/router.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/**
+    - tests/db/src/deploy-deployments.test.ts
+    - tests/membership-worker/src/team-build-settings.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the 19 buildserver.* runs (goldens emitted with Coolify's PHP against a fake remote with two SSH hosts, also one step at a time): every process on the server Coolify ran it on, the same log, statuses, jobs and exception, and the build server Coolify's job picked"
+    - "tests/db covers the build server candidates, the reservation saved with the start, the build slots and row-level security; the new SQL also runs against a real Postgres"
+    - "tests/membership-worker covers the internal team-build-settings route; tests/deploy-core-worker covers the role change refused for a server with resources"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, with a second server set to Build and logged in to the registry of the application's image name: a Dockerfile application with Use a Build Server deploys, the log shows Found a suitable build server, the build and the push run on the build server, and the deployment server runs the pulled image"
+  gates: []

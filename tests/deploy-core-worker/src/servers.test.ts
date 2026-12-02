@@ -98,6 +98,11 @@ class MemoryStore implements ServerStore {
   async otherBuildServerExists(exceptId: string | number) {
     return this.rows.some((r) => r.id !== exceptId && r.is_reachable && r.is_usable && r.server_role === "build");
   }
+  /** DP-156: the servers that have applications, databases or services. */
+  withResources = new Set<string | number>();
+  async hasResources(id: string | number) {
+    return this.withResources.has(id);
+  }
   async privateKeys() {
     return this.keys;
   }
@@ -371,6 +376,18 @@ describe("servers", () => {
     expect(build.body.data).toEqual({ serverRole: "build", info: "Sentinel has been disabled as build servers cannot run Sentinel.", message: "Server settings updated." });
     expect(t.store.rows[0]).toMatchObject({ server_role: "build", is_build_server: true, is_sentinel_enabled: false });
     expect((await t.call("PATCH", `${uuid}/role`, { serverRole: "web" })).body.error?.details.fields).toEqual({ serverRole: ["The selected Server Role is invalid."] });
+  });
+
+  it("DP-156: a server with resources cannot become a build server, which hosts none (Server::isEmpty())", async () => {
+    const t = setup();
+    await t.add({ server_role: "both" });
+    const row = t.store.rows[0]!;
+    t.store.withResources.add(row.id);
+    const refused = await t.call("PATCH", `${row.uuid}/role`, { serverRole: "build" });
+    expect(refused.body.error?.message).toBe("Move or remove the existing resources before you set this server to build only.");
+    expect(row.server_role).toBe("both");
+    t.store.withResources.clear();
+    expect((await t.call("PATCH", `${row.uuid}/role`, { serverRole: "build" })).body.data).toMatchObject({ serverRole: "build" });
   });
 
   it("lists the SSH keys for the server, its own first, with public keys", async () => {

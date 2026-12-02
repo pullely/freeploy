@@ -1,0 +1,161 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "actions": {
+        "server.validate-connection": {
+            "processes": [
+                {
+                    "script": "sudo ls /"
+                }
+            ],
+            "result": {
+                "uptime": true,
+                "error": null
+            },
+            "thrown": null
+        },
+        "server.validate-os": {
+            "processes": [
+                {
+                    "script": "sudo cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\nNAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n"
+                }
+            ],
+            "result": "Illuminate\\Support\\Stringable",
+            "thrown": null
+        },
+        "server.validate-prerequisites": {
+            "processes": [
+                {
+                    "script": "command -v git",
+                    "output": "/usr/bin/x\n"
+                },
+                {
+                    "script": "command -v curl",
+                    "output": "/usr/bin/x\n"
+                },
+                {
+                    "script": "command -v jq",
+                    "output": "/usr/bin/x\n"
+                }
+            ],
+            "result": {
+                "success": true,
+                "missing": [],
+                "found": [
+                    "git",
+                    "curl",
+                    "jq"
+                ]
+            },
+            "thrown": null
+        },
+        "server.validate-docker-engine": {
+            "processes": [
+                {
+                    "script": "command -v docker",
+                    "output": "/usr/bin/x\n"
+                },
+                {
+                    "script": "sudo docker version",
+                    "output": "Client: Docker Engine\n"
+                },
+                {
+                    "script": "sudo sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'"
+                }
+            ],
+            "result": true,
+            "thrown": null
+        },
+        "server.validate-docker-compose": {
+            "processes": [
+                {
+                    "script": "sudo docker compose version",
+                    "output": "Docker Compose version v2.29.7\n"
+                }
+            ],
+            "result": true,
+            "thrown": null
+        },
+        "server.validate-docker-engine-version": {
+            "processes": [
+                {
+                    "script": "sudo docker version --format json",
+                    "output": "{\"Client\":{\"Version\":\"27.3.1\"},\"Server\":{\"Version\":\"27.3.1\"}}\n"
+                },
+                {
+                    "script": "sudo docker compose version --short",
+                    "output": "2.29.7\n"
+                }
+            ],
+            "result": true,
+            "thrown": null
+        },
+        "server.install-prerequisites": {
+            "processes": [
+                {
+                    "script": "sudo cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\nNAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n"
+                },
+                {
+                    "script": "echo 'Installing Prerequisites...'\nsudo apt-get update -y\ncommand -v curl >/dev/null || sudo apt install -y curl\ncommand -v wget >/dev/null || sudo apt install -y wget\ncommand -v git >/dev/null || sudo apt install -y git\ncommand -v jq >/dev/null || sudo apt install -y jq\necho 'Prerequisites installed successfully.'",
+                    "output": "/usr/bin/x\n"
+                }
+            ],
+            "result": false,
+            "thrown": null
+        },
+        "server.install-docker": {
+            "processes": [
+                {
+                    "script": "sudo cat /etc/os-release",
+                    "output": "PRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\nNAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n"
+                },
+                {
+                    "script": "echo 'Installing Docker Engine...'\nsudo bash -c 'curl -fsSL https://get.docker.com | sh || (. /etc/os-release && DOCKER_CODENAME=\"${UBUNTU_CODENAME:-$VERSION_CODENAME}\" && case \"$ID:$DOCKER_CODENAME: $ID_LIKE \" in raspbian:trixie:*) DOCKER_REPO=debian ;; *\" ubuntu \"*) DOCKER_REPO=ubuntu ;; *) DOCKER_REPO=$ID ;; esac && install -m 0755 -d /etc/apt/keyrings && curl -fsSL https://download.docker.com/linux/${DOCKER_REPO}/gpg -o /etc/apt/keyrings/docker.asc && chmod a+r /etc/apt/keyrings/docker.asc && echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${DOCKER_REPO} ${DOCKER_CODENAME} stable\" > /etc/apt/sources.list.d/docker.list && apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)'\necho 'Configuring Docker Engine (merging existing configuration with the required)...'\nsudo test -s /etc/docker/daemon.json && sudo cp /etc/docker/daemon.json \"/etc/docker/daemon.json.original-$(sudo date +\"%Y%m%d-%H%M%S\")\"\nsudo bash -c 'test ! -s /etc/docker/daemon.json && echo '\\''ewogICAgICAgICAgICAibG9nLWRyaXZlciI6ICJqc29uLWZpbGUiLAogICAgICAgICAgICAibG9nLW9wdHMiOiB7CiAgICAgICAgICAgICAgIm1heC1zaXplIjogIjEwbSIsCiAgICAgICAgICAgICAgIm1heC1maWxlIjogIjMiCiAgICAgICAgICAgIH0KICAgICAgICAgIH0='\\'' | base64 -d | tee /etc/docker/daemon.json > /dev/null'\necho 'ewogICAgICAgICAgICAibG9nLWRyaXZlciI6ICJqc29uLWZpbGUiLAogICAgICAgICAgICAibG9nLW9wdHMiOiB7CiAgICAgICAgICAgICAgIm1heC1zaXplIjogIjEwbSIsCiAgICAgICAgICAgICAgIm1heC1maWxlIjogIjMiCiAgICAgICAgICAgIH0KICAgICAgICAgIH0=' | sudo base64 -d | sudo tee /etc/docker/daemon.json.coolify > /dev/null\nsudo jq . /etc/docker/daemon.json.coolify | sudo tee /etc/docker/daemon.json.coolify.pretty > /dev/null\nsudo mv /etc/docker/daemon.json.coolify.pretty /etc/docker/daemon.json.coolify\nsudo jq -s '.[0] * .[1]' /etc/docker/daemon.json.coolify /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.appended > /dev/null\nsudo mv /etc/docker/daemon.json.appended /etc/docker/daemon.json\necho 'Restarting Docker Engine...'\nsudo systemctl enable docker >/dev/null 2>&1 || sudo true\nsudo systemctl restart docker\nsudo sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'\necho 'Done!'"
+                }
+            ],
+            "result": false,
+            "thrown": null
+        },
+        "proxy.stop": {
+            "processes": [
+                {
+                    "script": "sudo docker stop --time=30 coolify-proxy 2>/dev/null || sudo true\nsudo docker rm -f coolify-proxy 2>/dev/null || sudo true\nsudo docker rm -f coolify-proxy-logrotate 2>/dev/null || sudo true\nsudo docker rm -f coolify-proxy-error-pages 2>/dev/null || sudo true\n# Wait for container to be fully removed\nfor i in {1..10}; do\n    if ! sudo docker ps -a --format \"{{.Names}}\" | sudo grep -q \"^coolify-proxy$\"; then\n        break\n    fi\nsudo     sleep 1\ndone"
+                }
+            ],
+            "result": null,
+            "thrown": null
+        },
+        "proxy.start": {
+            "processes": [
+                {
+                    "script": "sudo mkdir -p /data/coolify/proxy/ && sudo find /data/coolify/proxy/ -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/proxy/\nif sudo [ -f '/data/coolify/proxy//docker-compose.yml' ]; then\n    if sudo [ \"$(sudo stat -c %s '/data/coolify/proxy//docker-compose.yml')\" -gt 5242880 ]; then\n        echo '__COOLIFY_PROXY_CONFIG_TOO_LARGE__'\n    else\nsudo         head -c 5242881 '/data/coolify/proxy//docker-compose.yml'\n    fi\nfi"
+                },
+                {
+                    "script": "sudo mkdir -p /data/coolify/proxy/ && sudo find /data/coolify/proxy/ -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/proxy/\necho 'bmFtZTogY29vbGlmeS1wcm94eQpuZXR3b3JrczoKICBjb29saWZ5OgogICAgZXh0ZXJuYWw6IHRydWUKc2VydmljZXM6CiAgdHJhZWZpazoKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LXByb3h5CiAgICBpbWFnZTogJ3RyYWVmaWs6djMuNycKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCiAgICBleHRyYV9ob3N0czoKICAgICAgLSAnaG9zdC5kb2NrZXIuaW50ZXJuYWw6aG9zdC1nYXRld2F5JwogICAgbmV0d29ya3M6CiAgICAgIC0gY29vbGlmeQogICAgcG9ydHM6CiAgICAgIC0gJzgwOjgwJwogICAgICAtICc0NDM6NDQzJwogICAgICAtICc0NDM6NDQzL3VkcCcKICAgICAgLSAnODA4MDo4MDgwJwogICAgaGVhbHRoY2hlY2s6CiAgICAgIHRlc3Q6ICd3Z2V0IC1xTy0gaHR0cDovL2xvY2FsaG9zdDo4MC9waW5nIHx8IGV4aXQgMScKICAgICAgaW50ZXJ2YWw6IDRzCiAgICAgIHRpbWVvdXQ6IDJzCiAgICAgIHJldHJpZXM6IDUKICAgIHZvbHVtZXM6CiAgICAgIC0gJy92YXIvcnVuL2RvY2tlci5zb2NrOi92YXIvcnVuL2RvY2tlci5zb2NrOnJvJwogICAgICAtICcvZGF0YS9jb29saWZ5L3Byb3h5LzovdHJhZWZpaycKICAgIGNvbW1hbmQ6CiAgICAgIC0gJy0tcGluZz10cnVlJwogICAgICAtICctLXBpbmcuZW50cnlwb2ludD1odHRwJwogICAgICAtICctLWFwaS5kYXNoYm9hcmQ9dHJ1ZScKICAgICAgLSAnLS1lbnRyeXBvaW50cy5odHRwLmFkZHJlc3M9OjgwJwogICAgICAtICctLWVudHJ5cG9pbnRzLmh0dHBzLmFkZHJlc3M9OjQ0MycKICAgICAgLSAnLS1lbnRyeXBvaW50cy5odHRwLmh0dHAuZW5jb2RlcXVlcnlzZW1pY29sb25zPXRydWUnCiAgICAgIC0gJy0tZW50cnlQb2ludHMuaHR0cC5odHRwMi5tYXhDb25jdXJyZW50U3RyZWFtcz0yNTAnCiAgICAgIC0gJy0tZW50cnlwb2ludHMuaHR0cHMuaHR0cC5lbmNvZGVxdWVyeXNlbWljb2xvbnM9dHJ1ZScKICAgICAgLSAnLS1lbnRyeVBvaW50cy5odHRwcy5odHRwMi5tYXhDb25jdXJyZW50U3RyZWFtcz0yNTAnCiAgICAgIC0gJy0tZW50cnlwb2ludHMuaHR0cHMuaHR0cDMnCiAgICAgIC0gJy0tcHJvdmlkZXJzLmZpbGUuZGlyZWN0b3J5PS90cmFlZmlrL2R5bmFtaWMvJwogICAgICAtICctLXByb3ZpZGVycy5maWxlLndhdGNoPXRydWUnCiAgICAgIC0gJy0tY2VydGlmaWNhdGVzcmVzb2x2ZXJzLmxldHNlbmNyeXB0LmFjbWUuaHR0cGNoYWxsZW5nZT10cnVlJwogICAgICAtICctLWNlcnRpZmljYXRlc3Jlc29sdmVycy5sZXRzZW5jcnlwdC5hY21lLmh0dHBjaGFsbGVuZ2UuZW50cnlwb2ludD1odHRwJwogICAgICAtICctLWNlcnRpZmljYXRlc3Jlc29sdmVycy5sZXRzZW5jcnlwdC5hY21lLnN0b3JhZ2U9L3RyYWVmaWsvYWNtZS5qc29uJwogICAgICAtICctLWFwaS5pbnNlY3VyZT1mYWxzZScKICAgICAgLSAnLS1wcm92aWRlcnMuZG9ja2VyPXRydWUnCiAgICAgIC0gJy0tcHJvdmlkZXJzLmRvY2tlci5leHBvc2VkYnlkZWZhdWx0PWZhbHNlJwogICAgbGFiZWxzOgogICAgICAtIHRyYWVmaWsuZW5hYmxlPWZhbHNlCiAgICAgIC0gY29vbGlmeS5tYW5hZ2VkPXRydWUKICAgICAgLSBjb29saWZ5LnByb3h5PXRydWUK' | sudo base64 -d | sudo tee /data/coolify/proxy//docker-compose.yml > /dev/null"
+                },
+                {
+                    "script": "sudo mkdir -p /data/coolify/proxy/ && sudo find /data/coolify/proxy/ -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/proxy/\nsudo mkdir -p /data/coolify/proxy//backups && sudo find /data/coolify/proxy//backups -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/proxy//backups\nif sudo [ -z \"$(sudo find /data/coolify/proxy//backups -maxdepth 1 -name 'docker-compose.*.55766814.yml')\" ]; then\nsudo     cp -f /data/coolify/proxy//docker-compose.yml /data/coolify/proxy//backups/docker-compose.2026-11-20_10-11-12.55766814.yml 2>/dev/null || sudo true\nfi\nsudo find /data/coolify/proxy//backups -maxdepth 1 -name 'docker-compose.*.yml' | sudo sort -r | sudo tail -n +11 | sudo xargs -r rm -f\necho 'bmFtZTogY29vbGlmeS1wcm94eQpuZXR3b3JrczoKICBjb29saWZ5OgogICAgZXh0ZXJuYWw6IHRydWUKc2VydmljZXM6CiAgdHJhZWZpazoKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LXByb3h5CiAgICBpbWFnZTogJ3RyYWVmaWs6djMuNycKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCiAgICBleHRyYV9ob3N0czoKICAgICAgLSAnaG9zdC5kb2NrZXIuaW50ZXJuYWw6aG9zdC1nYXRld2F5JwogICAgbmV0d29ya3M6CiAgICAgIC0gY29vbGlmeQogICAgcG9ydHM6CiAgICAgIC0gJzgwOjgwJwogICAgICAtICc0NDM6NDQzJwogICAgICAtICc0NDM6NDQzL3VkcCcKICAgICAgLSAnODA4MDo4MDgwJwogICAgaGVhbHRoY2hlY2s6CiAgICAgIHRlc3Q6ICd3Z2V0IC1xTy0gaHR0cDovL2xvY2FsaG9zdDo4MC9waW5nIHx8IGV4aXQgMScKICAgICAgaW50ZXJ2YWw6IDRzCiAgICAgIHRpbWVvdXQ6IDJzCiAgICAgIHJldHJpZXM6IDUKICAgIHZvbHVtZXM6CiAgICAgIC0gJy92YXIvcnVuL2RvY2tlci5zb2NrOi92YXIvcnVuL2RvY2tlci5zb2NrOnJvJwogICAgICAtICcvZGF0YS9jb29saWZ5L3Byb3h5LzovdHJhZWZpaycKICAgIGNvbW1hbmQ6CiAgICAgIC0gJy0tcGluZz10cnVlJwogICAgICAtICctLXBpbmcuZW50cnlwb2ludD1odHRwJwogICAgICAtICctLWFwaS5kYXNoYm9hcmQ9dHJ1ZScKICAgICAgLSAnLS1lbnRyeXBvaW50cy5odHRwLmFkZHJlc3M9OjgwJwogICAgICAtICctLWVudHJ5cG9pbnRzLmh0dHBzLmFkZHJlc3M9OjQ0MycKICAgICAgLSAnLS1lbnRyeXBvaW50cy5odHRwLmh0dHAuZW5jb2RlcXVlcnlzZW1pY29sb25zPXRydWUnCiAgICAgIC0gJy0tZW50cnlQb2ludHMuaHR0cC5odHRwMi5tYXhDb25jdXJyZW50U3RyZWFtcz0yNTAnCiAgICAgIC0gJy0tZW50cnlwb2ludHMuaHR0cHMuaHR0cC5lbmNvZGVxdWVyeXNlbWljb2xvbnM9dHJ1ZScKICAgICAgLSAnLS1lbnRyeVBvaW50cy5odHRwcy5odHRwMi5tYXhDb25jdXJyZW50U3RyZWFtcz0yNTAnCiAgICAgIC0gJy0tZW50cnlwb2ludHMuaHR0cHMuaHR0cDMnCiAgICAgIC0gJy0tcHJvdmlkZXJzLmZpbGUuZGlyZWN0b3J5PS90cmFlZmlrL2R5bmFtaWMvJwogICAgICAtICctLXByb3ZpZGVycy5maWxlLndhdGNoPXRydWUnCiAgICAgIC0gJy0tY2VydGlmaWNhdGVzcmVzb2x2ZXJzLmxldHNlbmNyeXB0LmFjbWUuaHR0cGNoYWxsZW5nZT10cnVlJwogICAgICAtICctLWNlcnRpZmljYXRlc3Jlc29sdmVycy5sZXRzZW5jcnlwdC5hY21lLmh0dHBjaGFsbGVuZ2UuZW50cnlwb2ludD1odHRwJwogICAgICAtICctLWNlcnRpZmljYXRlc3Jlc29sdmVycy5sZXRzZW5jcnlwdC5hY21lLnN0b3JhZ2U9L3RyYWVmaWsvYWNtZS5qc29uJwogICAgICAtICctLWFwaS5pbnNlY3VyZT1mYWxzZScKICAgICAgLSAnLS1wcm92aWRlcnMuZG9ja2VyPXRydWUnCiAgICAgIC0gJy0tcHJvdmlkZXJzLmRvY2tlci5leHBvc2VkYnlkZWZhdWx0PWZhbHNlJwogICAgbGFiZWxzOgogICAgICAtIHRyYWVmaWsuZW5hYmxlPWZhbHNlCiAgICAgIC0gY29vbGlmeS5tYW5hZ2VkPXRydWUKICAgICAgLSBjb29saWZ5LnByb3h5PXRydWU=' | sudo base64 -d | sudo tee /data/coolify/proxy//docker-compose.yml > /dev/null"
+                },
+                {
+                    "script": "sudo mkdir -p /data/coolify/proxy//dynamic && sudo find /data/coolify/proxy//dynamic -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/proxy//dynamic\necho 'aW1wb3J0IC9keW5hbWljLyouY2FkZHkK' | sudo base64 -d | sudo tee /data/coolify/proxy//dynamic/Caddyfile > /dev/null\necho 'Creating required Docker Compose file.'\necho 'Pulling docker image.'\nsudo DOCKER_CONTEXT=default DOCKER_CONFIG=\"$(sudo find \"$HOME/.docker/config.json\" -maxdepth 0 -exec dirname {} \\; 2>/dev/null)\" docker compose -f /data/coolify/proxy/docker-compose.yml pull\nif sudo docker ps -a --format \"{{.Names}}\" | sudo grep -q \"^coolify-proxy$\"; then\n    echo 'Stopping and removing existing coolify-proxy.'\nsudo     docker stop --time=30 coolify-proxy 2>/dev/null || sudo true\nsudo     docker rm -f coolify-proxy 2>/dev/null || sudo true\n    # Wait for container to be fully removed\n    for i in {1..10}; do\n        if ! sudo docker ps -a --format \"{{.Names}}\" | sudo grep -q \"^coolify-proxy$\"; then\n            break\n        fi\n        echo \"Waiting for coolify-proxy to be removed... ($i/10)\"\nsudo         sleep 1\n    done\n    echo 'Successfully stopped and removed existing coolify-proxy.'\nfi\necho 'Ensuring network 'coolify' exists...'\nsudo sh -c 'net='\\''coolify'\\''\ndocker network inspect \"$net\" >/dev/null 2>&1 && exit 0\nif docker network create --attachable --ipv6 \"$net\" >/dev/null 2>&1; then\n    case \"$(docker network inspect --format '\\''{{range .IPAM.Config}}{{.Gateway}} {{end}}'\\'' \"$net\" 2>/dev/null)\" in\n        */*) docker network rm \"$net\" >/dev/null 2>&1 && docker network create --attachable \"$net\" >/dev/null ;;\n    esac\nelse\n    docker network create --attachable \"$net\" >/dev/null\nfi\nexit 0'\necho 'Starting coolify-proxy.'\nsudo docker compose -f /data/coolify/proxy/docker-compose.yml up -d --wait --remove-orphans\necho 'Successfully started coolify-proxy.'\nfor network in $(sudo docker inspect $(sudo docker ps -a --filter label=coolify.managed=true --format \"{{.ID}}\") --format='{{range $network, $_ := .NetworkSettings.Networks}}{{println $network}}{{end}}' 2>/dev/null | sudo sort -u); do\n    if sudo [ -z \"$network\" ] || sudo [ \"$network\" = \"bridge\" ] || sudo [ \"$network\" = \"host\" ] || sudo [ \"$network\" = \"none\" ] || sudo [ \"$network\" = \"default\" ]; then\n        continue\n    fi\n    if sudo docker network inspect \"$network\" >/dev/null 2>&1; then\nsudo         docker network connect \"$network\" coolify-proxy >/dev/null 2>&1 || sudo true\n    fi\ndone"
+                }
+            ],
+            "result": "OK",
+            "thrown": null
+        },
+        "application.stop": {
+            "processes": [
+                {
+                    "script": "sudo docker ps -a --filter 'label=coolify.applicationUuid=app0000000000000000000001' --format '{{json .}}'\nsudo docker ps -a --filter 'label=coolify.applicationId' --filter 'label=com.docker.compose.project=app0000000000000000000001' --format '{{json .}}'\nsudo docker ps -a --filter 'label=coolify.applicationId' --filter 'name=app0000000000000000000001' --format '{{json .}}'",
+                    "output": "{\"ID\":\"c1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\"}\n"
+                },
+                {
+                    "script": "sudo docker stop --time=30 'app0000000000000000000001-20261119T090000'\nsudo docker rm -f 'app0000000000000000000001-20261119T090000'"
+                }
+            ],
+            "result": null,
+            "thrown": null
+        }
+    }
+}

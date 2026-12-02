@@ -174,10 +174,41 @@ describe("the preview deployments (DP-143)", () => {
   });
 });
 
+describe("a build on a build server (DP-156)", () => {
+  const runs = started.filter((run) => packOf(run) === "buildserver");
+
+  it("has golden runs on a build server, of every build pack, that end well and that fail", () => {
+    expect(runs.length).toBeGreaterThanOrEqual(15);
+    const statuses = runs.map((run) => goldenRun(run.id).deployment!.status);
+    expect(statuses.filter((s) => s === "finished").length).toBeGreaterThanOrEqual(8);
+    expect(statuses.filter((s) => s === "failed").length).toBeGreaterThanOrEqual(5);
+    for (const id of ["buildserver.dockerfile", "buildserver.nixpacks", "buildserver.static", "buildserver.simple", "buildserver.preview"]) expect(runs.some((run) => run.id === id)).toBe(true);
+  });
+
+  it.each(runs.map((run) => [run.id, run] as const))("%s: the job picks the build server Coolify's job picked", async (_id, run) => {
+    const golden = goldenRun(run.id);
+    const world = newWorld(run);
+    await runDeployment(depsOf(world, replayExecutor(world, golden.processes, run.cancelOn), run), contextOf(run));
+    expect(world.mismatch).toBeNull();
+    const picked = golden.deployment!.logs?.some((entry) => entry.output.startsWith("Found a suitable build server")) ?? false;
+    expect(world.buildServerId).toBe(picked ? golden.deployment!.build_server_id : null);
+  });
+
+  it("builds and pushes on the build server, then pulls and starts on the deployment server", () => {
+    const processes = goldenRun("buildserver.dockerfile").processes;
+    const on = (text: string): string | undefined => processes.find((p) => p.script.includes(text))?.server;
+    expect(on("bash /artifacts/build.sh")).toBe("builder");
+    expect(on("docker push")).toBe("builder");
+    expect(on("up --pull always --build -d")).toBeUndefined();
+    // The helper of a build server is in no Docker network of the deployment.
+    expect(processes.find((p) => p.script.startsWith("docker run -d --name"))?.server).toBe("builder");
+  });
+});
+
 describe("a build, one step at a time", () => {
   // DP-72: the private repositories (ghapp, deploykey) too. DP-154: the file storages. DP-155: a non-root SSH user.
-  // DP-157: a pasted Dockerfile's previews.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot", "preview-simple"].includes(packOf(run)));
+  // DP-157: a pasted Dockerfile's previews. DP-156: a build server.
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files", "nonroot", "preview-simple", "buildserver"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
@@ -284,7 +315,7 @@ describe("the engine, where no golden run reaches", () => {
   });
 
   it.each([
-    ["a build server", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.is_build_server_enabled = true), "App\\Exceptions\\DeploymentException: Building on a build server is not available yet: turn off \"Use a Build Server\" to build on the application's server."],
+    // DP-156: a build server builds it (the buildserver.* golden runs).
     ["a preserved repository", (ctx: ReturnType<typeof contextOf>) => void (ctx.build.is_preserve_repository_enabled = true), "App\\Exceptions\\DeploymentException: Deploying with \"Preserve Repository During Deployment\" is not available yet."],
     // DP-72: a deploy key and a GitHub App are deployed now (the ghapp.* and deploykey.* golden runs); a GitLab or
     // Gitea App is still refused.

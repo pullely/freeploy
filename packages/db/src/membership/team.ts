@@ -162,6 +162,13 @@ export async function updateTeamSettings(ex: SqlExecutor, orgId: string, changes
   return row ? mapTeamSettings(row) : null;
 }
 
+/** DP-156: the team's settings (is_build_server_fallback_enabled, scan_images_on_new_servers); null when the org is not active. */
+export async function findTeamSettings(ex: SqlExecutor, orgId: string): Promise<TeamSettingsRecord | null> {
+  const r = await ex.execute<Record<string, unknown>>(`SELECT ${TEAM_SETTINGS_COLUMNS} FROM membership.organizations WHERE id = $1 AND status = 'active'`, [orgId]);
+  const row = r.rows[0];
+  return row ? mapTeamSettings(row) : null;
+}
+
 /** Team::members: the active members, oldest first. */
 export async function listTeamMembers(ex: SqlExecutor, orgId: string): Promise<TeamMemberRecord[]> {
   const r = await ex.execute<Record<string, unknown>>(

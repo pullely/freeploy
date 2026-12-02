@@ -24,6 +24,7 @@ import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInO
 import { enabledChannels } from "../notifications/delivery.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { buildNotification } from "../notifications/payloads.js";
+import { fetchTeamBuildServerFallback } from "../membership-client.js";
 
 export type { DeploymentWorkflowParams } from "./job.js";
 
@@ -62,6 +63,8 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       // DP-146: CleanupDocker::dispatchAfterStop($server): a "cleanup" instance of the server's Workflow.
       cleanupAfterStop: async (orgId: string, serverId: string) =>
         void (await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, `id${serverId}`, { kind: "cleanup", orgId, serverId, trigger: "after-stop", deleteUnusedVolumes: false, deleteUnusedNetworks: false })),
+      // DP-156: whether a deployment may build on its own server when no build server is usable.
+      buildServerFallback: (orgId: string) => fetchTeamBuildServerFallback(env.MEMBERSHIP_WORKER, orgId),
     };
     const params = event.payload;
     // DP-173: a clone's volume data (CloneVolumeDataWithSourceStopped).

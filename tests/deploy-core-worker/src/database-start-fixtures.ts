@@ -435,7 +435,10 @@ export function storeOf(world: World): DatabaseOperationStore {
  */
 export function replayExecutor(world: World, golden: GoldenProcess[]): DeploymentExecutor {
   const line = (text: string | undefined): string => (text === undefined || text === "" ? "" : text.endsWith("\n") ? text : text + "\n");
+  // DP-162: the SSH session of a server reached as another user than root (sessionExecutor()).
+  const user = typeof world.run.server.user === "string" ? world.run.server.user : "root";
   return {
+    ...(user !== "root" ? { nonRootUser: user } : {}),
     async run(process, onOutput) {
       const index = world.processes.length;
       const expected = golden[index];

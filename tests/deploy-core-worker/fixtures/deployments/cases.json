@@ -21359,6 +21359,750 @@
         "pull_request_id": 7,
         "git_type": "github"
       }
+    },
+    {
+      "id": "buildserver.dockerfile",
+      "about": "a build server: a Dockerfile built on the build server, pushed, pulled and started on the deployment server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.nixpacks",
+      "about": "a build server: a Nixpacks build on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "nixpacks"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/.nixpacks/Dockerfile",
+          "output": "FROM ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\n\nENTRYPOINT [\"/bin/bash\", \"-l\", \"-c\"]\nWORKDIR /app/\n\nCOPY .nixpacks/nixpkgs-ffeebf0.nix .nixpacks/nixpkgs-ffeebf0.nix\nRUN nix-env -if .nixpacks/nixpkgs-ffeebf0.nix && nix-collect-garbage -d\n\nARG CI NIXPACKS_METADATA NODE_ENV NPM_CONFIG_PRODUCTION\nENV CI=$CI NIXPACKS_METADATA=$NIXPACKS_METADATA NODE_ENV=$NODE_ENV NPM_CONFIG_PRODUCTION=$NPM_CONFIG_PRODUCTION\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-/root/npm,target=/root/.npm npm ci\n\nCOPY . /app/.\nRUN --mount=type=cache,id=app-node_modules/cache,target=/app/node_modules/.cache npm run build\n\nCOPY . /app\n\nCMD [\"npm run start\"]\n"
+        },
+        {
+          "match": "nixpacks plan",
+          "output": "{\"providers\": [], \"buildImage\": \"ghcr.io/railwayapp/nixpacks:ubuntu-1745885067\", \"variables\": {\"CI\": \"true\", \"NIXPACKS_METADATA\": \"node\", \"NODE_ENV\": \"production\", \"NPM_CONFIG_PRODUCTION\": \"false\"}, \"phases\": {\"build\": {\"dependsOn\": [\"install\"], \"cmds\": [\"npm run build\"], \"cacheDirectories\": [\"node_modules/.cache\"]}, \"install\": {\"dependsOn\": [\"setup\"], \"cmds\": [\"npm ci\"], \"cacheDirectories\": [\"/root/.npm\"]}, \"setup\": {\"nixPkgs\": [\"nodejs_22\", \"npm-9_x\"], \"nixOverlays\": [], \"nixpkgsArchive\": \"ffeebf0acf3ae8b29f8c7049cd911b9636efd7e7\"}}, \"start\": {\"cmd\": \"npm run start\"}}\n"
+        },
+        {
+          "match": "nixpacks detect",
+          "output": "node\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.static",
+      "about": "a build server: a static site built on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.simple",
+      "about": "a build server: a pasted Dockerfile built on the build server",
+      "application": {
+        "build_pack": "dockerfile",
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "dockerfile": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n",
+        "ports_exposes": "3000",
+        "git_repository": "coollabsio/coolify",
+        "git_branch": "main"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.push-fails",
+      "about": "a build server: the registry refuses the push from the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker push",
+          "errorOutput": "denied: requested access to the resource is denied\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.build-fails",
+      "about": "a build server: the build fails on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "bash /artifacts/build.sh",
+          "output": "#5 [2/4] RUN npm ci\n",
+          "errorOutput": "ERROR: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.image-exists",
+      "about": "a build server: the image of the commit is pulled on the build server: no build",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "sequence": [
+            {
+              "output": ""
+            },
+            {
+              "output": "sha256:1f2e3d4c5b6a\n"
+            }
+          ]
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+          "configuration_snapshot": "current",
+          "commit_message": "feat: an earlier deployment"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.restart",
+      "about": "a build server: a restart whose image is on the deployment server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:1f2e3d4c5b6a\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+          "configuration_snapshot": "current",
+          "commit_message": "feat: an earlier deployment"
+        }
+      ],
+      "deployment": {
+        "restart_only": true
+      },
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.restart.no-image",
+      "about": "a build server: a restart whose image is gone: built on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "80",
+        "build_pack": "static"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+          "configuration_snapshot": "current",
+          "commit_message": "feat: an earlier deployment"
+        }
+      ],
+      "deployment": {
+        "restart_only": true
+      },
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.preview",
+      "about": "a build server: a pull request's preview built on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": "stable",
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.no-docker-config",
+      "about": "a build server: the SSH user of the build server has no Docker config: no registry login to push with",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "test -f /root/.docker/config.json",
+          "output": "NOK\n",
+          "server": "builder"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.deployment-only",
+      "about": "a build server: a deployment server for deployments only builds on the build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": false
+      },
+      "serverSettings": {
+        "server_role": "deployment"
+      }
+    },
+    {
+      "id": "buildserver.deployment-only.no-image-name",
+      "about": "a build server: a deployment server for deployments only, and no image name to pull the built image by",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": false
+      },
+      "serverSettings": {
+        "server_role": "deployment"
+      }
+    },
+    {
+      "id": "buildserver.deployment-only.none",
+      "about": "a build server: a deployment server for deployments only, and no build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [],
+      "settings": {
+        "is_build_server_enabled": false
+      },
+      "serverSettings": {
+        "server_role": "deployment"
+      }
+    },
+    {
+      "id": "buildserver.none.fallback",
+      "about": "a build server: no usable build server: the deployment server builds",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.none.no-fallback",
+      "about": "a build server: no usable build server, and the team allows no fallback",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [],
+      "settings": {
+        "is_build_server_enabled": true
+      },
+      "team": {
+        "is_build_server_fallback_enabled": false
+      }
+    },
+    {
+      "id": "buildserver.unusable",
+      "about": "a build server: a build server that is not reachable is never picked",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "offline",
+          "ip": "10.0.0.8",
+          "user": "root",
+          "port": 22,
+          "settings": {
+            "is_reachable": false
+          }
+        },
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
+    },
+    {
+      "id": "buildserver.dockerimage",
+      "about": "a build server: a Docker image application builds nothing: the setting does not count",
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      },
+      "responses": []
+    },
+    {
+      "id": "buildserver.nonroot",
+      "about": "a build server: a build server and a deployment server reached as an SSH user that is not root",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n",
+          "server": "builder"
+        },
+        {
+          "match": "test -f /home/deploy/.docker/config.json",
+          "output": "OK\n",
+          "server": "builder"
+        },
+        {
+          "match": "echo $HOME",
+          "output": "/home/deploy\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "server": {
+        "user": "deploy"
+      },
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "deploy",
+          "port": 22
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      }
     }
   ],
   "functions": [

@@ -13,12 +13,12 @@
 // tests/deploy-core-worker/fixtures/database-start.
 //
 // What Coolify does here and Freeploy does not: the pull of a scanned image build ("Pull latest" security
-// updates, ImageStartPin — Freeploy has no image scans), a non-root server user (the DOCKER_CONFIG prefix and
-// sudo), and remote secrets ({{vault.KEY}}): there is no secret manager, so such a reference stops the start
+// updates, ImageStartPin — Freeploy has no image scans), and remote secrets ({{vault.KEY}}): there is no secret manager, so such a reference stops the start
 // with Coolify's message unless the variable is literal (then the text stays as it is).
 import type { DatabaseEngine } from "@saas/db/deploy";
 import { arrayMergeRecursive, logDrainConfiguration, serverDrainsLogs, RESTART_MODE, type ComposeLogDrain } from "../deployments/compose.js";
 import { convertDockerRunToCompose } from "../deployments/docker-run-options.js";
+import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { generateReadmeFile } from "../deployments/engine.js";
 import { base64Encode, escapeshellarg, floatval, jsonValidate, phpLtrim, phpTrim } from "../deployments/php.js";
 import { containsVaultReference, escapeEnvVariables } from "../deployments/runtime-env.js";
@@ -133,7 +133,8 @@ export interface StartPlanInput {
   environmentName: string;
   /** $database->destination->network */
   network: string;
-  server: { ip: string | null; dockerVersion: string | null; logDrain: ComposeLogDrain };
+  /** DP-162: `user`, the SSH user: a non-root one pulls with its own registry logins (serverDockerConfigPrefix()). */
+  server: { ip: string | null; dockerVersion: string | null; logDrain: ComposeLogDrain; user?: string };
   persistentStorages: StartPersistentStorage[];
   /** Every file mount of the database, the certificate files included. */
   fileStorages: StartFileStorage[];
@@ -802,8 +803,8 @@ export function buildStartPlan(input: StartPlanInput): StartPlan {
   b.commands.push(tee(yaml, composeFile));
   b.commands.push(`echo '${generateReadmeFile(database.name, dateTimeString(input.now))}' | tee ${dir}/README.md > /dev/null`);
   b.commands.push("echo " + escapeshellarg(`Pulling ${database.image} image.`));
-  // pullImageCommands()
-  b.commands.push(`docker compose -f ${composeFile} pull`);
+  // pullImageCommands(): DP-162: serverDockerConfigPrefix() — a non-root SSH user pulls with its own registry logins.
+  b.commands.push(`${serverDockerConfigPrefix({ user: input.server.user ?? "root" })}docker compose -f ${composeFile} pull`);
   b.commands.push(...part.afterPull);
   b.commands.push(dockerStopCommand(30, container, input.server.dockerVersion) + " 2>/dev/null || true");
   b.commands.push(`docker rm -f ${container} 2>/dev/null || true`);

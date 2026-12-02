@@ -8,7 +8,7 @@ import { labelApplication } from "@deploy-core-worker/applications/labels-servic
 import { resolveRealValue, sharedVariableReferences } from "@deploy-core-worker/environment-variables/references";
 import { withoutEdgeLineBreaks } from "@deploy-core-worker/environment-variables/env-format";
 import { generateLabelsApplication } from "@deploy-core-worker/labels/labels";
-import { DEFAULT_ENGINE_CONFIG, type DeploymentContext, type DeploymentPreview, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
+import { DEFAULT_ENGINE_CONFIG, type BuildServerCandidate, type DeploymentContext, type DeploymentPreview, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
 import type { RuntimeVariable } from "@deploy-core-worker/deployments/runtime-env";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import { formatPrivateKey } from "@deploy-core-worker/keys/ssh-keys";
@@ -259,7 +259,8 @@ export function buildRow(run: RunCase): DeployDeploymentBuildRow {
     include_source_commit_in_build: flag("include_source_commit_in_build", false),
     is_build_server_enabled: flag("is_build_server_enabled", false),
     is_preserve_repository_enabled: flag("is_preserve_repository_enabled", false),
-    server_role: "both",
+    // DP-156: a server for deployments only builds on a build server.
+    server_role: text(run.serverSettings.server_role, "both"),
     // DP-136: what a Docker Compose application's deployment reads.
     docker_compose_location: text(run.application.docker_compose_location, "/docker-compose.yaml"),
     docker_compose_custom_start_command: text(run.application.docker_compose_custom_start_command),
@@ -287,7 +288,8 @@ export function deploymentRow(run: RunCase): DeployDeploymentRow {
     only_this_server: false,
     git_type: text(d.git_type),
     server_id: 1,
-    build_server_id: null,
+    // DP-156: the build server admission reserved (next_queuable()): the one the job ended with in every golden run.
+    build_server_id: (goldenRun(run.id) as GoldenRun | undefined)?.deployment?.build_server_id ?? null,
     application_name: text(run.application.name),
     server_name: text(run.server.name),
     deployment_url: `/project/prj0000000000000000000001/environment/env0000000000000000000001/application/${text(run.application.uuid)}/deployment/${d.deployment_uuid}`,
@@ -417,6 +419,29 @@ export interface World {
   compose: MemoryApplicationComposeStore | null;
   /** DP-143: what the deployment left on its preview. */
   preview: { fqdn: string | null; domain_port_overrides: Record<string, number> | null; docker_compose_domains: string | null; restartReset: boolean } | null;
+  /** DP-156: the case's usable build servers (Server::buildServers()), the team's fallback, and the one the job picked. */
+  buildServers: BuildServerCandidate[];
+  buildServerFallback: boolean;
+  buildServerId: number | null;
+}
+
+/**
+ * DP-156: the build servers of a case as buildServerCandidates() finds them: the usable ones, with the ids the emitter's
+ * rows got (the deployment's server is 1, the build servers follow in the case's order), none of them building.
+ */
+function buildServersOf(run: RunCase): BuildServerCandidate[] {
+  return (run.buildServers ?? [])
+    .map((server, position) => ({ server, position }))
+    .filter(({ server }) => server.settings?.is_reachable !== false && server.settings?.is_usable !== false && server.settings?.force_disabled !== true)
+    .map(({ server, position }) => ({
+      id: position + 2,
+      uuid: `srvb${String(position + 1).padStart(21, "0")}`,
+      name: server.name,
+      user: text(server.user, "root")!,
+      concurrent_builds: 2,
+      active_builds: 0,
+      docker_version: text(server.settings?.docker_version),
+    }));
 }
 
 export function newWorld(run: RunCase): World {
@@ -451,6 +476,10 @@ export function newWorld(run: RunCase): World {
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
     compose: text(run.application.build_pack) === "dockercompose" ? composeStoreOf(run) : null,
     preview: run.preview ? { fqdn: previewOf(run).fqdn, domain_port_overrides: previewOf(run).domain_port_overrides, docker_compose_domains: previewOf(run).docker_compose_domains ?? null, restartReset: false } : null,
+    // DP-156: Application::buildServerCandidates() finds the case's build servers only where it must look for one.
+    buildServers: buildServersOf(run),
+    buildServerFallback: run.team.is_build_server_fallback_enabled !== false,
+    buildServerId: null,
   };
 }
 
@@ -571,9 +600,15 @@ export function storeOf(world: World): DeploymentStore {
     updateApplication: async (_id, changes) => {
       Object.assign(world.application, changes);
     },
-    rememberDockerVersion: async (_id, version) => {
-      world.dockerVersion = version;
+    rememberDockerVersion: async (id, version) => {
+      if (Number(id) === 1) world.dockerVersion = version;
     },
+    // DP-156: the engine asks for them only where Coolify's buildServerCandidates() looks (its own rules decide when).
+    buildServerCandidates: async () => world.buildServers,
+    setBuildServer: async (_id, serverId) => {
+      world.buildServerId = serverId;
+    },
+    buildServerFallback: async () => world.buildServerFallback,
     startNextQueued: async (applicationId, serverId) => {
       world.nextQueuedCalls.push({ applicationId, serverId });
       return world.startNext;
@@ -642,7 +677,7 @@ export const withoutFingerprint = (text: string | null): string | null => (text 
  * with Coolify's script and input, and gets the output the case scripted. `cancelOn`: the user cancels while
  * the first process with that text runs.
  */
-export function replayExecutor(world: World, golden: GoldenProcess[], cancelOn?: string): DeploymentExecutor {
+export function replayExecutor(world: World, golden: GoldenProcess[], cancelOn?: string, server?: string): DeploymentExecutor {
   let cancelled = false;
   return {
     async run(process, onOutput) {
@@ -654,6 +689,8 @@ export function replayExecutor(world: World, golden: GoldenProcess[], cancelOn?:
         throw new Error(message);
       };
       if (!expected) return refuse(`Process ${index + 1} is one more than Coolify ran:\n${process.script}`);
+      // DP-156: on the server Coolify ran it on — the deployment's, or a build server.
+      if ((expected.server ?? null) !== (server ?? null)) return refuse(`Process ${index + 1} ran on ${server ?? "the deployment server"}, Coolify ran it on ${expected.server ?? "the deployment server"}:\n${process.script}`);
       if (expected.script !== process.script) return refuse(`Process ${index + 1} is not Coolify's.\n  Coolify: ${expected.script}\n  engine:  ${process.script}`);
       if (withoutFingerprint(expected.input ?? null) !== withoutFingerprint(process.input ?? null)) return refuse(`Process ${index + 1} (${process.script}) has another stdin.\n--- Coolify\n${expected.input}\n--- engine\n${process.input}`);
       if (!cancelled && cancelOn !== undefined && process.script.includes(cancelOn)) {
@@ -691,5 +728,7 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
     newUuid: () =>
       (run ? goldenRun(run.id).processes : []).map((p) => /^(?:sudo )?rm -rf \/tmp\/(\S+)/m.exec(p.script)?.[1] ?? /^(?:sudo )?trap 'rm -f \/root\/\.ssh\/coolify_git_(\w+)\.config /.exec(p.script)?.[1]).find((uuid) => uuid !== undefined) ?? "tmp",
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
+    // DP-156: a build server answers as the golden run's did, from the same list of processes.
+    ...(run?.buildServers ? { buildExecutor: async (server) => replayExecutor(world, goldenRun(run.id).processes, run.cancelOn, server.name) } : {}),
   };
 }
