@@ -8,14 +8,15 @@
 // the answer's toast or the fields' errors. The pages are in the Notifications submenu of the sidebar.
 //
 // Email: the provider list (None, SMTP, Resend), Resend's fields, and the SMTP server in use (its sender,
-// connection and authentication). Coolify's named SMTP servers (switch, rename, delete, add from a
-// template) are not ported; neither is sending over SMTP (the API says why when a test is sent).
+// connection and authentication). DP-239: Coolify's named SMTP servers (smtp-server-picker.blade.php: the
+// server listbox, rename, delete, and Add server with a template); a new server's fields stay on the page
+// until Save, which keeps the server in use in the list.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
-import { Callout, Checkbox, FormInput, Listbox, ModalInput, SettingsSection, UnsavedBar } from "../components/Coolify";
+import { Callout, Checkbox, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, UnsavedBar } from "../components/Coolify";
 
 export type NotificationChannelKey = "email" | "discord" | "telegram" | "slack" | "pushover" | "webhook";
 type Props = Record<string, unknown>;
@@ -29,6 +30,8 @@ interface ChannelPage {
   sendTestReason?: string | null;
   testEmailAddress?: string | null;
   message?: string | null;
+  /** DP-239: addSmtpServer's fields of the new server. */
+  draft?: Props;
 }
 
 // resources/views/components/notification/event-grid.blade.php
@@ -442,9 +445,19 @@ function EmailContent() {
   const [provider, setProvider] = useState<"none" | "smtp" | "resend">("none");
   const [testOpen, setTestOpen] = useState(false);
   const [testAddress, setTestAddress] = useState("");
+  // DP-239: the new SMTP server (isNewSmtpServer, smtpServerName) and the two modals.
+  const [newServer, setNewServer] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addName, setAddName] = useState("");
+  const [addTemplate, setAddTemplate] = useState<string | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renamed, setRenamed] = useState("");
   useEffect(() => {
     if (!data) return;
-    setFields(Object.fromEntries(EMAIL_FIELDS.map((k) => [k, data.settings[k] ?? (k === "smtpEncryption" ? "starttls" : null)])));
+    const saved = Object.fromEntries(EMAIL_FIELDS.map((k) => [k, data.settings[k] ?? (k === "smtpEncryption" ? "starttls" : null)]));
+    const draft = data.draft;
+    setFields(draft ? { ...saved, ...Object.fromEntries(Object.entries(draft).filter(([k]) => EMAIL_FIELDS.includes(k))) } : saved);
+    setNewServer(draft && typeof draft.smtpServerName === "string" ? draft.smtpServerName : null);
     setProvider((data.settings.emailProvider as "none" | "smtp" | "resend") ?? "none");
   }, [data]);
   useEffect(() => {
@@ -455,7 +468,137 @@ function EmailContent() {
   const active = data.activeEmailProvider ?? "none";
   const useInstance = Boolean(settings.useInstanceEmailSettings);
   const dirty = EMAIL_FIELDS.some((k) => str(fields[k]) !== str(settings[k] ?? (k === "smtpEncryption" ? "starttls" : null)));
-  const body = (extra: Props = {}) => ({ ...fields, emailProvider: provider, useInstanceEmailSettings: useInstance, ...extra });
+  const body = (extra: Props = {}) => ({
+    ...fields,
+    emailProvider: provider,
+    useInstanceEmailSettings: useInstance,
+    ...(newServer !== null ? { isNewSmtpServer: true, smtpServerName: newServer } : {}),
+    ...extra,
+  });
+  const serverName = str(settings.smtpServerName) || "Default";
+  const serverOptions = (settings.smtpServerOptions as Array<{ value: string; label: string }> | undefined) ?? [{ value: "active", label: serverName }];
+  const templateOptions = (settings.smtpTemplateOptions as Array<{ value: string; label: string }> | undefined) ?? [];
+  const savedCount = Number(settings.savedSmtpServerCount ?? 0);
+  // smtp-server-picker.blade.php: the new server's callout, or the server listbox with rename, delete and Add server.
+  const smtpServerPicker =
+    newServer !== null ? (
+      <div className="flex flex-col gap-3 lg:col-span-3">
+        <Callout type="info" title={`New SMTP server: ${newServer}`}>
+          Enter the settings, then save. The server {serverName} stays in the server list.
+          <div className="mt-2">
+            <button type="button" className="button" onClick={() => void run("deleteSmtpServer", { isNewSmtpServer: true })}>
+              Cancel
+            </button>
+          </div>
+        </Callout>
+      </div>
+    ) : (
+      <div className="flex flex-col gap-3 lg:col-span-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-full sm:w-72">
+            <Listbox id="selectedSmtpServer" label="SMTP server" disabled={!canUpdate} options={serverOptions} value="active" onChange={(id) => void run("switchSmtpServer", { id })} />
+          </div>
+          {canUpdate ? (
+            <>
+              <ModalInput
+                title="Rename SMTP server"
+                open={renameOpen}
+                onOpenChange={setRenameOpen}
+                trigger={
+                  <button
+                    type="button"
+                    className="icon-button mb-0.5"
+                    title="Rename server"
+                    aria-label={`Rename SMTP server ${serverName}`}
+                    onClick={() => {
+                      setRenamed(serverName);
+                      setRenameOpen(true);
+                    }}
+                  >
+                    <Reicon name="edit" className="size-3.5" />
+                  </button>
+                }
+              >
+                <form
+                  className="application-settings-form flex flex-col gap-4"
+                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                    e.preventDefault();
+                    setRenameOpen(false);
+                    void run("renameSmtpServer", { renamedSmtpServerName: renamed });
+                  }}
+                >
+                  <FormInput id="renamedSmtpServerName" label="Name" required value={renamed} onChange={setRenamed} error={errors.renamedSmtpServerName} helper="Name to find this server in the SMTP server list." />
+                  <div className="flex justify-end border-t border-neutral-200 pt-4 dark:border-white/[0.08]">
+                    <button type="submit" className="button button-highlighted">
+                      Save
+                    </button>
+                  </div>
+                </form>
+              </ModalInput>
+              {savedCount > 0 ? (
+                <ModalConfirmation
+                  key={`delete-smtp-server-${serverName}`}
+                  title="Delete SMTP server?"
+                  actions={[`The SMTP server ${serverName} is deleted. Freeploy then uses the next server in the list.`]}
+                  confirmationText={null}
+                  step2ButtonText="Delete server"
+                  trigger={
+                    <button type="button" className="icon-button mb-0.5 text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300" title="Delete server" aria-label={`Delete SMTP server ${serverName}`}>
+                      <Reicon name="trash" className="size-3.5" />
+                    </button>
+                  }
+                  onSubmit={async () => {
+                    await run("deleteSmtpServer", {});
+                  }}
+                />
+              ) : null}
+              <ModalInput
+                title="Add SMTP server"
+                open={addOpen}
+                onOpenChange={setAddOpen}
+                trigger={
+                  <button type="button" className="button ml-2" onClick={() => setAddOpen(true)}>
+                    <Reicon name="plus" className="size-3.5" />
+                    Add server
+                  </button>
+                }
+              >
+                <form
+                  className="application-settings-form flex flex-col gap-4"
+                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                    e.preventDefault();
+                    setAddOpen(false);
+                    void run("addSmtpServer", { newSmtpServerName: addName, newSmtpServerTemplate: addTemplate }).then((page) => {
+                      if (page) {
+                        setAddName("");
+                        setAddTemplate(null);
+                      }
+                    });
+                  }}
+                >
+                  <FormInput id="newSmtpServerName" label="Name" placeholder="PostShiba production" required value={addName} onChange={setAddName} error={errors.newSmtpServerName} helper="Name to find this server in the SMTP server list." />
+                  <Listbox
+                    id="newSmtpServerTemplate"
+                    label="Template"
+                    placeholder="None (enter the settings yourself)"
+                    helper="Fills in the host, port, and encryption of the provider. You then enter the username and password from the provider."
+                    options={templateOptions}
+                    value={addTemplate}
+                    onChange={setAddTemplate}
+                    error={errors.newSmtpServerTemplate}
+                  />
+                  <div className="flex justify-end border-t border-neutral-200 pt-4 dark:border-white/[0.08]">
+                    <button type="submit" className="button button-highlighted">
+                      Add server
+                    </button>
+                  </div>
+                </form>
+              </ModalInput>
+            </>
+          ) : null}
+        </div>
+      </div>
+    );
   const submit = () => void run("submit", body());
   const input = (prop: string, label: string, opts: { helper?: string; placeholder?: string; type?: "text" | "password" | "number"; required?: boolean } = {}) => (
     <FormInput
@@ -580,6 +723,7 @@ function EmailContent() {
                 ) : null}
                 {provider === "smtp" ? (
                   <>
+                    {smtpServerPicker}
                     <div className={SMTP_GROUP}>
                       <h4 className={SMTP_GROUP_TITLE}>Sender</h4>
                       <div className="grid gap-4 lg:grid-cols-2">

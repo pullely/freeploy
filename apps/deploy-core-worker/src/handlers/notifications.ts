@@ -9,7 +9,10 @@
 //                                            chat channels: submit, instantSave, instantSaveEnabled, toggleEnabled,
 //                                            instantSavePingEnabled (Discord), toggleEvent { property };
 //                                            email: submit, selectEmailProvider, instantSave { type },
-//                                            instantSaveDeploymentCommitDetails, toggleEvent { property }
+//                                            instantSaveDeploymentCommitDetails, toggleEvent { property };
+//                                            DP-239's named SMTP servers: addSmtpServer { newSmtpServerName,
+//                                            newSmtpServerTemplate } (answers `draft`), switchSmtpServer { id },
+//                                            renameSmtpServer { renamedSmtpServerName }, deleteSmtpServer
 //   POST   /notifications/{channel}/test     sendTestNotification; email: sendTestEmail { testEmailAddress }
 //
 // {channel} is email, discord, telegram, slack, pushover or webhook. Coolify's policy: view is a team member,
@@ -78,6 +81,12 @@ export type NotificationRunner = <T>(env: Env, orgId: string, fn: (ctx: Notifica
 
 const table = (channel: NotificationChannel) => `${channel}_notification_settings`;
 
+/**
+ * DP-239: HasSmtpServers' `encrypted:array` cast, which the generated list of `encrypted` columns does not hold
+ * (the trait adds it with mergeCasts()): the saved SMTP servers, their passwords among them.
+ */
+const encrypted = (channel: NotificationChannel, column: string): boolean => isEncryptedColumn(table(channel), column) || (channel === "email" && column === "smtp_servers");
+
 /** The store over deploy.*_notification_settings: encrypted columns encrypted with the org's data key. */
 export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: string | undefined): NotificationContext {
   let dek: Promise<OrgDek> | null = null;
@@ -85,7 +94,7 @@ export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: str
   const decrypt = async (channel: NotificationChannel, row: Record<string, unknown>): Promise<SettingsRow> => {
     const out: SettingsRow = {};
     for (const [k, v] of Object.entries(row)) {
-      out[k] = isEncryptedColumn(table(channel), k) && typeof v === "string" && v !== "" ? await decryptField(await key(), `${table(channel)}.${k}`, v) : v;
+      out[k] = encrypted(channel, k) && typeof v === "string" && v !== "" ? await decryptField(await key(), `${table(channel)}.${k}`, v) : v;
     }
     return out;
   };
@@ -94,8 +103,10 @@ export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: str
       load: async (channel) => decrypt(channel, await ensureNotificationSettings(tx, channel, orgId)),
       save: async (channel, changes) => {
         const stored: SettingsRow = {};
-        for (const [k, v] of Object.entries(changes)) {
-          stored[k] = isEncryptedColumn(table(channel), k) && typeof v === "string" && v !== "" ? await encryptField(await key(), `${table(channel)}.${k}`, v) : v;
+        for (const [k, raw] of Object.entries(changes)) {
+          // The saved SMTP servers are a list: json_encode() before the encryption.
+          const v = channel === "email" && k === "smtp_servers" && raw !== null && typeof raw !== "string" ? JSON.stringify(raw) : raw;
+          stored[k] = encrypted(channel, k) && typeof v === "string" && v !== "" ? await encryptField(await key(), `${table(channel)}.${k}`, v) : v;
         }
         await ensureNotificationSettings(tx, channel, orgId);
         const row = await updateNotificationSettings(tx, channel, stored);
@@ -285,7 +296,7 @@ export async function handleNotifications(
         if (!isEmailAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });
         const action = body.action;
         const result = await runner(env, orgId, ({ store }) => runEmailAction(store, action, body));
-        return successResponse({ ...view(result.row), message: result.message, saved: result.saved }, requestId);
+        return successResponse({ ...view(result.row), message: result.message, saved: result.saved, ...(result.draft ? { draft: result.draft } : {}) }, requestId);
       }
       if (!isChannelAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });
       const action = body.action;

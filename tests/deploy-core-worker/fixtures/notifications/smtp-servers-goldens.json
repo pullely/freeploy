@@ -1,0 +1,875 @@
+{
+    "steps": [
+        {
+            "id": "empty",
+            "answer": null,
+            "state": {
+                "smtp_server_name": null,
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": null,
+                    "smtp_from_name": null,
+                    "smtp_host": null,
+                    "smtp_port": null,
+                    "smtp_encryption": null,
+                    "smtp_username": null,
+                    "smtp_password": null,
+                    "smtp_timeout": null,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": null,
+                "saved": []
+            }
+        },
+        {
+            "id": "keep-without-host",
+            "answer": null,
+            "state": {
+                "smtp_server_name": null,
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": null,
+                    "smtp_from_name": null,
+                    "smtp_host": null,
+                    "smtp_port": null,
+                    "smtp_encryption": null,
+                    "smtp_username": null,
+                    "smtp_password": null,
+                    "smtp_timeout": null,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": null,
+                "saved": []
+            }
+        },
+        {
+            "id": "delete-only-server",
+            "answer": false,
+            "state": {
+                "smtp_server_name": null,
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": null,
+                    "smtp_from_name": null,
+                    "smtp_host": null,
+                    "smtp_port": null,
+                    "smtp_encryption": null,
+                    "smtp_username": null,
+                    "smtp_password": null,
+                    "smtp_timeout": null,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": null,
+                "saved": []
+            }
+        },
+        {
+            "id": "first-server",
+            "answer": null,
+            "state": {
+                "smtp_server_name": null,
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.one.example",
+                    "smtp_from_name": "From smtp.one.example",
+                    "smtp_host": "smtp.one.example",
+                    "smtp_port": 587,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "one",
+                    "smtp_password": "secret-one",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": null,
+                "saved": []
+            }
+        },
+        {
+            "id": "add-two",
+            "answer": null,
+            "state": {
+                "smtp_server_name": "Two",
+                "name": "Two",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.two.example",
+                    "smtp_from_name": "From smtp.two.example",
+                    "smtp_host": "smtp.two.example",
+                    "smtp_port": 2525,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "two",
+                    "smtp_password": "secret-two",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000001",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.one.example",
+                        "smtp_from_name": "From smtp.one.example",
+                        "smtp_host": "smtp.one.example",
+                        "smtp_port": 587,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "one",
+                        "smtp_password": "secret-one",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000001",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.one.example",
+                        "smtp_from_name": "From smtp.one.example",
+                        "smtp_host": "smtp.one.example",
+                        "smtp_port": 587,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "one",
+                        "smtp_password": "secret-one",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "add-three",
+            "answer": null,
+            "state": {
+                "smtp_server_name": "Three",
+                "name": "Three",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.resend.com",
+                    "smtp_from_name": "From smtp.resend.com",
+                    "smtp_host": "smtp.resend.com",
+                    "smtp_port": 465,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "resend",
+                    "smtp_password": "secret-resend",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000001",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.one.example",
+                        "smtp_from_name": "From smtp.one.example",
+                        "smtp_host": "smtp.one.example",
+                        "smtp_port": 587,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "one",
+                        "smtp_password": "secret-one",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000001",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.one.example",
+                        "smtp_from_name": "From smtp.one.example",
+                        "smtp_host": "smtp.one.example",
+                        "smtp_port": 587,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "one",
+                        "smtp_password": "secret-one",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "switch-to-default",
+            "answer": true,
+            "state": {
+                "smtp_server_name": "Default",
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.one.example",
+                    "smtp_from_name": "From smtp.one.example",
+                    "smtp_host": "smtp.one.example",
+                    "smtp_port": 587,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "one",
+                    "smtp_password": "secret-one",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "switch-to-unknown",
+            "answer": false,
+            "state": {
+                "smtp_server_name": "Default",
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.one.example",
+                    "smtp_from_name": "From smtp.one.example",
+                    "smtp_host": "smtp.one.example",
+                    "smtp_port": 587,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "one",
+                    "smtp_password": "secret-one",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "switch-to-active-id-again",
+            "answer": false,
+            "state": {
+                "smtp_server_name": "Default",
+                "name": "Default",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.one.example",
+                    "smtp_from_name": "From smtp.one.example",
+                    "smtp_host": "smtp.one.example",
+                    "smtp_port": 587,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "one",
+                    "smtp_password": "secret-one",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "rename",
+            "answer": null,
+            "state": {
+                "smtp_server_name": "Renamed",
+                "name": "Renamed",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.one.example",
+                    "smtp_from_name": "From smtp.one.example",
+                    "smtp_host": "smtp.one.example",
+                    "smtp_port": 587,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "one",
+                    "smtp_password": "secret-one",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000002",
+                        "name": "Two",
+                        "smtp_from_address": "noreply@smtp.two.example",
+                        "smtp_from_name": "From smtp.two.example",
+                        "smtp_host": "smtp.two.example",
+                        "smtp_port": 2525,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "two",
+                        "smtp_password": "secret-two",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "delete-1",
+            "answer": true,
+            "state": {
+                "smtp_server_name": "Two",
+                "name": "Two",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.two.example",
+                    "smtp_from_name": "From smtp.two.example",
+                    "smtp_host": "smtp.two.example",
+                    "smtp_port": 2525,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "two",
+                    "smtp_password": "secret-two",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "delete-2",
+            "answer": true,
+            "state": {
+                "smtp_server_name": "Three",
+                "name": "Three",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.resend.com",
+                    "smtp_from_name": "From smtp.resend.com",
+                    "smtp_host": "smtp.resend.com",
+                    "smtp_port": 465,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "resend",
+                    "smtp_password": "secret-resend",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [],
+                "saved": []
+            }
+        },
+        {
+            "id": "delete-3",
+            "answer": false,
+            "state": {
+                "smtp_server_name": "Three",
+                "name": "Three",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.resend.com",
+                    "smtp_from_name": "From smtp.resend.com",
+                    "smtp_host": "smtp.resend.com",
+                    "smtp_port": 465,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "resend",
+                    "smtp_password": "secret-resend",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [],
+                "saved": []
+            }
+        },
+        {
+            "id": "no-host-in-use",
+            "answer": null,
+            "state": {
+                "smtp_server_name": "No host",
+                "name": "No host",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.four.example",
+                    "smtp_from_name": "From smtp.four.example",
+                    "smtp_host": null,
+                    "smtp_port": 25,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "four",
+                    "smtp_password": "secret-four",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000004",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000005",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.four.example",
+                        "smtp_from_name": "From smtp.four.example",
+                        "smtp_host": "smtp.four.example",
+                        "smtp_port": 25,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "four",
+                        "smtp_password": "secret-four",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000004",
+                        "name": "Three",
+                        "smtp_from_address": "noreply@smtp.resend.com",
+                        "smtp_from_name": "From smtp.resend.com",
+                        "smtp_host": "smtp.resend.com",
+                        "smtp_port": 465,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "resend",
+                        "smtp_password": "secret-resend",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000005",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.four.example",
+                        "smtp_from_name": "From smtp.four.example",
+                        "smtp_host": "smtp.four.example",
+                        "smtp_port": 25,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "four",
+                        "smtp_password": "secret-four",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        },
+        {
+            "id": "switch-from-no-host",
+            "answer": true,
+            "state": {
+                "smtp_server_name": "Three",
+                "name": "Three",
+                "columns": {
+                    "smtp_from_address": "noreply@smtp.resend.com",
+                    "smtp_from_name": "From smtp.resend.com",
+                    "smtp_host": "smtp.resend.com",
+                    "smtp_port": 465,
+                    "smtp_encryption": "starttls",
+                    "smtp_username": "resend",
+                    "smtp_password": "secret-resend",
+                    "smtp_timeout": 30,
+                    "smtp_ehlo_domain": null
+                },
+                "smtp_servers": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000005",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.four.example",
+                        "smtp_from_name": "From smtp.four.example",
+                        "smtp_host": "smtp.four.example",
+                        "smtp_port": 25,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "four",
+                        "smtp_password": "secret-four",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ],
+                "saved": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000005",
+                        "name": "Default",
+                        "smtp_from_address": "noreply@smtp.four.example",
+                        "smtp_from_name": "From smtp.four.example",
+                        "smtp_host": "smtp.four.example",
+                        "smtp_port": 25,
+                        "smtp_encryption": "starttls",
+                        "smtp_username": "four",
+                        "smtp_password": "secret-four",
+                        "smtp_timeout": 30,
+                        "smtp_ehlo_domain": null
+                    }
+                ]
+            }
+        }
+    ],
+    "preset_options": [
+        {
+            "value": "postshiba",
+            "label": "PostShiba"
+        },
+        {
+            "value": "amazon-ses",
+            "label": "Amazon SES (us-east-1)"
+        },
+        {
+            "value": "brevo",
+            "label": "Brevo"
+        },
+        {
+            "value": "gmail",
+            "label": "Gmail"
+        },
+        {
+            "value": "mailgun",
+            "label": "Mailgun"
+        },
+        {
+            "value": "mailjet",
+            "label": "Mailjet"
+        },
+        {
+            "value": "microsoft-365",
+            "label": "Microsoft 365"
+        },
+        {
+            "value": "postmark",
+            "label": "Postmark"
+        },
+        {
+            "value": "proton-mail",
+            "label": "Proton Mail"
+        },
+        {
+            "value": "resend",
+            "label": "Resend"
+        },
+        {
+            "value": "sendgrid",
+            "label": "SendGrid"
+        },
+        {
+            "value": "zoho",
+            "label": "Zoho Mail"
+        }
+    ],
+    "presets": {
+        "postshiba": {
+            "label": "PostShiba",
+            "host": "smtp.postshiba.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "amazon-ses": {
+            "label": "Amazon SES (us-east-1)",
+            "host": "email-smtp.us-east-1.amazonaws.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "brevo": {
+            "label": "Brevo",
+            "host": "smtp-relay.brevo.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "gmail": {
+            "label": "Gmail",
+            "host": "smtp.gmail.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "mailgun": {
+            "label": "Mailgun",
+            "host": "smtp.mailgun.org",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "mailjet": {
+            "label": "Mailjet",
+            "host": "in-v3.mailjet.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "microsoft-365": {
+            "label": "Microsoft 365",
+            "host": "smtp.office365.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "postmark": {
+            "label": "Postmark",
+            "host": "smtp.postmarkapp.com",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "proton-mail": {
+            "label": "Proton Mail",
+            "host": "smtp.protonmail.ch",
+            "port": 587,
+            "encryption": "starttls"
+        },
+        "resend": {
+            "label": "Resend",
+            "host": "smtp.resend.com",
+            "port": 465,
+            "encryption": "tls",
+            "username": "resend"
+        },
+        "sendgrid": {
+            "label": "SendGrid",
+            "host": "smtp.sendgrid.net",
+            "port": 587,
+            "encryption": "starttls",
+            "username": "apikey"
+        },
+        "zoho": {
+            "label": "Zoho Mail",
+            "host": "smtp.zoho.com",
+            "port": 465,
+            "encryption": "tls"
+        }
+    },
+    "requires_login": [
+        [
+            "smtp.gmail.com",
+            true
+        ],
+        [
+            " SMTP.GMAIL.COM ",
+            true
+        ],
+        [
+            "mail.example.com",
+            false
+        ],
+        [
+            "",
+            false
+        ],
+        [
+            null,
+            false
+        ]
+    ]
+}

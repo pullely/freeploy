@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-239
+  title: "Named SMTP servers on a team's email notifications page"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ManagesSmtpServers and HasSmtpServers on the team's email notifications page: a list of named
+    SMTP servers, the one in use in the smtp_* columns (so sending and Send test use it, over DP-158's SMTP client),
+    the others in smtp_servers, encrypted at rest with the org's data key; add a server (empty or from a template),
+    save it while the server in use joins the list, switch, rename and delete, with Coolify's rules and messages.
+    The instance's Transactional Email page keeps one SMTP server.
+  affects:
+    - apps/deploy-core-worker/src/notifications/smtp-servers.ts
+    - apps/deploy-core-worker/src/notifications/settings.ts
+    - apps/deploy-core-worker/src/handlers/notifications.ts
+    - apps/deploy-core-worker/src/api-v1/notifications.ts
+    - apps/deploy-web/src/pages/NotificationSettings.tsx
+    - packages/db/src/deploy/notification-settings.ts
+    - tests/deploy-core-worker/src/smtp-servers.test.ts
+    - tests/deploy-core-worker/fixtures/notifications/**
+    - tests/db/src/deploy-notification-settings.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "every step of smtp-servers-goldens.json (Coolify's HasSmtpServers run by smtp-servers-emit.php) replays equal, and the templates are SmtpPresets' (smtp-servers.test.ts)"
+    - "addSmtpServer saves nothing, a saved new server keeps the server in use in the list, switch/rename/delete answer Coolify's messages, and no saved server's password reaches the page (smtp-servers.test.ts)"
+    - "smtp_servers is stored as one fp1 ciphertext of the JSON list (tests/db deploy-notification-settings.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a test org's Notifications → Email page adds a second SMTP server, switches to it and sends the test email with it"
+  gates: []

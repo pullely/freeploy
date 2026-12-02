@@ -11,12 +11,23 @@
 // enabled when its required fields are filled (instantSave{Channel}Enabled), and a test can be sent once
 // it is enabled. Those are the rules here too.
 //
-// Not ported: the named SMTP servers of the email page (ManagesSmtpServers: add, switch, rename, delete,
-// templates) — the server in use is the smtp_* columns, which are ported; SafeSmtpHost's DNS check of a
+// DP-239: the named SMTP servers of the email page (ManagesSmtpServers: add, switch, rename, delete, templates;
+// smtp-servers.ts). Not ported: SafeSmtpHost's DNS check of a
 // changed SMTP host when the page saves it (DP-158 checks it when it sends); toggleSmtp()/toggleResend(), which the
 // page at 91b7e3e does not call.
 import { hostnameError } from "../servers/ip.js";
 import { safeWebhookUrlMessage } from "./safe-webhook-url.js";
+import {
+  SMTP_PRESETS,
+  deleteActiveSmtpServer,
+  keepActiveSmtpServer,
+  newSmtpServerFields,
+  savedSmtpServers,
+  smtpServerName,
+  smtpPresetOptions,
+  smtpServerOptions,
+  switchToSmtpServer,
+} from "./smtp-servers.js";
 
 export type NotificationChannel = "email" | "discord" | "telegram" | "slack" | "pushover" | "webhook";
 export const NOTIFICATION_CHANNEL_LIST: readonly NotificationChannel[] = ["email", "discord", "telegram", "slack", "pushover", "webhook"];
@@ -443,16 +454,47 @@ export function validateResendSettings(state: Props): void {
   }, names);
 }
 
-const EMAIL_ACTIONS = ["submit", "selectEmailProvider", "instantSave", "instantSaveDeploymentCommitDetails", "toggleEvent"] as const;
+const EMAIL_ACTIONS = [
+  "submit",
+  "selectEmailProvider",
+  "instantSave",
+  "instantSaveDeploymentCommitDetails",
+  "toggleEvent",
+  // DP-239: ManagesSmtpServers.
+  "addSmtpServer",
+  "switchSmtpServer",
+  "renameSmtpServer",
+  "deleteSmtpServer",
+] as const;
 export type EmailAction = (typeof EMAIL_ACTIONS)[number];
 export const isEmailAction = (a: unknown): a is EmailAction => typeof a === "string" && (EMAIL_ACTIONS as readonly string[]).includes(a);
 
-/** The email page's actions. `body.type` is instantSave's argument ("SMTP", "Resend" or none). */
-export async function runEmailAction(store: SettingsStore, action: EmailAction, body: Props): Promise<ActionResult & { saved: boolean }> {
+/** ManagesSmtpServers' messages. */
+export const SMTP_SERVER_MESSAGES = {
+  nameRequired: "Server name is required.",
+  gone: "This SMTP server does not exist anymore. Reload the page.",
+  onlyServer: "This is the only SMTP server. To stop using SMTP, select another provider.",
+  renamed: "SMTP server renamed.",
+  switched: (name: string) => `Switched to SMTP server ${name}.`,
+  deleted: (name: string, now: string) => `SMTP server ${name} deleted. Now using ${now}.`,
+};
+
+/**
+ * The email page's actions. `body.type` is instantSave's argument ("SMTP", "Resend" or none). DP-239:
+ * `body.isNewSmtpServer` is the page's "new SMTP server" state (addSmtpServer answers its fields as `draft`; the
+ * next save keeps the server in use in the saved list first, fillSmtpServerSettings()).
+ */
+export async function runEmailAction(
+  store: SettingsStore,
+  action: EmailAction,
+  body: Props,
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<ActionResult & { saved: boolean; draft?: Props }> {
   const row = await store.load("email");
   const rules = emailRules();
   const state: Props = { ...propsFromRow(row), emailProvider: activeEmailProvider(row), testEmailAddress: null };
   for (const prop of [...Object.keys(rules), "smtpServerName"]) if (prop in body) state[prop] = body[prop];
+  const isNewSmtpServer = isTrue(body.isNewSmtpServer);
 
   /**
    * syncData(true) + saveEmailSettings(): every rule, then every column. With `only`, submitSmtp() and
@@ -474,6 +516,11 @@ export async function runEmailAction(store: SettingsStore, action: EmailAction, 
       if (rules[prop]?.some((r) => r !== NULLABLE && r.boolean)) value = isTrue(value);
       if (column === "smtp_port" || column === "smtp_timeout") value = isBlank(value) ? null : Math.trunc(Number(value));
       if (!Object.is(row[column], value)) changes[column] = value ?? null;
+    }
+    // fillSmtpServerSettings(): a new server first keeps the server in use in the saved list.
+    if (isNewSmtpServer && (!only || only.includes("smtpHost"))) {
+      const kept = keepActiveSmtpServer(row, newId);
+      if (kept) changes.smtp_servers = kept;
     }
     return Object.keys(changes).length ? store.save("email", changes) : row;
   };
@@ -525,6 +572,43 @@ export async function runEmailAction(store: SettingsStore, action: EmailAction, 
       state[property] = !isTrue(propsFromRow(row)[property]);
       return saveModel();
     }
+    case "addSmtpServer": {
+      // Nothing is saved: the page shows the new server's fields; the server in use stays saved until Save.
+      const { rules: addRules, names } = withMessages({
+        newSmtpServerName: [[R.required(), "required"], [R.string()], [R.maxString(255)]],
+        newSmtpServerTemplate: [[NULLABLE], [R.in(Object.keys(SMTP_PRESETS))]],
+      });
+      const input: Props = { newSmtpServerName: body.newSmtpServerName ?? null, newSmtpServerTemplate: body.newSmtpServerTemplate === "" ? null : (body.newSmtpServerTemplate ?? null) };
+      validate(input, addRules, { "newSmtpServerName.required": SMTP_SERVER_MESSAGES.nameRequired }, names);
+      const template = typeof input.newSmtpServerTemplate === "string" ? input.newSmtpServerTemplate : null;
+      return { row, message: null, saved: false, draft: { isNewSmtpServer: true, ...newSmtpServerFields(String(input.newSmtpServerName), template) } };
+    }
+    case "switchSmtpServer": {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (id === "active") return { row, message: null, saved: false };
+      const changes = switchToSmtpServer(row, id, newId);
+      if (!changes) throw new SettingsError(SMTP_SERVER_MESSAGES.gone);
+      const saved = await store.save("email", changes);
+      return { row: saved, message: SMTP_SERVER_MESSAGES.switched(smtpServerName(saved)), saved: true };
+    }
+    case "renameSmtpServer": {
+      // Only the name is saved; other unsaved changes on the page stay unsaved.
+      const { rules: renameRules, names } = withMessages({ renamedSmtpServerName: [[R.required(), "required"], [R.string()], [R.maxString(255)]] });
+      const input: Props = { renamedSmtpServerName: body.renamedSmtpServerName ?? null };
+      validate(input, renameRules, { "renamedSmtpServerName.required": SMTP_SERVER_MESSAGES.nameRequired }, names);
+      const name = String(input.renamedSmtpServerName);
+      const saved = Object.is(row.smtp_server_name, name) ? row : await store.save("email", { smtp_server_name: name });
+      return { row: saved, message: SMTP_SERVER_MESSAGES.renamed, saved: true };
+    }
+    case "deleteSmtpServer": {
+      // A new server not saved yet: cancelNewSmtpServer(), the page shows the saved settings again.
+      if (isNewSmtpServer) return { row, message: null, saved: false };
+      const name = smtpServerName(row);
+      const changes = deleteActiveSmtpServer(row);
+      if (!changes) throw new SettingsError(SMTP_SERVER_MESSAGES.onlyServer);
+      const saved = await store.save("email", changes);
+      return { row: saved, message: SMTP_SERVER_MESSAGES.deleted(name, smtpServerName(saved)), saved: true };
+    }
   }
 }
 
@@ -539,6 +623,10 @@ export function emailView(row: SettingsRow, canUpdate: boolean): Props {
     props.resendApiKey = null;
   }
   props.emailProvider = activeEmailProvider(row);
+  // DP-239: the SMTP server listbox (names only: a saved server's settings never leave the worker).
+  props.smtpServerOptions = smtpServerOptions(row);
+  props.savedSmtpServerCount = savedSmtpServers(row).length;
+  props.smtpTemplateOptions = smtpPresetOptions();
   return props;
 }
 

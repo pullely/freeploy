@@ -12,6 +12,8 @@ the case's plain data and calls Coolify's code.
 | `emit.php` | runs every case through Coolify and prints `goldens.json` |
 | `resend-capture.php` | the Resend API for `emit.php`: a local `php -S` server that records the SDK's request |
 | `goldens.json` | `emit.php`'s output. Never edited by hand. |
+| `smtp-servers-emit.php` | DP-239: runs HasSmtpServers' methods (keep, switch, delete, the name) on an `EmailNotificationSettings` model in memory, step by step, and prints `smtp-servers-goldens.json` with SmtpPresets' templates: `php smtp-servers-emit.php "$PWD" > smtp-servers-goldens.json` (`src/smtp-servers.test.ts`) |
+| `smtp-servers-goldens.json` | `smtp-servers-emit.php`'s output. Never edited by hand. |
 
 ## What a golden holds
 
