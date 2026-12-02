@@ -25,6 +25,8 @@ import type { NotificationInput } from "../notifications/payloads.js";
 import { sendPullRequestComment } from "../sources/pr-comments.js";
 import { githubSyncDue, githubSyncDueFor, runGithubDeploymentSync, type GithubSyncDeps } from "./github-sync.js";
 import { runComplexStatusCheck } from "./application-jobs.js";
+import { sqlImageScanGateDeps } from "./image-scan-gate-sql.js";
+import type { ImageScanWorkflow } from "../image-scan/scan-jobs.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -61,6 +63,11 @@ export interface DeploymentJobDeps {
   cleanupAfterStop?: (orgId: string, serverId: string) => Promise<void>;
   /** DP-156: the team's is_build_server_fallback_enabled (membership-worker's); without it, Coolify's default (true). */
   buildServerFallback?: (orgId: string) => Promise<boolean>;
+  /**
+   * DP-219: the server's Workflow (SERVER_INSTALL_WORKFLOW), which scans the images a deployment started and checks a
+   * scan's newer versions; without it, the gate still runs but no scan is queued after the start.
+   */
+  imageScanWorkflow?: ImageScanWorkflow;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
@@ -229,6 +236,19 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) },
       // DP-176: a connected GitLab or Gitea App's clone token, refreshed and stored under the row's lock.
       oauthCloneToken: (app) => oauthCloneToken(db, orgId, deps.secret, deps.github?.http ?? GITHUB_FETCH, app),
+      // DP-219: the image scan steps (the gate, the start pins, the scan after the start), each statement its own transaction.
+      imageScan: sqlImageScanGateDeps(
+        {
+          db: deps.db,
+          executorFetch: deps.executorFetch,
+          secret: deps.secret,
+          now,
+          ...(deps.imageScanWorkflow && deps.notify ? { followUp: { workflow: deps.imageScanWorkflow, notify: deps.notify, baseUrl: (deps.consoleUrl ?? "").replace(/\/+$/, "") } } : {}),
+        },
+        orgId,
+        { id: ctx.deployment.id, applicationId: ctx.application.id, applicationUuid: ctx.application.uuid },
+        deps.imageScanWorkflow ?? null,
+      ),
     };
     let next: EngineState;
     try {

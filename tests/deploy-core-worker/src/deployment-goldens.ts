@@ -51,6 +51,8 @@ export interface RunCase {
   buildServers?: Array<Json & { name: string; settings?: Json }>;
   /** DP-207: the application's additional servers (name, ip, user, proxy, `settings`, and their network's `destination`). */
   additionalServers?: Array<Json & { name: string; ip: string; settings?: Json; destination?: Json }>;
+  /** DP-219: image scanning — the scan rules by level, the application's stored scans, start pins, the "Deploy anyway" user. */
+  imageScan?: { policies?: Record<string, Json>; scans?: Json[]; startPins?: Array<{ ref: string; digest: string }>; bypassedBy?: string };
 }
 
 export interface FunctionCase {
@@ -136,6 +138,14 @@ export interface GoldenRun {
   /** DP-207: the deployments the main one queued for its additional servers, and base_url(). */
   children?: GoldenChild[];
   baseUrl?: string;
+  /** DP-219: the gate's result on the deployment, the application's scans, the ids of the deployments, the scan jobs queued. */
+  imageScan?: {
+    scan_gate_result: Json | null;
+    scans: Array<{ id: number; image_id: string; repo_digest: string | null; image_ref: string; deployment_queue_id: number | null; status: string; error_code: string | null; base_image_ref: string | null; builds_image: number | boolean; is_baseline: number | boolean }>;
+    deploymentIds: Record<string, number>;
+    scanJobs: Array<Json & { job: string }>;
+    imageOverrides: string | null;
+  };
 }
 
 /** DP-207: a deployment queued for an additional server, as it ended. */

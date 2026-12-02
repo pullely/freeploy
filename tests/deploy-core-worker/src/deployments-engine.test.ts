@@ -48,7 +48,8 @@ async function replay(run: RunCase, golden: GoldenRun): Promise<{ world: World; 
  * multi-server run is several deployments, replayed in deployments-multi-server.test.ts.
  */
 const started = runCases.filter((run) => {
-  if (run.id.startsWith("multi.")) return false;
+  // DP-219: a run with image scanning is replayed with the scans' store, in deployments-scan-gate.test.ts.
+  if (run.id.startsWith("multi.") || run.id.startsWith("scangate.")) return false;
   const golden = goldenRun(run.id);
   return golden.deployment !== null && golden.deployment.status !== "queued";
 });

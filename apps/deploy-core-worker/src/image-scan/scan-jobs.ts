@@ -21,6 +21,7 @@ import {
   addImageScanCache,
   completedImageRefs,
   findApplicationScanSettings,
+  findDeploymentScanServer,
   findImageScanOf,
   findImageScanRunServer,
   findImageSbomId,
@@ -78,6 +79,13 @@ export interface ResourceScanParams {
   afterStart: boolean;
   /** "Scan now": pull an image that is not on the server. */
   pullWhenMissing: boolean;
+  /**
+   * DP-219: the application deployment whose started images are scanned (DeploymentImageScan::dispatchScanAfterStart()):
+   * its server scans them (an additional server runs its own copy of the image) and its scans join it.
+   */
+  deploymentQueueId?: number | null;
+  /** DP-219: the base image of the application's Dockerfile build, stored on its scans. */
+  baseImageRef?: string | null;
 }
 
 export interface PrepareScannerParams {
@@ -254,6 +262,9 @@ interface PlannedTarget {
   imageRef: string;
   scanEnabled: boolean;
   buildsImage: boolean;
+  /** DP-219: the deployment the scan joins, and the base image of an application's Dockerfile build. */
+  deploymentId?: number | null;
+  baseImageRef?: string | null;
 }
 
 interface Plan {
@@ -307,7 +318,9 @@ async function plan(deps: ImageScanDeps, params: ResourceScanParams): Promise<Pl
     if (resource === null) return null; // $deleteWhenMissingModels
     const data = await loadScanData(tx, [resource], now, false);
     const marked = markedOwners(resource, params.imageRefs, data).map((o) => ({ morphClass: o.morphClass, id: o.id }));
-    const server = mainServerOf(resource);
+    // DP-219: server($deployment) — the deployment's server, else the server of the resource's scan rules.
+    const deployment = resource.kind === "application" && params.deploymentQueueId != null ? await findDeploymentScanServer(tx, params.deploymentQueueId, resource.id) : null;
+    const server = deployment === null ? mainServerOf(resource) : { ...(mainServerOf(resource) ?? { uuid: "", name: "", serverMetadata: null }), id: deployment.serverId, isImageScanEnabled: deployment.isImageScanEnabled };
     if (server === null) return { serverId: null, targets: [], marked };
     let pairs: Array<[ScanOwner, string]>;
     if (params.imageRefs.length > 0) pairs = params.imageRefs.map((ref) => [resource as ScanOwner, ref]);
@@ -319,7 +332,9 @@ async function plan(deps: ImageScanDeps, params: ResourceScanParams): Promise<Pl
       const key = `${owner.morphClass}:${owner.id}:${imageRef}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      targets.push({ key, owner: targetOf(owner), imageRef, scanEnabled: policyFor(owner, data, server).scanEnabled, buildsImage: await buildsImageOf(tx, owner, imageRef) });
+      // DP-219: an application deployment's scans join it; the base image belongs to the application's own scans.
+      const extra = deployment === null ? {} : { deploymentId: params.deploymentQueueId!, ...(owner === resource && params.baseImageRef != null ? { baseImageRef: params.baseImageRef } : {}) };
+      targets.push({ key, owner: targetOf(owner), imageRef, scanEnabled: policyFor(owner, data, server).scanEnabled, buildsImage: await buildsImageOf(tx, owner, imageRef), ...extra });
     }
     return { serverId: String(server.id), targets, marked };
   });
@@ -329,7 +344,14 @@ async function plan(deps: ImageScanDeps, params: ResourceScanParams): Promise<Pl
 async function scanOnce(deps: ImageScanDeps, orgId: string, serverId: string, target: PlannedTarget, retryWhenBusy: boolean, pullWhenMissing: boolean): Promise<ScanOutcome> {
   const env = await scanEnvOf(deps, orgId, serverId);
   if (env === null) return { status: "failed", errorCode: "unknown", saved: false, scanId: null, scanUuid: null };
-  return scanImage(env, target.owner, target.imageRef, { scanEnabled: target.scanEnabled, buildsImage: target.buildsImage, retryWhenBusy, pullWhenMissing });
+  return scanImage(env, target.owner, target.imageRef, {
+    scanEnabled: target.scanEnabled,
+    buildsImage: target.buildsImage,
+    retryWhenBusy,
+    pullWhenMissing,
+    ...(target.deploymentId != null ? { deploymentId: target.deploymentId } : {}),
+    ...(target.baseImageRef != null ? { baseImageRef: target.baseImageRef } : {}),
+  });
 }
 
 /** ScanResourceImagesJob::handle() over its attempts. */

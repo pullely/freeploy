@@ -319,6 +319,29 @@ batch numbers of the queued deployments' log entries, and of the main one's afte
 calls of all of them; and a queued deployment that fails, which the sync queue throws out of `dispatch()`, so that the
 main deployment logs "Deployment to <server> could not be started: …" where a real queue logs the link to it.
 
+## Image scanning in the deployment (DP-219)
+
+`scangate-cases.py` writes the `scangate.*` runs (`python3 scangate-cases.py cases.json`, a partial emit with the prefix
+`scangate.`, then `merge.php`): existing runs with image scanning on (`is_image_scan_enabled` on the server and the
+application) and an `imageScan` the emitter makes — the scan rules of the team, the application or the server
+(`policies`: an ImageScanPolicy row each, over the migration's instance row), the application's stored scans (`scans`:
+image_scans rows, their `deployment_queue_id` an earlier deployment's id), the start pins of a security update
+(`startPins`, ImageStartPin::put()) and the user of "Deploy anyway" (`bypassedBy`: a User whose id the deployment gets
+as `scan_gate_bypassed_by`). The scanner's batches (ScanImage inside DeploymentImageScan::checkGate()) are answered by
+the case's responses: the database status, the inspect of the gate and of the scanner, the free disk, the SBOM, the
+packages and Grype's report, by image for a Compose application. `Str::random()` is counted for these runs, so the scans'
+run IDs and the lock's tokens are the same every time. The run records under `imageScan` the deployment's
+`scan_gate_result`, the application's scans afterwards, the deployments' ids, the scan jobs queued (ScanResourceImagesJob
+with what it was given, RefreshCandidatesJob) and the Compose image overrides left. The runs: the gate "on" for a first
+deploy that passes and one blocked by a problem in CISA KEV, the running image's same problem (a warning) and a new one
+(blocked), the missing baseline, "strict" with a package fix and an end-of-life OS, an application's own rule, scanning
+off on the server (deploy, and "Block the deploy"), Grype failing, a stored scan reused, "Deploy anyway" (and of the
+blocked digest), the gate off (the scan queued after the start), a rollback to a commit that ran, a pull that fails with
+and without the image on the server, start pins with and without the gate, a Dockerfile build (its base image stored)
+passed and blocked, and a Compose application passed, blocked by its second image and with a custom start command.
+`src/deployments-scan-gate.test.ts` replays them with a store of image scans that holds what the emitter stored; the
+`ImageScanUpdated` broadcasts are left out of the jobs.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -343,9 +366,10 @@ application on one standalone Docker server (reached as root, or as another user
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
-(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a build server for a Swarm server,
-the image scan gate, the SSH retry of a dropped connection (but for the
-clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
+(DP-182) for the `swarm.*` runs, image scanning (DP-219) for the `scangate.*` runs. No golden exists, and the engine refuses or does not
+reach, a build server for a Swarm server, the SSH retry of a dropped connection (but for the
+clone, which Coolify retries itself), and the Git host key cache. No golden covers the image scan gate of a preview or of a
+build on a build server, which the engine runs as Coolify's job does. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
 `pendingDeploymentConfigurationDiff()` (no snapshot, nothing changed, the build changed), and the
 replay gives the engine Coolify's answer for the case; Freeploy itself stores no snapshot yet, so

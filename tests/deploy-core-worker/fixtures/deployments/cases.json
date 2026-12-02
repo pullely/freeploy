@@ -27568,6 +27568,1454 @@
           }
         }
       ]
+    },
+    {
+      "id": "scangate.on.passed",
+      "about": "image scan gate: gate on, a first deploy whose image has no problem attackers use: passed",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.on.blocked",
+      "about": "image scan gate: gate on, a first deploy whose image has a problem in CISA KEV: blocked before the start",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 696\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.on.carried",
+      "about": "image scan gate: gate on, the running image has the same problem: a warning, not a block",
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "scans": [
+          {
+            "image_id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "repo_digest": "nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "image_ref": "nginx:1.27",
+            "deployment_queue_id": 1,
+            "status": "completed",
+            "summary": {
+              "eol_distro": null,
+              "truncated": false
+            },
+            "findings": [
+              {
+                "id": "CVE-2026-0001",
+                "aliases": [],
+                "severity": "critical",
+                "package": "openssl",
+                "version": "3.0.1",
+                "type": "deb",
+                "artifactId": "art-cve-2026-0001",
+                "fixedIn": "3.0.2",
+                "fixState": "fixed",
+                "kev": true,
+                "epss": null,
+                "risk": 90.0,
+                "summary": "A flaw in openssl.",
+                "layer": "app",
+                "cvssScore": 9.8,
+                "title": "",
+                "displayId": "CVE-2026-0001",
+                "namespace": "debian:distro:debian:12",
+                "matchType": "exact-direct-match"
+              }
+            ],
+            "builds_image": false,
+            "is_baseline": true,
+            "grype_db_built_at": "2026-11-19 10:00:00",
+            "scanned_at": "2026-11-19 11:00:00"
+          }
+        ]
+      },
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "HEAD",
+          "pull_request_id": 0
+        }
+      ]
+    },
+    {
+      "id": "scangate.on.new-problem",
+      "about": "image scan gate: gate on, the new image has a problem in KEV that the running image does not have: blocked",
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 696\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "scans": [
+          {
+            "image_id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "repo_digest": "nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "image_ref": "nginx:1.27",
+            "deployment_queue_id": 1,
+            "status": "completed",
+            "summary": {
+              "eol_distro": null,
+              "truncated": false
+            },
+            "findings": [
+              {
+                "id": "CVE-2026-0002",
+                "aliases": [],
+                "severity": "low",
+                "package": "zlib",
+                "version": "1.2",
+                "type": "deb",
+                "artifactId": "art-cve-2026-0002",
+                "fixedIn": null,
+                "fixState": "not-fixed",
+                "kev": false,
+                "epss": null,
+                "risk": 10.0,
+                "summary": "A flaw in zlib.",
+                "layer": "app",
+                "cvssScore": null,
+                "title": "",
+                "displayId": "CVE-2026-0002",
+                "namespace": "debian:distro:debian:12",
+                "matchType": "exact-direct-match"
+              }
+            ],
+            "builds_image": false,
+            "is_baseline": true,
+            "grype_db_built_at": "2026-11-19 10:00:00",
+            "scanned_at": "2026-11-19 11:00:00"
+          }
+        ]
+      },
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "HEAD",
+          "pull_request_id": 0
+        }
+      ]
+    },
+    {
+      "id": "scangate.on.baseline-missing",
+      "about": "image scan gate: gate on, the app ran before but has no scan: no block, this deploy becomes the baseline",
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "HEAD",
+          "pull_request_id": 0
+        }
+      ]
+    },
+    {
+      "id": "scangate.strict.fix",
+      "about": "image scan gate: gate strict, a high problem with a package fix: blocked",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "strict",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 382\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0003\", \"rel\": [], \"sev\": \"High\", \"pkg\": \"curl\", \"ver\": \"8.0.0\", \"type\": \"deb\", \"art\": \"art-cve-2026-0003\", \"fix\": \"fixed\", \"fixv\": [\"8.0.1\"], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in curl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 7.5}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.strict.eol",
+      "about": "image scan gate: gate strict, an end-of-life OS: blocked",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "strict",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 349\ncoolify-scan-payload\n{\"eol\": {\"name\": \"debian\", \"version\": \"10\"}}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.strict.app-rule",
+      "about": "image scan gate: the app's own rule turns the gate off: no gate, the scan after the start is queued",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "strict",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          },
+          "app": {
+            "gate_mode": "off"
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 382\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0003\", \"rel\": [], \"sev\": \"High\", \"pkg\": \"curl\", \"ver\": \"8.0.0\", \"type\": \"deb\", \"art\": \"art-cve-2026-0003\", \"fix\": \"fixed\", \"fixv\": [\"8.0.1\"], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in curl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 7.5}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.error.scanning-off",
+      "about": "image scan gate: gate on, scanning off on the server: the scan is skipped and the deploy goes on",
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": []
+    },
+    {
+      "id": "scangate.error.block",
+      "about": "image scan gate: gate on, scanning off on the server, \"Block the deploy\": blocked",
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "block",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": []
+    },
+    {
+      "id": "scangate.error.grype-fails",
+      "about": "image scan gate: gate on, Grype fails: the scan could not run, the deploy goes on",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 1 0\ncoolify-scan-payload\n"
+        }
+      ]
+    },
+    {
+      "id": "scangate.reused",
+      "about": "image scan gate: gate on, the image was scanned before: the stored scan is reused and joins this deployment",
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"nginx:1.26\"}\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "scans": [
+          {
+            "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "repo_digest": "nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "image_ref": "nginx:1.27",
+            "deployment_queue_id": 1,
+            "status": "completed",
+            "summary": {
+              "eol_distro": null,
+              "truncated": false
+            },
+            "findings": [
+              {
+                "id": "CVE-2026-0002",
+                "aliases": [],
+                "severity": "low",
+                "package": "zlib",
+                "version": "1.2",
+                "type": "deb",
+                "artifactId": "art-cve-2026-0002",
+                "fixedIn": null,
+                "fixState": "not-fixed",
+                "kev": false,
+                "epss": null,
+                "risk": 10.0,
+                "summary": "A flaw in zlib.",
+                "layer": "app",
+                "cvssScore": null,
+                "title": "",
+                "displayId": "CVE-2026-0002",
+                "namespace": "debian:distro:debian:12",
+                "matchType": "exact-direct-match"
+              }
+            ],
+            "builds_image": false,
+            "is_baseline": true,
+            "grype_db_built_at": "2026-11-19 10:00:00",
+            "scanned_at": "2026-11-19 11:00:00"
+          }
+        ]
+      },
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "HEAD",
+          "pull_request_id": 0
+        }
+      ]
+    },
+    {
+      "id": "scangate.bypass",
+      "about": "image scan gate: \"Deploy anyway\": the gate does not block, the scan after the start is queued",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "bypassedBy": "Jane"
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.bypass.pinned",
+      "about": "image scan gate: \"Deploy anyway\" of a Docker image starts the image that was blocked, by its digest",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "bypassedBy": "Jane"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "scan_gate_pinned_image": "nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.off.scan-after",
+      "about": "image scan gate: scanning on, gate off: the scan of the started image is queued",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {}
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.rollback.ran-before",
+      "about": "image scan gate: a rollback to a commit that ran before: not gated",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "abc123",
+          "pull_request_id": 0
+        }
+      ],
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "rollback": true,
+        "commit": "abc123"
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.pull-fails.local",
+      "about": "image scan gate: the gate cannot pull the image: it scans the image on the server",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "docker pull 'nginx:1.27'",
+          "output": "",
+          "errorOutput": "Error response from daemon: pull access denied\n",
+          "exitCode": 1
+        },
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.pull-fails.missing",
+      "about": "image scan gate: the gate cannot pull the image and it is not on the server: the deployment fails",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "docker pull 'nginx:1.27'",
+          "output": "",
+          "errorOutput": "Error response from daemon: manifest unknown\n",
+          "exitCode": 1
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": ""
+        }
+      ]
+    },
+    {
+      "id": "scangate.startpin",
+      "about": "image scan gate: a security update's start pin: the scanned build pulled and tagged, no other pull",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        },
+        "startPins": [
+          {
+            "ref": "nginx:1.27",
+            "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.startpin.gate-off",
+      "about": "image scan gate: a start pin without the gate: pulled and tagged, the start does not pull",
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "startPins": [
+          {
+            "ref": "nginx:1.27",
+            "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|nginx@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "scangate.dockerfile.passed",
+      "about": "image scan gate: a Dockerfile build: the built image is scanned with the base image of its final stage",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa app0000000000000000000001@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|app0000000000000000000001@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      }
+    },
+    {
+      "id": "scangate.dockerfile.blocked",
+      "about": "image scan gate: a Dockerfile build whose image has a problem in KEV: blocked, the new container is not started",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa app0000000000000000000001@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|app0000000000000000000001@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      }
+    },
+    {
+      "id": "scangate.compose.passed",
+      "about": "image scan gate: a Compose application: every image gated, pull_policy never for the checked ones, a stale image override forgotten",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_image_overrides": {
+          "gone": {
+            "from": "redis:6",
+            "to": "redis:7"
+          }
+        }
+      },
+      "responses": [
+        {
+          "match": "{{end}}' 'postgres:16-alpine'",
+          "output": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc postgres@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "--format '{{.Id}}' 'postgres:16-alpine'",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|postgres@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "sboms/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json,dst=/sbom",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa traefik/whoami@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|traefik/whoami@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      }
+    },
+    {
+      "id": "scangate.compose.blocked",
+      "about": "image scan gate: a Compose application whose second image has a problem in KEV: blocked before the running containers stop",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "{{end}}' 'postgres:16-alpine'",
+          "output": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc postgres@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "--format '{{.Id}}' 'postgres:16-alpine'",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|postgres@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "sboms/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json,dst=/sbom",
+          "output": "coolify-scan-exit grype 0 391\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0001\", \"rel\": [], \"sev\": \"Critical\", \"pkg\": \"openssl\", \"ver\": \"3.0.1\", \"type\": \"deb\", \"art\": \"art-cve-2026-0001\", \"fix\": \"fixed\", \"fixv\": [\"3.0.2\"], \"kev\": true, \"risk\": 90, \"desc\": \"A flaw in openssl.\", \"rdesc\": \"\", \"cvss\": [{\"source\": \"nvd@nist.gov\", \"version\": \"3.1\", \"score\": 9.8}], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "coolify-scan-exit db-status",
+          "output": "coolify-scan-exit db-status 0 60\ncoolify-scan-payload\n{\"valid\":true,\"built\":\"2026-11-19T10:00:00Z\",\"schemaVersion\":\"v6\"}"
+        },
+        {
+          "match": "{{range .RepoDigests}}",
+          "output": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa traefik/whoami@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd \n"
+        },
+        {
+          "match": "coolify-scan-exit inspect",
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|traefik/whoami@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|linux/amd64|1000"
+        },
+        {
+          "match": "df -P -B1",
+          "output": "107374182400 107374182400"
+        },
+        {
+          "match": "docker save",
+          "output": "coolify-scan-exit save 0\ncoolify-scan-exit sbom 0"
+        },
+        {
+          "match": "syft.tmpl",
+          "output": "coolify-scan-exit packages 0 147\ncoolify-scan-payload\n{\"id\": \"p1\", \"name\": \"openssl\", \"version\": \"3.0.1\", \"type\": \"deb\", \"licenses\": [\"Apache-2.0\"], \"purl\": \"pkg:deb/debian/openssl@3.0.1\", \"layer\": \"\"}"
+        },
+        {
+          "match": "grype.tmpl",
+          "output": "coolify-scan-exit grype 0 318\ncoolify-scan-payload\n{\"eol\": null}\n{\"id\": \"CVE-2026-0002\", \"rel\": [], \"sev\": \"Low\", \"pkg\": \"zlib\", \"ver\": \"1.2\", \"type\": \"deb\", \"art\": \"art-cve-2026-0002\", \"fix\": \"not-fixed\", \"fixv\": [], \"kev\": false, \"risk\": 10, \"desc\": \"A flaw in zlib.\", \"rdesc\": \"\", \"cvss\": [], \"rcvss\": [], \"ns\": \"debian:distro:debian:12\", \"mt\": \"exact-direct-match\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  whoami:\n    image: traefik/whoami:v1.10\n    environment:\n      SERVICE_FQDN_WHOAMI_80: /\n      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB}@db:5432/app\n    depends_on:\n      - db\n  db:\n    image: postgres:16-alpine\n    environment:\n      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB}\n      POSTGRES_USER: app\n    volumes:\n      - db-data:/var/lib/postgresql/data\nvolumes:\n  db-data:\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      }
+    },
+    {
+      "id": "scangate.compose.custom-command",
+      "about": "image scan gate: a Compose application with a custom start command: the gate cannot check its images",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_custom_start_command": "docker compose up -d"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n      - GREETING=${GREETING:-hello}\n  cache:\n    image: redis:7-alpine\n    volumes:\n      - cache-data:/data\nvolumes:\n  cache-data:\n"
+        }
+      ],
+      "serverSettings": {
+        "is_image_scan_enabled": true
+      },
+      "settings": {
+        "is_image_scan_enabled": true
+      },
+      "imageScan": {
+        "policies": {
+          "team": {
+            "gate_mode": "on",
+            "on_scan_error": "deploy",
+            "count_medium": false
+          }
+        }
+      }
     }
   ],
   "functions": [
