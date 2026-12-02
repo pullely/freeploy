@@ -113,6 +113,16 @@ import {
   gitTokenUrlRewriteOptions,
   gitHttpsCredentialBasicToken,
   gitHttpsCredentialConfigOption,
+  isReservedDockerClientEnvKey,
+  phpJsonDecode,
+  phpJsonEncodePretty,
+  railpackBuildCommand,
+  railpackBuildVariables,
+  railpackGeneratedConfig,
+  railpackPrepareCommand,
+  RAILPACK_GENERATED_CONFIG_PATH,
+  RAILPACK_PLAN_PATH,
+  RAILPACK_REPOSITORY_CONFIG_PATH,
   type GitHttpsCredential,
   HELPER_DOCKER_CONFIG,
   LARAVEL_NIXPACKS_VARIABLES,
@@ -532,6 +542,8 @@ export interface EngineState {
   /** $this->dockerBuildkitSupported and $this->dockerSecretsSupported */
   buildkit: boolean;
   secretsSupported: boolean;
+  /** DP-177: $this->dockerBuildxAvailable — what a Railpack build needs on the server. */
+  buildx?: boolean;
   /** $this->coolify_variables; null until check_git_if_build_needed() ran. */
   coolifyVariables: string | null;
   /** $this->skip_build: the image of the commit exists and nothing of its build changed. */
@@ -730,7 +742,7 @@ const HELPER_CA_BUNDLE_PATH = "/etc/ssl/certs/ca-certificates.crt";
 const APPLICATION_CONFIGURATION_DIR = "/data/coolify/applications";
 
 /** The build packs the engine deploys. */
-const BUILD_PACKS: readonly string[] = ["dockerimage", "dockerfile", "nixpacks", "static"];
+const BUILD_PACKS: readonly string[] = ["dockerimage", "dockerfile", "nixpacks", "static", "railpack"];
 /** What a failure about a variable's name carries as its cause. */
 const INVALID_KEY: Failure = { phpClass: "InvalidArgumentException", message: "Invalid build-time environment variable key.", code: 0 };
 /** import_repository(): config('constants.ssh.max_retries'), and the delays of calculateRetryDelay(). */
@@ -1750,6 +1762,7 @@ class Job {
   private async detectBuildKitCapabilities(): Promise<void> {
     const app = this.app;
     this.state.buildkit = false;
+    this.state.buildx = false;
     this.state.secretsSupported = false;
     // The check runs on $serverToCheck, while $this->server stays what it is.
     const wasOnBuildServer = this.state.onBuildServer === true;
@@ -1785,6 +1798,7 @@ class Job {
       const buildx = await this.instant(["docker buildx version >/dev/null 2>&1 && echo 'available' || echo 'not-available'"]);
       if (phpTrim(buildx ?? "") === "available") {
         supports();
+        this.state.buildx = true;
         await this.log(`Docker ${dockerVersion ?? ""} with BuildKit and Buildx detected on ${serverName}.`);
       } else {
         // Fallback: test DOCKER_BUILDKIT=1 support via --progress flag
@@ -1805,6 +1819,7 @@ class Job {
       }
     } catch (e) {
       this.state.buildkit = false;
+      this.state.buildx = false;
       this.state.secretsSupported = false;
       await this.log(`Could not detect BuildKit capabilities on ${serverName}: ${failureOf(e).message}`);
     }
@@ -1877,7 +1892,8 @@ class Job {
     if (!this.app.use_build_secrets || this.pack === "dockerimage") return "";
     return this.guard(() => {
       // Invalid names stay out of the helper container: a build fails on them before it starts.
-      const variables = [...generateEnvVariables(this.buildInput)].filter(([key]) => isValidEnvironmentVariableKey(key));
+      // DP-177: a Railpack build keeps the Docker client's own variables out of the helper.
+      const variables = [...generateEnvVariables(this.buildInput)].filter(([key]) => isValidEnvironmentVariableKey(key) && !(this.pack === "railpack" && isReservedDockerClientEnvKey(key)));
       return this.withRawBuildSecretValues(variables)
         .map(([key, value]) => `-e ${escapeshellarg(`${validatedBuildtimeKey(key, "the build secret environment")}=${value}`)}`)
         .join(" ");
@@ -3080,6 +3096,10 @@ class Job {
     await this.saveBuildtimeEnvironmentVariables();
     if (this.pack === "static" && !this.simple) {
       await this.buildStaticImage();
+    } else if (this.pack === "railpack" && !this.simple) {
+      // DP-177: deploy_railpack_buildpack() and a preview's build_pull_request_image().
+      await this.generateBuildEnvVariables();
+      await this.buildRailpackImage();
     } else {
       await this.generateBuildEnvVariables();
       if (this.simple || this.pack === "dockerfile") await this.addBuildEnvVariablesToDockerfile();
@@ -3102,7 +3122,7 @@ class Job {
   /** save_buildtime_environment_variables(): /artifacts/build-time.env, outside the Docker context. */
   private async saveBuildtimeEnvironmentVariables(): Promise<void> {
     const planVariables = this.pack === "nixpacks" ? this.planVariables : [];
-    const lines = await this.guard(() => generateBuildtimeEnvironmentVariables(this.buildInput, planVariables.length > 0 ? planVariables : null));
+    const lines = await this.guard(() => generateBuildtimeEnvironmentVariables(this.buildInput, planVariables.length > 0 ? planVariables : null, this.pack === "railpack"));
     const { launcher, files } = buildtimeEnvironmentFiles(lines);
     this.state.useLauncher = launcher;
     const write = (path: string, contents: string): Command => ({ command: executeInDocker(this.uuid, `echo '${base64Encode(contents)}' | base64 -d | tee ${path} > /dev/null`), skipCommandLog: true });
@@ -3243,6 +3263,83 @@ class Job {
 
   private wrap(buildCommand: string): string {
     return wrapBuildCommand(buildCommand, this.workdir, this.state.useLauncher);
+  }
+
+  /**
+   * DP-177, build_railpack_image(): buildx on the server and in the helper, the variables, the generated railpack.json,
+   * `railpack prepare` (never logged: its --env flags hold the values) and the plan in the debug log without its
+   * secrets, then `docker buildx build` with Railpack's frontend; a static site's output copied into the web server's
+   * image.
+   */
+  private async buildRailpackImage(): Promise<void> {
+    const s = this.state;
+    if (!s.buildx) throw deploymentException("Railpack deployments require the Docker buildx CLI plugin on the build server. Install or enable docker buildx and retry the deployment.");
+    delete s.saved.railpack_helper_buildx_available;
+    await this.exec({ command: executeInDocker(this.uuid, "DOCKER_CONFIG=/root/.docker docker buildx version >/dev/null 2>&1 && echo available || echo not-available"), hidden: true, save: "railpack_helper_buildx_available" });
+    if (phpTrim(s.saved.railpack_helper_buildx_available ?? "") !== "available") {
+      throw deploymentException(
+        "Railpack deployments require the Docker buildx CLI plugin inside the Freeploy helper container. The helper could not find buildx at /root/.docker/cli-plugins/docker-buildx. Pull the latest helper image and retry the deployment.",
+      );
+    }
+    const { variables, logs } = await this.guard(() => railpackBuildVariables(this.buildInput, this.build.install_command));
+    await this.logAll(logs);
+    const configFile = await this.generateRailpackConfigFile();
+    await this.log("Generating Railpack build plan.");
+    delete s.saved.railpack_plan;
+    await this.exec(
+      { command: executeInDocker(this.uuid, railpackPrepareCommand({ build: this.build.build_command, start: this.build.start_command }, variables, configFile, this.workdir)), hidden: true, skipCommandLog: true },
+      { command: executeInDocker(this.uuid, `cat ${RAILPACK_PLAN_PATH}`), hidden: true, save: "railpack_plan" },
+    );
+    const plan = phpJsonDecode(s.saved.railpack_plan ?? "");
+    if (plan instanceof Map) {
+      // The secrets list names the variables: it stays out of the log.
+      plan.delete("secrets");
+      await this.log(`Final Railpack plan: ${phpJsonEncodePretty(plan)}`, "stdout", true);
+    }
+    await this.log("Building docker image with Railpack.");
+    await this.log("To check the current progress, click on Show Debug Logs.");
+    const imageName = this.app.is_static ? this.buildImageName : this.image;
+    if (this.app.is_static && truthy(this.build.static_image)) await this.pullLatestImage(this.staticImage());
+    const buildVariables = variables.filter(([key]) => !isReservedDockerClientEnvKey(key));
+    const hash = buildVariables.length > 0 ? await secretsHash(this.hashKey, buildVariables) : null;
+    const command = await this.guard(() =>
+      railpackBuildCommand({ variables: buildVariables, imageName, workdir: this.workdir, addHosts: s.addHosts, forceRebuild: s.forceRebuild, applicationUuid: this.app.uuid, secretsHash: hash, useLauncher: Boolean(s.useLauncher) }),
+    );
+    await this.exec(...this.buildScript(command));
+    if (this.app.is_static) await this.buildRailpackStaticImage();
+  }
+
+  /** generate_railpack_config_file(): the repository's railpack.json, written where `railpack prepare` reads it; null without one. */
+  private async generateRailpackConfigFile(): Promise<string | null> {
+    const s = this.state;
+    delete s.saved.railpack_config_exists;
+    await this.exec({ command: executeInDocker(this.uuid, `test -f ${this.workdir}/${RAILPACK_REPOSITORY_CONFIG_PATH} && echo 'exists' || echo 'missing'`), hidden: true, save: "railpack_config_exists" });
+    if (phpTrim(s.saved.railpack_config_exists ?? "") !== "exists") return null;
+    delete s.saved.railpack_repository_config;
+    await this.exec({ command: executeInDocker(this.uuid, `cat ${this.workdir}/${RAILPACK_REPOSITORY_CONFIG_PATH}`), hidden: true, save: "railpack_repository_config" });
+    const generated = railpackGeneratedConfig(s.saved.railpack_repository_config ?? "");
+    if (generated.error !== null) {
+      // decode_railpack_config(): json_decode()'s JsonException is the failure's cause.
+      const syntax = generated.error.endsWith(": Syntax error");
+      throw deploymentException(generated.error, syntax ? 4 : 0, syntax ? { phpClass: "JsonException", message: "Syntax error", code: 4 } : undefined);
+    }
+    if (generated.config === null) return null;
+    await this.exec(
+      { command: executeInDocker(this.uuid, `mkdir -p ${this.workdir}/.coolify`), hidden: true },
+      { command: executeInDocker(this.uuid, `echo '${base64Encode(generated.config)}' | base64 -d | tee ${this.workdir}/${RAILPACK_GENERATED_CONFIG_PATH} > /dev/null`), hidden: true },
+    );
+    return RAILPACK_GENERATED_CONFIG_PATH;
+  }
+
+  /** build_railpack_static_image(): the Railpack build's output copied into the web server's image. */
+  private async buildRailpackStaticImage(): Promise<void> {
+    const s = this.state;
+    const file = `${this.workdir}/Dockerfile`;
+    const dockerfile = staticSiteDockerfile(this.staticImage(), this.uuid, this.buildImageName, this.build.publish_directory);
+    const build = s.buildkit
+      ? `DOCKER_BUILDKIT=1 docker build ${s.addHosts} --network host -f ${file} --progress plain -t ${this.image} ${this.workdir}`
+      : `docker build ${s.addHosts} --network host -f ${file} -t ${this.image} ${this.workdir}`;
+    await this.exec(this.writeFile(file, dockerfile), this.writeFile(`${this.workdir}/nginx.conf`, this.nginxConfiguration()), ...this.buildScript(build));
   }
 
   /** The Nixpacks build: the plan becomes a Dockerfile (`nixpacks build -o`), which Docker builds. */

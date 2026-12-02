@@ -304,7 +304,6 @@ describe("Deploy and Restart", () => {
     // through a GitHub App; these are not ported.
     ["a raw Docker Compose deployment", { build_pack: "dockercompose" }, { is_raw_compose_deployment_enabled: true }, "Deploying a Docker Compose application with \"Raw Compose Deployment\" is not available yet."],
     ["a custom Docker Compose start command", { build_pack: "dockercompose" }, { docker_compose_custom_start_command: "docker compose up -d web" }, "Custom Docker Compose build and start commands are not available yet."],
-    ["a Railpack application", { build_pack: "railpack" }, {}, "Deploying the railpack build pack is not available yet."],
     // DP-156: a build server, and a server for deployments only (which builds on one), are queued (below).
     ["a preserved repository", { build_pack: "nixpacks" }, { is_preserve_repository_enabled: true }, "Deploying with \"Preserve Repository During Deployment\" is not available yet."],
   ])("%s is refused with its reason, and nothing is queued", async (_what, application, build, message) => {
@@ -322,6 +321,8 @@ describe("Deploy and Restart", () => {
     ["a GitHub App", { build_pack: "static" }, { source_id: 7 }],
     // DP-175: HTTPS credentials of a custom Git host.
     ["HTTPS credentials", { build_pack: "nixpacks" }, { source_id: null, source_type: null, has_git_https_credentials: true }],
+    // DP-177: Railpack.
+    ["a public repository with Railpack", { build_pack: "railpack" }, {}],
     // DP-176: GitLab and Gitea Apps.
     ["a GitLab App", { build_pack: "static" }, { source_id: 0, source_type: "App\\Models\\GitlabApp" }],
     ["a Gitea App", { build_pack: "nixpacks" }, { source_id: 2, source_type: "App\\Models\\GiteaApp" }],

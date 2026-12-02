@@ -220,6 +220,19 @@ not connected with its own SSH key (and its port) and with a pull request, one w
 clone that fails (the token redacted from the log), and a Docker Compose application's file read on the server through
 a connected App and with an App's key.
 
+## Railpack (DP-177)
+
+`railpack-cases.py` writes the `railpack.*` runs (`python3 railpack-cases.py cases.json`, a partial emit with the prefix
+`railpack.`, then `merge.php`): `deploy_railpack_buildpack()` and `build_railpack_image()` — a first build with
+build-time, literal and runtime-only variables, a rolling update, no variables and no domain, the application's own
+install, build and start commands with RAILPACK_* and NIXPACKS_* variables and apt packages (with and without Railpack's
+`...`), the repository's railpack.json made into `.coolify/railpack.generated.json` (with its own `$schema`, under a base
+directory, empty, no JSON, a JSON string), a forced rebuild, a dotted name and the Docker client's own variables
+(DOCKER_HOST, BUILDX_BUILDER) kept out of the build, build secrets, a static site (with a publish directory, a single
+page application, an unsupported web server image), buildx missing on the server or in the helper, `railpack prepare`
+and the build failing, a plan that is no JSON, a remote secret reference, a pull request, an image that exists, and a
+build (and a static site's) on a build server (DP-156: the `buildServers` of the build server runs).
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -239,12 +252,12 @@ a connected App and with an App's key.
 
 ## Not covered
 
-Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
+Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks`, `static` or `railpack` (DP-177)
 application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs. No
-golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
+golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
 Compose, custom Compose commands, build secrets, additional servers, Docker Swarm,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot

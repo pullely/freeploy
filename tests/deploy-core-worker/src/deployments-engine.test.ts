@@ -427,7 +427,8 @@ describe("the engine, where no golden run reaches", () => {
       "Deploying a Docker Compose application from a Git repository over SSH without a deploy key is not available yet: add a deploy key, or use the repository's HTTPS URL.",
       0,
     ],
-    ["another build pack", (run: RunCase): void => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet.", 1],
+    // DP-177: Railpack is deployed (the railpack.* golden runs); a build pack Coolify does not have is refused.
+    ["another build pack", (run: RunCase): void => void (run.application.build_pack = "heroku"), "Deploying the heroku build pack is not available yet.", 1],
   ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);

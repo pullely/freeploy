@@ -243,7 +243,7 @@ export function phpString(value: unknown): string {
  * script sources — the Nixpacks plan's variables first, then Coolify's, then the user's, a later one replacing
  * an earlier one of its name where that stood.
  */
-export function generateBuildtimeEnvironmentVariables(input: BuildInput, planVariables: Array<[string, unknown]> | null): string[] {
+export function generateBuildtimeEnvironmentVariables(input: BuildInput, planVariables: Array<[string, unknown]> | null, railpack = false): string[] {
   const dict = new Map<string, string>();
   for (const [key, value] of planVariables ?? []) {
     // COOLIFY_* and SERVICE_* are added below, with a higher priority.
@@ -252,6 +252,8 @@ export function generateBuildtimeEnvironmentVariables(input: BuildInput, planVar
   }
   for (const [key, value] of generateCoolifyBuildVariables(input)) dict.set(key, escapeBashEnvValue(value ?? ""));
   for (const variable of buildtimeVariables(input.variables)) {
+    // DP-177: a Railpack build keeps the Docker client's own variables out of its environment.
+    if (railpack && isReservedDockerClientEnvKey(variable.key)) continue;
     if (usesRemoteSecretReferences(variable)) {
       dict.set(variable.key, escapeBashEnvValue(rawValue(variable)));
       continue;
@@ -261,6 +263,120 @@ export function generateBuildtimeEnvironmentVariables(input: BuildInput, planVar
     dict.set(variable.key, variable.is_literal || variable.is_multiline ? escapeBashEnvValue(phpTrim(resolved, "'")) : escapeBashDoubleQuoted(resolved));
   }
   return [...dict].map(([key, value]) => `${validatedBuildtimeKey(key, "the build-time environment")}=${value}`);
+}
+
+// ── Railpack (DP-177) ───────────────────────────────────────────────────────────────────────────────────
+
+/** ApplicationDeploymentJob::DOCKER_CLIENT_ENV_KEYS: what would point the Docker client of a Railpack build elsewhere. */
+const DOCKER_CLIENT_ENV_KEYS: readonly string[] = [
+  "BUILDKIT_HOST",
+  "BUILDX_BUILDER",
+  "BUILDX_CONFIG",
+  "DOCKER_API_VERSION",
+  "DOCKER_BUILDKIT",
+  "DOCKER_CERT_PATH",
+  "DOCKER_CLI_EXPERIMENTAL",
+  "DOCKER_CONFIG",
+  "DOCKER_CONTEXT",
+  "DOCKER_HOST",
+  "DOCKER_TLS",
+  "DOCKER_TLS_VERIFY",
+];
+
+/** is_reserved_docker_client_env_key() */
+export const isReservedDockerClientEnvKey = (key: string | null): boolean => key !== null && phpTrim(key) !== "" && DOCKER_CLIENT_ENV_KEYS.includes(key.toUpperCase());
+
+/** The path of railpack.json in the repository, and of the configuration Coolify writes for `railpack prepare`. */
+export const RAILPACK_REPOSITORY_CONFIG_PATH = "railpack.json";
+export const RAILPACK_GENERATED_CONFIG_PATH = ".coolify/railpack.generated.json";
+export const RAILPACK_PLAN_PATH = "/artifacts/railpack-plan.json";
+
+/** normalize_resolved_build_variable_value(): the value a Railpack build is given, or null when it has none. */
+function railpackValue(variable: RuntimeVariable): string | null {
+  if (usesRemoteSecretReferences(variable)) {
+    const raw = rawValue(variable);
+    return raw === "" ? null : raw;
+  }
+  const resolved = resolvedValue(variable);
+  if (resolved === "") return null;
+  return variable.is_literal || variable.is_multiline ? phpTrim(resolved, "'") : resolved;
+}
+
+/**
+ * railpack_build_variables(): every build-time variable a Railpack build is given — through `railpack prepare --env`
+ * and `docker buildx build --secret` — by key: the build-time variables (no control variables) and the RAILPACK_*
+ * ones, each in the order it was created, without a value-less one; no dotted name (the log says why); the install
+ * command as RAILPACK_INSTALL_CMD; curl and wget added to RAILPACK_DEPLOY_APT_PACKAGES after Railpack's own (`...`);
+ * then Coolify's build variables. `logs`: the dotted names' warnings.
+ */
+export function railpackBuildVariables(input: BuildInput, installCommand: string | null): { variables: Array<[string, string]>; logs: EnvLogEntry[] } {
+  const generic = byCreation(input.variables).filter((v) => v.is_buildtime && !isBuildpackControlVariable(v.key));
+  // railpack_environment_variables(): `key LIKE 'RAILPACK_%'`, at build time or not.
+  const railpack = byCreation(input.variables).filter((v) => /^RAILPACK[\s\S]/.test(v.key));
+  const map = new Map<string, string>();
+  for (const variable of [...generic, ...railpack].filter((v) => isValidEnvironmentVariableKey(v.key))) {
+    const value = railpackValue(variable);
+    if (value !== null && value !== "") map.set(variable.key, value);
+  }
+  const logs: EnvLogEntry[] = [];
+  const dotted = [...map.keys()].filter((key) => key.includes("."));
+  for (const key of dotted) {
+    logs.push({ message: `⚠️ Build-time variable ${displayEnvironmentVariableKey(key)} has a dot in its name, which Railpack cannot pass to the build. It is skipped during the build, but is still passed to the container.`, type: "stderr" });
+    logs.push(...suggestedShellKey(key));
+  }
+  if (dotted.length > 0) {
+    logs.push({ message: '   If the build needs the value, rename the variable. Otherwise, disable "Available at Buildtime" for it.', type: "info" });
+    for (const key of dotted) map.delete(key);
+  }
+  if (installCommand !== null && installCommand !== "" && installCommand !== "0") map.set("RAILPACK_INSTALL_CMD", installCommand);
+  // merge_railpack_deploy_apt_packages(): without `...`, the list would replace the packages Railpack adds itself.
+  const packages = phpTrim(map.get("RAILPACK_DEPLOY_APT_PACKAGES") ?? "")
+    .split(/\s+/)
+    .filter((p) => p !== "" && p !== "0");
+  if (!packages.includes("...")) packages.unshift("...");
+  for (const pkg of ["curl", "wget"]) if (!packages.includes(pkg)) packages.push(pkg);
+  map.set("RAILPACK_DEPLOY_APT_PACKAGES", packages.join(" "));
+  for (const [key, value] of generateCoolifyBuildVariables(input)) if (value !== null && value !== "") map.set(key, value);
+  return { variables: [...map], logs };
+}
+
+/** railpack_prepare_command(): the build plan, with the application's commands, the variables and the generated config. */
+export function railpackPrepareCommand(commands: { build: string | null; start: string | null }, variables: Array<[string, string]>, configFile: string | null, workdir: string): string {
+  const set = (value: string | null): value is string => value !== null && value !== "" && value !== "0";
+  let command = "railpack prepare";
+  if (set(commands.build)) command += ` --build-cmd ${escapeShellValue(commands.build)}`;
+  if (set(commands.start)) command += ` --start-cmd ${escapeShellValue(commands.start)}`;
+  const env = variables.map(([key, value]) => `--env ${escapeShellValue(`${key}=${value}`)}`).join(" ");
+  if (env !== "") command += ` ${env}`;
+  if (configFile !== null) command += ` --config-file ${escapeShellValue(configFile)}`;
+  return `${command} --plan-out ${RAILPACK_PLAN_PATH} ${workdir}`;
+}
+
+/** railpackBuilderLockedScript(): the build holds the builder; the last one out stops it. */
+export const railpackBuilderLockedScript = (command: string): string =>
+  `exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; ${command}; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status`;
+
+/** railpackBuilderBootstrapScript(): the builder started, and buildkitd accepting connections, once at a time. */
+export const RAILPACK_BUILDER_BOOTSTRAP = "exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8";
+
+/**
+ * railpack_build_command(): `docker buildx build` with Railpack's BuildKit frontend on the coolify-railpack builder (a
+ * docker-container driver: the frontend needs full BuildKit). The variables come in as `--secret id=K,env=K`; only the
+ * control variables (NIXPACKS_/RAILPACK_) stand inline with `env`, as the build-time .env file has the others.
+ * `secretsHash`: generate_secrets_hash() of the variables, when there are any.
+ */
+export function railpackBuildCommand(input: { variables: Array<[string, string]>; imageName: string; workdir: string; addHosts: string; forceRebuild: boolean; applicationUuid: string; secretsHash: string | null; useLauncher: boolean }): string {
+  let cacheArgs = input.forceRebuild ? "--no-cache" : `--build-arg cache-key='${input.applicationUuid}'`;
+  if (input.variables.length > 0 && input.secretsHash !== null) cacheArgs += ` --build-arg secrets-hash=${input.secretsHash}`;
+  const control = input.variables.filter(([key]) => key.startsWith("NIXPACKS_") || key.startsWith("RAILPACK_"));
+  const prefix = control.length === 0 ? "" : `env ${control.map(([key, value]) => escapeShellValue(`${validatedBuildtimeKey(key, "the Railpack environment")}=${value}`)).join(" ")} `;
+  const secrets = input.variables.length === 0 ? "" : ` ${input.variables.map(([key]) => `--secret ${escapeShellValue(`id=${validatedBuildtimeKey(key, "the Railpack environment")},env=${key}`)}`).join(" ")}`;
+  // The helper image sets RAILPACK_VERSION, so the frontend matches the Railpack CLI in the helper.
+  const frontend = 'ghcr.io/railwayapp/railpack-frontend:v${RAILPACK_VERSION:-$(railpack --version | cut -d " " -f 3)}';
+  const build =
+    `${prefix}DOCKER_CONFIG=/root/.docker docker buildx build --builder coolify-railpack ${input.addHosts} --network host --build-arg BUILDKIT_SYNTAX="${frontend}" ${cacheArgs}${secrets}` +
+    ` -f ${RAILPACK_PLAN_PATH} --progress plain --load -t ${input.imageName} ${input.workdir}`;
+  return `DOCKER_CONFIG=/root/.docker docker buildx create --name coolify-railpack --driver docker-container 2>/dev/null || true\n${railpackBuilderLockedScript(`${RAILPACK_BUILDER_BOOTSTRAP}; (${wrapBuildCommand(build, input.workdir, input.useLauncher)})`)}`;
 }
 
 /** The files of save_buildtime_environment_variables() when a name has a dot: bash cannot source such a name, so a launcher passes it with env. */
@@ -825,23 +941,41 @@ export function phpJsonDecode(text: string): PhpJson | undefined {
 const isList = (map: Map<string, PhpJson>): boolean => [...map.keys()].every((key, index) => key === String(index));
 
 /** A string as json_encode() writes it by default: "/" and every non-ASCII character escaped. */
-function phpJsonEncodeString(value: string): string {
-  return JSON.stringify(value)
-    .replace(/\//g, "\\/")
-    .replace(/[\u0080-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+function phpJsonEncodeString(value: string, unescapedSlashes = false): string {
+  const json = JSON.stringify(value);
+  return (unescapedSlashes ? json : json.replace(/\//g, "\\/")).replace(/[\u0080-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
-/** json_encode($value, JSON_PRETTY_PRINT): four spaces a level, and an array that is a list as a JSON array. */
-export function phpJsonEncodePretty(value: PhpJson, depth = 0): string {
+/**
+ * json_encode($value, JSON_PRETTY_PRINT): four spaces a level, and an array that is a list as a JSON array.
+ * `unescapedSlashes`: JSON_UNESCAPED_SLASHES too (DP-177).
+ */
+export function phpJsonEncodePretty(value: PhpJson, depth = 0, unescapedSlashes = false): string {
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "string") return phpJsonEncodeString(value);
+  if (typeof value === "string") return phpJsonEncodeString(value, unescapedSlashes);
   if (value instanceof PhpNumber) return value.toJson();
   if (value.size === 0) return "[]";
   const pad = "    ".repeat(depth + 1);
   const end = "    ".repeat(depth);
-  if (isList(value)) return `[\n${[...value.values()].map((item) => pad + phpJsonEncodePretty(item, depth + 1)).join(",\n")}\n${end}]`;
-  return `{\n${[...value].map(([key, item]) => `${pad}${phpJsonEncodeString(key)}: ${phpJsonEncodePretty(item, depth + 1)}`).join(",\n")}\n${end}}`;
+  if (isList(value)) return `[\n${[...value.values()].map((item) => pad + phpJsonEncodePretty(item, depth + 1, unescapedSlashes)).join(",\n")}\n${end}]`;
+  return `{\n${[...value].map(([key, item]) => `${pad}${phpJsonEncodeString(key, unescapedSlashes)}: ${phpJsonEncodePretty(item, depth + 1, unescapedSlashes)}`).join(",\n")}\n${end}}`;
+}
+
+/**
+ * DP-177, generate_railpack_config_file(): the repository's railpack.json (json_decode($text, true)) with Coolify's
+ * overrides (none at 91b7e3e) and a `$schema`, as json_encode(JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) writes it;
+ * null when the file is an empty object or list. Throws Coolify's DeploymentException message for text that is no JSON
+ * array or object.
+ */
+export function railpackGeneratedConfig(repositoryConfig: string): { config: string | null; error: null } | { config: null; error: string } {
+  const decoded = phpJsonDecode(repositoryConfig);
+  if (decoded === undefined) return { config: null, error: "Invalid repository railpack.json: Syntax error" };
+  if (!(decoded instanceof Map)) return { config: null, error: "Invalid repository railpack.json: expected a JSON object." };
+  if (decoded.size === 0) return { config: null, error: null };
+  // array_key_exists('$schema') then $mergedConfig['$schema'] = …: a list gets the key too, and is an object then.
+  if (!decoded.has("$schema")) decoded.set("$schema", "https://schema.railpack.com");
+  return { config: phpJsonEncodePretty(decoded, 0, true), error: null };
 }
 
 const asMap = (value: PhpJson | undefined): Map<string, PhpJson> | null => (value instanceof Map ? value : null);

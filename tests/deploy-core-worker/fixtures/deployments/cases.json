@@ -22981,6 +22981,992 @@
           "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
         }
       ]
+    },
+    {
+      "id": "railpack.first",
+      "about": "a Railpack application: built for the first time, with build-time, literal and runtime-only variables",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "QUOTED",
+          "value": "it's literal",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": true,
+          "is_multiline": false
+        },
+        {
+          "key": "RUNTIME_ONLY",
+          "value": "secret-at-runtime",
+          "is_runtime": true,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.rolling",
+      "about": "a Railpack application: built, and a running container replaced by a rolling update",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.no-variables",
+      "about": "a Railpack application: without variables of its own, and without a domain",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "fqdn": null
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.commands",
+      "about": "a Railpack application: its own install, build and start commands, Railpack variables and apt packages",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "install_command": "pnpm install --frozen-lockfile",
+        "build_command": "pnpm run build --filter 'web'",
+        "start_command": "node dist/server.js"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "RAILPACK_NODE_VERSION",
+          "value": "22",
+          "is_runtime": false,
+          "is_buildtime": false,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "RAILPACK_DEPLOY_APT_PACKAGES",
+          "value": " ffmpeg  curl ",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "NIXPACKS_NODE_VERSION",
+          "value": "20",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.apt-own-list",
+      "about": "a Railpack application: RAILPACK_DEPLOY_APT_PACKAGES that already keeps Railpack's packages",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "RAILPACK_DEPLOY_APT_PACKAGES",
+          "value": "... wget",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.config",
+      "about": "a Railpack application: the repository's railpack.json, made into the generated config",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{\n  \"provider\": \"node\",\n  \"deploy\": {\"startCommand\": \"node /app/server.js\", \"variables\": {\"GREETING\": \"héllo\"}},\n  \"steps\": [{\"name\": \"build\", \"commands\": [\"npm run build\"]}]\n}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.schema",
+      "about": "a Railpack application: a railpack.json with its own $schema, under a base directory",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "base_directory": "/apps/web"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/apps/web/railpack.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com/v1\", \"provider\": \"node\"}"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.empty",
+      "about": "a Railpack application: an empty railpack.json: no generated config",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.invalid",
+      "about": "a Railpack application: a railpack.json that is no JSON",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "{\"provider\": node}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.config.scalar",
+      "about": "a Railpack application: a railpack.json that is a JSON string",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack.json && echo",
+          "output": "exists\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/railpack.json",
+          "output": "\"node\"\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.force",
+      "about": "a Railpack application: a forced rebuild: no cache",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "deployment": {
+        "force_rebuild": true
+      }
+    },
+    {
+      "id": "railpack.dotted",
+      "about": "a Railpack application: a dotted name, and the Docker client's own variables kept out of the build",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "spring.profile",
+          "value": "prod",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "DOCKER_HOST",
+          "value": "tcp://10.0.0.9:2375",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "buildx_builder",
+          "value": "other",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.secrets",
+      "about": "a Railpack application: build secrets on: the helper gets the variables, but not the Docker client's own",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "use_build_secrets": true
+      },
+      "variables": [
+        {
+          "key": "DOCKER_CONFIG",
+          "value": "/tmp/docker",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.static",
+      "about": "a Railpack application: built, and its output served as a static site",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "publish_directory": "dist/"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.static.spa",
+      "about": "a Railpack application: a single page application without a publish directory",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true,
+        "is_spa": true
+      }
+    },
+    {
+      "id": "railpack.static.unsupported-image",
+      "about": "a Railpack application: a static site whose web server image is not supported",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "static_image": "nginx:1.27-alpine"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_static": true
+      }
+    },
+    {
+      "id": "railpack.no-buildx",
+      "about": "a Railpack application: the server has no buildx: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker buildx version >/dev/null 2>&1 && echo 'available'",
+          "output": "not-available\n"
+        },
+        {
+          "match": "docker build --help",
+          "output": "supported\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.helper-no-buildx",
+      "about": "a Railpack application: the helper has no buildx: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "DOCKER_CONFIG=/root/.docker docker buildx version",
+          "output": "not-available\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.prepare-fails",
+      "about": "a Railpack application: `railpack prepare` fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "railpack prepare",
+          "errorOutput": "Error: no provider matched the app\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.build-fails",
+      "about": "a Railpack application: the build fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "bash /artifacts/build.sh",
+          "errorOutput": "ERROR: failed to solve: process \"npm run build\" did not complete successfully: exit code: 1\n",
+          "exitCode": 1
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.plan-not-json",
+      "about": "a Railpack application: a plan that is no JSON is not logged",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "not json\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
+    },
+    {
+      "id": "railpack.vault",
+      "about": "a Railpack application: a remote secret reference without a secret manager",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "TOKEN",
+          "value": "{{vault.TOKEN}}",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ]
+    },
+    {
+      "id": "railpack.preview",
+      "about": "a Railpack application: a pull request of the public GitHub source",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        },
+        {
+          "key": "API_URL",
+          "value": "$COOLIFY_URL/api",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "railpack.buildserver",
+      "about": "a Railpack application: built on a build server (DP-156), pushed to the registry and started on the application's server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true
+      },
+      "variables": [
+        {
+          "key": "APP_NAME",
+          "value": "My App",
+          "is_runtime": true,
+          "is_buildtime": true,
+          "is_literal": false,
+          "is_multiline": false
+        }
+      ],
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ]
+    },
+    {
+      "id": "railpack.buildserver.static",
+      "about": "a Railpack application: a static site built on a build server",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack",
+        "publish_directory": "dist"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ],
+      "settings": {
+        "is_build_server_enabled": true,
+        "is_static": true
+      },
+      "buildServers": [
+        {
+          "name": "builder",
+          "ip": "10.0.0.9",
+          "user": "root",
+          "port": 22
+        }
+      ]
+    },
+    {
+      "id": "railpack.image-exists",
+      "about": "a Railpack application: the image of the commit exists, and the last deployment stored no configuration: it is built again",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "railpack"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:1f2e3d4c5b6a\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/railpack-plan.json",
+          "output": "{\"$schema\": \"https://schema.railpack.com\", \"caches\": {\"npm-install\": {\"directory\": \"/root/.npm\", \"type\": \"shared\"}}, \"steps\": [{\"name\": \"install\", \"commands\": [{\"cmd\": \"npm ci\"}], \"secrets\": [\"*\"]}, {\"name\": \"build\", \"commands\": [{\"cmd\": \"npm run build\"}], \"secrets\": [\"*\"]}], \"deploy\": {\"base\": {\"image\": \"ghcr.io/railwayapp/railpack-runtime:latest\"}, \"startCommand\": \"npm run start\", \"aptPackages\": [\"curl\", \"wget\"]}, \"secrets\": [\"APP_NAME\", \"COOLIFY_URL\", \"RAILPACK_DEPLOY_APT_PACKAGES\"]}\n"
+        }
+      ]
     }
   ],
   "functions": [
