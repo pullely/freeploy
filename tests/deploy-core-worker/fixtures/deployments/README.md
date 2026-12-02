@@ -143,6 +143,24 @@ or the deployment fails). Regenerated in full for DP-153: the random values of t
 (`dockercompose.*`, `preview.dockercompose.*`) are not the same from one machine to the next, so those runs changed too;
 they are replayed with whatever values the file records.
 
+## File storages (DP-154)
+
+`files-cases.py` writes the `files.*` runs (`python3 files-cases.py cases.json`): the content files an application's
+deployment writes to the server before `docker compose up` (`write_missing_content_files()`: EnsureContentFilesOnServer
+and `LocalFileVolume::saveStorageOnServer()`, over `instant_remote_process()`) — a missing file, one that is there, an
+empty directory Docker made (replaced: `FileStorageChanged`), a directory that is not empty, a symbolic link, a state
+the server does not answer, a file with `chown` and `chmod`, an empty file, the mounts that are never written
+(directories, host files, files from the repository), a relative path, a path outside the application's directory
+(the symbolic link check) and one whose resolved path leaves it, a path with shell characters, a write that fails, a
+Dockerfile build, a preview (the application's own files), and a Docker Compose application's `content:` mount (the
+administrator's host path; a preview's `-pr-7` copy; the parse's `ServerStorageSaveJob`s). The case's file storages are
+inserted with their content encrypted as the model's `encrypted` cast stores it.
+
+`merge.php` puts the runs of a partial emit (`php emit.php "$PWD" cases.json files.`) into the committed `goldens.json`
+(`php merge.php goldens.json partial.json > merged.json`), with emit.php's `strings` table and encoding, so the other
+runs stay byte for byte as they were: a Compose run's `coolify.build-fingerprint` label is not the same from one Coolify
+checkout to the next, so a full emit changes runs no case touched.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -167,10 +185,10 @@ application on one standalone Docker server reached as root is emitted and porte
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, and one with a deploy key. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets or `content:` files, a build
+Compose, custom Compose commands, build secrets, a build
 server, additional servers, a preview of a pasted Dockerfile, Docker Swarm, a non-root server user (`sudo`), a
-Git source on GitLab or Gitea, HTTPS credentials, a file storage with content,
-`preserveRepository`, the image scan gate, the SSH retry of a dropped connection (but for the
+Git source on GitLab or Gitea, HTTPS credentials,
+`preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
 `pendingDeploymentConfigurationDiff()` (no snapshot, nothing changed, the build changed), and the

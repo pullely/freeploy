@@ -52,11 +52,15 @@
 // DP-149: a Docker Compose application's preview (deploy_docker_compose_buildpack with pull_request_id): its domains
 // from generate_preview_fqdn_compose(), the base branch's or the pull request's own Compose file, the pull request
 // parse, its project "<uuid>-pr-<id>" and network "<uuid>-<id>".
+// DP-154: write_missing_content_files() before `docker compose up` (start_by_compose_file() and
+// start_docker_compose_services()): each content file of the application missing on its server is written
+// (EnsureContentFilesOnServer, databases/content-files.ts), a Compose application's `content:` mounts at the
+// administrator's host path and a Compose preview's at its `-pr-<id>` copy.
 //
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
 // additional servers, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
-// file storages with content, "Preserve repository", the configuration snapshot of a finished deployment (so a
+// "Preserve repository" (with the file storages it writes in write_deployment_configurations()), the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), non-root servers (sudo), the retry
 // of a command after an SSH connection error (but for the clone), and the PID of the SSH process (there is
@@ -115,6 +119,8 @@ import {
 } from "./build.js";
 import { GIT_PINNED_HOST_KEYS, gitKnownHostsFile, gitKnownHostsLines, gitSshSetupCommand } from "./git-ssh.js";
 import { buildLogEntry, redactLogText, REDACTED } from "./logs.js";
+import { ensureContentFilesOnServer, type ContentFile } from "../databases/content-files.js";
+import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { gitRepositorySlug } from "../sources/pr-updates.js";
 import { generatedPreviewDomain } from "../sources/preview-domain.js";
@@ -163,6 +169,7 @@ import {
   COMPOSE_TOO_LARGE_MARKER,
   isGeneratedComposeVariable,
   pullRequestComposeFileReadCommand,
+  isAdminControlledComposeMount,
   type ComposeVariablesInput,
   type ServerCheckoutInput,
 } from "./compose-buildpack.js";
@@ -201,6 +208,11 @@ export interface DeploymentContext {
   variables: RuntimeVariable[];
   persistentStorages: DeployPersistentStorageRow[];
   fileStorages: DeployFileStorageRow[];
+  /**
+   * DP-154: $application->fileStorages()->get() with their content decrypted (oldest first), which
+   * write_missing_content_files() writes to the server before the containers start. Read again for every step.
+   */
+  contentFiles?: ContentFile[];
   /** generateLabelsApplication($application, $preview), with the decrypted Basic Authentication password; null: the application's own. */
   generateLabels: (preview?: LabelPreview | null) => string[];
   /** The Git and build columns of the application and its settings, which only a build reads. */
@@ -317,7 +329,8 @@ export type DeploymentEffect =
   | { type: "dispatch"; deploymentUuid: string }
   | { type: "notify"; notification: "DeploymentSuccess" | "DeploymentFailed"; deploymentUuid: string }
   /** GetContainersStatus, CleanupHelperContainersJob (after `delayMinutes`), RemoveContainerJob (a container, after `delayMinutes`). */
-  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
+  /** DP-154: FileStorageChanged — a broadcast (queued as a job) after a content file replaced an empty directory. */
+  | { type: "job"; job: "GetContainersStatus" | "CleanupHelperContainersJob" | "RemoveContainerJob" | "ServerFilesFromServerJob" | "FileStorageChanged" | "ServerStorageSaveJob"; serverId: string | number | null; container?: string; delayMinutes?: number }
   /** DP-143: ApplicationPullRequestUpdateJob — the pull request comment of a GitHub source's preview, at this status. */
   | { type: "job"; job: "ApplicationPullRequestUpdateJob"; serverId: string | number | null; status: "in_progress" | "finished" | "error"; deploymentUuid: string; pullRequestId: number }
   | { type: "event"; event: "ServiceStatusChanged" | "ApplicationConfigurationChanged" };
@@ -1386,13 +1399,54 @@ class Job {
         throw e instanceof BuildError ? runtimeException(e.message) : e;
       }
     }
-    // DP-143: a preview of a pasted Dockerfile, or with file storages is not ported. DP-149: a Docker Compose
-    // application's preview is (its bind mounts get the "-pr-<id>" suffix; content files are refused as in production).
+    // DP-143: a preview of a pasted Dockerfile is not ported. DP-149: a Docker Compose application's preview is (its
+    // bind mounts get the "-pr-<id>" suffix). DP-154: the file storages of the other build packs' previews are
+    // (previewFileStoragePullRequestId() is 0 for them: a preview mounts the application's own files).
     if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
-    if (this.pr !== 0 && app.build_pack !== "dockercompose" && this.ctx.fileStorages.length > 0) throw deploymentException("Preview deployments of an application with file storages are not available yet.");
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
     if ((app.server_user ?? "root") !== "root") throw deploymentException(`Deploying to a server with a non-root user (${app.server_user}) is not available yet.`);
-    if (app.build_pack !== "dockercompose" && this.ctx.fileStorages.some((storage) => !storage.is_directory && storage.has_content)) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
+  }
+
+  /**
+   * DP-154: write_missing_content_files() — `docker compose up` creates a missing bind source as an empty directory, so
+   * each content file that is missing on the server is written first (EnsureContentFilesOnServer, over
+   * instant_remote_process). Its log lines never carry file content.
+   */
+  private async writeMissingContentFiles(files: ContentFile[] = this.ctx.contentFiles ?? []): Promise<void> {
+    // if ($this->preserveRepository) return; — "Preserve Repository" is refused before anything runs.
+    if (files.length === 0) return;
+    const ensured = await ensureContentFilesOnServer(this.deps.executor, files, `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`);
+    for (const entry of ensured.log) await this.log(entry.message, entry.type);
+    for (let i = 0; i < ensured.replacedEmptyDirectories; i++) await this.deps.effect({ type: "job", job: "FileStorageChanged", serverId: this.app.server_id });
+  }
+
+  /**
+   * DP-154: a Docker Compose application's fileStorages()->get()->map->forPullRequest(previewFileStoragePullRequestId()):
+   * the rows as the parses left them, a preview's at its `-pr-<id>` path (parser version 3 and the storage's suffix on).
+   * The chown, chmod and Git columns, which the parse never sets, are the rows' as the step read them.
+   */
+  private async composeContentFiles(): Promise<ContentFile[]> {
+    const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+    const previewId = Math.trunc(Number(this.app.compose_parsing_version ?? 0)) >= 3 ? this.pr : 0;
+    const read = this.ctx.contentFiles ?? [];
+    const { rows, raw } = await this.composeRows((store) => ({ rows: store.fileVolumes().map((row) => ({ ...row })), raw: store.application.docker_compose_raw }));
+    return rows
+      .filter((row): row is typeof row & { fs_path: string } => row.fs_path !== null)
+      .map((row) => {
+        const known = read.find((file) => file.fs_path === row.fs_path && file.mount_path === row.mount_path);
+        return {
+          fs_path: row.fs_path,
+          mount_path: row.mount_path,
+          content: row.content,
+          is_directory: row.is_directory,
+          is_host_file: row.is_host_file,
+          is_based_on_git: known?.is_based_on_git ?? false,
+          chown: known?.chown ?? null,
+          chmod: known?.chmod ?? null,
+          previewPullRequestId: previewId !== 0 && row.is_preview_suffix_enabled ? previewId : 0,
+          adminControlled: isAdminControlledComposeMount(raw, { fs_path: row.fs_path, mount_path: row.mount_path }, workdir),
+        };
+      });
   }
 
   // ── handle(), its try ──
@@ -1709,12 +1763,21 @@ class Job {
   private async composeRows<T>(fn: (store: ApplicationComposeStore) => T): Promise<T> {
     if (!this.deps.store.composeRows) throw deploymentException("Deploying a Docker Compose application is not available yet.");
     try {
+      // DP-154: LocalFileVolume's created hook queues ServerStorageSaveJob for each mount a parse adds inside the
+      // application's directory (not a host file).
+      const workdir = `${APPLICATION_CONFIGURATION_DIR}/${this.app.uuid}`;
+      let savedStorages = 0;
       const result = await this.deps.store.composeRows(this.app.id, (store) => {
+        const before = new Set(store.fileVolumes().map((row) => row.id));
         const value = fn(store);
+        savedStorages = store.fileVolumes().filter((row) => !before.has(row.id) && !row.is_host_file && row.fs_path !== null && !isOutsideResourceDirectory(row.fs_path, workdir)).length;
         this.composeColumns = { fqdn: store.application.fqdn, docker_compose_raw: store.application.docker_compose_raw, docker_compose: store.application.docker_compose, docker_compose_domains: store.application.docker_compose_domains };
         return value;
       });
       if (result === null) throw deploymentException("The application is gone.");
+      // ServerStorageSaveJob: asked for; nothing receives it — the deployment writes each missing content file itself
+      // before `docker compose up` (write_missing_content_files()), and Docker creates a missing directory.
+      for (let i = 0; i < savedStorages; i++) await this.deps.effect({ type: "job", job: "ServerStorageSaveJob", serverId: this.app.server_id });
       return result.value;
     } catch (e) {
       if (e instanceof ApplicationComposeError) throw new PhpException({ phpClass: e.phpClass, message: e.message, code: 0 });
@@ -1892,17 +1955,16 @@ class Job {
     // imageScan()->forgetStaleComposeImageOverrides(): not ported (Freeploy scans no Compose service images yet).
     // parseComposeFileForDeployment()
     const parsed = await this.composeRows((store) => {
-      const contentFiles = (): boolean => store.fileVolumes().some((file) => !file.is_directory && file.content !== null);
       if (this.pr !== 0) {
         // DP-149: the preview's parse; the preview's warnings read its Compose file and its preview variables.
         const result = this.previewParse(store);
         const raw = this.pullRequestCompose ?? store.application.docker_compose_raw;
         const sharedNetworkWarnings = previewSharedNetworkHostnameWarnings({ ...store.application, docker_compose_raw: raw }, store.settings, store.environmentVariables().filter((row) => row.is_preview));
         const serviceNames = previewComposeServiceNameVariables({ ...store.application, docker_compose_raw: raw }, store.settings, this.pr);
-        return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: result.preview, sharedNetworkWarnings, serviceNames };
+        return { compose: result.compose, warnings: result.warnings, preview: result.preview, sharedNetworkWarnings, serviceNames };
       }
       const result = parseApplicationCompose(store, this.composeParserContext(), { commit: this.state.commit });
-      return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: null, sharedNetworkWarnings: [] as string[], serviceNames: null };
+      return { compose: result.compose, warnings: result.warnings, preview: null, sharedNetworkWarnings: [] as string[], serviceNames: null };
     });
     const services = parsed.compose.get("services");
     if (!(services instanceof PhpArray) || services.size === 0) {
@@ -1917,7 +1979,6 @@ class Job {
       this.state.preview = { fqdn: parsed.preview.fqdn, domainPortOverrides: parsed.preview.domain_port_overrides, dockerComposeDomains: parsed.preview.docker_compose_domains };
       await this.deps.store.updatePreview?.(this.ctx.preview.id, { fqdn: parsed.preview.fqdn, domain_port_overrides: parsed.preview.domain_port_overrides });
     }
-    if (parsed.contentFiles) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
     const variables = await this.composeVariables();
     const input = this.pr === 0 ? this.composeVariablesInput(this.composeColumns, variables) : await this.previewComposeVariablesInput(variables, parsed.serviceNames ?? []);
 
@@ -2173,7 +2234,8 @@ class Job {
 
   /** start_docker_compose_services(): the containers that would keep a deleted volume removed, then `up -d`. */
   private async startComposeServices(yaml: string): Promise<void> {
-    // write_missing_content_files(): nothing to write, as a Compose application with content files is refused above.
+    // DP-154: write_missing_content_files(), with the file storages the parses left (a `content:` mount makes one).
+    await this.writeMissingContentFiles(await this.composeContentFiles());
     // remove_containers_with_removed_volumes()
     delete this.state.saved.compose_project_mounts;
     await this.exec({ command: composeProjectMountsCommand(this.app.uuid), hidden: true, ignoreErrors: true, save: "compose_project_mounts", append: false });
@@ -2963,6 +3025,7 @@ class Job {
 
   /** start_by_compose_file() */
   private async startByComposeFile(): Promise<void> {
+    await this.writeMissingContentFiles();
     try {
       // Ensure .env file exists before docker compose tries to load it (defensive programming)
       await this.exec({ command: `touch ${this.configurationDir}/.env`, hidden: true }, { command: `docker network connect ${escapeshellarg(this.network)} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true });

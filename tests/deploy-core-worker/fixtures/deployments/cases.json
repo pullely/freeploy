@@ -19460,6 +19460,1104 @@
           "exitCode": 1
         }
       ]
+    },
+    {
+      "id": "files.first",
+      "about": "file storages: a content file that is missing on the server is written before the container starts",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.exists",
+      "about": "file storages: a content file that is on the server is not changed",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:file\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files.empty-directory",
+      "about": "file storages: Docker made an empty directory at the path: it is replaced by the file",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:empty-directory\n"
+            },
+            {
+              "output": "1:empty-directory\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.directory",
+      "about": "file storages: a directory that is not empty is at the path: a warning, nothing written",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:directory\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files.other",
+      "about": "file storages: a symbolic link is at the path: a warning, nothing written",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:other\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files.unknown",
+      "about": "file storages: the state of the path cannot be read: a warning",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "files.several",
+      "about": "file storages: a file with chown and chmod, an empty file, and a directory, a host file and a file from the repository, which are not written",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/config/app.ini",
+          "mount_path": "/app/app.ini",
+          "content": "[app]\nname=it's \"quoted\"\n",
+          "chown": "1000:1000",
+          "chmod": "640"
+        },
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/empty.txt",
+          "mount_path": "/app/empty.txt"
+        },
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        },
+        {
+          "fs_path": "/etc/hosts",
+          "mount_path": "/etc/hosts.host",
+          "is_host_file": true
+        },
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/from-git.conf",
+          "mount_path": "/app/from-git.conf",
+          "is_based_on_git": true,
+          "content": "git"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n2:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.relative",
+      "about": "file storages: a relative path is resolved in the application's directory",
+      "fileStorages": [
+        {
+          "fs_path": "./conf/site.conf",
+          "mount_path": "/etc/site.conf",
+          "content": "a=b\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.outside",
+      "about": "file storages: a path outside of the application's directory: written unless it is a symbolic link",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/shared/app.conf",
+          "mount_path": "/etc/app.conf",
+          "content": "a=b\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "test -L ",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.outside.link",
+      "about": "file storages: a symbolic link outside of the application's directory is not written through",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/shared/app.conf",
+          "mount_path": "/etc/app.conf",
+          "content": "a=b\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "test -L ",
+          "output": "LINK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.escapes",
+      "about": "file storages: the resolved path leaves the application's directory: not written",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "NOK\n"
+        }
+      ]
+    },
+    {
+      "id": "files.unsafe",
+      "about": "file storages: a path with shell characters is refused with a warning",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/a;b.conf",
+          "mount_path": "/etc/a.conf",
+          "content": "x"
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "files.write-fails",
+      "about": "file storages: writing the file fails: a warning, the deployment goes on",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "tee '/data/coolify/applications/app0000000000000000000001/nginx.conf'",
+          "errorOutput": "tee: /data/coolify/applications/app0000000000000000000001/nginx.conf: Read-only file system\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "files.dockerfile",
+      "about": "file storages: a Dockerfile application's content file is written after the build, before the container starts",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      }
+    },
+    {
+      "id": "files.preview",
+      "about": "file storages: a preview of a Docker image application mounts the application's own content file",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ],
+      "application": {
+        "build_pack": "dockerimage",
+        "docker_registry_image_name": "nginx",
+        "docker_registry_image_tag": "1.27",
+        "ports_exposes": "80",
+        "fqdn": "https://app.example.com"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "files.dockercompose",
+      "about": "file storages: a Docker Compose application's `content:` file is written before `docker compose up`",
+      "fileStorages": [],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      }
+    },
+    {
+      "id": "files.dockercompose.exists",
+      "about": "file storages: a Docker Compose application's `content:` file that is on the server is not changed",
+      "fileStorages": [],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:file\n"
+            }
+          ]
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      }
+    },
+    {
+      "id": "files.dockercompose.preview",
+      "about": "file storages: a Docker Compose application's preview writes its own copy of the `content:` file, at its -pr- path",
+      "fileStorages": [],
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n"
+        },
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            },
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        }
+      ],
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/",
+        "docker_compose_raw": "services:\n  web:\n    image: nginx:1.27-alpine\n    environment:\n      SERVICE_FQDN_WEB_80: /\n    volumes:\n      - type: bind\n        source: ./nginx/default.conf\n        target: /etc/nginx/conf.d/default.conf\n        content: |\n          server {\n              listen 80;\n          }\n      - ./static:/usr/share/nginx/html\n",
+        "docker_compose_domains": "{\"web\": {\"domain\": \"https://web.example.com\"}}"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://github.com/coollabsio/coolify-examples/pull/7",
+        "git_type": "github"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "github"
+      }
+    },
+    {
+      "id": "storage.save.file",
+      "about": "the storage page: a file mount is written",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.exists",
+      "about": "the storage page: a file that is on the server is written again",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:file\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.empty-directory",
+      "about": "the storage page: an empty directory at the path is replaced by the file",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:empty-directory\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.directory",
+      "about": "the storage page: a directory that is not empty at the path: refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:directory\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.other",
+      "about": "the storage page: a symbolic link at the path: refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:other\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.unknown",
+      "about": "the storage page: the state of the path cannot be read: refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.escapes",
+      "about": "the storage page: the resolved path leaves the directory: refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "NOK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.outside",
+      "about": "the storage page: a file outside the directory is written unless it is a symbolic link",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/shared/app.conf",
+          "mount_path": "/etc/app.conf",
+          "content": "a=b\n",
+          "chown": "33:33",
+          "chmod": "600"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "test -L ",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.link",
+      "about": "the storage page: a symbolic link outside the directory: refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/shared/app.conf",
+          "mount_path": "/etc/app.conf",
+          "content": "a=b\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "test -L ",
+          "output": "LINK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.file.write-fails",
+      "about": "the storage page: the write fails",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "tee '/data/coolify/applications/app0000000000000000000001/nginx.conf'",
+          "errorOutput": "tee: Read-only file system\n",
+          "exitCode": 1
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory",
+      "about": "the storage page: a directory mount is made",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory.exists",
+      "about": "the storage page: a directory that is on the server",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:directory\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory.other",
+      "about": "the storage page: a symbolic link at a directory's path is not refused",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:other\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory.is-file",
+      "about": "the storage page: a file at a directory mount's path: read into the row, which becomes a file mount",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:file\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "stat -c%s",
+          "output": "14\n"
+        },
+        {
+          "match": "head -c",
+          "output": "hello\nworld\n\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory.too-large",
+      "about": "the storage page: a file over 5 MB at a directory mount's path: its placeholder",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:file\n"
+            }
+          ]
+        },
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "stat -c%s",
+          "output": "6000000\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.save.directory.outside",
+      "about": "the storage page: a directory outside the directory: no symbolic link check",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/data",
+          "mount_path": "/data",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "state=empty-directory",
+          "sequence": [
+            {
+              "output": "1:missing\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "storage.save.host-file",
+      "about": "the storage page: a host file is never written",
+      "storageAction": "save",
+      "fileStorages": [
+        {
+          "fs_path": "/etc/hosts",
+          "mount_path": "/etc/hosts",
+          "is_host_file": true
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "storage.delete.file",
+      "about": "the storage page: a file is deleted on the server",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "test -f '",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.delete.directory",
+      "about": "the storage page: a directory is deleted on the server",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/uploads",
+          "mount_path": "/app/uploads",
+          "is_directory": true
+        }
+      ],
+      "responses": [
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "test -f '",
+          "output": "NOK\n"
+        },
+        {
+          "match": "test -d '",
+          "output": "OK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.delete.missing",
+      "about": "the storage page: nothing at the path: nothing deleted",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "resolve() {",
+          "output": "OK\n"
+        },
+        {
+          "match": "test -f '",
+          "output": "NOK\n"
+        },
+        {
+          "match": "test -d '",
+          "output": "NOK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.delete.escapes",
+      "about": "the storage page: the resolved path leaves the directory: refused",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/data/coolify/applications/app0000000000000000000001/nginx.conf",
+          "mount_path": "/etc/nginx/conf.d/default.conf",
+          "content": "server {\n    listen 80;\n}\n"
+        }
+      ],
+      "responses": [
+        {
+          "match": "resolve() {",
+          "output": "NOK\n"
+        }
+      ]
+    },
+    {
+      "id": "storage.delete.outside",
+      "about": "the storage page: a path outside the directory is never deleted",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/srv/shared/app.conf",
+          "mount_path": "/etc/app.conf",
+          "content": "a"
+        }
+      ],
+      "responses": []
+    },
+    {
+      "id": "storage.delete.host-file",
+      "about": "the storage page: a host file is never deleted",
+      "storageAction": "delete",
+      "fileStorages": [
+        {
+          "fs_path": "/etc/hosts",
+          "mount_path": "/etc/hosts",
+          "is_host_file": true
+        }
+      ],
+      "responses": []
     }
   ],
   "functions": [

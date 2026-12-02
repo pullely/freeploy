@@ -27,6 +27,8 @@ import {
   findSharedVariableForReference,
   listApplicationFileStorages,
   listApplicationPersistentStorages,
+  listFileVolumes,
+  APPLICATION_MORPH_CLASS,
   listEnvironmentVariables,
   markDeployStarted,
   markDeploymentInProgress,
@@ -59,6 +61,7 @@ import { ENVIRONMENT_VARIABLE_VERSION } from "../environment-variables/service.j
 import { newPublicId } from "../helpers/names.js";
 import { LEGACY_CONFIGURATION_DIFF, type DeploymentContext, type DeploymentStore } from "./engine.js";
 import type { RuntimeVariable } from "./runtime-env.js";
+import type { ContentFile } from "../databases/content-files.js";
 import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
 import type { DeploymentLogSink } from "./log-buffer.js";
 
@@ -111,6 +114,27 @@ export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, se
   return variables;
 }
 
+const FILE_CONTENT_COLUMN = "local_file_volumes.content";
+
+/** DP-154: $application->fileStorages()->get() with their content decrypted, oldest first (write_missing_content_files). */
+async function loadApplicationContentFiles(tx: SqlExecutor, orgId: string, secret: string | undefined, applicationId: string | number): Promise<ContentFile[]> {
+  const cipher = columnCipher(tx, orgId, secret, FILE_CONTENT_COLUMN);
+  const files: ContentFile[] = [];
+  for (const row of await listFileVolumes(tx, { type: APPLICATION_MORPH_CLASS, id: applicationId })) {
+    files.push({
+      fs_path: row.fs_path,
+      mount_path: row.mount_path,
+      content: row.content === null ? null : await cipher.decrypt(row.content),
+      is_directory: row.is_directory,
+      is_host_file: row.is_host_file,
+      is_based_on_git: row.is_based_on_git,
+      chown: row.chown,
+      chmod: row.chmod,
+    });
+  }
+  return files;
+}
+
 /** Everything the deployment of one queued row reads. Null when the row or its application is gone. */
 export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secret: string | undefined, deploymentUuid: string): Promise<DeploymentContext | null> {
   const deployment = await findDeploymentForJob(tx, deploymentUuid);
@@ -126,6 +150,7 @@ export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secr
     variables: await loadDeploymentVariables(tx, orgId, secret, application),
     persistentStorages: await listApplicationPersistentStorages(tx, application.id),
     fileStorages: await listApplicationFileStorages(tx, application.id),
+    contentFiles: await loadApplicationContentFiles(tx, orgId, secret, application.id),
     generateLabels: (preview) => generateLabelsApplication(labelApplication(application, password), preview ?? null),
     build,
     // No deployment stores a configuration snapshot yet: Coolify's answer after such a deployment.

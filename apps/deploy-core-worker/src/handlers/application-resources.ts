@@ -92,6 +92,25 @@ import { cloneApplicationTo, moveApplicationTo, showResourceOperations } from ".
 import { deleteApplicationNow, deleteOptions, showDanger, type DeleteOptions } from "../applications/danger.js";
 import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
 import { serverRemoteOf } from "../servers/remote.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import { sessionExecutor, sessionFetch } from "../deployments/session-executor.js";
+import type { DeploymentExecutor } from "../deployments/engine.js";
+
+/** Coolify's constants.ssh.command_timeout: seconds a command batch on a server may run. */
+const SSH_COMMAND_TIMEOUT = 3600;
+
+/**
+ * DP-154: the SSH executor of a server of the org (its SshSession), for what the shared storage pages run on the
+ * server; null without the server's key.
+ */
+export function serverExecutorOf(tx: SqlExecutor, orgId: string, secret: string | undefined, env: Pick<Env, "SSH_SESSION">): ((serverId: string | number) => Promise<DeploymentExecutor | null>) | undefined {
+  const sessions = env.SSH_SESSION;
+  if (!sessions) return undefined;
+  return async (serverId) => {
+    const connection = await loadServerConnection(tx, orgId, secret, serverId);
+    return connection ? sessionExecutor(sessionFetch(sessions, connection.serverUuid), connection.conn, SSH_COMMAND_TIMEOUT) : null;
+  };
+}
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -166,6 +185,8 @@ export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secr
     },
     // DP-161: All::delete()'s `docker volume rm`, where the SSH executor is bound.
     remote: jobs?.SSH_SESSION ? serverRemoteOf(tx, orgId, { SSH_SESSION: jobs.SSH_SESSION, ...(secret !== undefined ? { DEPLOY_ENCRYPTION_KEY: secret } : {}) }) : null,
+    // DP-154: the storage page's writes on the server.
+    ...(jobs?.SSH_SESSION ? { serverExecutor: serverExecutorOf(tx, orgId, secret, jobs)! } : {}),
     // DP-134: Danger::delete()'s soft delete and DeleteResourceJob, where the SSH executor and the Workflow are bound.
     ...(jobs && canRunApplicationJobs(jobs)
       ? {

@@ -27,6 +27,7 @@ import type {
   PersistentVolumeChanges,
 } from "@saas/db/deploy";
 import type { KeyCipher } from "../private-keys/service.js";
+import type { DeploymentExecutor } from "../deployments/engine.js";
 import type { DatabaseShow } from "../databases/service.js";
 import type { ServiceInfo } from "../services/configuration.js";
 import { applicationShow, type ApplicationShow } from "./service.js";
@@ -110,6 +111,8 @@ export interface ApplicationResourcesContext {
   queueDelete?: (application: { id: Id; uuid: string }, options: import("./danger.js").DeleteOptions) => Promise<void>;
   /** DP-161: the servers' instant_remote_process() over the SSH executor; absent or null without it. */
   remote?: ServerRemoteOf | null;
+  /** DP-154: the SSH executor of a server of the org, where the SshSessions are bound; null without its key. */
+  serverExecutor?: (serverId: Id) => Promise<DeploymentExecutor | null>;
 }
 
 export interface LoadedApplication {
@@ -195,6 +198,11 @@ export interface LoadedResource {
   serverId?: Id | null;
   /** Nothing of the resource can exist on a server: the Danger Zone deletes its rows at once. */
   nothingOnServer(): Promise<boolean>;
+  /**
+   * DP-154: the SSH executor of the resource's server (its SshSession), where the sessions are bound; null without a
+   * server or its key. Absent: the storage page answers that the SSH executor is not available.
+   */
+  executor?: () => Promise<DeploymentExecutor | null>;
 }
 
 /** What the shared pages run with: the resource's rows, the file content's cipher, and how the resource is found. */
@@ -258,6 +266,7 @@ export function applicationResource(ctx: ApplicationResourcesContext, l: LoadedA
     serverId: row.server_id,
     // It never left 'exited', no container of it is known, and no deployment was ever queued.
     nothingOnServer: async () => row.status.startsWith("exited") && application.containerPresent !== true && !(await ctx.store.hasDeployments(row.id)),
+    ...(ctx.serverExecutor ? { executor: async () => (row.server_id === null ? null : ctx.serverExecutor!(row.server_id)) } : {}),
   };
 }
 

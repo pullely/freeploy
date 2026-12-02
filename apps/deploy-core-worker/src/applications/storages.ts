@@ -13,6 +13,15 @@
 // command decides: what it stores first is stored and the answer says what
 // did not run; what it runs first answers 501 and stores nothing.
 //
+// DP-154: where the resource's server is reached through its SshSession, a
+// file's save (saveStorageOnServer), the created hook's write of a new file
+// (ServerStorageSaveJob, run at once) and the delete on the server
+// (deleteStorageOnServer) run as Coolify runs them, on the resource's main
+// server (databases/content-files.ts). Converting, loading, the path checks
+// of a source path and a Docker volume's delete still answer 501; a Docker
+// Compose application's mounts are confined as any other's (Coolify's
+// isAdminControlledComposeMount() is the deployments' only).
+//
 // Coolify's tables refuse a second volume of the same name and a second file
 // or directory mount at the same destination path of a resource (their unique
 // indexes), and handleError() answers "Duplicate entry found. Please use a
@@ -24,6 +33,8 @@ import { escapeshellarg } from "../deployments/php.js";
 import { SettingsError, SettingsFieldErrors } from "./settings.js";
 import { slug } from "./settings-validation.js";
 import { MULTIPLE_SERVERS_VOLUME_REASON, needsExecutor, text, type LoadedResource, type ResourceFrame, type ResourcesContext } from "./resources.js";
+import { deleteStorageOnServer, saveStorageOnServer, type ContentFile } from "../databases/content-files.js";
+import type { DeploymentExecutor } from "../deployments/engine.js";
 import {
   StoragePathError,
   confineFileMountPath,
@@ -76,6 +87,8 @@ export const STORAGE_MESSAGES = {
   fileDeleted: "File deleted.",
   directoryDeleted: "Directory deleted.",
   hostFileRemoved: "Host file mount removed.",
+  fileDeletedFromServer: "File deleted from the server.",
+  directoryDeletedFromServer: "Directory deleted from the server.",
   /** Freeploy's: the SSH executor is not deployed yet. */
   checkPathUnavailable: needsExecutor("Checking the path on the server"),
   writeFileUnavailable: needsExecutor("Writing the file to the server"),
@@ -163,6 +176,20 @@ function volumeItem(v: DeployPersistentVolumeRow, l: LoadedResource, canUpdate: 
 /** The stored content, decrypted; null stays null. */
 async function plainContent(ctx: ResourcesContext, f: DeployFileVolumeRow): Promise<string | null> {
   return f.content === null ? null : ctx.content.decrypt(f.content);
+}
+
+/** DP-154: the mount as saveStorageOnServer() and deleteStorageOnServer() read it, its content decrypted. */
+async function contentFileOf(ctx: ResourcesContext, f: DeployFileVolumeRow): Promise<ContentFile> {
+  return { fs_path: f.fs_path, mount_path: f.mount_path, content: await plainContent(ctx, f), is_directory: f.is_directory, is_host_file: f.is_host_file, is_based_on_git: f.is_based_on_git, chown: f.chown, chmod: f.chmod };
+}
+
+/** DP-154: the SSH executor of the resource's server, or null where it cannot be reached (the 501 answers stay). */
+const serverExecutor = async (l: LoadedResource): Promise<DeploymentExecutor | null> => (l.executor ? await l.executor() : null);
+
+/** DP-154: handleError() of what failed on the server: a 422 with the exception's message. */
+function serverFailure(e: unknown): SettingsError {
+  if (e instanceof SettingsError) return e;
+  return new SettingsError((e instanceof Error ? e.message : String(e)).replace(/Coolify/g, "Freeploy"), 422);
 }
 
 async function fileItem(ctx: ResourcesContext, f: DeployFileVolumeRow, workdir: string, canUpdate: boolean): Promise<FileItem> {
@@ -310,8 +337,15 @@ async function addFile(ctx: ResourcesContext, l: LoadedResource, body: Body): Pr
   const fsPath = pathRule(() => confineFileMountPath(workdir, mountPath, "file storage path"));
   await assertMountPathFree(ctx, l.id, mountPath);
   const stored = blank(content) ? null : await ctx.content.encrypt(content as string);
-  await refusingDuplicateStorage(() => ctx.rows.insertFile({ resourceId: l.id, uuid: newPublicId(), fsPath, mountPath, content: stored, isDirectory: false, isHostFile: false }));
-  return saved(ctx, l, STORAGE_MESSAGES.fileAdded, STORAGE_MESSAGES.writeFileUnavailable);
+  const uuid = newPublicId();
+  await refusingDuplicateStorage(() => ctx.rows.insertFile({ resourceId: l.id, uuid, fsPath, mountPath, content: stored, isDirectory: false, isHostFile: false }));
+  // DP-154: the created hook's ServerStorageSaveJob writes the file on the server. A failed job changes nothing of
+  // the answer.
+  const executor = await serverExecutor(l);
+  if (executor === null) return saved(ctx, l, STORAGE_MESSAGES.fileAdded, STORAGE_MESSAGES.writeFileUnavailable);
+  const row = (await ctx.rows.files(l.id)).find((f) => f.uuid === uuid);
+  if (row) await saveStorageOnServer(executor, await contentFileOf(ctx, row), l.workdir).catch(() => undefined);
+  return saved(ctx, l, STORAGE_MESSAGES.fileAdded);
 }
 
 /** Storage::submitHostFileStorage(): an existing file of the host, bound as it is. Coolify never writes it. */
@@ -427,7 +461,8 @@ export const FILE_ACTIONS = ["save", "instantSave", "convertToDirectory", "conve
  * PATCH /storages/files/{id}: one of FileStorage's actions, named by
  * `action`.
  *
- *   save                submit(): the row, then the file on the server; a failed write puts the row back — 501, nothing stored
+ *   save                submit(): the row, then the file on the server; a failed write puts the row back (DP-154; 501
+ *                       where the server's SSH session is not reached, nothing stored)
  *   instantSave         the content and the two switches, the row only
  *   convertToDirectory  deletes and creates on the server first — 501
  *   convertToFile       likewise — 501
@@ -447,12 +482,26 @@ export async function updateFile(ctx: ResourcesContext, uuid: string, id: string
       const basedOnGit = booleanRule(errors, "isBasedOnGit", "is based on git", body.isBasedOnGit, file.is_based_on_git);
       const suffix = booleanRule(errors, "isPreviewSuffixEnabled", "is preview suffix enabled", body.isPreviewSuffixEnabled, file.is_preview_suffix_enabled !== false);
       fail(errors);
-      if (body.action === "save") throw new SettingsError(STORAGE_MESSAGES.writeFileUnavailable, 501);
+      // DP-154: submit() saves the row, then writes the mount on the server (saveStorageOnServer()).
+      const executor = body.action === "save" ? await serverExecutor(l) : null;
+      if (body.action === "save" && executor === null) throw new SettingsError(STORAGE_MESSAGES.writeFileUnavailable, 501);
       const content = text(body.content);
       const changes: Parameters<typeof ctx.rows.updateFile>[2] = { is_based_on_git: basedOnGit, is_preview_suffix_enabled: suffix };
       // A directory has no content; a file keeps its own when the body leaves it out.
       if (!file.is_directory && body.content !== undefined) changes.content = blank(content) ? null : await ctx.content.encrypt(String(content));
+      // $this->fileStorage->getOriginal()
+      const original = { content: file.content, is_based_on_git: file.is_based_on_git, is_preview_suffix_enabled: file.is_preview_suffix_enabled };
       await ctx.rows.updateFile(l.id, id, changes);
+      if (executor !== null) {
+        try {
+          const updated = await ctx.rows.findFile(l.id, id);
+          if (updated) await saveStorageOnServer(executor, await contentFileOf(ctx, updated), l.workdir);
+        } catch (e) {
+          // setRawAttributes($original) and save(): the row is put back as it was.
+          await ctx.rows.updateFile(l.id, id, original);
+          throw serverFailure(e);
+        }
+      }
       return saved(ctx, l, STORAGE_MESSAGES.fileUpdated);
     }
     case "convertToDirectory":
@@ -473,7 +522,7 @@ export async function updateFile(ctx: ResourcesContext, uuid: string, id: string
 /**
  * FileStorage::delete(): the mount's row goes. With `permanently_delete` on a
  * mount inside the resource's directory Coolify first deletes it on the
- * server: 501, and the row stays.
+ * server (DP-154; 501 without the server's SSH session, and the row stays).
  */
 export async function deleteFile(ctx: ResourcesContext, uuid: string, id: string, permanentlyDelete: boolean): Promise<StoragesSaved | null> {
   const l = await ctx.load(uuid, true);
@@ -481,7 +530,18 @@ export async function deleteFile(ctx: ResourcesContext, uuid: string, id: string
   if (!l || !file) return null;
   if (file.has_backups) throw new SettingsError(STORAGE_MESSAGES.directoryHasBackupsDelete, 422);
   const canDeleteFromServer = !file.is_host_file && !isOutsideResourceDirectory(file.fs_path, l.workdir);
-  if (canDeleteFromServer && permanentlyDelete) throw new SettingsError(STORAGE_MESSAGES.deleteFromServerUnavailable, 501);
+  let message: string = file.is_directory ? STORAGE_MESSAGES.directoryDeleted : file.is_host_file ? STORAGE_MESSAGES.hostFileRemoved : STORAGE_MESSAGES.fileDeleted;
+  if (canDeleteFromServer && permanentlyDelete) {
+    // DP-154: deleteStorageOnServer() before the row goes; a failure keeps the row.
+    const executor = await serverExecutor(l);
+    if (executor === null) throw new SettingsError(STORAGE_MESSAGES.deleteFromServerUnavailable, 501);
+    message = file.is_directory ? STORAGE_MESSAGES.directoryDeletedFromServer : STORAGE_MESSAGES.fileDeletedFromServer;
+    try {
+      await deleteStorageOnServer(executor, await contentFileOf(ctx, file), l.workdir);
+    } catch (e) {
+      throw serverFailure(e);
+    }
+  }
   await ctx.rows.deleteFile(l.id, id);
-  return saved(ctx, l, file.is_directory ? STORAGE_MESSAGES.directoryDeleted : file.is_host_file ? STORAGE_MESSAGES.hostFileRemoved : STORAGE_MESSAGES.fileDeleted);
+  return saved(ctx, l, message);
 }

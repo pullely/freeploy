@@ -1,18 +1,23 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Actions/Shared/EnsureContentFilesOnServer.php (handle, echoCommands,
-// plainText), app/Models/LocalFileVolume.php (hasContentToWrite, contentPathOnServer, saveStorageOnServer for a
-// file, remoteFileStateCommand, remoteFileStates, assertRemotePathIsNotSymlink, assertRemotePathIsConfined,
+// plainText), app/Models/LocalFileVolume.php (hasContentToWrite, contentPathOnServer, saveStorageOnServer,
+// deleteStorageOnServer, remoteFileExceedsLimit, readRemoteFileContent, contentFromBoundedRead, resolvedFsPath,
+// forPullRequest, remoteFileStateCommand, remoteFileStates, assertRemotePathIsNotSymlink, assertRemotePathIsConfined,
 // remotePathConfinementCommand, isOutsideResourceDirectory, REMOTE_FILE_STATE_SCRIPT,
-// REMOTE_PATH_CONFINEMENT_SCRIPT) and bootstrap/helpers/remoteProcess.php (instant_remote_process,
-// excludeCertainErrors) (Apache-2.0), modified.
+// REMOTE_PATH_CONFINEMENT_SCRIPT), bootstrap/helpers/shared.php (confinePathToBase) and
+// bootstrap/helpers/remoteProcess.php (instant_remote_process, excludeCertainErrors) (Apache-2.0), modified.
 //
 // `docker compose up` creates a missing bind source as an empty directory. So before a database starts, each of
 // its file mounts that has content — a certificate, a key, a configuration file — is written to the server when
 // it is missing there. All files are checked with one command; a file is written only when its path is missing
 // or is an empty directory; a file that exists is never changed and a directory that is not empty never deleted.
 //
-// The warnings are Coolify's, word for word, with "Coolify" reading "Freeploy". Only what a standalone database
-// needs is here: a file (not a directory mount), owned by the database, on the
-// database's one server. Directory mounts, host files and files from a Git repository are never written.
+// The warnings are Coolify's, word for word, with "Coolify" reading "Freeploy". Directory mounts, host files and
+// files from a Git repository are never written by ensureContentFilesOnServer().
+//
+// DP-154: an application's deployment writes its content files the same way (write_missing_content_files(), with a
+// Docker Compose application's `content:` mounts at the administrator's host path and a Compose preview's at its
+// `-pr-<id>` copy), and the storage page saves a file or directory mount (saveStorageOnServer(), both branches) and
+// deletes one (deleteStorageOnServer()) on the resource's server.
 import { StoragePathError, normalizeUnixPath, resolveHostPath, resolvedFsPath, validateShellSafePath } from "../applications/storage-paths.js";
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import { base64Encode, escapeshellarg, phpTrim } from "../deployments/php.js";
@@ -119,7 +124,23 @@ export interface ContentFile {
   is_based_on_git: boolean;
   chown: string | null;
   chmod: string | null;
+  /**
+   * DP-154: forPullRequest(): the pull request whose `-pr-<id>` path a preview of a Docker Compose application mounts
+   * (0 or absent: the resource's own path).
+   */
+  previewPullRequestId?: number;
+  /**
+   * DP-154: isAdminControlledComposeMount(): a bind mount of the Docker Compose file, which keeps the host path the
+   * administrator wrote — no confinement to the resource directory.
+   */
+  adminControlled?: boolean;
 }
+
+/** resolvedFsPath() of the file, with forPullRequest()'s suffix. */
+const filePath = (file: ContentFile, workdir: string): string => {
+  const path = resolvedFsPath(file.fs_path, workdir);
+  return file.previewPullRequestId ? `${path}-pr-${file.previewPullRequestId}` : path;
+};
 
 /** hasContentToWrite(): a file made from its content — not a directory, a host file, a Git file or a placeholder. */
 const hasContentToWrite = (file: ContentFile): boolean => !file.is_directory && !file.is_host_file && !file.is_based_on_git && file.content !== BINARY_PLACEHOLDER && file.content !== TOO_LARGE_PLACEHOLDER;
@@ -128,7 +149,9 @@ const insideDirectory = (path: string, directory: string): boolean => path === d
 
 /** hostPathAndResourceDirectory(): the file's host path, and the resource directory when the path is inside it. */
 function hostPath(file: ContentFile, workdir: string): { path: string; resourceDirectory: string | null } {
-  const path = resolveHostPath(workdir, resolvedFsPath(file.fs_path, workdir));
+  // contentPathOnServer(): a Compose bind mount is written where the administrator put it.
+  if (file.adminControlled) return { path: filePath(file, workdir), resourceDirectory: null };
+  const path = resolveHostPath(workdir, filePath(file, workdir));
   const directory = normalizeUnixPath(workdir);
   return { path, resourceDirectory: insideDirectory(path, directory) ? directory : null };
 }
@@ -136,7 +159,7 @@ function hostPath(file: ContentFile, workdir: string): { path: string; resourceD
 /** isOutsideResourceDirectory(): a path that cannot be resolved counts as outside. */
 function isOutsideResourceDirectory(file: ContentFile, workdir: string): boolean {
   try {
-    const path = normalizeUnixPath(resolvedFsPath(file.fs_path, workdir));
+    const path = normalizeUnixPath(filePath(file, workdir));
     return path.startsWith("~") || !insideDirectory(path, normalizeUnixPath(workdir));
   } catch {
     return true;
@@ -146,19 +169,49 @@ function isOutsideResourceDirectory(file: ContentFile, workdir: string): boolean
 /** truthiness of a PHP string: "" and "0" are false. */
 const truthy = (value: string | null): value is string => value !== null && value !== "" && value !== "0";
 
+/** LocalFileVolume::MAX_CONTENT_SIZE */
+const MAX_CONTENT_SIZE = 5_242_880;
+
 /**
- * saveStorageOnServer() for a file: writes the content at the file's path. Outside the resource directory
- * nothing is written through a symlink; inside it, the path must stay inside once symlinks are resolved.
- * Answers whether an empty directory was replaced (FileStorageChanged).
+ * DP-154: what saveStorageOnServer() found when a directory mount's path is a file on the server: it reads the file
+ * (or its placeholder) into the row, makes the row a file mount, saves it and dispatches FileStorageChanged — the
+ * caller's part — and then throws this message.
  */
-export async function saveContentFileOnServer(executor: DeploymentExecutor, file: ContentFile, workdir: string): Promise<{ replacedEmptyDirectory: boolean }> {
+export class StorageIsAFileError extends Error {
+  constructor(readonly content: string) {
+    super("The following file is a file on the server, but you are trying to mark it as a directory. Please delete the file on the server or mark it as directory.");
+  }
+}
+
+/** DP-154: a file mount whose path is "/", "." or ".." on the server: the row becomes a directory mount (the caller saves it). */
+export class StorageIsADirectoryError extends Error {
+  constructor() {
+    super("The following file is a directory on the server, but you are trying to mark it as a file. <br><br>Please delete the directory on the server or mark it as directory.");
+  }
+}
+
+/** For saveContentFileOnServer()'s callers, which only write files. */
+export const saveContentFileOnServer = (executor: DeploymentExecutor, file: ContentFile, workdir: string): Promise<{ replacedEmptyDirectory: boolean }> => saveStorageOnServer(executor, file, workdir);
+
+/**
+ * saveStorageOnServer(): writes a file mount's content at its path, or makes a directory mount's directory. Outside
+ * the resource directory nothing is written through a symlink; inside it, the path must stay inside once symlinks
+ * are resolved. Answers whether an empty directory was replaced (FileStorageChanged). A mount of the other type on
+ * the server throws StorageIsAFileError or StorageIsADirectoryError, whose row changes the caller saves.
+ */
+export async function saveStorageOnServer(executor: DeploymentExecutor, file: ContentFile, workdir: string): Promise<{ replacedEmptyDirectory: boolean }> {
   if (file.is_host_file) return { replacedEmptyDirectory: false };
   const commands: string[] = [];
+  const escapedWorkdir = escapeshellarg(workdir);
   const { path, resourceDirectory } = hostPath(file, workdir);
-  if (resourceDirectory === null) {
+  if (file.adminControlled) {
+    // A Compose bind mount (also with `content:`) uses the host path that the administrator wrote.
+  } else if (resourceDirectory === null) {
     // assertRemotePathIsNotSymlink()
-    const result = await instantRemote(executor, [`test -L ${escapeshellarg(path)} && echo LINK || echo OK`]);
-    if (phpTrim(result ?? "") !== "OK") throw new Error(`${path} is a symbolic link on the server. Freeploy does not write a file through a symbolic link. Remove the link or use another path.`);
+    if (!file.is_directory) {
+      const result = await instantRemote(executor, [`test -L ${escapeshellarg(path)} && echo LINK || echo OK`]);
+      if (phpTrim(result ?? "") !== "OK") throw new Error(`${path} is a symbolic link on the server. Freeploy does not write a file through a symbolic link. Remove the link or use another path.`);
+    }
   } else {
     // assertRemotePathIsConfined()
     const result = await instantRemote(executor, [remotePathConfinementCommand(resourceDirectory, path)], false);
@@ -166,6 +219,11 @@ export async function saveContentFileOnServer(executor: DeploymentExecutor, file
   }
   const outside = isOutsideResourceDirectory(file, workdir);
 
+  if (file.is_directory) {
+    validateShellSafePath(path, "storage path");
+    commands.push(`mkdir -p ${escapeshellarg(path)} > /dev/null 2>&1 || true`);
+    commands.push(`mkdir -p ${escapedWorkdir} > /dev/null 2>&1 || true`);
+  }
   if (path.startsWith("/") || path.startsWith("~")) {
     const parent = path.slice(0, path.lastIndexOf("/"));
     if (parent !== "") commands.push(`mkdir -p ${escapeshellarg(parent)} > /dev/null 2>&1 || true`);
@@ -176,27 +234,78 @@ export async function saveContentFileOnServer(executor: DeploymentExecutor, file
 
   const state = (await remoteFileStates(executor, [path]))[0];
   if (state === "unknown") throw new Error(`Freeploy cannot check the file ${path} on the server.`);
-  if (state === "other") throw new Error(`A symbolic link or a special file is at ${path} on the server. Freeploy did not write the file.`);
+  if (state === "other" && !file.is_directory) throw new Error(`A symbolic link or a special file is at ${path} on the server. Freeploy did not write the file.`);
+  const isFile = state === "file";
   const isDir = state === "directory" || state === "empty-directory";
   let replacesEmptyDirectory = false;
-  if (isDir) {
+  if (isFile && file.is_directory) {
+    // remoteFileExceedsLimit() and readRemoteFileContent(): the file's content goes into the row.
+    const size = Math.trunc(Number(phpTrim((await instantRemote(executor, [`stat -c%s ${escaped} 2>/dev/null`], false)) ?? ""))) || 0;
+    if (size > MAX_CONTENT_SIZE) throw new StorageIsAFileError(TOO_LARGE_PLACEHOLDER);
+    const read = (await instantRemote(executor, [`head -c ${MAX_CONTENT_SIZE + 1} ${escaped}`], false)) ?? "";
+    // contentFromBoundedRead()
+    throw new StorageIsAFileError(new TextEncoder().encode(read).length > MAX_CONTENT_SIZE ? TOO_LARGE_PLACEHOLDER : read);
+  } else if (isDir && !file.is_directory) {
+    if (path === "/" || path === "." || path === ".." || path === "") throw new StorageIsADirectoryError();
     // Docker creates a missing bind source as an empty directory. Replace only an empty directory inside the
     // resource directory; never delete files that are on the server.
     if (outside || state !== "empty-directory") {
       throw new Error(`The following file is a directory on the server, but you are trying to mark it as a file: ${path}<br><br>Please delete the directory on the server or mark it as directory.`);
     }
     replacesEmptyDirectory = true;
-    commands.push(`rmdir ${escaped}`);
   }
-  if (truthy(file.content)) commands.push(`echo '${base64Encode(file.content)}' | base64 -d | tee ${escaped} > /dev/null`);
-  else commands.push(`touch ${escaped}`);
-  // a+rx instead of +x: +x follows the server umask, so a strict umask leaves the file unreadable for a non-root container user.
-  commands.push(`chmod a+rx ${escaped}`);
-  if (truthy(file.chown)) commands.push(`chown -- ${escapeshellarg(file.chown)} ${escaped}`);
-  if (truthy(file.chmod)) commands.push(`chmod -- ${escapeshellarg(file.chmod)} ${escaped}`);
+  if ((!isDir || replacesEmptyDirectory) && !file.is_directory) {
+    if (replacesEmptyDirectory) commands.push(`rmdir ${escaped}`);
+    if (truthy(file.content)) commands.push(`echo '${base64Encode(file.content)}' | base64 -d | tee ${escaped} > /dev/null`);
+    else commands.push(`touch ${escaped}`);
+    // a+rx instead of +x: +x follows the server umask, so a strict umask leaves the file unreadable for a non-root container user.
+    commands.push(`chmod a+rx ${escaped}`);
+    if (truthy(file.chown)) commands.push(`chown -- ${escapeshellarg(file.chown)} ${escaped}`);
+    if (truthy(file.chmod)) commands.push(`chmod -- ${escapeshellarg(file.chmod)} ${escaped}`);
+  } else if (!isDir && file.is_directory) {
+    commands.push(`mkdir -p ${escaped} > /dev/null 2>&1 || true`);
+  }
 
-  await instantRemote(executor, commands);
+  // instant_remote_process() of an empty list runs nothing.
+  if (commands.length > 0) await instantRemote(executor, commands);
   return { replacedEmptyDirectory: replacesEmptyDirectory };
+}
+
+/**
+ * DP-154: deleteStorageOnServer() — the mount's file or directory goes from the server. A host file and a path outside
+ * the resource directory are never deleted; inside it, the path must stay inside once symlinks are resolved.
+ */
+export async function deleteStorageOnServer(executor: DeploymentExecutor, file: ContentFile, workdir: string): Promise<void> {
+  if (file.is_host_file) return;
+  let path = filePath(file, workdir);
+  if (isOutsideResourceDirectory(file, workdir)) return;
+  if (!file.adminControlled) {
+    path = confinePathToBase(workdir, path, "storage path");
+    const result = await instantRemote(executor, [remotePathConfinementCommand(workdir, path)], false);
+    if (phpTrim(result ?? "") !== "OK") throw new Error("Invalid storage path: resolved path must stay inside the resource configuration directory.");
+  }
+  // Validate and escape path to prevent command injection
+  validateShellSafePath(path, "storage path");
+  const escaped = escapeshellarg(path);
+  const isFile = await instantRemote(executor, [`test -f ${escaped} && echo OK || echo NOK`]);
+  const isDir = await instantRemote(executor, [`test -d ${escaped} && echo OK || echo NOK`]);
+  const commands: string[] = [];
+  if (path !== "" && path !== "/" && path !== "." && path !== "..") {
+    if (isFile === "OK") commands.push(`rm -rf ${escaped} > /dev/null 2>&1 || true`);
+    else if (isDir === "OK") commands.push(`rm -rf ${escaped} > /dev/null 2>&1 || true`, `rmdir ${escaped} > /dev/null 2>&1 || true`);
+  }
+  if (commands.length > 0) await instantRemote(executor, commands);
+}
+
+/** confinePathToBase() */
+function confinePathToBase(baseDirectory: string, input: string, context: string): string {
+  const base = normalizeUnixPath(baseDirectory);
+  let path = phpTrim(input);
+  if (path.startsWith(".")) path = `${base}/${path.slice(1)}`;
+  else if (!path.startsWith("/")) path = `${base}/${path}`;
+  const resolved = normalizeUnixPath(path);
+  if (resolved !== base && !resolved.startsWith(`${base}/`)) throw new StoragePathError(`Invalid ${context}: resolved path must stay inside the resource configuration directory.`);
+  return resolved;
 }
 
 /** strip_tags(), for the messages here: a "<…>" run goes. */

@@ -374,7 +374,7 @@ interface Answer {
 const sealed = (plaintext: string) => `fp1:1:${Buffer.from(plaintext).toString("base64")}`;
 const opened = (stored: string) => Buffer.from(stored.slice("fp1:1:".length), "base64").toString();
 
-function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf; server?: (script: string) => { exitCode?: number; stdout?: string; stderr?: string } } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -402,8 +402,25 @@ function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf 
         row.custom_labels = `generated:${uuid}`;
       },
       ...(opts.remote ? { remote: opts.remote } : {}),
+      // DP-154: the server's SSH session, where the case has one: each script it is sent, and its answer.
+      ...(opts.server
+        ? {
+            serverExecutor: async (serverId: string | number) => {
+              servers.push(serverId);
+              return {
+                run: async (process: { script: string }) => {
+                  scripts.push(process.script);
+                  const answer = opts.server!(process.script);
+                  return { exitCode: answer.exitCode ?? 0, stdout: answer.stdout ?? "", stderr: answer.stderr ?? "" };
+                },
+              };
+            },
+          }
+        : {}),
     });
   };
+  const servers: Array<string | number> = [];
+  const scripts: string[] = [];
   /** path: what follows /applications/, with its query. */
   const call = async (method: string, path: string, body?: unknown): Promise<Answer> => {
     const init: RequestInit = { method };
@@ -419,7 +436,7 @@ function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf 
   const del = (path: string) => call("DELETE", path === "" ? "app1" : `app1/${path}`);
   /** A refusal as [status, message or the messages by field]. */
   const refused = (r: Answer) => [r.status, r.error.details.fields ?? r.error.message];
-  return { store, asked, orgs, labelled, env, call, get, post, patch, del, refused };
+  return { store, asked, orgs, labelled, env, call, get, post, patch, del, refused, servers, scripts };
 }
 
 type Items = Array<Record<string, unknown>>;
@@ -922,6 +939,58 @@ describe("the Persistent Storage page: file, host file and directory mounts (Sto
     expect([bound.status, bound.data.message, bound.data.files]).toEqual([200, "Host file mount removed.", []]);
     expect(t.store.mountRows).toEqual([]);
     expect((await t.del(`storages/files/${host!.id}`)).status).toBe(404);
+  });
+
+  // DP-154: with the server's SSH session, what Coolify runs on the server runs (storage-on-server.test.ts replays the
+  // commands themselves against Coolify's LocalFileVolume).
+  describe("with the server's SSH session", () => {
+    const states = (answer: string) => (script: string) =>
+      script.includes("state=empty-directory") ? { stdout: answer } : script.includes("resolve() {") ? { stdout: "OK\n" } : script.startsWith("test -f '") ? { stdout: "OK\n" } : script.startsWith("test -d '") ? { stdout: "NOK\n" } : {};
+
+    it("a new file is written on the server (the created hook's ServerStorageSaveJob); a failed write is not the answer's", async () => {
+      const t = setup({ server: states("1:missing\n") });
+      const r = await t.post("storages", { type: "file", file_storage_path: "/app.conf", file_storage_content: "a=1" });
+      expect([r.status, r.data.message, r.data.unavailable]).toEqual([201, "File mount added successfully", undefined]);
+      expect(t.servers).toEqual([7]);
+      expect(t.scripts.at(-1)).toBe(`mkdir -p '${WORKDIR}' > /dev/null 2>&1 || true\necho 'YT0x' | base64 -d | tee '${WORKDIR}/app.conf' > /dev/null\nchmod a+rx '${WORKDIR}/app.conf'`);
+      const failing = setup({ server: () => ({ exitCode: 255, stderr: "ssh: connect to host 203.0.113.10 port 22: Connection refused\n" }) });
+      const added = await failing.post("storages", { type: "file", file_storage_path: "/app.conf" });
+      expect([added.status, added.data.message]).toEqual([201, "File mount added successfully"]);
+      expect(failing.store.mountRows).toHaveLength(1);
+    });
+
+    it("saving a file stores the row, then writes it; a write that fails puts the row back and says why", async () => {
+      const t = setup({ server: states("1:file\n") });
+      await t.post("storages", { type: "file", file_storage_path: "/app.conf", file_storage_content: "a=1" });
+      const row = t.store.mountRows[0]!;
+      const save = await t.patch(`storages/files/${row.id}`, { action: "save", content: "a=2", isBasedOnGit: false });
+      expect([save.status, save.data.message]).toEqual([200, "File updated."]);
+      expect(row.content).toBe(sealed("a=2"));
+      expect(t.scripts.at(-1)).toContain(`echo 'YT0y' | base64 -d | tee '${WORKDIR}/app.conf' > /dev/null`);
+
+      const busy = setup({ server: states("1:directory\n") });
+      await busy.post("storages", { type: "file", file_storage_path: "/app.conf", file_storage_content: "a=1" });
+      const kept = busy.store.mountRows[0]!;
+      const refused = await busy.patch(`storages/files/${kept.id}`, { action: "save", content: "a=2", isPreviewSuffixEnabled: false });
+      expect([refused.status, refused.error.message]).toEqual([422, `The following file is a directory on the server, but you are trying to mark it as a file: ${WORKDIR}/app.conf<br><br>Please delete the directory on the server or mark it as directory.`]);
+      expect(kept).toMatchObject({ content: sealed("a=1"), is_preview_suffix_enabled: true });
+    });
+
+    it("deleting a mount on the server deletes it there first; a failure keeps the row", async () => {
+      const t = setup({ server: states("1:missing\n") });
+      await t.post("storages", { type: "file", file_storage_path: "/app.conf" });
+      const [file] = t.store.mountRows;
+      const gone = await t.del(`storages/files/${file!.id}?permanently_delete=true`);
+      expect([gone.status, gone.data.message]).toEqual([200, "File deleted from the server."]);
+      expect(t.scripts.slice(-2)).toEqual([`test -d '${WORKDIR}/app.conf' && echo OK || echo NOK`, `rm -rf '${WORKDIR}/app.conf' > /dev/null 2>&1 || true`]);
+      expect(t.store.mountRows).toEqual([]);
+
+      const escaping = setup({ server: (script) => (script.includes("resolve() {") ? { stdout: "NOK\n" } : {}) });
+      await escaping.post("storages", { type: "file", file_storage_path: "/app.conf" });
+      const kept = await escaping.del(`storages/files/${escaping.store.mountRows[0]!.id}?permanently_delete=true`);
+      expect([kept.status, kept.error.message]).toEqual([422, "Invalid storage path: resolved path must stay inside the resource configuration directory."]);
+      expect(escaping.store.mountRows).toHaveLength(1);
+    });
   });
 });
 

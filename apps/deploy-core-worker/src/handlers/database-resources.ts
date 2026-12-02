@@ -94,7 +94,7 @@ import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { sqlStore as databaseSqlStore } from "./databases.js";
 import { handleEnvironmentVariables, type EnvironmentVariableRunner } from "./environment-variables.js";
-import { sharedResourcePageOp, type ResourcePageOp } from "./application-resources.js";
+import { serverExecutorOf, sharedResourcePageOp, type ResourcePageOp } from "./application-resources.js";
 import type { ResourceRowsStore } from "../applications/resources.js";
 import { SettingsError, SettingsFieldErrors } from "../applications/settings.js";
 import { DatabaseError, DatabaseFieldErrors } from "../databases/service.js";
@@ -174,7 +174,12 @@ function sqlStore(tx: SqlExecutor): DatabaseResourcesStore {
 export const runDatabaseResourcesInOrg: DatabaseResourcesRunner = async (env, orgId, uuid, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, async (tx) => fn(await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid, env.SSH_SESSION)));
+    return await withOrg(db, orgId, async (tx) => {
+      const ctx = await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid, env.SSH_SESSION);
+      // DP-154: the storage page's writes on the server.
+      const serverExecutor = serverExecutorOf(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env);
+      return fn(serverExecutor ? { ...ctx, serverExecutor } : ctx);
+    });
   } finally {
     await db.dispose();
   }

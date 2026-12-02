@@ -311,6 +311,17 @@ export function contextOf(run: RunCase): DeploymentContext {
     variables: variablesOf(run),
     persistentStorages: run.persistentStorages.map((storage, index) => ({ id: index + 1, name: text(storage.name)!, mount_path: text(storage.mount_path)!, host_path: text(storage.host_path), is_preview_suffix_enabled: storage.is_preview_suffix_enabled !== false })),
     fileStorages: run.fileStorages.map((storage, index) => ({ id: index + 1, fs_path: text(storage.fs_path)!, mount_path: text(storage.mount_path), is_directory: storage.is_directory === true, has_content: typeof storage.content === "string" })),
+    // DP-154: the same rows with their content, as write_missing_content_files() reads them.
+    contentFiles: run.fileStorages.map((storage) => ({
+      fs_path: text(storage.fs_path)!,
+      mount_path: text(storage.mount_path),
+      content: text(storage.content),
+      is_directory: storage.is_directory === true,
+      is_host_file: storage.is_host_file === true,
+      is_based_on_git: storage.is_based_on_git === true,
+      chown: text(storage.chown),
+      chmod: text(storage.chmod),
+    })),
     generateLabels: (preview) => generateLabelsApplication(labelApplication(application, null), preview ?? null),
     build: buildRow(run),
     // What Coolify's pendingDeploymentConfigurationDiff() answered for the rows of the case.

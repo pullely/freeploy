@@ -240,8 +240,12 @@ function run(array $case): array
     foreach ($case['persistentStorages'] as $storage) {
         LocalPersistentVolume::create(['resource_type' => Application::class, 'resource_id' => $application->id] + $storage);
     }
-    foreach ($case['fileStorages'] as $storage) {
-        DB::table('local_file_volumes')->insert(['uuid' => 'vol'.str_pad((string) (count($case['fileStorages'])), 21, '0', STR_PAD_LEFT), 'resource_type' => Application::class, 'resource_id' => $application->id, 'created_at' => NOW, 'updated_at' => NOW] + $storage);
+    foreach ($case['fileStorages'] as $number => $storage) {
+        // DP-154: the content as the model's `encrypted` cast stores it.
+        if (isset($storage['content'])) {
+            $storage['content'] = Illuminate\Support\Facades\Crypt::encryptString($storage['content']);
+        }
+        DB::table('local_file_volumes')->insert(['uuid' => 'vol'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT),'resource_type' => Application::class, 'resource_id' => $application->id, 'created_at' => NOW, 'updated_at' => NOW] + $storage);
     }
     foreach ($case['earlierDeployments'] ?? [] as $earlier) {
         // "configuration_snapshot": "current" — the deployment stored the configuration the application has now.
@@ -302,6 +306,28 @@ function run(array $case): array
 
     $thrown = null;
     $result = null;
+    // DP-154: a `storageAction` run is the storage page's save or delete of the application's first file storage
+    // (LocalFileVolume::saveStorageOnServer() or deleteStorageOnServer() on every server of the application), not a
+    // deployment; it records the storage's row afterwards.
+    if (isset($case['storageAction'])) {
+        $storage = LocalFileVolume::where('resource_type', Application::class)->where('resource_id', $application->id)->orderBy('id')->firstOrFail();
+        try {
+            $case['storageAction'] === 'delete' ? $storage->deleteStorageOnServer() : $storage->saveStorageOnServer();
+        } catch (Throwable $e) {
+            $thrown = get_class($e).': '.$e->getMessage();
+        }
+        $after = LocalFileVolume::find($storage->id);
+
+        return [
+            'uuids' => ['application' => $application->uuid],
+            'result' => null,
+            'thrown' => $thrown,
+            'processes' => $processes,
+            'deployment' => null,
+            'storage' => ['is_directory' => (bool) $after->is_directory, 'content' => $after->content],
+            'jobs' => pushedJobs(),
+        ];
+    }
     try {
         $result = queue_application_deployment(...(['application' => $application->fresh()] + $case['deployment']));
     } catch (Throwable $e) {

@@ -175,8 +175,8 @@ describe("the preview deployments (DP-143)", () => {
 });
 
 describe("a build, one step at a time", () => {
-  // DP-72: the private repositories (ghapp, deploykey) too.
-  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview"].includes(packOf(run)));
+  // DP-72: the private repositories (ghapp, deploykey) too. DP-154: the file storages.
+  const builds = started.filter((run) => [...BUILD_PACKS, "ghapp", "deploykey", "dockercompose", "preview", "files"].includes(packOf(run)));
 
   // What a Workflow keeps between two steps is the state as JSON, and it reads the rows again for every step.
   // Each golden build must come out the same that way: the same processes, log, sleeps and end.
@@ -374,7 +374,6 @@ describe("the engine, where no golden run reaches", () => {
     ],
     ["another build pack", (run: RunCase): void => void (run.application.build_pack = "railpack"), "Deploying the railpack build pack is not available yet.", 1],
     ["a non-root server", (run: RunCase): void => void (run.server.user = "deploy"), "Deploying to a server with a non-root user (deploy) is not available yet.", 1],
-    ["a file storage with content", (run: RunCase): void => void run.fileStorages.push({ fs_path: "/data/x/app.conf", mount_path: "/etc/app.conf", content: "a=b" }), "Deploying an application with file storages is not available yet: their content is not written to the server.", 1],
   ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);
