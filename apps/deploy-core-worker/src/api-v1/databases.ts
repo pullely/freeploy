@@ -688,7 +688,7 @@ async function executionRows(tx: SqlExecutor, backupId: unknown): Promise<ApiRow
   return rows.sort((a, b) => String(rowValue(b, "created_at")).localeCompare(String(rowValue(a, "created_at"))));
 }
 
-interface LogSecrets {
+export interface LogSecrets {
   known: string[];
   locked: string[];
 }
@@ -697,7 +697,7 @@ interface LogSecrets {
  * EnvironmentVariable::logRedactionSecretsFor($database): its password attributes and its locked variables are
  * locked secrets; every variable's value is a known one when the database redacts all values in its logs.
  */
-async function logSecrets(tx: SqlExecutor, c: ApiV1Context, f: FoundDatabase): Promise<LogSecrets> {
+export async function logSecrets(tx: SqlExecutor, c: ApiV1Context, f: FoundDatabase): Promise<LogSecrets> {
   const table = DATABASE_TABLES[f.engine];
   const locked: string[] = [];
   for (const [column, stored] of f.row) {

@@ -48,6 +48,7 @@ import {
 } from "./models.js";
 import { addError, readApiBody, validationFailed, type ApiBody, type Errors } from "./request.js";
 import { CREATE_TYPES, createApplicationApi } from "./application-create.js";
+import { applicationLogs } from "./resource-logs.js";
 import { updateApplicationApi } from "./application-update.js";
 
 export const APPLICATIONS_API_MESSAGES = {
@@ -317,10 +318,12 @@ async function showApplication(c: ApiV1Context, uuid: string): Promise<CoolifyAn
   });
 }
 
+/** logs_by_uuid(): the application, the policy, then its containers and logs over the SSH executor (DP-159; else 501). */
 async function logs(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
-    if (!(await applicationRow(rowsOf(tx), uuid))) return message("Application not found.", 404);
-    return (await denied(c, false)) ?? unavailable(APPLICATIONS_API_MESSAGES.logsUnavailable);
+    const row = await applicationRow(rowsOf(tx), uuid);
+    if (!row) return message("Application not found.", 404);
+    return (await denied(c, false)) ?? applicationLogs(tx, c, row, null, APPLICATIONS_API_MESSAGES.logsUnavailable);
   });
 }
 

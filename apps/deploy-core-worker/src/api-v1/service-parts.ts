@@ -32,6 +32,7 @@ import { SERVICE_APPLICATION, SERVICE_DATABASE, rowValue, toModel } from "./mode
 import { addError, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules, type Rule, type Rules } from "./rules.js";
 import { domainConflicts } from "./services.js";
+import { servicePartLogs } from "./resource-logs.js";
 
 export type ServicePartKind = "application" | "database";
 
@@ -150,6 +151,8 @@ async function partRequest(c: ApiV1Context, kind: ServicePartKind, serviceUuid: 
     const { server, settings } = await serverOf(rowsOf(tx), found.service);
     if (settings && (rowValue(settings, "is_swarm_manager") === true || rowValue(settings, "is_swarm_worker") === true)) return message(SERVICE_PARTS_API_MESSAGES.swarm, 501);
     if (!functional(server, settings)) return message(SERVICE_PARTS_API_MESSAGES.notFunctional, 400);
+    // DP-159: the part's container logs over the SSH executor.
+    if (what === "logs") return (await servicePartLogs(tx, c, kind, found.service, found.part, server)) ?? unavailable(SERVICE_PARTS_API_MESSAGES[kind][what]);
     return unavailable(SERVICE_PARTS_API_MESSAGES[kind][what]);
   });
 }
