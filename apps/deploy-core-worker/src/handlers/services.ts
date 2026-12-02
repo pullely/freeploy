@@ -35,6 +35,7 @@ import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { handleServiceConfiguration, isServiceConfigurationRoute } from "./service-configuration.js";
 import { handleVolumeBackupPages, isVolumeBackupRoute } from "./volume-backup-pages.js";
 import { handleDatabaseImports, isServiceDatabaseImportRoute } from "./database-imports.js";
+import { handleDatabaseBackups, isServiceDatabaseBackupRoute } from "./database-backups.js";
 import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js";
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
@@ -93,6 +94,8 @@ export async function handleServices(
 ): Promise<Response> {
   // DP-198: the Import backup dialog of a service's database (…/databases/{stack_service_uuid}/import[/…]).
   if (isServiceDatabaseImportRoute(segments)) return handleDatabaseImports(env, requestId, actor, orgId, segments, request);
+  // DP-221: BackupEdit of a service database's schedule (…/databases/{stack_service_uuid}/backups/{backup}).
+  if (isServiceDatabaseBackupRoute(segments)) return handleDatabaseBackups(env, requestId, actor, orgId, segments, request);
   // The runtime Logs page (…/logs, DP-172: runtime-logs.ts).
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "service", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).

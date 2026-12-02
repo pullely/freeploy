@@ -785,6 +785,7 @@ export * from "./monitoring.js";
 export * from "./database-backup-runs.js";
 export * from "./missing-backups.js";
 export * from "./database-operation-cache.js";
+export * from "./volume-backup-runs.js";
 // DP-146: a server's Docker cleanup — the servers the cron finds due, the applications and deployments it reads, the executions.
 export * from "./docker-cleanup.js";
 // DP-191: a scheduled task's runs — the tasks the cron finds due, the execution, the failure streak, the stuck executions.

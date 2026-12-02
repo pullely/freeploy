@@ -1,0 +1,34 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-222
+  title: "The GitHub runners page and InstallSysbox"
+spec:
+  goal: >-
+    Coolify 91b7e3e's server.github-runners page is ported: GithubRunners (mount, rules, parseLabels, submit with the
+    runner group prepared on GitHub, toggleEnabled), GithubRunnerExecutions (the recent runners and cancel) and
+    SysboxStatus with InstallSysbox — its checks over SSH and its commands as a "sysbox-install" instance of the server's
+    Workflow — over GithubRunnerApi with the App's installation token, asked for by each call and never stored.
+  affects:
+    - apps/deploy-core-worker/src/servers/github-runners.ts
+    - apps/deploy-core-worker/src/servers/github-runners-page.ts
+    - apps/deploy-core-worker/src/servers/github-runners-sql.ts
+    - apps/deploy-core-worker/src/servers/sysbox-install-job.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/handlers/github-runners.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-web/src/pages/ServerGithubRunners.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/test/routes.test.ts
+    - tests/deploy-core-worker/src/github-runners-page.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/github-runners-page.test.ts holds the labels, the App's readiness, the form's rules and messages, the runner group requests, toggleEnabled, cancel and InstallSysbox's checks and commands to the values of Coolify's PHP"
+    - "the page's SQL runs on Postgres (the upsert on server_id, the executions' scope, finish)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Enable runners on a Builds only server creates the runner group on GitHub, Save stores the labels, and Install Sysbox installs Sysbox on an Ubuntu server"
+  gates: []

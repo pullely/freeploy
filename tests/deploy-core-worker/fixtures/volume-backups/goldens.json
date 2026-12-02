@@ -1,0 +1,1383 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "runs": {
+        "volume.default": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.host-path": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "test -d '/srv/app-data'\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v '/srv/app-data:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "directory.relative": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "test -d '/data/coolify/applications/a1parityimageapp00000001/uploads'\nmkdir -p '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v '/data/coolify/applications/a1parityimageapp00000001/uploads:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-uploads-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-uploads-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-uploads-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "directory.absolute": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "test -d '/opt/shared files'\nmkdir -p '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v '/opt/shared files:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 75 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-optshared-files-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-optshared-files-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-optshared-files-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.stop-containers": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "containers=$(docker ps -q) || exit 1; for container in $containers; do mounts=$(docker inspect --format '{{if not .State.Paused}}{{range .Mounts}}{{println .Source}}{{println .Name}}{{end}}{{end}}' \"$container\" 2>/dev/null) || { remaining=$(docker ps -aq --filter \"id=$container\") || exit 1; [ -z \"$remaining\" ] && continue; docker inspect \"$container\" >/dev/null; exit 1; }; if printf '%s\\n' \"$mounts\" | grep -Fqx -- 'appdata'; then echo \"$container\"; fi; done",
+                    "output": "abc123def456\n0123456789ab\n"
+                },
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\nsh -c 'set -eu\nstate_file='\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\''\n: > \"$state_file\"\ncleanup() { status=$?; trap - EXIT HUP INT TERM; while IFS= read -r container; do docker start \"$container\" >/dev/null || status=1; done < \"$state_file\"; [ $status -eq 0 ] && rm -f \"$state_file\"; exit $status; }\ntrap cleanup EXIT\ntrap '\\''exit 129'\\'' HUP\ntrap '\\''exit 130'\\'' INT\ntrap '\\''exit 143'\\'' TERM\nfor container in abc123def456 0123456789ab; do echo \"$container\" >> \"$state_file\"; docker stop \"$container\" >/dev/null; done\ndocker run --rm --name '\\''volume-backup-{{execution:1}}'\\'' -v '\\''appdata:/volume:ro'\\'' '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }'\\'' > '\\''/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.stop-no-containers": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "containers=$(docker ps -q) || exit 1; for container in $containers; do mounts=$(docker inspect --format '{{if not .State.Paused}}{{range .Mounts}}{{println .Source}}{{println .Name}}{{end}}{{end}}' \"$container\" 2>/dev/null) || { remaining=$(docker ps -aq --filter \"id=$container\") || exit 1; [ -z \"$remaining\" ] && continue; docker inspect \"$container\" >/dev/null; exit 1; }; if printf '%s\\n' \"$mounts\" | grep -Fqx -- 'appdata'; then echo \"$container\"; fi; done"
+                },
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.source-missing": {
+            "thrown": "RuntimeException: Error: No such volume: appdata",
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'",
+                    "errorOutput": "Error: No such volume: appdata\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "failed",
+                    "message": "Error: No such volume: appdata",
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupFailed",
+                    "output": "Error: No such volume: appdata"
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupFailed"
+            ],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.archive-fails": {
+            "thrown": "RuntimeException: tar: ./db: file changed as we read it\ntar: write error",
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'",
+                    "errorOutput": "tar: ./db: file changed as we read it\ntar: write error\n",
+                    "exitCode": 2
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "failed",
+                    "message": "tar: ./db: file changed as we read it\ntar: write error",
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupFailed",
+                    "output": "tar: ./db: file changed as we read it\ntar: write error"
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupFailed"
+            ],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.stop-archive-fails": {
+            "thrown": "RuntimeException: tar: write error",
+            "processes": [
+                {
+                    "script": "containers=$(docker ps -q) || exit 1; for container in $containers; do mounts=$(docker inspect --format '{{if not .State.Paused}}{{range .Mounts}}{{println .Source}}{{println .Name}}{{end}}{{end}}' \"$container\" 2>/dev/null) || { remaining=$(docker ps -aq --filter \"id=$container\") || exit 1; [ -z \"$remaining\" ] && continue; docker inspect \"$container\" >/dev/null; exit 1; }; if printf '%s\\n' \"$mounts\" | grep -Fqx -- 'appdata'; then echo \"$container\"; fi; done",
+                    "output": "abc123def456\n"
+                },
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\nsh -c 'set -eu\nstate_file='\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\''\n: > \"$state_file\"\ncleanup() { status=$?; trap - EXIT HUP INT TERM; while IFS= read -r container; do docker start \"$container\" >/dev/null || status=1; done < \"$state_file\"; [ $status -eq 0 ] && rm -f \"$state_file\"; exit $status; }\ntrap cleanup EXIT\ntrap '\\''exit 129'\\'' HUP\ntrap '\\''exit 130'\\'' INT\ntrap '\\''exit 143'\\'' TERM\nfor container in abc123def456; do echo \"$container\" >> \"$state_file\"; docker stop \"$container\" >/dev/null; done\ndocker run --rm --name '\\''volume-backup-{{execution:1}}'\\'' -v '\\''appdata:/volume:ro'\\'' '\\''docker.io/coollabsio/coolify-helper:1.0.19'\\'' sh -c '\\''compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''\\'\\'''\\''pigz -3 -p %s'\\''\\'\\'''\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''\\'\\'''\\''gzip -3'\\''\\'\\'''\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }'\\'' > '\\''/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'''",
+                    "errorOutput": "tar: write error\n",
+                    "exitCode": 2
+                },
+                {
+                    "script": "cat '/tmp/coolify-volume-backup-{{execution:1}}.stopped' 2>/dev/null || true",
+                    "output": "abc123def456\n"
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped'\\'' '\\''/tmp/coolify-volume-backup-{{execution:1}}.stopped.remaining'\\''; fi; exit $status'"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "failed",
+                    "message": "tar: write error",
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupFailed",
+                    "output": "tar: write error"
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupFailed"
+            ],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.empty": {
+            "thrown": "RuntimeException: The storage backup archive is empty or was not created.",
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "0\n"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "failed",
+                    "message": "The storage backup archive is empty or was not created.",
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupFailed",
+                    "output": "The storage backup archive is empty or was not created."
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupFailed"
+            ],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.s3": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.s3-two-local-deleted": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=us-east-1' -e MC_INSECURE=true --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 --path off temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIASECONDKEY\ns3cr3tTw0s3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/archive/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                },
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000002",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                },
+                {
+                    "method": "GET",
+                    "uri": "/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.s3-fails": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Unable to upload: connection reset\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Unable to upload: connection reset\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'",
+                    "errorOutput": "mc: <ERROR> Unable to upload: connection reset\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": "Storage upload failed: Backups: mc: <ERROR> Unable to upload: connection reset",
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": true,
+                    "message": "mc: <ERROR> Unable to upload: connection reset"
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                },
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "warning": "Storage upload failed: Backups: mc: <ERROR> Unable to upload: connection reset",
+                    "uploadFailed": true
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupSuccess"
+            ],
+            "sleeps": [
+                10000,
+                30000
+            ],
+            "queued": []
+        },
+        "volume.s3-stream": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\ndocker rm -f 'volume-backup-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --rm --name 'volume-backup-{{execution:1}}' -e 'MC_REGION=eu-central-1' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' >/dev/null"
+                },
+                {
+                    "script": "docker exec -i 'volume-backup-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\ndocker exec 'volume-backup-{{execution:1}}' sh -c 'set -o pipefail; lock=$(mc retention info --default --json --resolve '\\''localhost:9766=127.0.0.1'\\'' '\\''temporary/freeploy-backups'\\'' 2>/dev/null || true) && case \"$lock\" in *'\\''\"enabled\":\"Enabled\"'\\''*) checksum=--checksum=MD5 ;; *) checksum= ;; esac && (compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; } | mc pipe --resolve '\\''localhost:9766=127.0.0.1'\\'' $checksum '\\''temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'' >/dev/null 2>/tmp/mc-pipe.log || { status=$?; awk -F '\\''\\r'\\'' '\\''{ print $NF }'\\'' /tmp/mc-pipe.log >&2; exit $status; }) && mc stat --json --resolve '\\''localhost:9766=127.0.0.1'\\'' '\\''temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'' | sed -n '\\''s/.*\"size\":\\([0-9][0-9]*\\).*/\\1/p'\\'''",
+                    "output": "\n31337\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-backup-{{execution:1}}' >/dev/null 2>&1 || true"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "31337",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.s3-stream-fails": {
+            "thrown": "RuntimeException: S3-only streaming backup failed: mc: <ERROR> Access Denied.. The S3 destination may not support streaming uploads. Enable local backups to use the local archive upload method.",
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\ndocker rm -f 'volume-backup-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --rm --name 'volume-backup-{{execution:1}}' -e 'MC_REGION=eu-central-1' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' >/dev/null"
+                },
+                {
+                    "script": "docker exec -i 'volume-backup-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\ndocker exec 'volume-backup-{{execution:1}}' sh -c 'set -o pipefail; lock=$(mc retention info --default --json --resolve '\\''localhost:9766=127.0.0.1'\\'' '\\''temporary/freeploy-backups'\\'' 2>/dev/null || true) && case \"$lock\" in *'\\''\"enabled\":\"Enabled\"'\\''*) checksum=--checksum=MD5 ;; *) checksum= ;; esac && (compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; } | mc pipe --resolve '\\''localhost:9766=127.0.0.1'\\'' $checksum '\\''temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'' >/dev/null 2>/tmp/mc-pipe.log || { status=$?; awk -F '\\''\\r'\\'' '\\''{ print $NF }'\\'' /tmp/mc-pipe.log >&2; exit $status; }) && mc stat --json --resolve '\\''localhost:9766=127.0.0.1'\\'' '\\''temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'\\'' | sed -n '\\''s/.*\"size\":\\([0-9][0-9]*\\).*/\\1/p'\\'''",
+                    "errorOutput": "mc: <ERROR> Access Denied.\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker rm -f 'volume-backup-{{execution:1}}' >/dev/null 2>&1 || true"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "failed",
+                    "message": "S3-only streaming backup failed: mc: <ERROR> Access Denied.. The S3 destination may not support streaming uploads. Enable local backups to use the local archive upload method.",
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": true,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                },
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupFailed",
+                    "output": "S3-only streaming backup failed: mc: <ERROR> Access Denied.. The S3 destination may not support streaming uploads. Enable local backups to use the local archive upload method."
+                }
+            ],
+            "throttles": [
+                "VolumeBackup\\BackupFailed"
+            ],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.s3-endpoint-path": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"http://localhost:9766/storage/v1/s3/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=b04f05b5d990a87aafba128932bcb1f22f8c4e68b75ba5585e77d83436cacba7\"\nsilent\nshow-error\nupload-file = \"/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz\"\nfail-with-body\noutput = \"/dev/stderr\"\nresolve = \"localhost:9766:127.0.0.1\"\n"
+                },
+                {
+                    "script": "docker exec 'volume-upload-{{execution:1}}' curl --config /tmp/s3-transfer.curl"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/storage/v1/s3/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.retention": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795000000.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "old00000000000000000002",
+                    "status": "success",
+                    "message": null,
+                    "size": "100",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795086400.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                },
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.retention-s3": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}' >/dev/null 2>&1 || true\ndocker run -d --name 'volume-upload-{{execution:1}}' --rm -e 'MC_REGION=eu-central-1' --mount 'type=bind,source=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,target=/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz,readonly' 'docker.io/coollabsio/coolify-helper:1.0.19'"
+                },
+                {
+                    "script": "docker exec -i 'volume-upload-{{execution:1}}' mc alias set --resolve 'localhost:9766=127.0.0.1' --api S3v4 temporary 'http://localhost:9766' >/dev/null",
+                    "stdin": "AKIAEXAMPLEKEY\ns3cr3tS3cr3tS3cr3t\n"
+                },
+                {
+                    "script": "docker exec -e MC_UPLOAD_MULTIPART_SIZE=16777216 'volume-upload-{{execution:1}}' mc cp --resolve 'localhost:9766=127.0.0.1' '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' 'temporary/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/'"
+                },
+                {
+                    "script": "docker rm -f 'volume-upload-{{execution:1}}'"
+                },
+                {
+                    "script": "rm -f '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795000000.tar.gz'"
+                },
+                {
+                    "script": "[ -d '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001' ] && [ -z \"$(ls -A '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001')\" ] && echo 'empty' || echo 'not empty'",
+                    "output": "not empty\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                },
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795086400.tar.gz"
+                },
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795000000.tar.gz"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "volume.recovered": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'appdata' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'appdata:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                },
+                {
+                    "class": "ScheduledJobRecovered",
+                    "title": "Storage backup of Volume appdata works again."
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "service.volume": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "docker volume inspect 'f1parityservice000000001_web-data' >/dev/null\nmkdir -p '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v 'f1parityservice000000001_web-data:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-f1parityservice000000001-web-data-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-f1parityservice000000001-web-data-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-f1parityservice000000001-web-data-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "service.directory": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "test -d '/data/coolify/services/f1parityservice000000001/data'\nmkdir -p '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001'\ndocker run --rm --name 'volume-backup-{{execution:1}}' -v '/data/coolify/services/f1parityservice000000001/data:/volume:ro' 'docker.io/coollabsio/coolify-helper:1.0.19' sh -c 'compressor=$(if command -v pigz >/dev/null 2>&1; then printf '\\''pigz -3 -p %s'\\'' \"$(( ($(nproc) * 25 + 99) / 100 ))\"; else printf '\\''gzip -3'\\''; fi); { tar -I \"$compressor\" -cf - -C /volume . || { status=$?; [ $status -eq 1 ] || exit $status; }; }' > '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-data-1795169472.tar.gz'"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-data-1795169472.tar.gz' | cut -f1",
+                    "output": "20480\n"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "status": "success",
+                    "message": null,
+                    "size": "20480",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/dir000000000000000000001/directory-data-1795169472.tar.gz",
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": false,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\BackupSuccess",
+                    "uploadFailed": false
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "recovery.containers": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "cat '/tmp/coolify-volume-backup-rec00000000000000000001.stopped' 2>/dev/null || true",
+                    "output": "abc123def456\n"
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; fi; exit $status'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "rec00000000000000000001",
+                    "status": "failed",
+                    "message": null,
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "recovery.unreachable": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "cat '/tmp/coolify-volume-backup-rec00000000000000000001.stopped' 2>/dev/null || true",
+                    "output": "abc123def456\n"
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; fi; exit $status'",
+                    "errorOutput": "ssh: connect to host 10.0.0.5 port 22: Connection refused\n",
+                    "exitCode": 255
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; fi; exit $status'",
+                    "errorOutput": "ssh: connect to host 10.0.0.5 port 22: Connection refused\n",
+                    "exitCode": 255
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; fi; exit $status'",
+                    "errorOutput": "ssh: connect to host 10.0.0.5 port 22: Connection refused\n",
+                    "exitCode": 255
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "rec00000000000000000001",
+                    "status": "failed",
+                    "message": null,
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": true,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": [
+                        "abc123def456"
+                    ],
+                    "recovery_error": "server_unreachable",
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "recovery.fails": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "cat '/tmp/coolify-volume-backup-rec00000000000000000001.stopped' 2>/dev/null || true",
+                    "output": "abc123def456\n"
+                },
+                {
+                    "script": "sh -c 'status=0; : > '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; if [ -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' ]; then while IFS= read -r container; do [ -z \"$container\" ] && continue; running=$(docker inspect --format '\\''{{.State.Running}}'\\'' \"$container\" 2>&1) || { case \"$running\" in *\"o such object\"*|*\"o such container\"*) continue ;; esac; echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; continue; }; if [ \"$running\" != true ] && ! docker start \"$container\" >/dev/null; then echo \"$container\" >> '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; status=1; fi; done < '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; fi; if [ -s '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' ]; then mv '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\''; else rm -f '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped'\\'' '\\''/tmp/coolify-volume-backup-rec00000000000000000001.stopped.remaining'\\''; fi; exit $status'",
+                    "errorOutput": "Error response from daemon: cannot start container\n",
+                    "exitCode": 1
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "rec00000000000000000001",
+                    "status": "failed",
+                    "message": null,
+                    "size": "0",
+                    "filename": null,
+                    "s3_storage": null,
+                    "s3_uploaded": null,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": true,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": [
+                        "abc123def456"
+                    ],
+                    "recovery_error": "remote_command",
+                    "recovery_needs_attention": true,
+                    "finished": true
+                }
+            ],
+            "replicas": [],
+            "s3": [],
+            "notifications": [
+                {
+                    "class": "VolumeBackup\\RecoveryFailed"
+                }
+            ],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        },
+        "recovery.s3-cleanup": {
+            "thrown": null,
+            "processes": [],
+            "executions": [
+                {
+                    "uuid": "rec00000000000000000001",
+                    "status": "failed",
+                    "message": null,
+                    "size": "0",
+                    "filename": "/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795000000.tar.gz",
+                    "s3_storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": false,
+                    "local_storage_deleted": true,
+                    "stop_recovery_pending": false,
+                    "s3_cleanup_pending": false,
+                    "stop_container_ids": null,
+                    "recovery_error": null,
+                    "recovery_needs_attention": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "rec00000000000000000001",
+                    "storage": "st0000000000000000000001",
+                    "s3_uploaded": false,
+                    "s3_storage_deleted": true,
+                    "message": null
+                }
+            ],
+            "s3": [
+                {
+                    "method": "DELETE",
+                    "uri": "/freeploy-backups/data/coolify/backups/volumes/{{team}}/vol000000000000000000001/volume-appdata-1795000000.tar.gz"
+                }
+            ],
+            "notifications": [],
+            "throttles": [],
+            "sleeps": [],
+            "queued": []
+        }
+    }
+}

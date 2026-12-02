@@ -82,6 +82,7 @@ const ServerAdvancedPage = lazy(() => import("./pages/ServerAdvanced").then((m) 
 const ServerDockerCleanupPage = lazy(() => import("./pages/ServerDockerCleanup").then((m) => ({ default: m.ServerDockerCleanupPage })));
 const ServerLogDrainsPage = lazy(() => import("./pages/ServerLogDrains").then((m) => ({ default: m.ServerLogDrainsPage })));
 const ServerSwarmPage = lazy(() => import("./pages/ServerSwarm").then((m) => ({ default: m.ServerSwarmPage })));
+const ServerGithubRunnersPage = lazy(() => import("./pages/ServerGithubRunners").then((m) => ({ default: m.ServerGithubRunnersPage })));
 const ServerSentinelPage = lazy(() => import("./pages/ServerSentinel").then((m) => ({ default: m.ServerSentinelPage })));
 const ServerDestinationsPage = lazy(() => import("./pages/ServerDestinations").then((m) => ({ default: m.ServerDestinationsPage })));
 const ServerRegistriesPage = lazy(() => import("./pages/ServerRegistries").then((m) => ({ default: m.ServerRegistriesPage })));
@@ -638,6 +639,12 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <ServerSwarmPage />
+        </Suspense>
+      );
+    case "server.github-runners":
+      return (
+        <Suspense fallback={null}>
+          <ServerGithubRunnersPage />
         </Suspense>
       );
     case "server.sentinel":

@@ -14,11 +14,11 @@
 //   …/service/{uuid}/storage-backups/{backup_uuid}[/…]              Show::mount(): redirect to …/storage-backups
 //   …/service/{uuid}/{stack_service_uuid}/backups[/…]               DatabaseBackups::mount(): redirect
 //
-// Nothing runs a volume backup yet: "Back up now", a recovery and a download say the SSH executor is not available,
-// and the executions stay empty until it is.
+// DP-220: "Back up now" queues VolumeBackupJob and opens the executions, as backupNow() redirects there; a recovery's
+// Retry queues VolumeBackupRecoveryJob; Download saves the archive the server streams, or opens its S3 copy's link.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
-import { getJson, postJson, summarize } from "../lib/api";
+import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
@@ -26,6 +26,7 @@ import { SortHeader, TableDropdown, type ListState } from "../components/Coolify
 import { useResourceSection, resourceApi, type ApplicationSectionData, type ServiceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
 import { DatabaseImport } from "./DatabaseImport";
+import { ScheduleModal as DatabaseScheduleModal } from "./DatabaseBackups";
 import { environmentPath, environmentUuidFromPath, projectUuidFromPath } from "./ProjectChrome";
 import { serviceUuidFromPath } from "../lib/service-templates";
 import { backupFilterOptions, filterBackups, scheduleStatus, type BackupListItem } from "../lib/volume-backups";
@@ -351,7 +352,7 @@ function Counts({ backups }: { backups: BackupItem[] }) {
 type Section = "general" | "executions" | "danger";
 
 /** VolumeBackups's general section (general, s3 and retention). */
-function ScheduleGeneral({ api, data, canUpdate, onChanged }: { api: string; data: ScheduleData; canUpdate: boolean; onChanged: (d: ScheduleData) => void }) {
+function ScheduleGeneral({ api, data, canUpdate, onChanged, onQueued }: { api: string; data: ScheduleData; canUpdate: boolean; onChanged: (d: ScheduleData) => void; onQueued?: () => void }) {
   const initial = (): Settings & Record<string, unknown> => {
     const settings: Record<string, unknown> = { ...data.backup };
     for (const key of ["uuid", "targetName", "targetType"]) delete settings[key];
@@ -384,8 +385,10 @@ function ScheduleGeneral({ api, data, canUpdate, onChanged }: { api: string; dat
     [api, onChanged],
   );
   async function backupNow() {
-    const r = await postJson<unknown>(`${api}/run`, {});
+    const r = await postJson<{ message: string }>(`${api}/run`, {});
     if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
+    onQueued?.();
   }
   const field = (k: keyof Settings, label: string, helper: string, extra: { min?: number; max?: number; suffix?: string } = {}) => (
     <FormInput id={k} label={label} type="number" {...(extra.min !== undefined ? { min: extra.min } : {})} {...(extra.max !== undefined ? { max: extra.max } : {})} required helper={helper} value={String(form[k])} onChange={num(k)} disabled={!canUpdate} error={errors[k]} />
@@ -519,6 +522,11 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
     toast(r.data.message, { type: r.data.level === "info" ? "info" : "success" });
     if (reload || method === "DELETE") onPage(current, perPage);
   }
+  // DP-220: download.volume-backup — the archive saved from the response, or its S3 copy's link opened.
+  async function download(x: Execution) {
+    const r = await downloadFromEdge(`${api}/executions/${x.id}/download`, (x.filename ?? "backup.tar.gz").split("/").pop()!);
+    if (!r.ok) notify.error(r.message);
+  }
   return (
     <SettingsSection
       title="Executions"
@@ -583,7 +591,7 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
                 </span>
                 <span className="flex items-center justify-end gap-1">
                   {x.status === "success" && x.isDownloadable ? (
-                    <button type="button" className="icon-button shrink-0" title="Download backup" aria-label="Download backup" onClick={() => void run(`executions/${x.id}/download`)}>
+                    <button type="button" className="icon-button shrink-0" title="Download backup" aria-label="Download backup" onClick={() => void download(x)}>
                       <Reicon name="upload" className="size-3.5 rotate-180" />
                     </button>
                   ) : null}
@@ -702,7 +710,7 @@ function ScheduleSections({ kind, uuid, data, setData, section, onSection, secti
       ) : section === "danger" ? (
         <ScheduleDanger api={api} data={data} onDeleted={() => window.location.assign(indexPath(kind))} />
       ) : (
-        <ScheduleGeneral api={api} data={data} canUpdate={data.canUpdate} onChanged={(d) => setData({ ...d, canUpdate: data.canUpdate } as ScheduleData)} />
+        <ScheduleGeneral api={api} data={data} canUpdate={data.canUpdate} onChanged={(d) => setData({ ...d, canUpdate: data.canUpdate } as ScheduleData)} {...(sections.includes("executions") ? { onQueued: () => onSection("executions") } : {})} />
       )}
     </div>
   );
@@ -774,7 +782,7 @@ function ApplicationBackupShowContent() {
 
 /** project.service.volume-backups.index */
 function ServiceStorageBackupsContent() {
-  const { me, data } = useResourceSection<IndexData>("service", "storage-backups");
+  const { me, data, reload } = useResourceSection<IndexData>("service", "storage-backups");
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("backup_uuid"));
@@ -782,9 +790,10 @@ function ServiceStorageBackupsContent() {
   const [section, setSection] = useState<Section>("general");
   const uuid = serviceUuidFromPath();
   const base = `${resourceApi("service", me.team?.id, uuid)}/storage-backups`;
-  // openSchedule($uuid): the schedule's modal (#[Url(as: 'backup_uuid')]).
+  // openSchedule($uuid): the schedule's modal (#[Url(as: 'backup_uuid')]); a database's schedule opens BackupEdit (DP-221).
+  const databaseSchedule = open ? ((data?.databaseBackups ?? []).find((b) => b.uuid === open && b.databaseUuid) ?? null) : null;
   useEffect(() => {
-    if (!open) return setSchedule(null);
+    if (!open || databaseSchedule) return setSchedule(null);
     void (async () => {
       const r = await postJson<ScheduleData>(`${base}/${encodeURIComponent(open)}`, null, "GET");
       if (!r.ok) {
@@ -793,7 +802,7 @@ function ServiceStorageBackupsContent() {
       }
       setSchedule({ ...r.data, canUpdate: true } as ScheduleData);
     })();
-  }, [open, base]);
+  }, [open, base, databaseSchedule]);
   if (!data) return null;
   const databaseBackups = data.databaseBackups ?? [];
   async function backupNow(type: "database" | "storage", backupUuid: string) {
@@ -802,14 +811,23 @@ function ServiceStorageBackupsContent() {
     notify.success(r.data.message);
   }
   const openRow = (b: BackupItem) => {
-    // A database schedule opens BackupEdit for a service database, which is not ported.
-    if (b.targetType === "Database") return notify.error("Editing a service database's backup schedule is not available yet.");
     setSection("general");
     setOpen(b.uuid);
   };
   return (
     <ResourceWorkspace data={data} orgId={me.team?.id} active="Backups">
       <div className="application-settings-form flex min-w-0 flex-col gap-6">
+        {databaseSchedule ? (
+          <DatabaseScheduleModal
+            api={`${resourceApi("service", me.team?.id, uuid)}/databases/${encodeURIComponent(databaseSchedule.databaseUuid!)}/backups/${encodeURIComponent(databaseSchedule.uuid)}`}
+            open
+            onClose={() => setOpen(null)}
+            databaseName={databaseSchedule.targetName}
+            canManage={data.canUpdate}
+            canDelete={data.canUpdate}
+            onChanged={() => void reload()}
+          />
+        ) : null}
         <ModalInput title="Edit backup schedule" {...(schedule ? { subtitle: `${schedule.backup.targetName} · ${schedule.backup.frequency} schedule` } : {})} open={Boolean(open && schedule)} onOpenChange={(v) => !v && setOpen(null)}>
           {schedule ? <ScheduleSections kind="service" uuid={uuid} data={schedule} setData={setSchedule} section={section} onSection={setSection} sections={["general", "danger"]} /> : null}
         </ModalInput>
@@ -861,7 +879,7 @@ function ServiceStorageBackupsContent() {
                 <Button disabled={b.targetType === "Database" && !b.databaseRunning} tooltip={b.targetType === "Database" && !b.databaseRunning ? "The database must be running to start a backup." : null} onClick={() => void backupNow(b.targetType === "Database" ? "database" : "storage", b.uuid)}>
                   Back up now
                 </Button>
-                {b.targetType === "Database" ? null : <Button onClick={() => openRow(b)}>Edit</Button>}
+                <Button onClick={() => openRow(b)}>Edit</Button>
               </span>
             ) : null
           }

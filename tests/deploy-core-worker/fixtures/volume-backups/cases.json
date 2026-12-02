@@ -1,0 +1,170 @@
+{
+  "defaults": {
+    "server": { "name": "srv", "ip": "10.0.0.5", "user": "root", "port": 22 },
+    "serverSettings": { "is_reachable": true, "is_usable": true, "backup_compression_cpu_percentage": 25 },
+    "destination": { "name": "coolify", "network": "coolify" },
+    "project": { "name": "My Project" },
+    "environment": { "name": "production" },
+    "owner": "application",
+    "target": { "kind": "volume", "uuid": "vol000000000000000000001", "name": "appdata", "host_path": null },
+    "backup": {
+      "uuid": "vb0000000000000000000001",
+      "frequency": "0 0 * * *",
+      "enabled": true,
+      "save_s3": false,
+      "disable_local_backup": false,
+      "stop_during_backup": false,
+      "retention_amount_locally": 7,
+      "retention_days_locally": 0,
+      "retention_max_storage_locally": 0,
+      "retention_amount_s3": 7,
+      "retention_days_s3": 0,
+      "retention_max_storage_s3": 0,
+      "timeout": 36000
+    },
+    "storages": [],
+    "executions": [],
+    "throttles": [],
+    "responses": [
+      { "match": "du -b ", "output": "20480\n" },
+      { "match": "ls -A", "output": "not empty\n" }
+    ]
+  },
+  "runs": [
+    { "id": "volume.default" },
+    { "id": "volume.host-path", "target": { "host_path": "/srv/app-data" } },
+    { "id": "directory.relative", "target": { "kind": "directory", "uuid": "dir000000000000000000001", "fs_path": "./uploads" } },
+    { "id": "directory.absolute", "target": { "kind": "directory", "uuid": "dir000000000000000000001", "fs_path": "/opt/shared files" }, "serverSettings": { "backup_compression_cpu_percentage": 75 } },
+    {
+      "id": "volume.stop-containers",
+      "backup": { "stop_during_backup": true },
+      "responses": [{ "match": "containers=$(docker ps -q)", "output": "abc123def456\n0123456789ab\n" }]
+    },
+    {
+      "id": "volume.stop-no-containers",
+      "backup": { "stop_during_backup": true },
+      "responses": [{ "match": "containers=$(docker ps -q)", "output": "" }]
+    },
+    {
+      "id": "volume.source-missing",
+      "responses": [{ "match": "docker volume inspect", "errorOutput": "Error: No such volume: appdata\n", "exitCode": 1 }]
+    },
+    {
+      "id": "volume.archive-fails",
+      "responses": [{ "match": "docker run --rm --name", "errorOutput": "tar: ./db: file changed as we read it\ntar: write error\n", "exitCode": 2 }]
+    },
+    {
+      "id": "volume.stop-archive-fails",
+      "backup": { "stop_during_backup": true },
+      "responses": [
+        { "match": "containers=$(docker ps -q)", "output": "abc123def456\n" },
+        { "match": "docker run --rm --name", "errorOutput": "tar: write error\n", "exitCode": 2 },
+        { "match": "cat '/tmp/coolify-volume-backup-", "output": "abc123def456\n" }
+      ]
+    },
+    { "id": "volume.empty", "responses": [{ "match": "du -b ", "output": "0\n" }] },
+    {
+      "id": "volume.s3",
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }]
+    },
+    {
+      "id": "volume.s3-two-local-deleted",
+      "backup": { "save_s3": true, "disable_local_backup": true },
+      "storages": [
+        { "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" },
+        { "uuid": "st0000000000000000000002", "name": "Archive", "region": "us-east-1", "key": "AKIASECONDKEY", "secret": "s3cr3tTw0s3cr3t", "bucket": "archive", "endpoint": "http://localhost:9766", "use_path_style_endpoint": false, "skip_tls_verification": true }
+      ]
+    },
+    {
+      "id": "volume.s3-fails",
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "responses": [{ "match": "mc cp", "errorOutput": "mc: <ERROR> Unable to upload: connection reset\n", "exitCode": 1 }]
+    },
+    {
+      "id": "volume.s3-stream",
+      "backup": { "save_s3": true, "disable_local_backup": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "responses": [{ "match": "mc pipe", "output": "\n31337\n" }]
+    },
+    {
+      "id": "volume.s3-stream-fails",
+      "backup": { "save_s3": true, "disable_local_backup": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "responses": [{ "match": "mc pipe", "errorOutput": "mc: <ERROR> Access Denied.\n", "exitCode": 1 }]
+    },
+    {
+      "id": "volume.s3-endpoint-path",
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Supabase", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766/storage/v1/s3" }]
+    },
+    {
+      "id": "volume.retention",
+      "backup": { "retention_amount_locally": 2 },
+      "executions": [
+        { "uuid": "old00000000000000000001", "status": "success", "size": 100, "filename": "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795000000.tar.gz", "created_at": "2026-11-18 00:00:00" },
+        { "uuid": "old00000000000000000002", "status": "success", "size": 100, "filename": "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795086400.tar.gz", "created_at": "2026-11-19 00:00:00" },
+        { "uuid": "old00000000000000000003", "status": "failed", "size": 0, "filename": null, "created_at": "2026-11-19 12:00:00", "local_storage_deleted": true }
+      ]
+    },
+    {
+      "id": "volume.retention-s3",
+      "backup": { "save_s3": true, "retention_amount_locally": 0, "retention_amount_s3": 1, "retention_days_locally": 1 },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "executions": [
+        { "uuid": "old00000000000000000001", "status": "success", "size": 100, "filename": "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795000000.tar.gz", "created_at": "2026-11-18 00:00:00", "replica": true },
+        { "uuid": "old00000000000000000002", "status": "success", "size": 100, "filename": "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795086400.tar.gz", "created_at": "2026-11-19 00:00:00", "replica": true, "local_storage_deleted": true }
+      ]
+    },
+    {
+      "id": "volume.recovered",
+      "throttles": ["App\\Notifications\\VolumeBackup\\BackupFailed"]
+    },
+    {
+      "id": "service.volume",
+      "owner": "service",
+      "service": { "name": "my-service" },
+      "serviceApplication": { "name": "web" },
+      "target": { "name": "f1parityservice000000001_web-data" }
+    },
+    {
+      "id": "service.directory",
+      "owner": "service",
+      "service": { "name": "my-service" },
+      "serviceApplication": { "name": "web" },
+      "target": { "kind": "directory", "uuid": "dir000000000000000000001", "fs_path": "./data" }
+    },
+    {
+      "id": "recovery.containers",
+      "recovery": true,
+      "executions": [{ "uuid": "rec00000000000000000001", "status": "failed", "size": 0, "filename": null, "created_at": "2026-11-20 09:00:00", "local_storage_deleted": true, "stop_recovery_pending": true }],
+      "responses": [{ "match": "cat '/tmp/coolify-volume-backup-", "output": "abc123def456\n" }]
+    },
+    {
+      "id": "recovery.unreachable",
+      "recovery": true,
+      "executions": [{ "uuid": "rec00000000000000000001", "status": "failed", "size": 0, "filename": null, "created_at": "2026-11-20 09:00:00", "local_storage_deleted": true, "stop_recovery_pending": true }],
+      "responses": [
+        { "match": "cat '/tmp/coolify-volume-backup-", "output": "abc123def456\n" },
+        { "match": "status=0; : >", "errorOutput": "ssh: connect to host 10.0.0.5 port 22: Connection refused\n", "exitCode": 255 }
+      ]
+    },
+    {
+      "id": "recovery.fails",
+      "recovery": true,
+      "executions": [{ "uuid": "rec00000000000000000001", "status": "failed", "size": 0, "filename": null, "created_at": "2026-11-20 09:00:00", "local_storage_deleted": true, "stop_recovery_pending": true }],
+      "responses": [
+        { "match": "cat '/tmp/coolify-volume-backup-", "output": "abc123def456\n" },
+        { "match": "status=0; : >", "errorOutput": "Error response from daemon: cannot start container\n", "exitCode": 1 }
+      ]
+    },
+    {
+      "id": "recovery.s3-cleanup",
+      "recovery": true,
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766" }],
+      "executions": [{ "uuid": "rec00000000000000000001", "status": "failed", "size": 0, "filename": "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795000000.tar.gz", "created_at": "2026-11-20 09:00:00", "local_storage_deleted": true, "s3_cleanup_pending": true, "replica": false }]
+    }
+  ]
+}

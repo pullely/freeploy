@@ -222,9 +222,19 @@ export interface BackupExecution {
 
 const iso = (v: string | Date | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : `${v.replace(" ", "T")}Z`);
 
+/**
+ * DP-221: a service's database answers findDatabase() as a row of the engine its databaseType() dumps, with the
+ * schedule's morph class (ServiceDatabase) and BackupEdit's database selection for it.
+ */
+export interface ServiceDatabaseBackupRow {
+  backup_morph_class?: string;
+  /** general.blade.php's $isServiceSqlDatabase: the "All databases / Specific databases" choice; else no selection. */
+  service_sql_database?: boolean;
+}
+
 async function loadDatabase(store: DatabaseBackupStore, uuid: string): Promise<{ row: DeployDatabaseRow; type: string } | null> {
   const row = await store.findDatabase(uuid);
-  return row ? { row, type: DATABASE_TABLES[row.engine].morphClass } : null;
+  return row ? { row, type: (row as ServiceDatabaseBackupRow).backup_morph_class ?? DATABASE_TABLES[row.engine].morphClass } : null;
 }
 
 /** Backup/Index + ScheduledBackups + ExecutionHistory. */
@@ -328,6 +338,8 @@ export interface BackupDetail {
   status: string;
   databaseName: string;
   selection: ReturnType<typeof databaseSelection>;
+  /** DP-221: a service's database (the selection's helper names the container's env). */
+  serviceDatabase: boolean;
 }
 
 /** BackupEdit::mount() / syncData(). */
@@ -359,7 +371,8 @@ export async function showBackup(store: DatabaseBackupStore, uuid: string, backu
     availableS3Storages: options.map((o) => ({ uuid: o.uuid, name: o.name, isUsable: o.is_usable })),
     status: row.status,
     databaseName: row.name,
-    selection: databaseSelection(row.engine),
+    selection: (row as ServiceDatabaseBackupRow).backup_morph_class ? ((row as ServiceDatabaseBackupRow).service_sql_database ? "dump-all" : null) : databaseSelection(row.engine),
+    serviceDatabase: Boolean((row as ServiceDatabaseBackupRow).backup_morph_class),
   };
 }
 

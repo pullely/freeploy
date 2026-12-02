@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-221
+  title: "Databases: editing a service database's backup schedule in the console (BackupEdit)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's VolumeBackup\Index opens a service database's schedule in BackupEdit (General and Danger Zone):
+    the console's service Backups page now does the same, over routes under
+    /services/{uuid}/databases/{stack_service_uuid}/backups/{backup} that reuse the standalone database's BackupEdit
+    (DP-145, DP-148) with the ServiceDatabase morph class, the service's server and $isServiceSqlDatabase's selection.
+  affects:
+    - packages/db/src/deploy/volume-backup-pages.ts
+    - apps/deploy-core-worker/src/databases/backups.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/handlers/services.ts
+    - apps/deploy-core-worker/src/handlers/volume-backup-pages.ts
+    - apps/deploy-web/src/pages/DatabaseBackups.tsx
+    - apps/deploy-web/src/pages/VolumeBackups.tsx
+    - apps/deploy-web/src/lib/volume-backups.ts
+    - tests/db/src/deploy-volume-backup-pages.test.ts
+    - tests/deploy-core-worker/src/service-database-backup-edit.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/service-database-backup-edit.test.ts lists a service database's schedule with its database's uuid, opens BackupEdit with the service's timezone and the SQL selection, saves, toggles, queues Back up now and deletes it, and does not find it through another service or a standalone route"
+    - "tests/db/src/deploy-volume-backup-pages.test.ts finds the service database for BackupEdit only in its own org and service"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Edit on a service database's schedule opens BackupEdit and saving a new frequency shows it in the list"
+  gates: []

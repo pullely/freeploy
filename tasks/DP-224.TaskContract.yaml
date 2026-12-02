@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-224
+  title: "ReconcileGithubRunnersJob and DeregisterGithubRunnerJob"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ReconcileGithubRunnersJob runs from the existing */2 cron as one "github-runners-reconcile"
+    instance of the server's Workflow per occurrence, reconciling twice a minute apart to keep Coolify's every-minute
+    cadence: the runner containers of each runner server against its executions, the runners of deleted servers removed
+    and deregistered, the queued executions' wait timeout and their provisioning. DeregisterGithubRunnerJob is a
+    "github-runner-deregister" instance; a deleted server's runner configuration goes with it.
+  affects:
+    - apps/deploy-core-worker/src/servers/github-runner-reconcile.ts
+    - apps/deploy-core-worker/src/servers/github-runner-jobs.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/index.ts
+    - packages/db/src/deploy/servers.ts
+    - tests/deploy-core-worker/src/github-runner-jobs.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/github-runner-jobs.test.ts runs a server's reconcile, the deleted servers' runners, the queue's timeout, the two passes and DeregisterGithubRunnerJob on the API fixture's database, with Coolify's messages"
+    - "the reconcile's SQL and deleteServer's runner rows run on Postgres; tests/db passes"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and packages/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an idle runner past its idle timeout is cancelled and removed within two minutes, and a stopped runner container fails its execution"
+  gates: []

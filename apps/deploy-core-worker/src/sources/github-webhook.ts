@@ -58,6 +58,7 @@ import { githubCommitMessage, githubCommitRangeFiles, githubPullRequestFiles, ty
 import { hmacSha256Hex, hashEquals } from "./signatures.js";
 import { newPublicId } from "../helpers/names.js";
 import { generatedPreviewDomain } from "./preview-domain.js";
+import { handleWorkflowJob, type WorkflowJobDeps } from "./github-workflow-job.js";
 
 /** What a receiver answers: Laravel's response($content), a string (text/html) or a JSON value. */
 export interface WebhookAnswer {
@@ -100,6 +101,8 @@ export interface WebhookOrgContext {
   oauthSource?(kind: OauthSourceKind, id: string | number): Promise<DeployOauthSourceRow | null>;
   /** DP-153: the applications of a GitLab or Gitea App's repository[, on the branch], by id. */
   oauthSourceApplications?(kind: OauthSourceKind, sourceId: string | number, repositoryProjectId: number, branch: string | null): Promise<DeployWebhookApplicationRow[]>;
+  /** DP-223: the workflow_job demand's rows, run event and jobs, where the runner jobs can run. */
+  runnerDemand?(app: DeployGithubAppRow): WorkflowJobDeps;
 }
 
 /** What a webhook queues a deployment with (DP-144). */
@@ -498,7 +501,7 @@ export async function githubManualWebhook(deps: WebhookDeps, delivery: WebhookDe
   }
 }
 
-/** Github::handleWorkflowJob() with no runner configuration (runners are not ported): what Coolify answers then. */
+/** Github::handleWorkflowJob() with no runner configuration: what Coolify answers then (where the runner jobs cannot run). */
 function workflowJob(app: DeployGithubAppRow, payload: Payload): WebhookAnswer {
   const action = dataGet(payload, "action");
   const rawJobId = dataGet(payload, "workflow_job.id");
@@ -539,7 +542,12 @@ export async function githubAppWebhook(deps: WebhookDeps, delivery: WebhookDeliv
         if (dataGet(payload, "action") === "new_permissions_accepted") after.push(() => deps.inOrg(target.org_id, (c) => c.syncPermissions(app)));
         return { answer: text("cool"), after };
       }
-      if (event === "workflow_job") return { answer: workflowJob(app, payload), after };
+      if (event === "workflow_job") {
+        // DP-223: the demand, where the runner jobs can run; else Coolify's answers for an App without configurations.
+        if (!ctx.runnerDemand) return { answer: workflowJob(app, payload), after };
+        const handled = await handleWorkflowJob(ctx.runnerDemand(app), app, payload);
+        return { answer: text(handled.answer), after: [...after, ...handled.after] };
+      }
       let id: number | null = null;
       let branch: string | null = null;
       let commit: string | null = null;

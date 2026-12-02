@@ -31,6 +31,20 @@ import {
   deleteVolumeBackupSchedule,
   listServiceDatabaseBackups,
   findServiceDatabaseBackupTarget,
+  findServiceDatabaseForBackupEdit,
+  findVolumeBackupForRun,
+  selectedVolumeBackupStorages,
+  insertVolumeBackupExecution,
+  updateVolumeBackupExecution,
+  volumeBackupReplicas,
+  updateVolumeBackupReplicasOf,
+  refreshVolumeBackupS3Summary,
+  liveVolumeBackupReplicas,
+  acquireCacheLock,
+  releaseCacheLock,
+  volumeBackupLockKey,
+  listScheduledVolumeBackupsToRun,
+  listMissingVolumeBackups,
   listPreviewPageRows,
   updatePreviewDeploymentSettings,
   updateApplicationPreviewUrlTemplate,
@@ -205,10 +219,40 @@ describe("the storage backup pages' queries", () => {
     });
   });
 
+  it("DP-220: a run's schedule with its target, resource and server, its execution and replicas, the cron's lists and the lock, each org to itself", async () => {
+    const b = await withOrg(ex, A, (tx) => insertVolumeBackupSchedule(tx, { orgId: A, uuid: "runvb", backupableType: PERSISTENT_VOLUME_MORPH_CLASS, backupableId: ids.volume!, frequency: "0 0 * * *", enabled: true }));
+    await withOrg(ex, A, async (tx) => {
+      await updateVolumeBackupSchedule(tx, b.id, { save_s3: true, missing_backup_notification_days: 1 });
+      await syncScheduleS3Storages(tx, "volume", b.id, [ids.s3!], A);
+      const run = await findVolumeBackupForRun(tx, "runvb");
+      expect(run).toMatchObject({ uuid: "runvb", target_kind: "volume", target_uuid: "vola", target_name: "app-a-data", resource_type: APPLICATION_MORPH_CLASS, resource_name: "app-a", workdir: `/data/coolify/applications/${"appa".padEnd(24, "a")}`, link_kind: "application", project_uuid: "prja", environment_uuid: "enva" });
+      expect(run!.server_id).not.toBeNull();
+      expect((await selectedVolumeBackupStorages(tx, b.id)).map((s) => s.uuid)).toEqual(["s3a"]);
+      const x = await insertVolumeBackupExecution(tx, { orgId: A, backupId: b.id, uuid: "runx", s3StorageId: ids.s3!, storageIds: [ids.s3!], createdAt: "2026-11-20 10:00:00" });
+      await updateVolumeBackupExecution(tx, x, { status: "success", stop_container_ids: ["abc123def456"], finishedAt: "2026-11-20 10:01:00" });
+      expect((await volumeBackupReplicas(tx, x)).map((r) => [r.storage_name, r.s3_uploaded])).toEqual([["Zeta", null]]);
+      await updateVolumeBackupReplicasOf(tx, x, { s3_uploaded: true });
+      await refreshVolumeBackupS3Summary(tx, x);
+      expect((await liveVolumeBackupReplicas(tx, b.id)).map((r) => r.id)).toEqual([String(x)]);
+      expect(await acquireCacheLock(tx, A, volumeBackupLockKey(b.id), "one", 60)).toBe(true);
+      expect(await acquireCacheLock(tx, A, volumeBackupLockKey(b.id), "two", 60)).toBe(false);
+      await releaseCacheLock(tx, volumeBackupLockKey(b.id), "one");
+    });
+    expect(await withOrg(ex, B, (tx) => findVolumeBackupForRun(tx, "runvb"))).toBeNull();
+    const list = await asPlatformAdmin(ex, (tx) => listScheduledVolumeBackupsToRun(tx));
+    expect(list.filter((r) => r.uuid === "runvb").map((r) => [r.org_id, r.recovery_pending])).toEqual([[A, false]]);
+    expect((await asPlatformAdmin(ex, (tx) => listMissingVolumeBackups(tx, "2026-12-31 00:00:00"))).map((r) => r.uuid)).toContain("runvb");
+    await withOrg(ex, A, (tx) => deleteVolumeBackupSchedule(tx, b.id));
+  });
+
   it("lists a service's databases' schedules and finds its database for the backups redirect; another org sees neither", async () => {
     const rows = await withOrg(ex, A, (tx) => listServiceDatabaseBackups(tx, ids.service!, SERVICE_PART_MORPH_CLASS.database));
-    expect(rows.map((r) => [r.uuid, r.database_name, r.database_status, r.executions_count, r.storages])).toEqual([["dbbackupa", "db", "running:healthy", 0, []]]);
+    expect(rows.map((r) => [r.uuid, r.database_uuid, r.database_name, r.database_status, r.executions_count, r.storages])).toEqual([["dbbackupa", "dba", "db", "running:healthy", 0, []]]);
     expect(await withOrg(ex, A, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "dba"))).toMatchObject({ uuid: "dba", image: "postgres:16", custom_type: null, is_migrated: false });
+    // DP-221: BackupEdit's service database, by the service's uuid and its own.
+    expect(await withOrg(ex, A, (tx) => findServiceDatabaseForBackupEdit(tx, "svca", "dba"))).toMatchObject({ uuid: "dba", name: "db", status: "running:healthy", image: "postgres:16", custom_type: null, server_id: null });
+    expect(await withOrg(ex, A, (tx) => findServiceDatabaseForBackupEdit(tx, "other", "dba"))).toBeNull();
+    expect(await withOrg(ex, B, (tx) => findServiceDatabaseForBackupEdit(tx, "svca", "dba"))).toBeNull();
     expect(await withOrg(ex, A, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "nope"))).toBeNull();
     expect(await withOrg(ex, B, (tx) => listServiceDatabaseBackups(tx, ids.service!, SERVICE_PART_MORPH_CLASS.database))).toEqual([]);
     expect(await withOrg(ex, B, (tx) => findServiceDatabaseBackupTarget(tx, ids.service!, "dba"))).toBeNull();

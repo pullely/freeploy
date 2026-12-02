@@ -102,7 +102,8 @@ export async function downloadFromEdge(path: string, filename: string): Promise<
   } catch {
     return { ok: false, message: "Network error. Please try again." };
   }
-  if (res.ok && (res.headers.get("content-type") ?? "").startsWith("application/octet-stream")) {
+  // A database backup comes as application/octet-stream, a volume backup's archive as application/gzip (DP-220).
+  if (res.ok && /^application\/(octet-stream|gzip)/.test(res.headers.get("content-type") ?? "")) {
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;

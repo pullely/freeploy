@@ -406,9 +406,9 @@ test("a server's proxy, security, Cloudflare Tunnel, Sentinel logs, transfer, re
     assert.equal(pageFor(server + path), key);
     assert.equal(pageFor(`${server + path}/`), key);
   }
-  // Not ported: GitHub runners. The canvas is DP-98's; the image scan page and its old redirect are DP-116's; the other old
+  // GitHub runners are DP-222's. The canvas is DP-98's; the image scan page and its old redirect are DP-116's; the other old
   // security sub pages are DP-118's.
-  for (const path of ["/security/vulnerabilities/x", "/security/terminal-access/x", "/security/host-key/x", "/github-runners", "/proxy/dynamic/new", "/sentinel/logs/x"]) {
+  for (const path of ["/security/vulnerabilities/x", "/security/terminal-access/x", "/security/host-key/x", "/github-runners/x", "/proxy/dynamic/new", "/sentinel/logs/x"]) {
     assert.equal(pageFor(server + path), "not-ported", path);
   }
   assert.equal(pageFor(`${server}/canvas`), "server.canvas");
@@ -581,5 +581,6 @@ test("DP-118: the cloud server flow and a server's old security sub pages", () =
   assert.equal(pageFor(`${server}/security/host-key/`), "server.security.host-key");
   assert.equal(securitySectionRedirect(`${server}/security/terminal-access`), `${server}/security#server-terminal-access-section`);
   assert.equal(securitySectionRedirect(`${server}/security/host-key/`), `${server}/security#server-host-key-section`);
-  assert.equal(pageFor(`${server}/github-runners`), "not-ported");
+  assert.equal(pageFor(`${server}/github-runners`), "server.github-runners");
+  assert.equal(pageFor(`${server}/github-runners/`), "server.github-runners");
 });

@@ -191,12 +191,14 @@ export interface DeployVolumeBackupExecutionRow extends SqlRow {
   s3_cleanup_pending: boolean;
   recovery_error: string | null;
   recovery_needs_attention: boolean;
+  /** DP-220: the execution's primary storage (s3Download()'s first choice). */
+  s3_storage_id: string | null;
 }
 
 const EXECUTION_COLUMNS = `id, uuid, status, message, size, filename,
   to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at, to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
   to_char(finished_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at, local_storage_deleted, s3_storage_deleted, s3_uploaded,
-  stop_recovery_pending, s3_cleanup_pending, recovery_error, recovery_needs_attention`;
+  stop_recovery_pending, s3_cleanup_pending, recovery_error, recovery_needs_attention, s3_storage_id::text AS s3_storage_id`;
 
 /** $backup->executions()->paginate($perPage): newest first (latest()), one page and the total. */
 export async function listVolumeBackupExecutions(tx: SqlExecutor, backupId: string | number, page: number, perPage: number): Promise<{ total: number; rows: DeployVolumeBackupExecutionRow[] }> {
@@ -215,19 +217,22 @@ export async function findVolumeBackupExecution(tx: SqlExecutor, backupId: strin
 }
 
 export async function deleteVolumeBackupExecution(tx: SqlExecutor, backupId: string | number, id: string | number): Promise<boolean> {
+  await tx.execute("DELETE FROM deploy.volume_backup_s3_replicas WHERE execution_id IN (SELECT id FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1 AND id = $2)", [backupId, id]);
   return (await tx.execute("DELETE FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1 AND id = $2 RETURNING id", [backupId, id])).rows.length > 0;
 }
 
 /**
  * cleanupFailed(): the failed executions with no recovery pending whose archive is gone or never existed.
  * cleanupDeleted(): those whose local archive is deleted, with no recovery pending and no live S3 copy
- * (withoutLiveS3Copies(): Freeploy keeps no S3 replica rows, so the execution's own S3 flags). The number deleted.
+ * (withoutLiveS3Copies(): no replica uploaded and not deleted — DP-220 keeps the replica rows). The number deleted.
  */
 export async function cleanupVolumeBackupExecutions(tx: SqlExecutor, backupId: string | number, kind: "failed" | "deleted"): Promise<number> {
   const where =
     kind === "failed"
       ? "status = 'failed' AND stop_recovery_pending = false AND s3_cleanup_pending = false AND (filename IS NULL OR local_storage_deleted = true)"
-      : "local_storage_deleted = true AND stop_recovery_pending = false AND s3_cleanup_pending = false AND (s3_storage_deleted = true OR s3_uploaded IS NULL OR s3_uploaded = false)";
+      : "local_storage_deleted = true AND stop_recovery_pending = false AND s3_cleanup_pending = false AND NOT EXISTS (SELECT 1 FROM deploy.volume_backup_s3_replicas r WHERE r.execution_id = scheduled_volume_backup_executions.id AND r.s3_uploaded AND NOT r.s3_storage_deleted)";
+  // The replicas of the executions it deletes go with them (the foreign key's cascade in Coolify's schema).
+  await tx.execute(`DELETE FROM deploy.volume_backup_s3_replicas WHERE execution_id IN (SELECT id FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1 AND ${where})`, [backupId]);
   return (await tx.execute(`DELETE FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1 AND ${where} RETURNING id`, [backupId])).rows.length;
 }
 
@@ -251,6 +256,7 @@ export async function volumeBackupBusy(tx: SqlExecutor, backupId: string | numbe
 /** $backup->delete(): the schedule with its executions and S3 storages (the foreign keys' cascade in Coolify's schema). */
 export async function deleteVolumeBackupSchedule(tx: SqlExecutor, backupId: string | number): Promise<boolean> {
   await tx.execute("DELETE FROM deploy.scheduled_volume_backup_s3_storage WHERE scheduled_volume_backup_id = $1", [backupId]);
+  await tx.execute("DELETE FROM deploy.volume_backup_s3_replicas WHERE execution_id IN (SELECT id FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1)", [backupId]);
   await tx.execute("DELETE FROM deploy.scheduled_volume_backup_executions WHERE scheduled_volume_backup_id = $1", [backupId]);
   return (await tx.execute("DELETE FROM deploy.scheduled_volume_backups WHERE id = $1 RETURNING id", [backupId])).rows.length > 0;
 }
@@ -276,6 +282,8 @@ export interface DeployServiceDatabaseBackupRow extends SqlRow {
   enabled: boolean;
   save_s3: boolean;
   database_id: string | number;
+  /** DP-221: the database's uuid (its BackupEdit's route). */
+  database_uuid: string;
   database_name: string;
   database_human_name: string | null;
   database_status: string;
@@ -291,7 +299,7 @@ export interface DeployServiceDatabaseBackupRow extends SqlRow {
  */
 export async function listServiceDatabaseBackups(tx: SqlExecutor, serviceId: string | number, serviceDatabaseMorph: string): Promise<DeployServiceDatabaseBackupRow[]> {
   const r = await tx.execute<DeployServiceDatabaseBackupRow>(
-    `SELECT b.id, b.uuid, b.frequency, b.enabled, b.save_s3, d.id AS database_id, d.name AS database_name, d.human_name AS database_human_name, d.status AS database_status,
+    `SELECT b.id, b.uuid, b.frequency, b.enabled, b.save_s3, d.id AS database_id, d.uuid AS database_uuid, d.name AS database_name, d.human_name AS database_human_name, d.status AS database_status,
             le.status AS latest_status, to_char(le.finished_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS latest_finished_at,
             (SELECT count(*)::int FROM deploy.scheduled_database_backup_executions x WHERE x.scheduled_database_backup_id = b.id) AS executions_count,
             COALESCE(
@@ -307,4 +315,35 @@ export async function listServiceDatabaseBackups(tx: SqlExecutor, serviceId: str
     [serviceId, serviceDatabaseMorph],
   );
   return r.rows.map(parseStorages);
+}
+
+export interface DeployServiceDatabaseBackupEditRow extends SqlRow {
+  id: string | number;
+  uuid: string;
+  name: string;
+  human_name: string | null;
+  status: string;
+  image: string | null;
+  custom_type: string | null;
+  server_id: string | number | null;
+  environment_uuid: string;
+  project_uuid: string;
+}
+
+/**
+ * DP-221: BackupEdit of a service database's schedule — the service's database by its uuid (not deleted), with what the
+ * form reads: its status, image and custom type (databaseType()), and the service's server (its timezone).
+ */
+export async function findServiceDatabaseForBackupEdit(tx: SqlExecutor, serviceUuid: string, databaseUuid: string): Promise<DeployServiceDatabaseBackupEditRow | null> {
+  const r = await tx.execute<DeployServiceDatabaseBackupEditRow>(
+    `SELECT d.id, d.uuid, d.name, d.human_name, d.status, d.image, d.custom_type, s.server_id, e.uuid AS environment_uuid, p.uuid AS project_uuid
+       FROM deploy.service_databases d
+       JOIN deploy.services s ON s.id = d.service_id AND s.deleted_at IS NULL
+       JOIN deploy.environments e ON e.id = s.environment_id
+       JOIN deploy.projects p ON p.id = e.project_id
+      WHERE s.uuid = $1 AND d.uuid = $2 AND d.deleted_at IS NULL
+      LIMIT 1`,
+    [serviceUuid, databaseUuid],
+  );
+  return r.rows[0] ?? null;
 }
