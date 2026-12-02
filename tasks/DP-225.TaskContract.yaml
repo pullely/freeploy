@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-225
+  title: "The application Servers page's stop, redeploy, remove and refresh on one server"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Destination component on the servers: stop() runs StopApplicationOneServer on the server the
+    application runs on and then refreshServers(); redeploy() queues a deployment on that server and network only
+    (queue_application_deployment with only_this_server and no_questions_asked) and opens its page; removeServer()
+    stops the application there before the row goes; promote() refreshes the statuses after the promotion is stored.
+    refreshServers() is the Heading's status check, ComplexStatusCheck for an application with additional servers
+    (DP-207). Without the SSH executor (and, for redeploy, the deployment Workflow) the 501s stay.
+  affects:
+    - apps/deploy-core-worker/src/applications/more.ts
+    - apps/deploy-core-worker/src/applications/additional-servers.ts
+    - apps/deploy-core-worker/src/handlers/application-more.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - apps/deploy-web/src/pages/ApplicationServers.tsx
+    - tests/deploy-core-worker/src/application-more.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "stop, remove, redeploy, promote and refresh run on the servers where the SSH executor is bound, and keep their 501s where it is not (application-more.test.ts)"
+    - "queue_application_deployment() takes the server, the network and only_this_server (deployments-api.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Deploy on an additional server's menu opens a deployment that runs on that server only, and Stop removes the containers there"
+  gates: []

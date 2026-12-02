@@ -54,6 +54,19 @@ export function sqlSentinelPushDeps(env: Env): SentinelPushDeps {
         await db.dispose();
       }
     },
+    // DP-228: updateSentinelIfOutdated() — CheckAndStartSentinelJob as the server's "sentinel" restart, at most once an
+    // hour: the Workflow instance id is the claim (Coolify's Cache::add), a second create of it fails.
+    ...(workflow && env.SSH_SESSION
+      ? {
+          updateOutdated: async (orgId: string, server: { id: string; uuid: string }) => {
+            try {
+              await workflow.create({ id: `sentinel-update-${server.uuid}-${Math.floor(Date.now() / 3_600_000).toString(36)}`, params: { kind: "sentinel", orgId, serverId: server.id, action: "restart" } });
+            } catch {
+              // Already asked for this hour.
+            }
+          },
+        }
+      : {}),
     // NotifyResourceStoppedJob: a "check" instance that only confirms (status-check.ts), once per server and minute.
     ...(workflow && env.SSH_SESSION
       ? {
@@ -86,7 +99,7 @@ export async function handleSentinelPush(request: Request, env: Env, deps?: Sent
     }
   }
   try {
-    return json(await sentinelPush(deps ?? sqlSentinelPushDeps(env), request.headers.get("authorization"), body));
+    return json(await sentinelPush(deps ?? sqlSentinelPushDeps(env), request.headers.get("authorization"), body, request.headers.get("x-sentinel-version")));
   } catch {
     return json({ status: 500, body: { message: "Server Error" } });
   }

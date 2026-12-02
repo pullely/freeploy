@@ -17,8 +17,8 @@ import {
   type SentinelStartInput,
 } from "@deploy-core-worker/servers/sentinel";
 import { CANVAS_USAGE_MINUTES, CANVAS_USAGE_TYPES, canvasUsage, chartSeries, metricRows, metricsCommand, RESOURCE_METRIC_TYPES, resourceSeries, SERVER_METRIC_TYPES } from "@deploy-core-worker/servers/sentinel-metrics";
-import { pushedContainers, sentinelPush, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
-import { handleSentinelPush } from "@deploy-core-worker/handlers/sentinel-push";
+import { pushedContainers, sentinelOutdated, sentinelPush, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
+import { handleSentinelPush, sqlSentinelPushDeps } from "@deploy-core-worker/handlers/sentinel-push";
 import { dispatchSentinel, runSentinelJob, sentinelInstanceId } from "@deploy-core-worker/servers/sentinel-job";
 import { sudoCommands } from "@deploy-core-worker/executor";
 import type { StatusUpdate } from "@deploy-core-worker/servers/status-check";
@@ -321,6 +321,52 @@ describe("POST /api/v1/sentinel/push (SentinelController::push)", () => {
       { name: "web-1", state: { Status: "exited", Health: null }, labels: container().labels, restartCount: 3 },
       { name: "", state: { Status: "exited", Health: null }, labels: { "coolify.managed": "" }, restartCount: 0 },
     ]);
+  });
+
+  it("DP-228: updateSentinelIfOutdated() — an older x.y.z version in the header asks for the restart; anything else does not", async () => {
+    expect([sentinelOutdated("1.1.4", "1.1.5"), sentinelOutdated("1.0.99", "1.1.5"), sentinelOutdated("0.9.0", "1.1.5")]).toEqual([true, true, true]);
+    expect([sentinelOutdated("1.1.5", "1.1.5"), sentinelOutdated("1.2.0", "1.1.5"), sentinelOutdated("1.10.0", "1.9.0")]).toEqual([false, false, false]);
+    expect([sentinelOutdated(null), sentinelOutdated("v1.0.0"), sentinelOutdated("1.0"), sentinelOutdated("1.0.0-rc1")]).toEqual([false, false, false, false]);
+    const w = pushWorld(token, { resources: [] });
+    const asked: unknown[] = [];
+    const deps: SentinelPushDeps = { ...w.deps, updateOutdated: async (orgId, server) => void asked.push({ orgId, server }) };
+    expect(await sentinelPush(deps, `Bearer ${token}`, { containers: [] }, "0.0.1")).toEqual({ status: 200, body: { message: "ok" } });
+    expect(asked).toEqual([{ orgId: ORG, server: { id: "5", uuid: SERVER_UUID } }]);
+    await sentinelPush(deps, `Bearer ${token}`, { containers: [] }, "99.0.0");
+    await sentinelPush(deps, `Bearer ${token}`, { containers: [] });
+    expect(asked).toHaveLength(1);
+    // A refused push asks for nothing; a failing dispatch does not fail the push.
+    await sentinelPush(deps, "Bearer nope", { containers: [] }, "0.0.1");
+    expect(asked).toHaveLength(1);
+    const failing: SentinelPushDeps = { ...w.deps, updateOutdated: async () => Promise.reject(new Error("workflow down")) };
+    expect((await sentinelPush(failing, `Bearer ${token}`, { containers: [] }, "0.0.1")).status).toBe(200);
+  });
+
+  it("DP-228: the route hands the X-Sentinel-Version header over; the Workflow instance of the hour is the once-an-hour claim", async () => {
+    const created: Array<{ id: string; params: unknown }> = [];
+    const env = {
+      ENVIRONMENT: "test",
+      SSH_SESSION: {},
+      SERVER_INSTALL_WORKFLOW: {
+        create: async (o: { id: string; params: unknown }) => {
+          if (created.some((c) => c.id === o.id)) throw new Error("instance exists");
+          created.push(o);
+        },
+      },
+    } as unknown as Env;
+    const sql = sqlSentinelPushDeps({ ...env, PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive } as Env);
+    await sql.updateOutdated!(ORG, { id: "5", uuid: SERVER_UUID });
+    await sql.updateOutdated!(ORG, { id: "5", uuid: SERVER_UUID });
+    expect(created).toHaveLength(1);
+    expect(created[0]!.id).toMatch(new RegExp(`^sentinel-update-${SERVER_UUID}-[0-9a-z]+$`));
+    expect(created[0]!.params).toEqual({ kind: "sentinel", orgId: ORG, serverId: "5", action: "restart" });
+    expect(sqlSentinelPushDeps({ ENVIRONMENT: "test", PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive } as Env).updateOutdated).toBeUndefined();
+    // The header reaches sentinelPush().
+    const w = pushWorld(token, { resources: [] });
+    const asked: unknown[] = [];
+    const deps: SentinelPushDeps = { ...w.deps, updateOutdated: async (orgId, server) => void asked.push({ orgId, server }) };
+    const res = await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push", { method: "POST", headers: { authorization: `Bearer ${token}`, "x-sentinel-version": "0.0.1" }, body: JSON.stringify({ containers: [] }) }), env, deps);
+    expect([res.status, asked.length]).toEqual([200, 1]);
   });
 
   it("the internal route: POST only, the JSON body, Coolify's answers", async () => {

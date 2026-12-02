@@ -13,6 +13,7 @@ import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge
 import { applicationsApi, ApplicationWorkspace, statusSummary } from "./ApplicationChrome";
 import { useApplicationSection, type ApplicationSectionData } from "./ApplicationSection";
 import { sendJson, showError, showSaved } from "./ApplicationResource";
+import { toast } from "../lib/toast";
 
 interface ServerCard {
   networkId: string;
@@ -111,7 +112,14 @@ function ApplicationServersContent() {
     setData({ ...data!, primary: r.data.primary, additional: r.data.additional, available: r.data.available, hasPersistentStorage: r.data.hasPersistentStorage });
     showSaved(r.data);
   }
-  const deploy = (card: ServerCard): Action => ({ label: "Deploy", icon: "refresh", iconClass: "opacity-70", run: () => void send("POST", `/${card.networkId}/redeploy`, { server_id: card.serverId }) });
+  /** redeploy(): a queued deployment opens its page (redirectRoute); a skipped one says why. */
+  async function redeploy(card: ServerCard) {
+    const r = await sendJson<{ status?: string; title?: string; message?: string; redirect?: string }>("POST", `${base}/${card.networkId}/redeploy`, { server_id: card.serverId });
+    if (!r.ok) return showError(r.error);
+    if (r.data.status === "skipped") return toast(r.data.title ?? "Deployment skipped", { type: "success", description: r.data.message ?? "" });
+    if (r.data.redirect) return window.location.assign(r.data.redirect);
+  }
+  const deploy = (card: ServerCard): Action => ({ label: "Deploy", icon: "refresh", iconClass: "opacity-70", run: () => void redeploy(card) });
   const stop = (card: ServerCard): Action => ({ label: "Stop", icon: "stop-circle", iconClass: "text-error", run: () => void send("POST", "/stop", { server_id: card.serverId }) });
   const running = (card: ServerCard) => card.status.startsWith("running");
   const { primary } = data;

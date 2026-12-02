@@ -17,10 +17,12 @@
 //   DELETE /source/host-keys/{id}           removeHostKey
 //   GET    /servers                         Destination: the primary, the additional and the available servers
 //   POST   /servers                         addServer { network_id, server_id }
-//   POST   /servers/stop                    stop { server_id } (needs SSH: 501)
-//   POST   /servers/{network_id}/promote    promote { server_id }
-//   POST   /servers/{network_id}/redeploy   redeploy { server_id } (needs SSH: 501)
-//   DELETE /servers/{network_id}?server_id= removeServer
+//   POST   /servers/stop                    stop { server_id }: StopApplicationOneServer, refreshServers (DP-225; needs SSH: 501)
+//   POST   /servers/refresh                 refreshServers (DP-225; without SSH the page and what did not run)
+//   POST   /servers/{network_id}/promote    promote { server_id }, then refreshServers where SSH is bound
+//   POST   /servers/{network_id}/redeploy   redeploy { server_id }: a deployment on that server only (DP-225; needs SSH
+//                                           and the deployment Workflow: 501)
+//   DELETE /servers/{network_id}?server_id= removeServer: StopApplicationOneServer where SSH is bound, then the row
 //   GET    /webhooks                        Webhooks: the URLs' paths and, for who may update, the secrets
 //   PATCH  /webhooks                        Webhooks::submit { githubManualWebhookSecret, … }
 //   POST   /webhooks/{provider}/generate    generateSecret
@@ -85,7 +87,15 @@ import { findGithubAppById, findGithubAppPrivateKey } from "@saas/db/deploy";
 import { credentialsOf, type SourceStore } from "../sources/service.js";
 import { githubApi, InstallationTokens } from "../sources/github.js";
 import { sourceFetch } from "./sources.js";
-import { addServer, promoteServer, redeployOnServer, removeServer, showServers, stopOnServer } from "../applications/additional-servers.js";
+import { addServer, promoteServer, redeployOnServer, refreshServers, removeServer, showServers, stopOnServer, type ServersSaved } from "../applications/additional-servers.js";
+import type { ServersOnServer } from "../applications/more.js";
+import { stopApplicationOnServer } from "../applications/additional-server-stop.js";
+import { serverRemoteOf } from "../servers/remote.js";
+import { checkApplicationStatus } from "../deployments/application-jobs.js";
+import { sessionFetch } from "../deployments/session-executor.js";
+import { DeploymentError, queueDeployment } from "../deployments/service.js";
+import type { DeployDeploymentRow } from "@saas/db/deploy";
+import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
 import { generateWebhookSecret, saveWebhookSecrets, showWebhooks } from "../applications/webhooks.js";
 import {
   addScheduledTask,
@@ -145,15 +155,47 @@ function sqlStore(tx: SqlExecutor, orgId: string): ApplicationMoreStore {
   };
 }
 
+/**
+ * DP-225: the Servers page's work on the servers, where the SSH executor is bound: StopApplicationOneServer over the
+ * request's SSH executor, the status check of the Heading (GetContainersStatus or ComplexStatusCheck), and, where the
+ * deployment Workflow is bound too, queue_application_deployment() on one server.
+ */
+function serversOnServer(tx: SqlExecutor, orgId: string, env: Env): ServersOnServer | null {
+  const remoteOf = serverRemoteOf(tx, orgId, env);
+  const sessions = env.SSH_SESSION;
+  if (!remoteOf || !sessions) return null;
+  const db = env.PLATFORM_DB!;
+  const servers: ServersOnServer = {
+    stop: (applicationId, serverId) => stopApplicationOnServer(tx, remoteOf, applicationId, serverId),
+    refresh: async (uuid) => {
+      // refreshServers() shows no error of GetContainersStatus.
+      await checkApplicationStatus({ db: () => createSqlExecutor(db), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY }, orgId, uuid);
+    },
+  };
+  if (!env.DEPLOYMENT_WORKFLOW) return servers;
+  servers.queue = async (uuid, target) => {
+    try {
+      return await queueDeployment(deploymentServiceContext(tx, orgId, env), uuid, { target, onlyThisServer: true, noQuestionsAsked: true });
+    } catch (e) {
+      // 'Deployment queue full' and the other refusals, as the Heading's deploy answers them.
+      if (e instanceof DeploymentError) throw new SettingsError(e.message, e.status, e.title ? { title: e.title } : null);
+      throw e;
+    }
+  };
+  return servers;
+}
+
 export const runApplicationMoreInOrg: ApplicationMoreRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
     return await withOrg(db, orgId, (tx) => {
       // One cipher per encrypted column: the value is bound to "applications.<column>".
       const ciphers = Object.fromEntries(MORE_SECRET_COLUMNS.map((c) => [c, columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, `applications.${c}`)])) as Record<MoreSecretColumn, KeyCipher>;
+      const servers = serversOnServer(tx, orgId, env);
       return fn({
         store: sqlStore(tx, orgId),
         secret: (column) => ciphers[column],
+        ...(servers ? { servers } : {}),
         // DP-72: Source's changeSource asks the GitHub App for the repository's id.
         githubRepositoryId: async (sourceId, slug) => {
           const app = await findGithubAppById(tx, sourceId);
@@ -173,7 +215,7 @@ export const runApplicationMoreInOrg: ApplicationMoreRunner = async (env, orgId,
 function failure(e: unknown, requestId: string): Response {
   if (e instanceof SettingsFieldErrors) return validationError(requestId, e.fields);
   if (e instanceof SettingsError) {
-    const code = e.status === 501 ? "unsupported" : e.status === 409 ? "conflict" : e.status === 404 ? "not_found" : "validation_failed";
+    const code = e.status === 501 ? "unsupported" : e.status === 409 ? "conflict" : e.status === 404 ? "not_found" : e.status >= 500 ? "internal_error" : "validation_failed";
     return errorResponse(code, e.message, e.status, requestId, e.details ?? undefined);
   }
   return errorResponse("internal_error", "Service unavailable", 503, requestId);
@@ -188,6 +230,8 @@ export async function handleApplicationMore(
   segments: string[],
   request: Request,
   runner: ApplicationMoreRunner = runApplicationMoreInOrg,
+  /** DP-225: ApplicationDeploymentJob::dispatch() of a deployment redeploy() started; answers why it could not start, or null. */
+  start: (env: Env, orgId: string, deployment: DeployDeploymentRow) => Promise<string | null> = (e, o, d) => startDeployment(e, o, d, sqlDeploymentDeps),
 ): Promise<Response> {
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   const [uuid, section, third, fourth] = segments;
@@ -205,6 +249,21 @@ export async function handleApplicationMore(
   const write = (on: string, save: (ctx: ApplicationMoreContext, body: Body) => Promise<object | null>, status = 200): typeof op =>
     method === on ? { write: true, status, run: (_w, body) => run((c) => save(c, body)) } : null;
 
+  /** A saved Servers page whose refreshServers() is still to run: run it in a transaction of its own, then the page. */
+  const refreshAfter = async (saved: ServersSaved | null): Promise<ServersSaved | null> => {
+    if (!saved?.refresh) return saved;
+    return run((c) => refreshServers(c, uuid));
+  };
+  /** Destination::redeploy(): queued in the page's transaction, its job dispatched once that transaction ended. */
+  const redeploy = async (networkId: string, body: Body): Promise<object | null> => {
+    const outcome = await run((c) => redeployOnServer(c, uuid, networkId, body));
+    if (!outcome || outcome.status === "skipped") return outcome;
+    const { dispatch, ...answer } = outcome;
+    const reason = dispatch ? await start(env, orgId, dispatch) : null;
+    if (reason !== null) throw new SettingsError(`Deployment could not be started: ${reason}`, 503, { deploymentUuid: answer.deploymentUuid, redirect: answer.redirect });
+    return answer;
+  };
+
   if (section === "source") {
     if (depth === 2) op = read((c, w) => showSource(c, uuid, w)) ?? write("PATCH", (c, body) => saveSource(c, uuid, body));
     else if (depth === 3 && third === "private-key") op = write("POST", (c, body) => setPrivateKey(c, uuid, body));
@@ -218,9 +277,15 @@ export async function handleApplicationMore(
     if (depth === 2) op = read((c, w) => showServers(c, uuid, w)) ?? write("POST", (c, body) => addServer(c, uuid, body));
     // @can('deploy', $resource)
     else if (depth === 3 && third === "stop") op = write("POST", (c, body) => stopOnServer(c, uuid, body));
+    // DP-225: refreshServers(), a public method of the component.
+    else if (depth === 3 && third === "refresh") op = write("POST", (c) => refreshServers(c, uuid));
     else if (depth === 3 && networkId !== null) op = write("DELETE", (c) => removeServer(c, uuid, networkId, query.get("server_id")));
-    else if (depth === 4 && networkId !== null && fourth === "promote") op = write("POST", (c, body) => promoteServer(c, uuid, networkId, body));
-    else if (depth === 4 && networkId !== null && fourth === "redeploy") op = write("POST", (c, body) => redeployOnServer(c, uuid, networkId, body));
+    else if (depth === 4 && networkId !== null && fourth === "promote") {
+      // DP-225: refreshServers() in a transaction of its own, once the promotion is stored.
+      op = method === "POST" ? { write: true, run: async (_w, body) => refreshAfter(await run((c) => promoteServer(c, uuid, networkId, body))) } : null;
+    } else if (depth === 4 && networkId !== null && fourth === "redeploy") {
+      op = method === "POST" ? { write: true, run: (_w, body) => redeploy(networkId, body) } : null;
+    }
   } else if (section === "webhooks") {
     if (depth === 2) op = read((c, w) => showWebhooks(c, uuid, w)) ?? write("PATCH", (c, body) => saveWebhookSecrets(c, uuid, body));
     else if (depth === 4 && fourth === "generate") op = write("POST", (c) => generateWebhookSecret(c, uuid, third!));

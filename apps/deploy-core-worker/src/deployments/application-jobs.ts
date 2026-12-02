@@ -28,7 +28,8 @@ import {
   updateApplicationDeploymentState,
   withOrg,
 } from "@saas/db/deploy";
-import type { DeployDeploymentApplicationRow, DeployDeploymentRow } from "@saas/db/deploy";
+import type { DeployDeploymentApplicationRow, DeployDeploymentRow, DeployMaintenanceServerRow } from "@saas/db/deploy";
+import { maintenanceServersIfEnabled, syncAfterDelete } from "../servers/maintenance-sync.js";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { instantRemoteProcess } from "../executor.js";
@@ -284,7 +285,16 @@ async function runDelete(steps: DeploymentSteps, deps: DeploymentJobDeps, params
   ) as ApplicationJobResult;
 
   // deleteLocalResource(): the rows go whatever happened on the server.
-  await steps.do("delete rows", async () => JSON.stringify(await inOrg(deps, orgId, (tx) => deleteApplication(tx, params.applicationId))));
+  await steps.do("delete rows", async () => {
+    // DP-226: $maintenanceServers, read before deleteLocalResource(); their routes are synced once the rows are gone.
+    let maintenance: DeployMaintenanceServerRow[] | null = null;
+    const deleted = await inOrg(deps, orgId, async (tx) => {
+      maintenance = await maintenanceServersIfEnabled(tx, "application", params.applicationId).catch(() => null);
+      return deleteApplication(tx, params.applicationId);
+    });
+    await syncAfterDelete(deps, orgId, maintenance);
+    return JSON.stringify(deleted);
+  });
   return cleaned;
 }
 

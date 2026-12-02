@@ -5,13 +5,14 @@
 // An application's Servers page: its primary server and network, the servers
 // it is also deployed to, and the servers it can be added to. Adding a server
 // and making one primary are rows only, as in Coolify. Stopping, deploying
-// and removing a server the application may run on need the SSH executor.
+// and removing a server the application may run on, and the status refresh
+// after them, need the SSH executor (DP-225: ApplicationMoreContext.servers).
 import { DEPLOY_UNIQUE_INDEXES, refusingDuplicates, type DeployDestinationServerRow, type DeployServerNetworkRow } from "@saas/db/deploy";
 import { effectiveServerRole } from "../servers/service.js";
 import type { ApplicationShow } from "./service.js";
 import { SettingsError, jsonValue } from "./settings.js";
 import { needsExecutor, text } from "./resources.js";
-import { loadApplication, type ApplicationMoreContext, type LoadedApplication } from "./more.js";
+import { loadApplication, type ApplicationMoreContext, type LoadedApplication, type QueuedOnServer } from "./more.js";
 
 type Body = Record<string, unknown>;
 type Id = string | number;
@@ -124,6 +125,25 @@ export async function showServers(ctx: ApplicationMoreContext, uuid: string, can
 export interface ServersSaved extends ServersPage {
   /** What could not run after the rows were stored. */
   unavailable?: string;
+  /**
+   * DP-225: refreshServers() is still to run, once the transaction that stored the rows has ended (the handler runs
+   * refreshServers() in a transaction of its own). Never part of the answer.
+   */
+  refresh?: true;
+}
+
+/**
+ * refreshServers(): GetContainersStatus of the main server for the application (ComplexStatusCheck when it has
+ * additional servers), then the page. Without the SSH executor the status is not read and the page says so. Call it
+ * from a transaction that holds no row lock of the application.
+ */
+export async function refreshServers(ctx: ApplicationMoreContext, uuid: string): Promise<ServersSaved | null> {
+  const found = await loadApplication(ctx, uuid, true);
+  if (!found) return null;
+  if (!ctx.servers) return { ...(await page(ctx, found, true)), unavailable: SERVERS_MESSAGES.statusUnavailable };
+  await ctx.servers.refresh(uuid);
+  const l = await loadApplication(ctx, uuid, true);
+  return l && page(ctx, l, true);
 }
 
 /** A row id of the body or the query: digits only. */
@@ -207,6 +227,8 @@ export async function promoteServer(ctx: ApplicationMoreContext, uuid: string, n
   if (main && (await ctx.store.hasAdditionalDestination(l.row.id, main.serverId, main.networkId))) throw duplicate();
   await refusingDuplicates([DEPLOY_UNIQUE_INDEXES.additionalDestination], () => ctx.store.promoteDestination(l.row.id, { serverId: server.id, networkId: network.id }, main), duplicate);
   const reloaded = await loadApplication(ctx, uuid, true);
+  // DP-225: refreshServers() once the promotion is stored (the handler's second transaction).
+  if (ctx.servers) return reloaded && { ...(await page(ctx, reloaded, true)), refresh: true };
   return reloaded && { ...(await page(ctx, reloaded, true)), unavailable: SERVERS_MESSAGES.statusUnavailable };
 }
 
@@ -221,10 +243,11 @@ async function neverDeployed(ctx: ApplicationMoreContext, l: LoadedApplication):
 
 /**
  * Destination::removeServer(): Coolify stops the application on that server
- * first and then detaches the network. Where nothing of the application was
- * ever deployed there is nothing to stop and the row goes at once; otherwise
- * the stop needs the SSH executor and nothing is changed. Null when the
- * application or the server is not the org's.
+ * first (StopApplicationOneServer, whose error it does not read) and then
+ * detaches the network. DP-225: with the SSH executor the stop runs over it;
+ * without it, where nothing of the application was ever deployed there is
+ * nothing to stop and the row goes at once, otherwise nothing is changed
+ * (501). Null when the application or the server is not the org's.
  */
 export async function removeServer(ctx: ApplicationMoreContext, uuid: string, networkId: string, serverIdRaw: unknown): Promise<ServersSaved | null> {
   const l = await loadApplication(ctx, uuid, true);
@@ -233,30 +256,45 @@ export async function removeServer(ctx: ApplicationMoreContext, uuid: string, ne
   if (same(l.row.server_id, serverId) && same(l.frame.destination_id, networkId)) throw new SettingsError(SERVERS_MESSAGES.mainServer, 422);
   const server = await ctx.store.findServer(serverId);
   if (!server) return null;
-  const pivot = (await ctx.store.additionalDestinations(l.row.id)).find((d) => same(d.id, networkId) && same(d.server_id, serverId));
-  if (pivot && !(pivot.status.startsWith("exited") && (await neverDeployed(ctx, l)))) throw new SettingsError(SERVERS_MESSAGES.stopUnavailable, 501);
+  if (ctx.servers) await ctx.servers.stop(l.row.id, server.id);
+  else {
+    const pivot = (await ctx.store.additionalDestinations(l.row.id)).find((d) => same(d.id, networkId) && same(d.server_id, serverId));
+    if (pivot && !(pivot.status.startsWith("exited") && (await neverDeployed(ctx, l)))) throw new SettingsError(SERVERS_MESSAGES.stopUnavailable, 501);
+  }
   await ctx.store.detachDestination(l.row.id, serverId, networkId);
   return page(ctx, l, true);
 }
 
-/** Destination::stop(): 404 unless the application runs on that server; stopping it needs the SSH executor. */
-export async function stopOnServer(ctx: ApplicationMoreContext, uuid: string, body: Body): Promise<null> {
+/**
+ * Destination::stop(): 404 unless the application runs on that server; then
+ * StopApplicationOneServer over the SSH executor (DP-225; 501 without it),
+ * whose error Coolify does not read, and refreshServers().
+ */
+export async function stopOnServer(ctx: ApplicationMoreContext, uuid: string, body: Body): Promise<ServersSaved | null> {
   const l = await loadApplication(ctx, uuid, true);
   const serverId = idOf(body.server_id);
   const server = l && serverId ? await ctx.store.findServer(serverId) : null;
   if (!l || !server) return null;
   // runsOnServer()
   if (!same(l.row.server_id, server.id) && !(await ctx.store.hasAdditionalDestination(l.row.id, server.id))) return null;
-  throw new SettingsError(SERVERS_MESSAGES.stopUnavailable, 501);
+  if (!ctx.servers) throw new SettingsError(SERVERS_MESSAGES.stopUnavailable, 501);
+  await ctx.servers.stop(l.row.id, server.id);
+  // Nothing was written: refreshServers() can run in this transaction.
+  return refreshServers(ctx, uuid);
 }
+
+/** What redeploy() answers: queue_application_deployment()'s outcome (a queued one opens its page). */
+export type RedeployAnswer = QueuedOnServer;
 
 /**
  * Destination::redeploy(): Coolify's checks in its order — a Docker image
  * must be set before deploying to several servers, the server must be
  * usable, the network must be the application's on that server — and then
- * the deployment, which needs the SSH executor.
+ * queue_application_deployment() on that server and network only
+ * (only_this_server, no_questions_asked). DP-225: where the deployment
+ * Workflow and the SSH executor are bound; 501 elsewhere.
  */
-export async function redeployOnServer(ctx: ApplicationMoreContext, uuid: string, networkId: string, body: Body): Promise<null> {
+export async function redeployOnServer(ctx: ApplicationMoreContext, uuid: string, networkId: string, body: Body): Promise<RedeployAnswer | null> {
   const l = await loadApplication(ctx, uuid, true);
   const serverId = idOf(body.server_id);
   if (!l || !serverId) return null;
@@ -268,5 +306,7 @@ export async function redeployOnServer(ctx: ApplicationMoreContext, uuid: string
   // isAttachedDestination()
   const main = l.application.destination?.type === "standalone" && same(l.frame.destination_id, network.id);
   if (!main && !(await ctx.store.hasAdditionalDestination(l.row.id, server.id, network.id))) return null;
-  throw new SettingsError(SERVERS_MESSAGES.deployUnavailable, 501);
+  const queue = ctx.servers?.queue;
+  if (!queue) throw new SettingsError(SERVERS_MESSAGES.deployUnavailable, 501);
+  return queue(uuid, { serverId: server.id, serverName: server.name, destinationId: network.id });
 }

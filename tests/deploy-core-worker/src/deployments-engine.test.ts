@@ -410,6 +410,21 @@ describe("the engine, where no golden run reaches", () => {
     expect(world.effects.filter((e) => e.type === "event").map((e) => (e as { event: string }).event)).toEqual(["ApplicationConfigurationChanged", "ServiceStatusChanged"]);
   });
 
+  it("DP-226: an application in maintenance mode asks for syncMaintenancePage() once it finished; one that is not does not", async () => {
+    const golden = goldenRun(base.id);
+    const world = newWorld(base);
+    const ctx = contextOf(base);
+    ctx.application.is_maintenance_enabled = true;
+    await runDeployment(depsOf(world, replayExecutor(world, golden.processes)), ctx);
+    expect(world.mismatch).toBeNull();
+    // After the status check, as post_deployment() runs it after the post-deployment command.
+    expect(jobs(world.effects)).toEqual([...golden.jobs, "SyncMaintenancePage"]);
+    expect(world.effects.find((e) => e.type === "job" && e.job === "SyncMaintenancePage")).toEqual({ type: "job", job: "SyncMaintenancePage", serverId: ctx.application.server_id });
+    const off = newWorld(base);
+    await runDeployment(depsOf(off, replayExecutor(off, golden.processes)), contextOf(base));
+    expect(jobs(off.effects)).toEqual(golden.jobs);
+  });
+
   it("a queue that cannot advance is a warning in the log, not a failed deployment", async () => {
     const golden = goldenRun(base.id);
     const world = newWorld(base);

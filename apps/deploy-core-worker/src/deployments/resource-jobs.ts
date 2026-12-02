@@ -24,6 +24,7 @@ import {
   SERVICE_PART_MORPH_CLASS,
   setServicePartStatus,
   withOrg,
+  type DeployMaintenanceServerRow,
   type DeployServiceConfigurationRow,
   type SharedVariableRefScope,
 } from "@saas/db/deploy";
@@ -71,6 +72,7 @@ import type { DeploymentExecutor } from "./engine.js";
 import type { DeploymentJobDeps, DeploymentSteps } from "./job.js";
 import { sessionExecutor, sudoScript } from "./session-executor.js";
 import { loadServerConnection } from "./sql.js";
+import { maintenanceServersIfEnabled, syncAfterDelete, syncMaintenancePageIfEnabled } from "../servers/maintenance-sync.js";
 
 /** DeleteResourceJob's options (the API's query: delete_volumes, delete_connected_networks, delete_configurations, docker_cleanup). */
 export interface ResourceDeleteOptions {
@@ -352,6 +354,8 @@ async function serviceVariables(tx: SqlExecutor, orgId: string, secret: string |
 
 /** What a start sends: the service parsed again and its rows written (StartService's $service->parse()). */
 interface PreparedStart {
+  /** The service's id (DP-226: its maintenance routes). */
+  serviceId: string | number;
   input: ServiceStartInput;
   files: ContentFile[];
   server: ServiceServer;
@@ -395,7 +399,7 @@ async function prepareServiceStart(deps: ResourceJobDeps, tx: SqlExecutor, param
     .filter((file) => file.fs_path !== null)
     .map((file) => ({ fs_path: file.fs_path!, mount_path: file.mount_path, content: file.content, is_directory: file.is_directory, is_host_file: file.is_host_file, is_based_on_git: false, chown: null, chmod: null }));
   const secrets = variables.flatMap((v) => [v.value, v.realValue]).filter((v): v is string => typeof v === "string" && v.length >= 4);
-  return { input, files, server, secrets };
+  return { serviceId: row.id, input, files, server, secrets };
 }
 
 /** The tail of what a failed command printed, without the service's values. */
@@ -411,7 +415,7 @@ async function startService(deps: ResourceJobDeps, params: ServiceJobParams, sto
   }
   if (prepared === null) return { error: null };
   if (typeof prepared === "string") return { error: prepared };
-  const { input, files, server, secrets } = prepared;
+  const { serviceId, input, files, server, secrets } = prepared;
   const executor = server.executor;
   try {
     // saveComposeConfigs()
@@ -423,6 +427,10 @@ async function startService(deps: ResourceJobDeps, params: ServiceJobParams, sto
     const ensured = await ensureContentFilesOnServer(executor, files, serviceWorkdir(input.uuid));
     const projectMounts = stopBeforeStart && !params.pullLatestImages ? "" : ((await instantRemote(executor, [serviceProjectMountsCommand(input.uuid)], false)) ?? "");
     const commands = serviceStartCommands(input, { pullLatestImages: params.pullLatestImages, stopBeforeStart, contentFileEchoes: contentFileEchoCommands(ensured.log), projectMounts, user: server.user });
+    // DP-226: `if ($service->is_maintenance_enabled) $service->syncMaintenancePage()` — domains can change with the
+    // compose file, so the maintenance routes follow them; a failure is only logged ("Maintenance page update failed
+    // while starting service.").
+    await inOrg(deps, params.orgId, (tx) => syncMaintenancePageIfEnabled(tx, params.orgId, deps.secret, deps.executorFetch, "service", serviceId));
     // remote_process(): DP-162: with sudo for a non-root SSH user.
     const result = await executor.run({ script: sudoScript(executor, commands) });
     return { error: result.exitCode === 0 ? null : failureText(result.stderr, secrets, result.exitCode) };
@@ -548,14 +556,18 @@ async function runServiceJob(steps: DeploymentSteps, deps: ResourceJobDeps, para
   const options = params.delete ?? { deleteVolumes: true, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: params.dockerCleanup };
   const stopped = await json("service stop", () => stopService(deps, params, options.deleteConnectedNetworks));
   const cleaned = await json("service cleanup on server", () => cleanupServiceOnServer(deps, params, options));
-  await steps.do("service delete rows", async () =>
-    JSON.stringify(
-      await inOrg(deps, params.orgId, async (tx) => {
-        const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
-        const row = await ctx.configuration.store.find(params.uuid);
-        return row ? ctx.deleteService(row.id) : false;
-      }),
-    ),
-  );
+  await steps.do("service delete rows", async () => {
+    // DP-226: $maintenanceServers, read before deleteLocalResource().
+    let maintenance: DeployMaintenanceServerRow[] | null = null;
+    const deleted = await inOrg(deps, params.orgId, async (tx) => {
+      const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+      const row = await ctx.configuration.store.find(params.uuid);
+      if (!row) return false;
+      maintenance = await maintenanceServersIfEnabled(tx, "service", row.id).catch(() => null);
+      return ctx.deleteService(row.id);
+    });
+    await syncAfterDelete(deps, params.orgId, maintenance);
+    return JSON.stringify(deleted);
+  });
   return { error: stopped.error ?? cleaned.error };
 }

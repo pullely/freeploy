@@ -666,6 +666,8 @@ export interface DeployDeploymentApplicationRow extends SqlRow {
   /** DP-182: a Swarm server's stack file — the replicas and the placement constraints (base64 of YAML). */
   swarm_replicas?: number | null;
   swarm_placement_constraints?: string | null;
+  /** DP-226: post_deployment() syncs the maintenance routes of an application in maintenance mode. */
+  is_maintenance_enabled?: boolean | null;
   // application_settings (null when the row is missing)
   is_static: boolean | null;
   is_force_https_enabled: boolean | null;
@@ -745,7 +747,7 @@ const DEPLOYMENT_APPLICATION_COLUMNS = [
   "compose_parsing_version", "git_ssh_known_hosts", "redirect", "is_http_basic_auth_enabled", "http_basic_auth_username",
   "http_basic_auth_password", "http_basic_auth_hash_algorithm", "http_basic_auth_bcrypt_cost", "http_basic_auth_argon2id_memory_cost",
   "http_basic_auth_argon2id_time_cost", "noindex_domains", "domain_port_overrides", "environment_id", "destination_id", "destination_type",
-  "docker_compose_raw", "restart_count", "last_restart_at", "swarm_replicas", "swarm_placement_constraints",
+  "docker_compose_raw", "restart_count", "last_restart_at", "swarm_replicas", "swarm_placement_constraints", "is_maintenance_enabled",
 ].map((c) => `a."${c}"`);
 
 const DEPLOYMENT_SETTINGS_COLUMNS = [

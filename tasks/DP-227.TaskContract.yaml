@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-227
+  title: "The console's server Delete page with its options"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Server Delete component with its options in the console: render()'s checkboxes (Delete all
+    resources, remove their containers from the server, remove the SSH key, delete the cloud server at Hetzner, Vultr,
+    DigitalOcean or Hostinger), the lists of the resources it deletes and the applications it only detaches, and
+    delete() with the selected options over what the API already runs: AuthorizedKeys::remove() (DP-150),
+    detachAdditionalApplications() (DP-207), DeleteServer with the resources (DP-169) and the cloud server (DP-210),
+    and a transferred server's archive (DP-210).
+  affects:
+    - apps/deploy-core-worker/src/servers/delete-page.ts
+    - apps/deploy-core-worker/src/servers/service.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-web/src/pages/ServerDelete.tsx
+    - tests/deploy-core-worker/src/server-delete-page.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the checkboxes follow what the server has, and each option runs what Coolify's delete() runs, with Coolify's refusals in its order (server-delete-page.test.ts)"
+    - "what needs the SSH executor or the Workflows answers 501 before anything changes"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a server with an application is deleted from its Delete page with Delete all resources, and a Hetzner server with Also delete server from Hetzner Cloud is gone from Hetzner"
+  gates: []

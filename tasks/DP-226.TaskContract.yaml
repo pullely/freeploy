@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-226
+  title: "syncMaintenancePage() after a deployment, a service start and a resource's deletion"
+spec:
+  goal: >-
+    Coolify 91b7e3e calls syncMaintenancePage() of a resource in maintenance mode besides its Maintenance page (DP-209):
+    in post_deployment() of a deployment of no preview, in StartService::handle() before the compose commands run, and
+    in DeleteResourceJob once the rows are gone (its servers read before). Each is ported where Freeploy runs that
+    step: the engine asks for it with one effect after the post-deployment command, the service start and the
+    application, database-less service and service deletes run it in their existing steps. A failure is only logged,
+    as Coolify's is.
+  affects:
+    - packages/db/src/deploy/config-subpages.ts
+    - packages/db/src/deploy/deployments.ts
+    - apps/deploy-core-worker/src/servers/maintenance-sync.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/db/src/deploy-config-subpages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a deployment of an application in maintenance mode asks for SyncMaintenancePage after its status check, and one that is not does not (deployments-engine.test.ts)"
+    - "syncMaintenancePageIfEnabled() writes the routes on the functional servers only, answers a failure, and syncAfterDelete() removes a deleted application's page (server-proxy.test.ts)"
+    - "resourceMaintenanceEnabled() reads the flag of an application and a service, also soft-deleted, under row-level security (tests/db)"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an application in maintenance mode keeps its maintenance page after a redeploy with a new domain, and its page is gone from the proxy once it is deleted"
+  gates: []

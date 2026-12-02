@@ -27,6 +27,7 @@ import { githubSyncDue, githubSyncDueFor, runGithubDeploymentSync, type GithubSy
 import { runComplexStatusCheck } from "./application-jobs.js";
 import { sqlImageScanGateDeps } from "./image-scan-gate-sql.js";
 import type { ImageScanWorkflow } from "../image-scan/scan-jobs.js";
+import { syncMaintenancePageIfEnabled } from "../servers/maintenance-sync.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -220,6 +221,12 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
             e.status,
             e.deploymentUuid,
           );
+          return;
+        }
+        // DP-226: post_deployment()'s syncMaintenancePage(), on every functional server of the application; Coolify only
+        // logs a failure.
+        if (e.type === "job" && e.job === "SyncMaintenancePage") {
+          await withOrg(db, orgId, (tx) => syncMaintenancePageIfEnabled(tx, orgId, deps.secret, deps.executorFetch, "application", ctx.application.id));
           return;
         }
         // DP-142: $this->application->environment->project->team?->notify(new DeploymentSuccess | DeploymentFailed(...))

@@ -8,7 +8,7 @@ import { route } from "@deploy-core-worker/router";
 import type { Env } from "@deploy-core-worker/env";
 import { handleApplications } from "@deploy-core-worker/handlers/applications";
 import { handleApplicationMore, isApplicationMoreRoute, type ApplicationMoreRunner } from "@deploy-core-worker/handlers/application-more";
-import type { ApplicationMoreStore } from "@deploy-core-worker/applications/more";
+import type { ApplicationMoreStore, ServersOnServer } from "@deploy-core-worker/applications/more";
 import { GIT_PINNED_HOST_KEYS, hostsWithPublishedKeys, isValidKnownHostsLine, knownHostFingerprint, knownHostsLineHosts, knownHostsLines, lineId, pinnedHosts } from "@deploy-core-worker/applications/host-keys";
 import { convertGitUrl, deploymentType, gitLinks, gitSshHost, sourceSubtitle, type ResolvedSource } from "@deploy-core-worker/applications/source";
 import type {
@@ -18,6 +18,7 @@ import type {
   DeployApplicationRollbackRow,
   DeployApplicationRow,
   DeployApplicationSourceRow,
+  DeployDeploymentRow,
   DeployDestinationServerRow,
   DeployGitSourceRow,
   DeployScheduledTaskExecutionRow,
@@ -291,7 +292,7 @@ interface Answer {
   error: { code: string; message: string; details: { fields?: Record<string, string[]>; description?: string } };
 }
 
-function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: string; params: unknown }> } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: string; params: unknown }>; servers?: ServersOnServer; start?: (deployment: DeployDeploymentRow) => Promise<string | null> } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const created = opts.workflow;
@@ -315,6 +316,7 @@ function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: s
     orgs.push(orgId);
     return fn({
       store,
+      ...(opts.servers ? { servers: opts.servers } : {}),
       secret: (column) => ({
         encrypt: async (plaintext) => {
           encryptedFor.push(column);
@@ -329,7 +331,8 @@ function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: s
     const init: RequestInit = { method };
     if (body !== undefined && method !== "GET" && method !== "DELETE") init.body = JSON.stringify(body);
     const segments = path.split("?")[0]!.split("/").filter(Boolean);
-    const res = await handleApplicationMore(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}/applications/${path}`, init), runner);
+    const start = opts.start;
+    const res = await handleApplicationMore(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}/applications/${path}`, init), runner, start ? (_e, _o, d) => start(d) : undefined);
     const parsed = (await res.json()) as { data?: Record<string, unknown>; error?: Answer["error"] };
     return { status: res.status, data: parsed.data ?? {}, error: parsed.error ?? { code: "", message: "", details: {} } };
   };
@@ -730,6 +733,113 @@ describe("the Servers page (Destination)", () => {
   });
 });
 
+describe("the Servers page on the servers (DP-225: Destination's stop, redeploy, removeServer, refreshServers)", () => {
+  /** A ServersOnServer that records what ran; the status refresh sets the application's and the pivots' status. */
+  function onServers(opts: { queue?: boolean; queued?: "queued" | "skipped" | "started" } = {}) {
+    const ran: string[] = [];
+    let t: ReturnType<typeof setup> | null = null;
+    const servers: ServersOnServer = {
+      stop: async (applicationId, serverId) => {
+        ran.push(`stop ${applicationId}@${serverId}`);
+        return "Server is not functional";
+      },
+      refresh: async (uuid) => {
+        ran.push(`refresh ${uuid}`);
+        t!.store.app.status = "exited";
+        for (const p of t!.store.pivots) p.status = "exited";
+      },
+      ...(opts.queue === false
+        ? {}
+        : {
+            queue: async (uuid, target) => {
+              ran.push(`queue ${uuid} on ${target.serverId}/${target.serverName} network ${target.destinationId}`);
+              if (opts.queued === "skipped") return { status: "skipped", title: "Deployment skipped", message: "Deployment already queued for this commit.", deploymentUuid: "old" };
+              return { status: "queued", message: "Deployment queued.", deploymentUuid: "dep1", redirect: "/project/p/environment/e/application/app1/deployment/dep1", dispatch: opts.queued === "queued" ? null : ({ deployment_uuid: "dep1" } as DeployDeploymentRow) };
+            },
+          }),
+    };
+    const started: string[] = [];
+    t = setup({ servers, start: async (d) => (started.push(d.deployment_uuid), null) });
+    return { t, ran, started };
+  }
+
+  it("stops the application on one server it runs on, then refreshes the statuses; 404 elsewhere", async () => {
+    const { t, ran } = onServers();
+    await t.post("servers", { network_id: 22, server_id: 8 });
+    t.store.pivots[0]!.status = "running:healthy";
+    const r = await t.post("servers/stop", { server_id: 8 });
+    // StopApplicationOneServer's error is not read by Destination::stop().
+    expect([r.status, ran, r.data.additional, r.data.unavailable]).toEqual([200, ["stop 1@8", "refresh app1"], [expect.objectContaining({ serverId: "8", status: "exited" })], undefined]);
+    expect((await t.post("servers/stop", { server_id: 7 })).status).toBe(200);
+    expect(ran.slice(2)).toEqual(["stop 1@7", "refresh app1"]);
+    expect((await t.post("servers/stop", { server_id: 10 })).status).toBe(404);
+    expect(ran).toHaveLength(4);
+  });
+
+  it("removes an additional server after stopping the application there, whatever ran before", async () => {
+    const { t, ran } = onServers();
+    await t.post("servers", { network_id: 22, server_id: 8 });
+    t.store.deployments = 1;
+    t.store.pivots[0]!.status = "running:healthy";
+    expect(t.refused(await t.del("servers/21?server_id=7"))).toEqual([422, "You are trying to remove the main server."]);
+    const removed = await t.del("servers/22?server_id=8");
+    expect([removed.status, removed.data.additional, t.store.pivots, ran]).toEqual([200, [], [], ["stop 1@8"]]);
+  });
+
+  it("deploys to one server and network only: the deployment is queued, its job started, its page opened", async () => {
+    const { t, ran, started } = onServers();
+    await t.post("servers", { network_id: 22, server_id: 8 });
+    t.store.app.docker_registry_image_name = "registry.example.com/acme/shop";
+    const r = await t.post("servers/22/redeploy", { server_id: 8 });
+    expect([r.status, r.data, ran, started]).toEqual([
+      200,
+      { status: "queued", message: "Deployment queued.", deploymentUuid: "dep1", redirect: "/project/p/environment/e/application/app1/deployment/dep1" },
+      ["queue app1 on 8/edge network 22"],
+      ["dep1"],
+    ]);
+    // The main server and network.
+    expect((await t.post("servers/21/redeploy", { server_id: 7 })).status).toBe(200);
+    expect(ran[1]).toBe("queue app1 on 7/main network 21");
+    expect((await t.post("servers/23/redeploy", { server_id: 8 })).status).toBe(404);
+  });
+
+  it("a deployment that waits in the queue is not started; an already queued commit is skipped; a job that cannot start fails", async () => {
+    const waiting = onServers({ queued: "queued" });
+    expect((await waiting.t.post("servers/21/redeploy", { server_id: 7 })).status).toBe(200);
+    expect(waiting.started).toEqual([]);
+    const skipped = onServers({ queued: "skipped" });
+    expect((await skipped.t.post("servers/21/redeploy", { server_id: 7 })).data).toEqual({ status: "skipped", title: "Deployment skipped", message: "Deployment already queued for this commit.", deploymentUuid: "old" });
+    const ran: string[] = [];
+    const t = setup({
+      servers: { stop: async () => null, refresh: async () => undefined, queue: async () => ({ status: "queued", message: "Deployment queued.", deploymentUuid: "dep1", redirect: "/x", dispatch: { deployment_uuid: "dep1" } as DeployDeploymentRow }) },
+      start: async (d) => (ran.push(d.deployment_uuid), "the deployment Workflow is not bound to this Worker."),
+    });
+    const failed = await t.post("servers/21/redeploy", { server_id: 7 });
+    expect([failed.status, failed.error.code, failed.error.message, ran]).toEqual([503, "internal_error", "Deployment could not be started: the deployment Workflow is not bound to this Worker.", ["dep1"]]);
+  });
+
+  it("without the deployment Workflow, the deploy keeps its 501", async () => {
+    const { t, ran } = onServers({ queue: false });
+    expect(t.refused(await t.post("servers/21/redeploy", { server_id: 7 }))).toEqual([501, UNAVAILABLE("Deploying the application to the server")]);
+    expect(ran).toEqual([]);
+  });
+
+  it("promoting refreshes the statuses after the promotion is stored; refresh on its own reads them too", async () => {
+    const { t, ran } = onServers();
+    await t.post("servers", { network_id: 22, server_id: 8 });
+    t.store.app.status = "running:healthy";
+    const r = await t.post("servers/22/promote", { server_id: 8 });
+    expect([r.status, r.data.unavailable, r.data.refresh, (r.data.primary as Record<string, unknown>).serverId, ran]).toEqual([200, undefined, undefined, "8", ["refresh app1"]]);
+    expect((r.data.application as Record<string, unknown>).status).toBe("exited");
+    const refreshed = await t.post("servers/refresh");
+    expect([refreshed.status, ran]).toEqual([200, ["refresh app1", "refresh app1"]]);
+    // Without the SSH executor: the page and what did not run.
+    const bare = setup();
+    const page = await bare.post("servers/refresh");
+    expect([page.status, page.data.unavailable]).toEqual([200, UNAVAILABLE("Refreshing the status of the application's containers on the server")]);
+  });
+});
+
 describe("the Webhooks page (Webhooks, ManualWebhookSecret)", () => {
   const SECRETS = { githubManualWebhookSecret: "github-secret-from-the-creating-hook", gitlabManualWebhookSecret: "gitlab-secret-from-the-creating-hook", bitbucketManualWebhookSecret: "short", giteaManualWebhookSecret: null };
 
@@ -1001,6 +1111,7 @@ describe("routing and authorization", () => {
       [`source/host-keys/${sha1("x")}`, ["DELETE"]],
       ["servers", ["GET", "POST"]],
       ["servers/stop", ["POST"]],
+      ["servers/refresh", ["POST"]],
       ["servers/22", ["DELETE"]],
       ["servers/22/promote", ["POST"]],
       ["servers/22/redeploy", ["POST"]],
@@ -1060,7 +1171,7 @@ describe("routing and authorization", () => {
 
     const writes: Array<[string, string]> = [
       ["PATCH", "source"], ["POST", "source/private-key"], ["POST", "source/change"], ["DELETE", "source/https-credentials"], ["POST", "source/host-keys/fetch"], ["DELETE", `source/host-keys/${sha1("x")}`],
-      ["POST", "servers"], ["POST", "servers/stop"], ["DELETE", "servers/22?server_id=8"], ["POST", "servers/22/promote"], ["POST", "servers/22/redeploy"],
+      ["POST", "servers"], ["POST", "servers/stop"], ["POST", "servers/refresh"], ["DELETE", "servers/22?server_id=8"], ["POST", "servers/22/promote"], ["POST", "servers/22/redeploy"],
       ["PATCH", "webhooks"], ["POST", "webhooks/github/generate"],
       ["POST", "scheduled-tasks"], ["PATCH", `scheduled-tasks/${task}`], ["DELETE", `scheduled-tasks/${task}`], ["POST", `scheduled-tasks/${task}/toggle`], ["POST", `scheduled-tasks/${task}/execute`],
       ["PATCH", "rollback"], ["POST", "rollback/rollback"],

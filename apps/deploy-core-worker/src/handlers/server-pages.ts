@@ -20,7 +20,8 @@
 //   POST  /proxy/dynamic/save             NewDynamicConfiguration::addDynamicConfiguration { fileName, value, newFile }
 //   POST  /proxy/dynamic/delete           DynamicConfigurationNavbar::delete { fileName } (dots as "|")
 //   POST  /proxy/certificates             Proxy/Certificates — reads acme.json over SSH (501)
-//   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else 501
+//   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else
+//                                         over the SSH executor (DP-228; 501 without it)
 //   POST  /proxy/check                    Navbar::checkProxyStatus — CheckProxy over SSH (DP-129; 501 without SSH_SESSION)
 //   POST  /proxy/start                    Navbar::checkProxy, then startProxy — CheckProxy, StartProxy(force), the start's
 //                                         batch and ProxyStatusChanged in the server's Workflow (DP-129; 501 without it)
@@ -37,7 +38,7 @@
 //   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels
 //   POST  /cloudflare-tunnel/update       CloudflareTunnel::updateCloudflareTunnel — UpdateCloudflared over SSH (501)
 //   GET   /sentinel/logs                  Sentinel/Logs (viewSentinel: writers)
-//   POST  /sentinel/logs                  GetLogs for coolify-sentinel: nothing on a server that is not functional, else 501
+//   POST  /sentinel/logs                  GetLogs for coolify-sentinel: likewise (DP-228)
 //   GET   /transfer                       Transfer (update: writers): the transfer's metadata
 //   POST  /transfer/migrate               Transfer::migrateServer { targetUrl, targetToken }: the migrator's checks, then 501
 //   GET   /resources                      Resources: definedResources() with their project, environment and status
@@ -69,6 +70,8 @@ import { deleteDynamicConfiguration, DYNAMIC_CONFIGURATION_MESSAGES, loadDynamic
 import { sqlProxyDeps } from "../servers/proxy-sql.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { closeServerTerminals } from "../terminal/tokens.js";
+import { serverRemoteOf } from "../servers/remote.js";
+import { getLogs } from "../runtime-logs/get-logs.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -214,7 +217,7 @@ export async function handleServerPages(
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
     "proxy/certificates": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.certificatesUnavailable) } },
-    "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable) } },
+    "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable, "coolify-proxy") } },
     "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
     "proxy/start": { POST: { write: true, run: () => proxyAction("start") } },
     "proxy/restart": { POST: { write: true, run: () => proxyAction("restart") } },
@@ -231,7 +234,7 @@ export async function handleServerPages(
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
     "cloudflare-tunnel/update": { POST: { write: true, run: () => onServer(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable) } },
-    "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: () => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable) } },
+    "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: () => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable, "coolify-sentinel") } },
     transfer: { GET: { write: true, run: transferPage } },
     "transfer/migrate": { POST: { write: true, run: migrate } },
     resources: { GET: { write: false, run: resourcesPage } },
@@ -267,8 +270,24 @@ export async function handleServerPages(
     return isFunctional ? errorResponse("unsupported", text, 501, requestId) : successResponse(empty, requestId);
   }
 
-  /** GetLogs: a server that is not functional has no logs to read (canReadSingleContainer() is false). */
-  const logs = (text: string) => fromServer(text, { logs: "" });
+  /**
+   * GetLogs::getLogs() of one container of the server (coolify-proxy, coolify-sentinel): a server that is not functional
+   * has no logs to read (canReadSingleContainer() is false); DP-228: a functional one's are `docker logs -n 100 -t` over
+   * the SSH executor (runtime-logs/get-logs.ts), 501 without it.
+   */
+  async function logs(text: string, container: string): Promise<Response> {
+    const read = await page(async (l, tx): Promise<{ logs: string } | "unavailable"> => {
+      if (!functional(l.f)) return { logs: "" };
+      const remoteOf = serverRemoteOf(tx, orgId, env);
+      const remote = remoteOf ? await remoteOf(l.row.id) : null;
+      if (!remote) return "unavailable";
+      const server = { uuid: l.row.uuid, name: l.row.name, functional: true, swarm: setting(l.f, "is_swarm_manager") === true || setting(l.f, "is_swarm_worker") === true };
+      const run = async (_s: unknown, command: string) => (await remote.run([command], false)) ?? "";
+      return { logs: await getLogs(run, { server: server.uuid, container, sources: [], lines: 100, showTimeStamps: true }, [server]) };
+    });
+    if (read === null) return notFound();
+    return read === "unavailable" ? errorResponse("unsupported", text, 501, requestId) : successResponse(read, requestId);
+  }
 
   async function proxyPage(canWrite: boolean): Promise<Response> {
     return ok(

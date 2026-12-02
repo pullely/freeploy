@@ -143,6 +143,9 @@ export async function queueDeployment(
     dockerRegistryImageTag?: string | null;
     commit?: string | null;
     isWebhook?: boolean;
+    /** DP-225: queue_application_deployment's $server and $destination (the Servers page's redeploy()), and $only_this_server. */
+    target?: { serverId: string | number; serverName: string; destinationId: string | number };
+    onlyThisServer?: boolean;
   },
 ): Promise<QueueOutcome | null> {
   const application = await ctx.store.findApplication(applicationUuid);
@@ -161,9 +164,10 @@ export async function queueDeployment(
   const result = await ctx.store.enqueue({
     applicationId: application.id,
     applicationName: application.name,
-    serverId: application.server_id,
-    serverName: application.server_name ?? "",
-    destinationId: application.destination_id,
+    serverId: options.target?.serverId ?? application.server_id,
+    serverName: options.target?.serverName ?? application.server_name ?? "",
+    destinationId: options.target?.destinationId ?? application.destination_id,
+    onlyThisServer: options.onlyThisServer ?? false,
     deploymentUuid,
     deploymentUrl: redirect,
     // $commit ?: ($application->git_commit_sha ?: 'HEAD'): a Docker image application has no commit of its own.
