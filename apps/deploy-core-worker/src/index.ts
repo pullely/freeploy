@@ -6,6 +6,7 @@
 import type { Env } from "./env.js";
 import { route } from "./router.js";
 import { runMonitoringCron } from "./servers/monitoring.js";
+import { runBackupCron } from "./databases/backup-schedule.js";
 
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
@@ -19,8 +20,15 @@ export default {
   },
   // DP-142: ServerManagerJob — one status check per server, as instances of the server's Workflow
   // (servers/monitoring.ts). The cron is set on stage and prod; without SSH_SESSION and the Workflow it does nothing.
+  // DP-145: on the same tick, ScheduledJobManager's database backups — one run per schedule and occurrence, as
+  // instances of the deployment Workflow (databases/backup-schedule.ts).
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    const summary = await runMonitoringCron(env, new Date(controller.scheduledTime));
+    const at = new Date(controller.scheduledTime);
+    const [checks, backups] = await Promise.allSettled([runMonitoringCron(env, at), runBackupCron(env, at)]);
+    const summary = checks.status === "fulfilled" ? checks.value : null;
     if (summary && (summary.dispatched > 0 || summary.failed > 0)) console.warn(`[scheduled] server checks: ${summary.dispatched} started, ${summary.skipped} skipped (backoff), ${summary.failed} not started`);
+    const b = backups.status === "fulfilled" ? backups.value : null;
+    if (b && b.dispatched > 0) console.warn(`[scheduled] database backups: ${b.dispatched} started, ${b.skipped} skipped (server not functional)`);
+    for (const r of [checks, backups]) if (r.status === "rejected") throw r.reason;
   },
 } satisfies ExportedHandler<Env>;

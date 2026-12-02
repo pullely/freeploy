@@ -230,8 +230,10 @@ function BackupEditGeneral({ api, detail, canManage, onChanged }: { api: string;
     notify.success(r.data.message);
   }
   async function backupNow() {
-    const r = await postJson<unknown>(api, {});
+    // queueDatabaseBackup(): "Backup queued. …" (DP-145).
+    const r = await postJson<{ message: string }>(api, {});
     if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
   }
   const storageOptions = detail.availableS3Storages.map((s) => ({ value: s.uuid, label: s.name + (s.isUsable ? "" : " (unavailable)") }));
 
@@ -590,8 +592,9 @@ function DatabaseBackupsContent() {
     history.replaceState(history.state, "", location.pathname);
   }
   async function backupNow(backupUuid: string) {
-    const r = await postJson<unknown>(`${base}/backups/${backupUuid}`, {});
-    if (!r.ok) notify.error(summarize(r.error.messages));
+    const r = await postJson<{ message: string }>(`${base}/backups/${backupUuid}`, {});
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
   }
 
   return (

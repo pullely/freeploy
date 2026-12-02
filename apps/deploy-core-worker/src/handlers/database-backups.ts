@@ -10,7 +10,8 @@
 //   GET    /databases/{uuid}/backups/{backup}     BackupEdit: the schedule's settings and the storages it may use
 //   PATCH  /databases/{uuid}/backups/{backup}     BackupEdit::submit (or instantSave), or — named by `action` —
 //                                                 "toggleEnabled", "toggleS3"; storages as s3StorageUuids
-//   POST   /databases/{uuid}/backups/{backup}     backupNow: 501 (the backup job needs the SSH executor)
+//   POST   /databases/{uuid}/backups/{backup}     backupNow: queues DatabaseBackupJob (DP-145) where the SSH executor
+//                                                 and the deployment Workflow are bound; else 501
 //   DELETE /databases/{uuid}/backups/{backup}?delete_associated_backups_locally=…&delete_associated_backups_s3=…
 //                                                 BackupEdit::delete (DeleteScheduledDatabaseBackup)
 //
@@ -39,6 +40,8 @@ import {
 } from "@saas/db/deploy";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
+import { canRunResourceJobs } from "../deployments/resource-jobs.js";
+import { dispatchBackupJob } from "../databases/backup-job.js";
 import { BackupError, backupNow, createBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -93,6 +96,7 @@ export async function handleDatabaseBackups(
 ): Promise<Response> {
   const [uuid, , backup] = segments;
   const method = request.method;
+  const afterCommit: Array<() => Promise<void>> = [];
   const query = new URL(request.url).searchParams;
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
   let op: Op | null | undefined;
@@ -115,7 +119,15 @@ export async function handleDatabaseBackups(
           throw new BackupError("The selected action is invalid.", 422, { action: ["The selected action is invalid."] });
         },
       },
-      POST: { write: true, run: (s) => backupNow(s, uuid, backup!) },
+      POST: {
+        write: true,
+        // DP-145: DatabaseBackupJob::dispatch() once the transaction is done.
+        run: async (s) => {
+          const queued = await backupNow(s, uuid, backup!, canRunResourceJobs(env));
+          if (queued) afterCommit.push(() => dispatchBackupJob(env, { orgId, backup: queued.queue.backup, trigger: "manual" }));
+          return queued && { message: queued.message };
+        },
+      },
       DELETE: { write: true, run: (s) => deleteBackup(s, uuid, backup!, { local: flag(query.get("delete_associated_backups_locally")), s3: flag(query.get("delete_associated_backups_s3")) }) },
     });
   }
@@ -128,6 +140,7 @@ export async function handleDatabaseBackups(
   try {
     const body = method === "POST" || method === "PATCH" ? await readJson(request) : {};
     const data = await runner(env, orgId, (s) => run(s, auth.canWrite, body));
+    for (const job of afterCommit) await job();
     return data ? successResponse(data, requestId, op.status ?? 200) : errorResponse("not_found", "Not found", 404, requestId);
   } catch (e) {
     if (e instanceof BackupError) {

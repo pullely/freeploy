@@ -151,3 +151,77 @@ export function validateCronExpressionStrict(expression: unknown): boolean {
   if (Object.hasOwn(VALID_CRON_STRINGS, expression)) return true;
   return isValidCronExpression(expression);
 }
+
+// ── when a schedule is due (DP-145) ─────────────────────────────────────────
+
+/** A moment as a clock in some timezone shows it. */
+interface WallClock {
+  minute: number;
+  hour: number;
+  day: number;
+  month: number;
+  weekday: number;
+}
+
+/**
+ * Whether a schedule fires at a wall-clock minute: the five fields as above, a named schedule by its expression, the
+ * day fields as crontab(5) combines them. Null when the expression is not valid.
+ */
+export function cronMatcher(expression: string): ((at: WallClock) => boolean) | null {
+  const text = (Object.hasOwn(VALID_CRON_STRINGS, expression) ? VALID_CRON_STRINGS[expression]! : expression).trim();
+  const parts = text.split(/\s+/);
+  if (parts.length !== FIELDS.length) return null;
+  const sets: Set<number>[] = [];
+  for (let i = 0; i < FIELDS.length; i++) {
+    const set = parseField(parts[i]!, FIELDS[i]!);
+    if (set === null || set.size === 0) return null;
+    sets.push(set);
+  }
+  const [minutes, hours, days, months, weekdays] = sets as [Set<number>, Set<number>, Set<number>, Set<number>, Set<number>];
+  if (weekdays.has(7)) weekdays.add(0);
+  const dayRestricted = parts[2] !== "*";
+  const weekdayRestricted = parts[4] !== "*";
+  return (at) => {
+    if (!minutes.has(at.minute) || !hours.has(at.hour) || !months.has(at.month)) return false;
+    const dayOk = days.has(at.day);
+    const weekdayOk = weekdays.has(at.weekday);
+    return dayRestricted && weekdayRestricted ? dayOk || weekdayOk : dayOk && weekdayOk;
+  };
+}
+
+const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** validate_timezone(): a zone the runtime knows; otherwise the app's (UTC). */
+export function scheduleTimezone(timezone: string | null | undefined): string {
+  if (!timezone) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return timezone;
+  } catch {
+    return "UTC";
+  }
+}
+
+function wallClock(at: Date, format: Intl.DateTimeFormat): WallClock {
+  const parts = format.formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return { minute: Number(part("minute")), hour: Number(part("hour")) % 24, day: Number(part("day")), month: Number(part("month")), weekday: WEEKDAYS[part("weekday")] ?? 0 };
+}
+
+/**
+ * ScheduledJobManager::isDueCandidateBeforeExpensiveChecks(): the schedule's last occurrence at or before `at`, in
+ * the server's timezone, when it is no older than `windowMinutes` (ScheduledJobDeliveryService::CATCH_UP_WINDOW_MINUTES);
+ * else null. The occurrence names the run: every tick of the cron within the window finds the same one.
+ */
+export function dueCronOccurrence(expression: string, at: Date, timezone: string | null | undefined, windowMinutes: number): Date | null {
+  const matches = cronMatcher(expression);
+  if (!matches) return null;
+  const format = new Intl.DateTimeFormat("en-US", { timeZone: scheduleTimezone(timezone), hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short" });
+  const floor = Math.floor(at.getTime() / 60_000) * 60_000;
+  for (let k = 0; k <= windowMinutes; k++) {
+    const candidate = new Date(floor - k * 60_000);
+    if (candidate.getTime() < at.getTime() - windowMinutes * 60_000) break;
+    if (matches(wallClock(candidate, format))) return candidate;
+  }
+  return null;
+}

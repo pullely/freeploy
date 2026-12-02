@@ -4,12 +4,10 @@
 // app/Policies/DatabasePolicy.php (manageBackups) and bootstrap/helpers/shared.php (validateDatabasesBackupInput,
 // validate_cron_expression) (Apache-2.0), modified.
 //
-// A standalone database's backup schedules — configuration only. Nothing
-// runs a schedule (the scheduler and DatabaseBackupJob are not ported), so
-// "Back up now" needs the SSH executor, and the executions are read as they
-// are, which is none. Deleting a schedule removes its rows; deleting its
-// backup files on the server or on S3 is refused while files exist (none can
-// before a backup runs).
+// A standalone database's backup schedules. DP-145: the cron runs them and "Back up now" queues a run
+// (DatabaseBackupJob, backup-job.ts) where the SSH executor and the deployment Workflow are bound; elsewhere
+// "Back up now" answers 501. Deleting a schedule removes its rows; deleting its backup files on the server
+// or on S3 is still refused while files exist.
 import type { DatabaseBackupChanges, DeployDatabaseBackupExecutionRow, DeployDatabaseBackupListRow, DeployDatabaseBackupRow, DeployDatabaseRow, NewDatabaseBackup } from "@saas/db/deploy";
 import { DATABASE_TABLES, type DatabaseEngine } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
@@ -59,6 +57,7 @@ export const BACKUP_MESSAGES = {
   /** queueDatabaseBackup() */
   mustBeRunning: "The database must be running to start a backup.",
   backupNow: needsExecutor("Backing up the database"),
+  queued: "Backup queued. It will be available in a few minutes.",
   /** DeleteScheduledDatabaseBackup: deleteBackupsLocally() runs on the server; deleting the S3 copies is not ported. */
   deleteLocal: needsExecutor("Deleting the local backup files"),
   deleteS3: "Deleting the backup files from S3 is not available yet.",
@@ -426,12 +425,17 @@ export async function toggleBackup(store: DatabaseBackupStore, uuid: string, bac
   return { enabled, message: enabled ? BACKUP_MESSAGES.enabled : BACKUP_MESSAGES.disabled };
 }
 
-/** backupNow() / queueDatabaseBackup(): the database must run; the job needs the SSH executor. */
-export async function backupNow(store: DatabaseBackupStore, uuid: string, backupUuid: string): Promise<null> {
+/**
+ * backupNow() / queueDatabaseBackup(): the database must run; then DatabaseBackupJob::dispatch() — DP-145: `canQueue`
+ * where the SSH executor and the deployment Workflow are bound, and the caller starts the run after the transaction.
+ * Without them, 501 as before.
+ */
+export async function backupNow(store: DatabaseBackupStore, uuid: string, backupUuid: string, canQueue = false): Promise<{ message: string; queue: { backup: string } } | null> {
   const found = await loadBackup(store, uuid, backupUuid);
   if (!found) return null;
   if (!found.row.status.startsWith("running")) throw new BackupError(BACKUP_MESSAGES.mustBeRunning);
-  throw new BackupError(BACKUP_MESSAGES.backupNow, 501);
+  if (!canQueue) throw new BackupError(BACKUP_MESSAGES.backupNow, 501);
+  return { message: BACKUP_MESSAGES.queued, queue: { backup: found.backup.uuid } };
 }
 
 /** BackupEdit::delete() → DeleteScheduledDatabaseBackup: the files first when asked (local, then S3), then the rows. */
