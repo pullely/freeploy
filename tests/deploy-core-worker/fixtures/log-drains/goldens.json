@@ -1,0 +1,171 @@
+{
+    "custom": "[INPUT]\n    Name forward\n[OUTPUT]\n    Name  stdout\n    Match *\n",
+    "parser": "[PARSER]\n    Name   json\n    Format json\n",
+    "cases": {
+        "newrelic": {
+            "server": {
+                "name": "srv1",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_newrelic_enabled": true,
+                "logdrain_newrelic_license_key": "fake-license-0001",
+                "logdrain_newrelic_base_uri": "https://log-api.eu.newrelic.com/log/v1"
+            },
+            "services": [],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nmkdir -p /data/coolify/log-drains\nmkdir -p /data/coolify/log-drains/files\nchmod 700 /data/coolify/log-drains/files\necho 'CltQQVJTRVJdCiAgICBOYW1lICAgICAgICBlbXB0eV9saW5lX3NraXBwZXIKICAgIEZvcm1hdCAgICAgIHJlZ2V4CiAgICBSZWdleCAgICAgICAvXig/IVxzKiQpLisvCg==' | base64 -d | tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'CltTRVJWSUNFXQogICAgRmx1c2ggICAgIDUKICAgIERhZW1vbiAgICBvZmYKICAgIExvZ19MZXZlbCB3YXJuCiAgICBQYXJzZXJzX0ZpbGUgIHBhcnNlcnMuY29uZgpbSU5QVVRdCiAgICBOYW1lICAgICAgICAgICAgICBmb3J3YXJkCiAgICBCdWZmZXJfQ2h1bmtfU2l6ZSAxTQogICAgQnVmZmVyX01heF9TaXplICAgNk0KW0ZJTFRFUl0KICAgIE5hbWUgZ3JlcAogICAgTWF0Y2ggKgogICAgRXhjbHVkZSBsb2cgXjEyN1wuMFwuMFwuMVxzCltGSUxURVJdCiAgICBOYW1lICAgICAgICAgICAgICAgIG1vZGlmeQogICAgTWF0Y2ggICAgICAgICAgICAgICAqCiAgICBTZXQgICAgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmVyX25hbWUgc3J2MQogICAgUmVuYW1lICAgICAgICAgICAgICBDT09MSUZZX0FQUF9OQU1FIGNvb2xpZnkuYXBwX25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9QUk9KRUNUX05BTUUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9TRVJWRVJfSVAgY29vbGlmeS5zZXJ2ZXJfaXAKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FIGNvb2xpZnkuZW52aXJvbm1lbnRfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnJlc291cmNlTmFtZSBjb29saWZ5LmFwcF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkucHJvamVjdE5hbWUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgY29vbGlmeS5lbnZpcm9ubWVudE5hbWUgY29vbGlmeS5lbnZpcm9ubWVudF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmljZU5hbWUgY29vbGlmeS5zZXJ2aWNlX25hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5yZXNvdXJjZU5hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5wcm9qZWN0TmFtZQogICAgUmVtb3ZlICAgICAgICAgICAgICBjb29saWZ5LmVudmlyb25tZW50TmFtZQpbT1VUUFVUXQogICAgTmFtZSBucmxvZ3MKICAgIE1hdGNoICoKICAgIGxpY2Vuc2Vfa2V5ICR7TElDRU5TRV9LRVl9CiAgICAjIGh0dHBzOi8vbG9nLWFwaS5ldS5uZXdyZWxpYy5jb20vbG9nL3YxIC0gRVUKICAgICMgaHR0cHM6Ly9sb2ctYXBpLm5ld3JlbGljLmNvbS9sb2cvdjEgLSBVUwogICAgYmFzZV91cmkgJHtCQVNFX1VSSX0K' | base64 -d | tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | base64 -d | tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBOZXcgUmVsaWMgTG9nIERyYWluClRoaXMgbG9nIGRyYWluIGlzIGJhc2VkIG9uIFtGbHVlbnQgQml0XShodHRwczovL2ZsdWVudGJpdC5pby8pLgoKRmlsZXM6Ci0gYGZsdWVudC1iaXQuY29uZmAgLSBjb25maWd1cmF0aW9uIGZpbGUgZm9yIEZsdWVudCBCaXQKLSBgZG9ja2VyLWNvbXBvc2UueW1sYCAtIGRvY2tlci1jb21wb3NlIGZpbGUgdG8gcnVuIEZsdWVudCBCaXQKLSBgLmVudmAgLSBlbnZpcm9ubWVudCB2YXJpYWJsZXMgZm9yIEZsdWVudCBCaXQKLSBgZmlsZXMvYCAtIHlvdXIgb3duIGZpbGVzLCBzdWNoIGFzIGNyZWRlbnRpYWxzIG9yIGNlcnRpZmljYXRlcy4gQ29vbGlmeSBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlbS4gRmx1ZW50IEJpdCByZWFkcyB0aGVtIGF0IGAvZmlsZXNgLgo=' | base64 -d | tee /data/coolify/log-drains/README.md > /dev/null\necho 'TElDRU5TRV9LRVk9ZmFrZS1saWNlbnNlLTAwMDEKQkFTRV9VUkk9aHR0cHM6Ly9sb2ctYXBpLmV1Lm5ld3JlbGljLmNvbS9sb2cvdjEK' | base64 -d | tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\ndocker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\ndocker rm -f coolify-log-drain >/dev/null 2>&1 || true\ndocker compose -f /data/coolify/log-drains/docker-compose.yml up -d"
+            ]
+        },
+        "axiom": {
+            "server": {
+                "name": "srv2",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_axiom_enabled": true,
+                "logdrain_axiom_dataset_name": "freeploy",
+                "logdrain_axiom_api_key": "fake-axiom-0001",
+                "logdrain_axiom_domain": "api.eu.axiom.co"
+            },
+            "services": [],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nmkdir -p /data/coolify/log-drains\nmkdir -p /data/coolify/log-drains/files\nchmod 700 /data/coolify/log-drains/files\necho 'CltQQVJTRVJdCiAgICBOYW1lICAgICAgICBlbXB0eV9saW5lX3NraXBwZXIKICAgIEZvcm1hdCAgICAgIHJlZ2V4CiAgICBSZWdleCAgICAgICAvXig/IVxzKiQpLisvCg==' | base64 -d | tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'CltTRVJWSUNFXQogICAgRmx1c2ggICAgIDUKICAgIERhZW1vbiAgICBvZmYKICAgIExvZ19MZXZlbCB3YXJuCiAgICBQYXJzZXJzX0ZpbGUgIHBhcnNlcnMuY29uZgpbSU5QVVRdCiAgICBOYW1lICAgICAgICAgICAgICBmb3J3YXJkCiAgICBCdWZmZXJfQ2h1bmtfU2l6ZSAxTQogICAgQnVmZmVyX01heF9TaXplICAgNk0KW0ZJTFRFUl0KICAgIE5hbWUgZ3JlcAogICAgTWF0Y2ggKgogICAgRXhjbHVkZSBsb2cgXjEyN1wuMFwuMFwuMVxzCltGSUxURVJdCiAgICBOYW1lICAgICAgICAgICAgICAgIG1vZGlmeQogICAgTWF0Y2ggICAgICAgICAgICAgICAqCiAgICBTZXQgICAgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmVyX25hbWUgc3J2MgogICAgUmVuYW1lICAgICAgICAgICAgICBDT09MSUZZX0FQUF9OQU1FIGNvb2xpZnkuYXBwX25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9QUk9KRUNUX05BTUUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9TRVJWRVJfSVAgY29vbGlmeS5zZXJ2ZXJfaXAKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FIGNvb2xpZnkuZW52aXJvbm1lbnRfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnJlc291cmNlTmFtZSBjb29saWZ5LmFwcF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkucHJvamVjdE5hbWUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgY29vbGlmeS5lbnZpcm9ubWVudE5hbWUgY29vbGlmeS5lbnZpcm9ubWVudF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmljZU5hbWUgY29vbGlmeS5zZXJ2aWNlX25hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5yZXNvdXJjZU5hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5wcm9qZWN0TmFtZQogICAgUmVtb3ZlICAgICAgICAgICAgICBjb29saWZ5LmVudmlyb25tZW50TmFtZQpbT1VUUFVUXQogICAgTmFtZSAgICAgICAgICAgIGh0dHAKICAgIE1hdGNoICAgICAgICAgICAqCiAgICBIb3N0ICAgICAgICAgICAgJHtBWElPTV9ET01BSU59CiAgICBQb3J0ICAgICAgICAgICAgNDQzCiAgICBVUkkgICAgICAgICAgICAgL3YxL2luZ2VzdC8ke0FYSU9NX0RBVEFTRVRfTkFNRX0KICAgICMgQXV0aG9yaXphdGlvbiBCZWFyZXIgc2hvdWxkIGJlIGFuIEFQSSB0b2tlbgogICAgSGVhZGVyIEF1dGhvcml6YXRpb24gQmVhcmVyICR7QVhJT01fQVBJX0tFWX0KICAgIGNvbXByZXNzIGd6aXAKICAgIGZvcm1hdCBqc29uCiAgICBqc29uX2RhdGVfa2V5IF90aW1lCiAgICBqc29uX2RhdGVfZm9ybWF0IGlzbzg2MDEKICAgIHRscyBPbgo=' | base64 -d | tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | base64 -d | tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBBeGlvbSBMb2cgRHJhaW4KVGhpcyBsb2cgZHJhaW4gaXMgYmFzZWQgb24gW0ZsdWVudCBCaXRdKGh0dHBzOi8vZmx1ZW50Yml0LmlvLykuCgpGaWxlczoKLSBgZmx1ZW50LWJpdC5jb25mYCAtIGNvbmZpZ3VyYXRpb24gZmlsZSBmb3IgRmx1ZW50IEJpdAotIGBkb2NrZXItY29tcG9zZS55bWxgIC0gZG9ja2VyLWNvbXBvc2UgZmlsZSB0byBydW4gRmx1ZW50IEJpdAotIGAuZW52YCAtIGVudmlyb25tZW50IHZhcmlhYmxlcyBmb3IgRmx1ZW50IEJpdAotIGBmaWxlcy9gIC0geW91ciBvd24gZmlsZXMsIHN1Y2ggYXMgY3JlZGVudGlhbHMgb3IgY2VydGlmaWNhdGVzLiBDb29saWZ5IGRvZXMgbm90IG92ZXJ3cml0ZSB0aGVtLiBGbHVlbnQgQml0IHJlYWRzIHRoZW0gYXQgYC9maWxlc2AuCg==' | base64 -d | tee /data/coolify/log-drains/README.md > /dev/null\necho 'QVhJT01fRE9NQUlOPWFwaS5ldS5heGlvbS5jbwpBWElPTV9EQVRBU0VUX05BTUU9ZnJlZXBsb3kKQVhJT01fQVBJX0tFWT1mYWtlLWF4aW9tLTAwMDEK' | base64 -d | tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\ndocker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\ndocker rm -f coolify-log-drain >/dev/null 2>&1 || true\ndocker compose -f /data/coolify/log-drains/docker-compose.yml up -d"
+            ]
+        },
+        "axiomDefaultDomain": {
+            "server": {
+                "name": "prod server\t1",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_axiom_enabled": true,
+                "logdrain_axiom_dataset_name": "freeploy",
+                "logdrain_axiom_api_key": "fake-axiom-0001",
+                "logdrain_axiom_domain": "  "
+            },
+            "services": [],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nmkdir -p /data/coolify/log-drains\nmkdir -p /data/coolify/log-drains/files\nchmod 700 /data/coolify/log-drains/files\necho 'CltQQVJTRVJdCiAgICBOYW1lICAgICAgICBlbXB0eV9saW5lX3NraXBwZXIKICAgIEZvcm1hdCAgICAgIHJlZ2V4CiAgICBSZWdleCAgICAgICAvXig/IVxzKiQpLisvCg==' | base64 -d | tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'CltTRVJWSUNFXQogICAgRmx1c2ggICAgIDUKICAgIERhZW1vbiAgICBvZmYKICAgIExvZ19MZXZlbCB3YXJuCiAgICBQYXJzZXJzX0ZpbGUgIHBhcnNlcnMuY29uZgpbSU5QVVRdCiAgICBOYW1lICAgICAgICAgICAgICBmb3J3YXJkCiAgICBCdWZmZXJfQ2h1bmtfU2l6ZSAxTQogICAgQnVmZmVyX01heF9TaXplICAgNk0KW0ZJTFRFUl0KICAgIE5hbWUgZ3JlcAogICAgTWF0Y2ggKgogICAgRXhjbHVkZSBsb2cgXjEyN1wuMFwuMFwuMVxzCltGSUxURVJdCiAgICBOYW1lICAgICAgICAgICAgICAgIG1vZGlmeQogICAgTWF0Y2ggICAgICAgICAgICAgICAqCiAgICBTZXQgICAgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmVyX25hbWUgcHJvZC1zZXJ2ZXItMQogICAgUmVuYW1lICAgICAgICAgICAgICBDT09MSUZZX0FQUF9OQU1FIGNvb2xpZnkuYXBwX25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9QUk9KRUNUX05BTUUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9TRVJWRVJfSVAgY29vbGlmeS5zZXJ2ZXJfaXAKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FIGNvb2xpZnkuZW52aXJvbm1lbnRfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnJlc291cmNlTmFtZSBjb29saWZ5LmFwcF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkucHJvamVjdE5hbWUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgY29vbGlmeS5lbnZpcm9ubWVudE5hbWUgY29vbGlmeS5lbnZpcm9ubWVudF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmljZU5hbWUgY29vbGlmeS5zZXJ2aWNlX25hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5yZXNvdXJjZU5hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5wcm9qZWN0TmFtZQogICAgUmVtb3ZlICAgICAgICAgICAgICBjb29saWZ5LmVudmlyb25tZW50TmFtZQpbT1VUUFVUXQogICAgTmFtZSAgICAgICAgICAgIGh0dHAKICAgIE1hdGNoICAgICAgICAgICAqCiAgICBIb3N0ICAgICAgICAgICAgJHtBWElPTV9ET01BSU59CiAgICBQb3J0ICAgICAgICAgICAgNDQzCiAgICBVUkkgICAgICAgICAgICAgL3YxL2luZ2VzdC8ke0FYSU9NX0RBVEFTRVRfTkFNRX0KICAgICMgQXV0aG9yaXphdGlvbiBCZWFyZXIgc2hvdWxkIGJlIGFuIEFQSSB0b2tlbgogICAgSGVhZGVyIEF1dGhvcml6YXRpb24gQmVhcmVyICR7QVhJT01fQVBJX0tFWX0KICAgIGNvbXByZXNzIGd6aXAKICAgIGZvcm1hdCBqc29uCiAgICBqc29uX2RhdGVfa2V5IF90aW1lCiAgICBqc29uX2RhdGVfZm9ybWF0IGlzbzg2MDEKICAgIHRscyBPbgo=' | base64 -d | tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | base64 -d | tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBBeGlvbSBMb2cgRHJhaW4KVGhpcyBsb2cgZHJhaW4gaXMgYmFzZWQgb24gW0ZsdWVudCBCaXRdKGh0dHBzOi8vZmx1ZW50Yml0LmlvLykuCgpGaWxlczoKLSBgZmx1ZW50LWJpdC5jb25mYCAtIGNvbmZpZ3VyYXRpb24gZmlsZSBmb3IgRmx1ZW50IEJpdAotIGBkb2NrZXItY29tcG9zZS55bWxgIC0gZG9ja2VyLWNvbXBvc2UgZmlsZSB0byBydW4gRmx1ZW50IEJpdAotIGAuZW52YCAtIGVudmlyb25tZW50IHZhcmlhYmxlcyBmb3IgRmx1ZW50IEJpdAotIGBmaWxlcy9gIC0geW91ciBvd24gZmlsZXMsIHN1Y2ggYXMgY3JlZGVudGlhbHMgb3IgY2VydGlmaWNhdGVzLiBDb29saWZ5IGRvZXMgbm90IG92ZXJ3cml0ZSB0aGVtLiBGbHVlbnQgQml0IHJlYWRzIHRoZW0gYXQgYC9maWxlc2AuCg==' | base64 -d | tee /data/coolify/log-drains/README.md > /dev/null\necho 'QVhJT01fRE9NQUlOPXVzLWVhc3QtMS5hd3MuZWRnZS5heGlvbS5jbwpBWElPTV9EQVRBU0VUX05BTUU9ZnJlZXBsb3kKQVhJT01fQVBJX0tFWT1mYWtlLWF4aW9tLTAwMDEK' | base64 -d | tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\ndocker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\ndocker rm -f coolify-log-drain >/dev/null 2>&1 || true\ndocker compose -f /data/coolify/log-drains/docker-compose.yml up -d"
+            ]
+        },
+        "custom": {
+            "server": {
+                "name": "srv4",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_custom_enabled": true,
+                "logdrain_custom_config": "[INPUT]\n    Name forward\n[OUTPUT]\n    Name  stdout\n    Match *\n",
+                "logdrain_custom_config_parser": "[PARSER]\n    Name   json\n    Format json\n"
+            },
+            "services": [],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nmkdir -p /data/coolify/log-drains\nmkdir -p /data/coolify/log-drains/files\nchmod 700 /data/coolify/log-drains/files\necho 'W1BBUlNFUl0KICAgIE5hbWUgICBqc29uCiAgICBGb3JtYXQganNvbgo=' | base64 -d | tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'W0lOUFVUXQogICAgTmFtZSBmb3J3YXJkCltPVVRQVVRdCiAgICBOYW1lICBzdGRvdXQKICAgIE1hdGNoICoK' | base64 -d | tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | base64 -d | tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBDdXN0b20gTG9nIERyYWluClRoaXMgbG9nIGRyYWluIGlzIGJhc2VkIG9uIFtGbHVlbnQgQml0XShodHRwczovL2ZsdWVudGJpdC5pby8pLgoKRmlsZXM6Ci0gYGZsdWVudC1iaXQuY29uZmAgLSBjb25maWd1cmF0aW9uIGZpbGUgZm9yIEZsdWVudCBCaXQKLSBgZG9ja2VyLWNvbXBvc2UueW1sYCAtIGRvY2tlci1jb21wb3NlIGZpbGUgdG8gcnVuIEZsdWVudCBCaXQKLSBgLmVudmAgLSBlbnZpcm9ubWVudCB2YXJpYWJsZXMgZm9yIEZsdWVudCBCaXQKLSBgZmlsZXMvYCAtIHlvdXIgb3duIGZpbGVzLCBzdWNoIGFzIGNyZWRlbnRpYWxzIG9yIGNlcnRpZmljYXRlcy4gQ29vbGlmeSBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlbS4gRmx1ZW50IEJpdCByZWFkcyB0aGVtIGF0IGAvZmlsZXNgLgo=' | base64 -d | tee /data/coolify/log-drains/README.md > /dev/null\necho '' | base64 -d | tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\ndocker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\ndocker rm -f coolify-log-drain >/dev/null 2>&1 || true\ndocker compose -f /data/coolify/log-drains/docker-compose.yml up -d"
+            ]
+        },
+        "customRefused": {
+            "server": {
+                "name": "srv5",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_custom_enabled": true,
+                "logdrain_custom_config": "[INPUT]\n    Name exec\n    Command id\n",
+                "logdrain_custom_config_parser": "[PARSER]\n    Name   json\n    Format json\n"
+            },
+            "services": [],
+            "error": "Custom log drain config is not allowed: line 2 uses the exec plugin.",
+            "batches": []
+        },
+        "customParserRefused": {
+            "server": {
+                "name": "srv6",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_custom_enabled": true,
+                "logdrain_custom_config": "[INPUT]\n    Name forward\n[OUTPUT]\n    Name  stdout\n    Match *\n",
+                "logdrain_custom_config_parser": "[OUTPUT]\n    Name stdout\n"
+            },
+            "services": [],
+            "error": "Custom log drain parser config is not allowed: line 1 uses the [OUTPUT] section. Allowed sections: PARSER, MULTILINE_PARSER.",
+            "batches": []
+        },
+        "cloudwatch": {
+            "server": {
+                "name": "srv7",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_cloudwatch_enabled": true,
+                "logdrain_cloudwatch_region": "eu-west-1",
+                "logdrain_cloudwatch_group": "freeploy"
+            },
+            "services": [],
+            "answer": "Amazon CloudWatch Logs uses the built-in Docker awslogs driver.",
+            "batches": [
+                "docker rm -f coolify-log-drain"
+            ]
+        },
+        "none": {
+            "server": {
+                "name": "srv8",
+                "user": "root"
+            },
+            "settings": [],
+            "services": [],
+            "answer": "No log drain is enabled.",
+            "batches": []
+        },
+        "networks": {
+            "server": {
+                "name": "srv9",
+                "user": "root"
+            },
+            "settings": {
+                "is_logdrain_newrelic_enabled": true,
+                "logdrain_newrelic_license_key": "fake-license-0001",
+                "logdrain_newrelic_base_uri": "https://log-api.newrelic.com/log/v1"
+            },
+            "services": [
+                {
+                    "network": "coolify",
+                    "connect": true
+                },
+                {
+                    "network": "coolify",
+                    "connect": true
+                },
+                {
+                    "network": "coolify",
+                    "connect": false
+                }
+            ],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nmkdir -p /data/coolify/log-drains\nmkdir -p /data/coolify/log-drains/files\nchmod 700 /data/coolify/log-drains/files\necho 'CltQQVJTRVJdCiAgICBOYW1lICAgICAgICBlbXB0eV9saW5lX3NraXBwZXIKICAgIEZvcm1hdCAgICAgIHJlZ2V4CiAgICBSZWdleCAgICAgICAvXig/IVxzKiQpLisvCg==' | base64 -d | tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'CltTRVJWSUNFXQogICAgRmx1c2ggICAgIDUKICAgIERhZW1vbiAgICBvZmYKICAgIExvZ19MZXZlbCB3YXJuCiAgICBQYXJzZXJzX0ZpbGUgIHBhcnNlcnMuY29uZgpbSU5QVVRdCiAgICBOYW1lICAgICAgICAgICAgICBmb3J3YXJkCiAgICBCdWZmZXJfQ2h1bmtfU2l6ZSAxTQogICAgQnVmZmVyX01heF9TaXplICAgNk0KW0ZJTFRFUl0KICAgIE5hbWUgZ3JlcAogICAgTWF0Y2ggKgogICAgRXhjbHVkZSBsb2cgXjEyN1wuMFwuMFwuMVxzCltGSUxURVJdCiAgICBOYW1lICAgICAgICAgICAgICAgIG1vZGlmeQogICAgTWF0Y2ggICAgICAgICAgICAgICAqCiAgICBTZXQgICAgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmVyX25hbWUgc3J2OQogICAgUmVuYW1lICAgICAgICAgICAgICBDT09MSUZZX0FQUF9OQU1FIGNvb2xpZnkuYXBwX25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9QUk9KRUNUX05BTUUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9TRVJWRVJfSVAgY29vbGlmeS5zZXJ2ZXJfaXAKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9FTlZJUk9OTUVOVF9OQU1FIGNvb2xpZnkuZW52aXJvbm1lbnRfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnJlc291cmNlTmFtZSBjb29saWZ5LmFwcF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkucHJvamVjdE5hbWUgY29vbGlmeS5wcm9qZWN0X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgY29vbGlmeS5lbnZpcm9ubWVudE5hbWUgY29vbGlmeS5lbnZpcm9ubWVudF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmljZU5hbWUgY29vbGlmeS5zZXJ2aWNlX25hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5yZXNvdXJjZU5hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5wcm9qZWN0TmFtZQogICAgUmVtb3ZlICAgICAgICAgICAgICBjb29saWZ5LmVudmlyb25tZW50TmFtZQpbT1VUUFVUXQogICAgTmFtZSBucmxvZ3MKICAgIE1hdGNoICoKICAgIGxpY2Vuc2Vfa2V5ICR7TElDRU5TRV9LRVl9CiAgICAjIGh0dHBzOi8vbG9nLWFwaS5ldS5uZXdyZWxpYy5jb20vbG9nL3YxIC0gRVUKICAgICMgaHR0cHM6Ly9sb2ctYXBpLm5ld3JlbGljLmNvbS9sb2cvdjEgLSBVUwogICAgYmFzZV91cmkgJHtCQVNFX1VSSX0K' | base64 -d | tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | base64 -d | tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBOZXcgUmVsaWMgTG9nIERyYWluClRoaXMgbG9nIGRyYWluIGlzIGJhc2VkIG9uIFtGbHVlbnQgQml0XShodHRwczovL2ZsdWVudGJpdC5pby8pLgoKRmlsZXM6Ci0gYGZsdWVudC1iaXQuY29uZmAgLSBjb25maWd1cmF0aW9uIGZpbGUgZm9yIEZsdWVudCBCaXQKLSBgZG9ja2VyLWNvbXBvc2UueW1sYCAtIGRvY2tlci1jb21wb3NlIGZpbGUgdG8gcnVuIEZsdWVudCBCaXQKLSBgLmVudmAgLSBlbnZpcm9ubWVudCB2YXJpYWJsZXMgZm9yIEZsdWVudCBCaXQKLSBgZmlsZXMvYCAtIHlvdXIgb3duIGZpbGVzLCBzdWNoIGFzIGNyZWRlbnRpYWxzIG9yIGNlcnRpZmljYXRlcy4gQ29vbGlmeSBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlbS4gRmx1ZW50IEJpdCByZWFkcyB0aGVtIGF0IGAvZmlsZXNgLgo=' | base64 -d | tee /data/coolify/log-drains/README.md > /dev/null\necho 'TElDRU5TRV9LRVk9ZmFrZS1saWNlbnNlLTAwMDEKQkFTRV9VUkk9aHR0cHM6Ly9sb2ctYXBpLm5ld3JlbGljLmNvbS9sb2cvdjEK' | base64 -d | tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\ndocker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\ndocker rm -f coolify-log-drain >/dev/null 2>&1 || true\ndocker compose -f /data/coolify/log-drains/docker-compose.yml up -d\ndocker network connect 'coolify' coolify-log-drain >/dev/null 2>&1 || true"
+            ]
+        },
+        "nonroot": {
+            "server": {
+                "name": "srv10",
+                "user": "deploy"
+            },
+            "settings": {
+                "is_logdrain_newrelic_enabled": true,
+                "logdrain_newrelic_license_key": "fake-license-0001",
+                "logdrain_newrelic_base_uri": "https://log-api.newrelic.com/log/v1"
+            },
+            "services": [],
+            "answer": "",
+            "batches": [
+                "echo 'Saving configuration'\nsudo mkdir -p /data/coolify/log-drains && sudo find /data/coolify/log-drains -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/log-drains\nsudo mkdir -p /data/coolify/log-drains/files && sudo find /data/coolify/log-drains/files -user root -exec chown -h deploy:deploy {} + && sudo chmod o-rwx /data/coolify/log-drains/files\nsudo chmod 700 /data/coolify/log-drains/files\necho 'CltQQVJTRVJdCiAgICBOYW1lICAgICAgICBlbXB0eV9saW5lX3NraXBwZXIKICAgIEZvcm1hdCAgICAgIHJlZ2V4CiAgICBSZWdleCAgICAgICAvXig/IVxzKiQpLisvCg==' | sudo base64 -d | sudo tee /data/coolify/log-drains/parsers.conf > /dev/null\necho 'CltTRVJWSUNFXQogICAgRmx1c2ggICAgIDUKICAgIERhZW1vbiAgICBvZmYKICAgIExvZ19MZXZlbCB3YXJuCiAgICBQYXJzZXJzX0ZpbGUgIHBhcnNlcnMuY29uZgpbSU5QVVRdCiAgICBOYW1lICAgICAgICAgICAgICBmb3J3YXJkCiAgICBCdWZmZXJfQ2h1bmtfU2l6ZSAxTQogICAgQnVmZmVyX01heF9TaXplICAgNk0KW0ZJTFRFUl0KICAgIE5hbWUgZ3JlcAogICAgTWF0Y2ggKgogICAgRXhjbHVkZSBsb2cgXjEyN1wuMFwuMFwuMVxzCltGSUxURVJdCiAgICBOYW1lICAgICAgICAgICAgICAgIG1vZGlmeQogICAgTWF0Y2ggICAgICAgICAgICAgICAqCiAgICBTZXQgICAgICAgICAgICAgICAgIGNvb2xpZnkuc2VydmVyX25hbWUgc3J2MTAKICAgIFJlbmFtZSAgICAgICAgICAgICAgQ09PTElGWV9BUFBfTkFNRSBjb29saWZ5LmFwcF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIENPT0xJRllfUFJPSkVDVF9OQU1FIGNvb2xpZnkucHJvamVjdF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIENPT0xJRllfU0VSVkVSX0lQIGNvb2xpZnkuc2VydmVyX2lwCiAgICBSZW5hbWUgICAgICAgICAgICAgIENPT0xJRllfRU5WSVJPTk1FTlRfTkFNRSBjb29saWZ5LmVudmlyb25tZW50X25hbWUKICAgIFJlbmFtZSAgICAgICAgICAgICAgY29vbGlmeS5yZXNvdXJjZU5hbWUgY29vbGlmeS5hcHBfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnByb2plY3ROYW1lIGNvb2xpZnkucHJvamVjdF9uYW1lCiAgICBSZW5hbWUgICAgICAgICAgICAgIGNvb2xpZnkuZW52aXJvbm1lbnROYW1lIGNvb2xpZnkuZW52aXJvbm1lbnRfbmFtZQogICAgUmVuYW1lICAgICAgICAgICAgICBjb29saWZ5LnNlcnZpY2VOYW1lIGNvb2xpZnkuc2VydmljZV9uYW1lCiAgICBSZW1vdmUgICAgICAgICAgICAgIGNvb2xpZnkucmVzb3VyY2VOYW1lCiAgICBSZW1vdmUgICAgICAgICAgICAgIGNvb2xpZnkucHJvamVjdE5hbWUKICAgIFJlbW92ZSAgICAgICAgICAgICAgY29vbGlmeS5lbnZpcm9ubWVudE5hbWUKW09VVFBVVF0KICAgIE5hbWUgbnJsb2dzCiAgICBNYXRjaCAqCiAgICBsaWNlbnNlX2tleSAke0xJQ0VOU0VfS0VZfQogICAgIyBodHRwczovL2xvZy1hcGkuZXUubmV3cmVsaWMuY29tL2xvZy92MSAtIEVVCiAgICAjIGh0dHBzOi8vbG9nLWFwaS5uZXdyZWxpYy5jb20vbG9nL3YxIC0gVVMKICAgIGJhc2VfdXJpICR7QkFTRV9VUkl9Cg==' | sudo base64 -d | sudo tee /data/coolify/log-drains/fluent-bit.conf > /dev/null\necho 'CnNlcnZpY2VzOgogIGNvb2xpZnktbG9nLWRyYWluOgogICAgaW1hZ2U6IGNyLmZsdWVudGJpdC5pby9mbHVlbnQvZmx1ZW50LWJpdDo1LjEKICAgIGNvbnRhaW5lcl9uYW1lOiBjb29saWZ5LWxvZy1kcmFpbgogICAgY29tbWFuZDogLWMgL2ZsdWVudC1iaXQuY29uZgogICAgZW52X2ZpbGU6CiAgICAgIC0gLmVudgogICAgdm9sdW1lczoKICAgICAgLSAuL2ZsdWVudC1iaXQuY29uZjovZmx1ZW50LWJpdC5jb25mOnJvCiAgICAgIC0gLi9wYXJzZXJzLmNvbmY6L3BhcnNlcnMuY29uZjpybwogICAgICAtIC4vZmlsZXM6L2ZpbGVzOnJvCiAgICBwb3J0czoKICAgICAgLSAxMjcuMC4wLjE6MjQyMjQ6MjQyMjQKICAgIGxhYmVsczoKICAgICAgLSBjb29saWZ5Lm1hbmFnZWQ9dHJ1ZQogICAgICAtIGNvb2xpZnkubG9nRHJhaW5Db25maWdWZXJzaW9uPTQKICAgIHJlc3RhcnQ6IHVubGVzcy1zdG9wcGVkCg==' | sudo base64 -d | sudo tee /data/coolify/log-drains/docker-compose.yml > /dev/null\necho 'IyBOZXcgUmVsaWMgTG9nIERyYWluClRoaXMgbG9nIGRyYWluIGlzIGJhc2VkIG9uIFtGbHVlbnQgQml0XShodHRwczovL2ZsdWVudGJpdC5pby8pLgoKRmlsZXM6Ci0gYGZsdWVudC1iaXQuY29uZmAgLSBjb25maWd1cmF0aW9uIGZpbGUgZm9yIEZsdWVudCBCaXQKLSBgZG9ja2VyLWNvbXBvc2UueW1sYCAtIGRvY2tlci1jb21wb3NlIGZpbGUgdG8gcnVuIEZsdWVudCBCaXQKLSBgLmVudmAgLSBlbnZpcm9ubWVudCB2YXJpYWJsZXMgZm9yIEZsdWVudCBCaXQKLSBgZmlsZXMvYCAtIHlvdXIgb3duIGZpbGVzLCBzdWNoIGFzIGNyZWRlbnRpYWxzIG9yIGNlcnRpZmljYXRlcy4gQ29vbGlmeSBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlbS4gRmx1ZW50IEJpdCByZWFkcyB0aGVtIGF0IGAvZmlsZXNgLgo=' | sudo base64 -d | sudo tee /data/coolify/log-drains/README.md > /dev/null\necho 'TElDRU5TRV9LRVk9ZmFrZS1saWNlbnNlLTAwMDEKQkFTRV9VUkk9aHR0cHM6Ly9sb2ctYXBpLm5ld3JlbGljLmNvbS9sb2cvdjEK' | sudo base64 -d | sudo tee /data/coolify/log-drains/.env > /dev/null\necho 'Pulling Fluent Bit'\nsudo docker compose -f /data/coolify/log-drains/docker-compose.yml pull --quiet --ignore-pull-failures\necho 'Starting Fluent Bit'\nsudo docker rm -f coolify-log-drain >/dev/null 2>&1 || sudo true\nsudo docker compose -f /data/coolify/log-drains/docker-compose.yml up -d"
+            ]
+        }
+    }
+}

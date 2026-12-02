@@ -16,7 +16,8 @@
 // DeleteServer (servers/delete-server-job.ts); DP-170: a "rotate-key" instance is RotatePrivateKeyJob and
 // RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts); DP-181: an "image-scan" instance is ScanResourceImagesJob and
 // an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts); DP-178: a "sentinel" instance is
-// StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// StartSentinel (start, restart) or StopSentinel (servers/sentinel-job.ts); DP-179: a "log-drain" instance is
+// StartLogDrain or StopLogDrain (servers/log-drain-job.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
 // stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -34,6 +35,7 @@ import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerat
 import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
 import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sentinel-job.js";
+import { checkLogDrainContainer, runLogDrainJob } from "./log-drain-job.js";
 import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps } from "../image-scan/scan-jobs.js";
 
 /** DP-181: what an image scan reaches — the database and the server's SshSession. */
@@ -84,6 +86,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
+      else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {
       await db.dispose();
@@ -114,6 +117,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       enabledChannels: async (orgId, event) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), event),
       // DP-178: CheckAndStartSentinelJob after a check that read the containers.
       checkSentinel: (orgId, serverId, state) => checkAndStartSentinel(sentinelDeps(env), orgId, serverId, state).then(() => undefined),
+      // DP-179: checkLogDrainContainer after a check that read the containers.
+      checkLogDrain: (orgId, serverId, container) => checkLogDrainContainer(sentinelDeps(env), orgId, serverId, container).then(() => undefined),
     };
   }
 }

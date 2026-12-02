@@ -791,3 +791,5 @@ export * from "./build-servers.js";
 export * from "./image-scan-run.js";
 // DP-178: Sentinel — the push endpoint's server lookup across orgs, the heartbeat, the token, the metrics settings.
 export * from "./sentinel.js";
+// DP-179: StartLogDrain — a server's log drain columns, its services' networks, the enabled flags.
+export * from "./log-drains.js";

@@ -8,14 +8,17 @@
 // runs in the server's Workflow (DP-146), and stopping the log drain (also what
 // enabling the CloudWatch drain does) over the SSH executor (DP-151). DP-178:
 // restarting Sentinel is a "sentinel" instance of the server's Workflow, queued
-// by the caller after the save (Saved.restart). Starting a Fluent Bit drain is
-// not available: the save is kept and the answer says so, except a log drain's
-// enabled flags, which roll back as Coolify's do on failure.
+// by the caller after the save (Saved.restart). DP-179: starting a Fluent Bit
+// drain runs StartLogDrain over the SSH executor. Without the executor the save
+// is kept and the answer says so, except a log drain's enabled flags, which roll
+// back as Coolify's do on failure.
 import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChanges } from "@saas/db/deploy";
 import type { ServerRemoteOf } from "./remote.js";
 import { isFunctional, isSentinelEnabled, ServerError, serverShow, type ServerShow } from "./service.js";
 import { generateSentinelToken as sealSentinelToken, sentinelPushUrl } from "./sentinel.js";
 import { chartSeries, metricsCommand, MetricsError, SERVER_METRIC_TYPES, type MetricSeries } from "./sentinel-metrics.js";
+import { startLogDrainPlan, STOP_LOG_DRAIN_COMMAND } from "./log-drain.js";
+import { LOG_DRAIN_TIMEOUT_SECONDS } from "./log-drain-job.js";
 import {
   SETTINGS_MESSAGES,
   SENTINEL_TOKEN_RE,
@@ -40,6 +43,8 @@ export interface ServerSettingsStore {
   settings(serverId: string | number): Promise<DeployServerSettingsRow | null>;
   update(serverId: string | number, changes: ServerSettingsPageChanges): Promise<boolean>;
   usesSwarm(): Promise<boolean>;
+  /** DP-179: logDrainNetworkConnectCommands() — the destination networks of the server's services that connect to them. */
+  logDrainServiceNetworks?(serverId: string | number): Promise<string[]>;
   /** DP-146: DockerCleanupExecutions — the server's latest cleanups, newest first. */
   cleanupExecutions?(serverId: string | number): Promise<Array<{ uuid: string; status: string; message: string | null; cleanup_log: unknown; created_at: string | Date | null; finished_at: string | Date | null }>>;
 }
@@ -107,6 +112,8 @@ export interface Saved<T> {
   failed?: boolean;
   /** DP-178: Sentinel to restart once the transaction is done (StartSentinel::dispatch($server, true)). */
   restart?: { serverId: string; serverUuid: string };
+  /** DP-179: the action ran and failed (StartLogDrain's exception): Coolify's error toast (422). */
+  error?: string;
 }
 
 interface Loaded {
@@ -361,25 +368,55 @@ export async function saveLogDrains(ctx: ServerSettingsContext, uuid: string, in
   // DP-151: StartLogDrain's type is the first enabled of New Relic, Axiom, custom, CloudWatch. With none, StopLogDrain;
   // with CloudWatch, StartLogDrain only stops the Fluent Bit container (Docker's awslogs driver ships the logs). Both are
   // `docker rm -f coolify-log-drain` (throwError false) over the SSH executor; the flags are saved first, as syncData(true).
+  // DP-179: a Fluent Bit drain (New Relic, Axiom, custom) is StartLogDrain's batch (log-drain.ts), over the same executor.
   const fluentBit = input.isLogDrainNewRelicEnabled || input.isLogDrainAxiomEnabled || input.isLogDrainCustomEnabled;
-  const remote = !fluentBit && ctx.remote ? await ctx.remote(l.server.id) : null;
+  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
   if (remote) {
-    await ctx.store.update(l.server.id, {
-      is_logdrain_newrelic_enabled: false,
-      is_logdrain_axiom_enabled: false,
-      is_logdrain_custom_enabled: false,
-      is_logdrain_cloudwatch_enabled: input.isLogDrainCloudwatchEnabled,
-    });
-    await remote.run([STOP_LOG_DRAIN_COMMAND], false);
+    const flags = {
+      is_logdrain_newrelic_enabled: Boolean(input.isLogDrainNewRelicEnabled),
+      is_logdrain_axiom_enabled: Boolean(input.isLogDrainAxiomEnabled),
+      is_logdrain_custom_enabled: Boolean(input.isLogDrainCustomEnabled),
+      is_logdrain_cloudwatch_enabled: Boolean(input.isLogDrainCloudwatchEnabled),
+    };
+    await ctx.store.update(l.server.id, fluentBit ? flags : { ...flags, is_logdrain_newrelic_enabled: false, is_logdrain_axiom_enabled: false, is_logdrain_custom_enabled: false });
+    if (!fluentBit) await remote.run([STOP_LOG_DRAIN_COMMAND], false);
+    else {
+      try {
+        const plan = startLogDrainPlan({
+          ...flags,
+          serverName: l.server.name,
+          logdrain_newrelic_license_key: settings.logDrainNewRelicLicenseKey,
+          logdrain_newrelic_base_uri: settings.logDrainNewRelicBaseUri,
+          logdrain_axiom_dataset_name: settings.logDrainAxiomDatasetName,
+          logdrain_axiom_api_key: settings.logDrainAxiomApiKey,
+          // The stored domain (StartLogDrain trims it and falls back to the default).
+          logdrain_axiom_domain: after.logdrain_axiom_domain,
+          logdrain_custom_config: settings.logDrainCustomConfig,
+          logdrain_custom_config_parser: settings.logDrainCustomConfigParser,
+          serviceNetworks: (await ctx.store.logDrainServiceNetworks?.(l.server.id)) ?? [],
+        });
+        if (plan.kind === "start") await remote.run(plan.commands, true, LOG_DRAIN_TIMEOUT_SECONDS);
+      } catch (e) {
+        // toggleLogDrain(): the flags as they were stored, the other fields kept; Coolify's error toast.
+        await ctx.store.update(l.server.id, {
+          is_logdrain_newrelic_enabled: Boolean(l.settings.is_logdrain_newrelic_enabled),
+          is_logdrain_axiom_enabled: Boolean(l.settings.is_logdrain_axiom_enabled),
+          is_logdrain_custom_enabled: Boolean(l.settings.is_logdrain_custom_enabled),
+          is_logdrain_cloudwatch_enabled: Boolean(l.settings.is_logdrain_cloudwatch_enabled),
+        });
+        const restored = await logDrains(ctx, (await ctx.store.settings(l.server.id))!, true);
+        return { settings: restored, message: null, unavailable: null, failed: true, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
     const saved = await logDrains(ctx, (await ctx.store.settings(l.server.id))!, true);
     return { settings: saved, message: enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStarted : SETTINGS_SERVICE_MESSAGES.logDrainStopped, unavailable: null };
   }
-  const why = fluentBit && ctx.remote ? SETTINGS_SERVICE_MESSAGES.logDrainFluentBitUnavailable : enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable;
+  const why = enabling ? SETTINGS_SERVICE_MESSAGES.logDrainStartUnavailable : SETTINGS_SERVICE_MESSAGES.logDrainStopUnavailable;
   return { settings, message: null, unavailable: why, failed: true };
 }
 
-/** StopLogDrain's command. */
-export const STOP_LOG_DRAIN_COMMAND = "docker rm -f coolify-log-drain";
+/** StopLogDrain's command (log-drain.ts). */
+export { STOP_LOG_DRAIN_COMMAND };
 
 // ---------------------------------------------------------------- Swarm
 

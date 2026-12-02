@@ -395,6 +395,8 @@ export interface ServerCheckDeps {
    * when it has no container); servers/sentinel-job.ts decides and starts it. Absent: Sentinel is not checked.
    */
   checkSentinel?(orgId: string, serverId: string, state: ServerContainer["state"] | null): Promise<void>;
+  /** DP-179: ServerCheckJob::checkLogDrainContainer() — coolify-log-drain as this check read it (null without one). */
+  checkLogDrain?(orgId: string, serverId: string, container: Pick<ServerContainer, "state" | "labels"> | null): Promise<void>;
   now?: () => Date;
 }
 
@@ -507,6 +509,8 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   for (const limited of changes.restartLimited) result.notified.push(...(await enforceRestartLimit(deps, orgId, connection, limited)));
   // DP-178: CheckAndStartSentinelJob (it checks isSentinelEnabled() itself), over the container this read found.
   if (deps.checkSentinel) await deps.checkSentinel(orgId, server.id, read.containers.containers.find((c) => c.name === "coolify-sentinel")?.state ?? null);
+  // DP-179: checkLogDrainContainer (it checks isFluentBitLogDrainEnabled() itself).
+  if (deps.checkLogDrain) await deps.checkLogDrain(orgId, server.id, read.containers.containers.find((c) => c.name === "coolify-log-drain") ?? null);
   return result;
 }
 

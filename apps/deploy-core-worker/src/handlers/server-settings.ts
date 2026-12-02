@@ -15,8 +15,9 @@
 //   GET   /log-drains                       LogDrains (keys and Fluent Bit config only for writers)
 //   PATCH /log-drains                       LogDrains::submit, or instantSave (the Status listboxes): the fields
 //                                           saved; stopping the drain (and enabling CloudWatch) runs over SSH
-//                                           (DP-151); starting a Fluent Bit drain, or anything without
-//                                           SSH_SESSION: the enabled flags rolled back, 501
+//                                           (DP-151), and so does starting a Fluent Bit drain (DP-179: StartLogDrain;
+//                                           its refusal or failure rolls the enabled flags back, 422); anything
+//                                           without SSH_SESSION: the enabled flags rolled back, 501
 //   GET   /swarm                            Swarm
 //   PATCH /swarm                            Swarm::instantSave
 //   GET   /sentinel                         Sentinel/Show + Sentinel (viewSentinel: writers only)
@@ -31,7 +32,7 @@
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, type OrgDek } from "@saas/db/deploy";
+import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { serverRemoteOf } from "../servers/remote.js";
@@ -72,6 +73,7 @@ function sqlStore(tx: SqlExecutor): ServerSettingsStore {
     update: (id, changes) => updateServerSettings(tx, id, changes),
     usesSwarm: () => orgUsesSwarm(tx),
     cleanupExecutions: (id) => listDockerCleanupExecutions(tx, id),
+    logDrainServiceNetworks: (id) => listLogDrainServiceNetworks(tx, id),
   };
 }
 
@@ -189,7 +191,9 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
         return v.ok ? { saved: await saveLogDrains(ctx, uuid, v.input, instant) } : { invalid: v.errors };
       });
       if (r && "invalid" in r) return validationError(requestId, r.invalid);
-      // Starting or stopping the drain failed (needs SSH): Coolify's error toast, the flags as they were.
+      // Starting or stopping the drain failed (needs SSH; DP-179: or StartLogDrain refused or failed): Coolify's error
+      // toast, the flags as they were.
+      if (r?.saved?.failed && r.saved.error !== undefined) return errorResponse("validation_failed", r.saved.error, 422, requestId);
       if (r?.saved?.failed) return errorResponse("unsupported", r.saved.unavailable ?? "", 501, requestId);
       return ok(r?.saved ?? null);
     }

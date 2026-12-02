@@ -35,6 +35,7 @@ import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
 import { dispatchPrepareScanner, forgetPrepareState, markPreparing } from "../image-scan/scan-jobs.js";
 import { canQueueSentinel, queueSentinelRestart } from "../handlers/server-settings.js";
+import { dispatchLogDrain } from "../servers/log-drain-job.js";
 
 export const SERVER_SETTINGS_API_MESSAGES = {
   /** Freeploy's: what Coolify then runs on the server. */
@@ -497,7 +498,8 @@ async function updateLogDrains(c: ApiV1Context, uuid: string): Promise<CoolifyAn
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const all = body.all;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let drain: { serverId: string; serverUuid: string; flags: Parameters<typeof dispatchLogDrain>[4] } | undefined;
+  const answered = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, requestUuid(c, all, uuid));
     if (!f) return notFound();
     const no = await denied(c, true);
@@ -546,13 +548,25 @@ async function updateLogDrains(c: ApiV1Context, uuid: string): Promise<CoolifyAn
       if (blank(merged.logdrain_cloudwatch_group)) e.logdrain_cloudwatch_group = ["The CloudWatch log group is required when Amazon CloudWatch Logs is enabled."];
       if (Object.keys(e).length) return fail(e);
     }
-    // After the save Coolify starts or stops the log drain on a functional server.
-    if (functional(f)) return unavailable(SERVER_SETTINGS_API_MESSAGES.logDrainUnavailable);
+    // After the save Coolify starts or stops the log drain on a functional server (StartLogDrain::dispatch() /
+    // StopLogDrain::dispatch(): DP-179, a "log-drain" instance of the server's Workflow, queued after the transaction).
+    if (functional(f)) {
+      if (!canQueueSentinel(c.env)) return unavailable(SERVER_SETTINGS_API_MESSAGES.logDrainUnavailable);
+      const flags = {
+        is_logdrain_newrelic_enabled: merged.is_logdrain_newrelic_enabled === true,
+        is_logdrain_axiom_enabled: merged.is_logdrain_axiom_enabled === true,
+        is_logdrain_custom_enabled: merged.is_logdrain_custom_enabled === true,
+        is_logdrain_cloudwatch_enabled: merged.is_logdrain_cloudwatch_enabled === true,
+      };
+      drain = { serverId: String(rowValue(f.server, "id")), serverUuid: String(rowValue(f.server, "uuid")), flags };
+    }
     const changes: Record<string, unknown> = {};
     for (const k of LOG_DRAIN_FIELDS) if (k in all) changes[k] = LOG_DRAIN_ENCRYPTED.includes(k) ? await sealed(tx, c, k, merged[k]) : merged[k];
     await saveSettings(tx, f, changes);
     return coolifyJson(logDrainsPayload(c, merged));
   });
+  if (drain && answered.status === 200) await dispatchLogDrain(c.env.SERVER_INSTALL_WORKFLOW, drain.serverUuid, c.orgId, drain.serverId, drain.flags);
+  return answered;
 }
 
 // ── image scanning ──────────────────────────────────────────────────────────

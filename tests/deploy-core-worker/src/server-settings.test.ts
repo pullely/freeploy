@@ -336,7 +336,7 @@ describe("Log Drains", () => {
     expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(true);
   });
 
-  it("instantSave over SSH (DP-151): stopping the drain and enabling CloudWatch run `docker rm -f coolify-log-drain`; a Fluent Bit drain stays 501", async () => {
+  it("instantSave over SSH (DP-151): stopping the drain and enabling CloudWatch run `docker rm -f coolify-log-drain`; a Fluent Bit start that fails rolls the flags back (DP-179)", async () => {
     const batches: string[][] = [];
     const remote: ServerRemoteOf = async () =>
       serverRemote(async (_path, init) => {
@@ -354,9 +354,34 @@ describe("Log Drains", () => {
     expect(t.store.row.is_logdrain_cloudwatch_enabled).toBe(false);
     expect(batches).toEqual([[STOP_LOG_DRAIN_COMMAND], [STOP_LOG_DRAIN_COMMAND]]);
     const axiom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainAxiomEnabled: true, logDrainAxiomApiKey: "xaat-fake-0001", logDrainAxiomDatasetName: "logs" }));
-    expect([axiom.status, axiom.body.error?.message]).toEqual([501, "Starting a New Relic, Axiom or custom log drain (Fluent Bit) on the server is not available yet."]);
+    // DP-179: StartLogDrain's batch runs (throwError true); this server fails it, so the flags roll back (toggleLogDrain()).
+    expect(axiom.status).toBe(422);
     expect(t.store.row.is_logdrain_axiom_enabled).toBe(false);
+    expect(t.store.row.logdrain_axiom_api_key).toBe("enc:server_settings.logdrain_axiom_api_key:xaat-fake-0001");
+    expect(batches).toHaveLength(3);
+    expect(batches[2]!.at(-1)).toBe("docker compose -f /data/coolify/log-drains/docker-compose.yml up -d");
+  });
+
+  it("instantSave over SSH (DP-179): a Fluent Bit drain (Axiom, then custom) is started with StartLogDrain's batch", async () => {
+    const batches: string[][] = [];
+    const remote: ServerRemoteOf = async () =>
+      serverRemote(async (_path, init) => {
+        batches.push((JSON.parse(init.body) as { commands: string[] }).commands);
+        return new Response([{ t: "exit", code: 0 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+      }, async () => ({ host: "203.0.113.10", port: 22, user: "root", privateKey: "KEY", hostKey: "" }));
+    const t = setup({ remote });
+    const axiom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainAxiomEnabled: true, logDrainAxiomApiKey: "xaat-fake-0001", logDrainAxiomDatasetName: "logs" }));
+    expect(axiom.status).toBe(200);
+    expect(axiom.body.data).toMatchObject({ message: "Log drain service started.", settings: { isLogDrainAxiomEnabled: true, isLogDrainEnabled: true } });
+    expect(t.store.row.is_logdrain_axiom_enabled).toBe(true);
+    expect(batches).toHaveLength(1);
+    const env = batches[0]!.find((c) => c.endsWith("/data/coolify/log-drains/.env > /dev/null"))!;
+    expect(atob(env.split("'")[1]!)).toBe("AXIOM_DOMAIN=us-east-1.aws.edge.axiom.co\nAXIOM_DATASET_NAME=logs\nAXIOM_API_KEY=xaat-fake-0001\n");
+    const custom = await t.call("PATCH", `${UUID}/log-drains`, drains({ instantSave: true, isLogDrainCustomEnabled: true, logDrainCustomConfig: "[INPUT]\n    Name forward\n" }));
+    expect(custom.status).toBe(200);
+    expect(t.store.row).toMatchObject({ is_logdrain_custom_enabled: true, is_logdrain_axiom_enabled: false });
     expect(batches).toHaveLength(2);
+    expect(atob(batches[1]!.find((c) => c.endsWith("/data/coolify/log-drains/fluent-bit.conf > /dev/null"))!.split("'")[1]!)).toBe("[INPUT]\n    Name forward\n");
   });
 
   it("an empty Axiom domain reads as the US default", async () => {

@@ -1,0 +1,36 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-179
+  title: "Starting a log drain (Fluent Bit)"
+spec:
+  goal: >-
+    A New Relic, Axiom or custom log drain starts as Coolify 91b7e3e's StartLogDrain starts it: the Fluent Bit
+    configuration, parsers, Compose file, README and .env written under /data/coolify/log-drains, coolify-log-drain
+    recreated with docker compose and joined to the networks of the server's services that connect to theirs; from the
+    Log Drains page over the SSH executor, from the API as a "log-drain" Workflow instance, and again from each scheduled
+    check when the drain is missing, stopped or outdated.
+  affects:
+    - apps/deploy-core-worker/src/servers/log-drain.ts
+    - apps/deploy-core-worker/src/servers/log-drain-job.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - packages/db/src/deploy/log-drains.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/log-drain.test.ts
+    - tests/deploy-core-worker/src/server-settings.test.ts
+    - tests/deploy-core-worker/fixtures/log-drains/**
+    - tests/db/src/deploy-log-drains.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/log-drain.test.ts holds StartLogDrain's batches and answers for New Relic, Axiom, custom, CloudWatch, none, the services' networks and a non-root SSH user, and its refusals of a custom configuration, to fixtures/log-drains/goldens.json, emitted by Coolify's own PHP"
+    - "turning a Fluent Bit drain on in the Log Drains page runs StartLogDrain's batch over SSH; a failed batch rolls the enabled flags back and answers the error"
+    - "PATCH /api/v1/servers/{uuid}/log-drains on a functional server queues a log-drain Workflow instance (start or stop) where the Workflow is bound"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, enabling a custom drain with a stdout output on a validated server runs coolify-log-drain there"
+  gates: []
