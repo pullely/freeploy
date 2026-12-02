@@ -106,6 +106,22 @@ export class RemoteProcessError extends Error {
   }
 }
 
+/** Base64 of bytes, in slices (String.fromCharCode takes a bounded number of arguments). */
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** POST /upload (DP-148): the bytes written to `path` on the server (`cat > path`, then chmod), or throw. */
+export async function uploadFile(fetcher: ExecutorFetch, conn: ExecutorConn, path: string, content: Uint8Array, mode = "0600"): Promise<void> {
+  const res = await fetcher("/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conn, path, contentBase64: bytesToBase64(content), mode }) });
+  if (!res.ok) throw new Error(`ssh-executor answered ${res.status}`);
+  const r = (await res.json()) as { exit?: number; error?: string };
+  const exit = r.exit ?? 255;
+  if (r.error || exit !== 0) throw new RemoteProcessError(r.error ? remoteErrorMessage(r.error, exit) : `SSH command failed with exit code: ${exit}`, exit);
+}
+
 /** instant_remote_process(): the batch's output, or throw (when throwError) like Coolify. */
 export async function instantRemoteProcess(fetcher: ExecutorFetch, conn: ExecutorConn, commands: string[], opts: { throwError?: boolean; timeout?: number } = {}): Promise<{ output: string | null; hostKey: string | null }> {
   const r = await execBatch(fetcher, conn, commands, opts.timeout);

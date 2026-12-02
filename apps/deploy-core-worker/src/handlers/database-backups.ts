@@ -37,12 +37,20 @@ import {
   databaseBackupFiles,
   deleteDatabaseBackup,
   serverTimezone,
+  DATABASE_TABLES,
+  findBackupExecutionFile,
+  localBackupFilenames,
+  backupExecutionsWithLiveS3Copies,
+  databaseBackupExecutionLiveS3Copies,
 } from "@saas/db/deploy";
+import { loadServerConnection } from "../deployments/sql.js";
+import { BACKUP_FILES_MESSAGES, deleteExecutionS3Copies, deleteExecutionWithFiles, deleteLocalBackupFiles } from "../databases/backup-files.js";
+import { importServerAccess } from "../databases/import-server.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob } from "../databases/backup-job.js";
-import { BackupError, backupNow, createBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
+import { BACKUP_MESSAGES, BackupError, backupNow, backupSolutionAvailable, createBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -130,6 +138,19 @@ export async function handleDatabaseBackups(
       },
       DELETE: { write: true, run: (s) => deleteBackup(s, uuid, backup!, { local: flag(query.get("delete_associated_backups_locally")), s3: flag(query.get("delete_associated_backups_s3")) }) },
     });
+    const options = { local: flag(query.get("delete_associated_backups_locally")), s3: flag(query.get("delete_associated_backups_s3")) };
+    // DP-148: DeleteScheduledDatabaseBackup with the files, where the SSH executor and the Workflow are bound.
+    if (method === "DELETE" && canRunResourceJobs(env) && (options.local || options.s3)) {
+      const auth = await authorizeDeploy(env, requestId, actor, orgId, true);
+      if (!auth.ok) return auth.response;
+      return backupFilesResponse(requestId, () => deleteScheduleWithFiles(env, orgId, uuid, backup!, options));
+    }
+  } else if (segments.length === 5 && UUID_RE.test(backup!) && segments[3] === "executions" && UUID_RE.test(segments[4]!)) {
+    // DP-148: BackupExecutions::deleteBackup()
+    if (method !== "DELETE") return methodNotAllowed(requestId);
+    const auth = await authorizeDeploy(env, requestId, actor, orgId, true);
+    if (!auth.ok) return auth.response;
+    return backupFilesResponse(requestId, () => deleteExecution(env, orgId, uuid!, backup!, segments[4]!, flag(query.get("delete_s3"))));
   }
   if (op === undefined) return errorResponse("not_found", "Not found", 404, requestId);
   if (op === null) return methodNotAllowed(requestId);
@@ -148,4 +169,92 @@ export async function handleDatabaseBackups(
     }
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
+}
+
+// ── DP-148: deleting backup files ───────────────────────────────────────────
+
+async function orgTx<T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+  const db = createSqlExecutor(env.PLATFORM_DB!);
+  try {
+    return await withOrg(db, orgId, fn);
+  } finally {
+    await db.dispose();
+  }
+}
+
+/** A delete's answer: null for 404, or Coolify's message; a failure is "Failed to delete backup: …". */
+async function backupFilesResponse(requestId: string, run: () => Promise<{ deleted: true; message: string } | null>): Promise<Response> {
+  try {
+    const data = await run();
+    return data ? successResponse(data, requestId) : errorResponse("not_found", "Not found", 404, requestId);
+  } catch (e) {
+    if (e instanceof BackupError) return errorResponse(e.status === 501 ? "unsupported" : "validation_failed", e.message, e.status, requestId);
+    return errorResponse("validation_failed", `${BACKUP_FILE_MESSAGES.failed}${e instanceof Error ? e.message : String(e)}`, 422, requestId);
+  }
+}
+
+export const BACKUP_FILE_MESSAGES = {
+  /** BackupExecutions::deleteBackup() and BackupEdit::delete() */
+  failed: "Failed to delete backup: ",
+  executionNotFound: "Backup execution not found.",
+  executionDeleted: "Backup deleted.",
+} as const;
+
+/** The database, its schedule and the server's connection (when `needServer`), in one transaction. */
+async function loadForDelete(env: Env, orgId: string, uuid: string, backupUuid: string, read: (tx: SqlExecutor, backupId: string) => Promise<{ needServer: boolean }>) {
+  return orgTx(env, orgId, async (tx) => {
+    const db = await findDatabaseByUuid(tx, uuid);
+    if (!db || !backupSolutionAvailable(db.engine)) return null;
+    const backup = await findDatabaseBackup(tx, DATABASE_TABLES[db.engine].morphClass, db.id, backupUuid);
+    if (!backup) return null;
+    const { needServer } = await read(tx, String(backup.id));
+    const connection = needServer && db.server_id !== null ? await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, db.server_id) : null;
+    return { backupId: String(backup.id), server: connection ? { uuid: connection.serverUuid, conn: connection.conn } : null };
+  });
+}
+
+const fileDeps = (env: Env, orgId: string) => ({ orgId, secret: env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => orgTx(env, orgId, fn) });
+
+/** BackupEdit::delete() → DeleteScheduledDatabaseBackup: the local files (the server must exist), the S3 copies, then the rows. */
+async function deleteScheduleWithFiles(env: Env, orgId: string, uuid: string, backupUuid: string, options: { local: boolean; s3: boolean }): Promise<{ deleted: true; message: string } | null> {
+  let filenames: string[] = [];
+  let s3Executions: string[] = [];
+  const found = await loadForDelete(env, orgId, uuid, backupUuid, async (tx, backupId) => {
+    filenames = options.local ? await localBackupFilenames(tx, backupId) : [];
+    s3Executions = options.s3 ? await backupExecutionsWithLiveS3Copies(tx, backupId) : [];
+    return { needServer: filenames.length > 0 };
+  });
+  if (!found) return null;
+  if (filenames.length > 0) {
+    if (!found.server) throw new Error(BACKUP_FILES_MESSAGES.serverUnavailable);
+    await deleteLocalBackupFiles(importServerAccess(env, found.server).remote, filenames);
+  }
+  if (s3Executions.length > 0) await deleteExecutionS3Copies(fileDeps(env, orgId), s3Executions);
+  await orgTx(env, orgId, (tx) => deleteDatabaseBackup(tx, found.backupId));
+  return { deleted: true, message: BACKUP_MESSAGES.deleted };
+}
+
+/**
+ * BackupExecutions::deleteBackup(): the local file (the server must exist), the S3 copies when asked, then the row.
+ * Without the SSH executor and the Workflow, a file left on the server or on S3 answers 501, as a schedule's delete does.
+ */
+async function deleteExecution(env: Env, orgId: string, uuid: string, backupUuid: string, executionUuid: string, deleteS3: boolean): Promise<{ deleted: true; message: string } | null> {
+  let x: Awaited<ReturnType<typeof findBackupExecutionFile>> = null;
+  let liveCopies = 0;
+  const found = await loadForDelete(env, orgId, uuid, backupUuid, async (tx, backupId) => {
+    x = await findBackupExecutionFile(tx, backupId, executionUuid);
+    liveCopies = x ? await databaseBackupExecutionLiveS3Copies(tx, x.id) : 0;
+    return { needServer: !!x && !!x.filename && !x.local_storage_deleted };
+  });
+  if (!found) return null;
+  const execution = x as Awaited<ReturnType<typeof findBackupExecutionFile>>;
+  if (!execution) throw new BackupError(BACKUP_FILE_MESSAGES.executionNotFound, 404);
+  const hasLocal = !!execution.filename && !execution.local_storage_deleted;
+  if (!canRunResourceJobs(env)) {
+    if (hasLocal) throw new BackupError(BACKUP_MESSAGES.deleteLocal, 501);
+    if (deleteS3 && liveCopies > 0) throw new BackupError(BACKUP_MESSAGES.deleteS3, 501);
+  }
+  if (hasLocal && !found.server) throw new Error(BACKUP_FILES_MESSAGES.backupServerUnavailable);
+  await deleteExecutionWithFiles(fileDeps(env, orgId), hasLocal ? importServerAccess(env, found.server!).remote : null, execution, deleteS3);
+  return { deleted: true, message: BACKUP_FILE_MESSAGES.executionDeleted };
 }

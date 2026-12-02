@@ -19,6 +19,26 @@ import type { ApiRow } from "@saas/db/deploy";
 import { COOLIFY_API, POLICY_DENIALS, coolifyJson, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
 import { needsExecutor } from "../applications/resources.js";
 import { validS3BucketName } from "../s3-storages/validation.js";
+import { columnCipher } from "../handlers/cloud-tokens.js";
+import { canRunResourceJobs } from "../deployments/resource-jobs.js";
+import { importDatabaseType, sqliteDatabaseFiles } from "../databases/import-commands.js";
+import {
+  DatabaseImportError,
+  dispatchImportJob,
+  importFailure,
+  importStatus,
+  newImportId,
+  planImport,
+  prepareImport,
+  stageUploadChunk,
+  type ImportRequest,
+  type ImportStorage,
+  type ImportTarget as RestoreTarget,
+  type PreparedImport,
+} from "../databases/imports.js";
+import { importServerAccess } from "../databases/import-server.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import type { ExecutorConn } from "../executor.js";
 import { findApiDatabase } from "./databases.js";
 import { hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
 import { rowValue } from "./models.js";
@@ -70,6 +90,8 @@ interface ImportTarget {
   serverId: unknown;
   /** The folder suffix of its backups (allowsSourcePath()). */
   directorySuffix: string;
+  /** DP-148: what the restore reads (target(): the container and the network; the image; SQLite's files). */
+  restore: RestoreTarget;
 }
 
 function databaseTypeOf(text: string): string {
@@ -92,27 +114,92 @@ function serviceDatabaseType(row: ApiRow): string {
 }
 
 /** queryDatabaseByUuidWithinTeam(), or the service's database (withImportDatabase()). Null for Coolify's 404. */
-async function findTarget(tx: SqlExecutor, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<ImportTarget | null> {
+export async function findImportTarget(tx: SqlExecutor, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<ImportTarget | null> {
   const rows = rowsOf(tx);
+  const text = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
   if (kind === "standalone") {
     const found = await findApiDatabase(tx, uuid);
     if (!found) return null;
     const swarm = rowValue(found.row, "destination_type") === SWARM_DOCKER;
     const destination = (await rows(swarm ? "swarm_dockers" : "standalone_dockers", "t.id = $1", [rowValue(found.row, "destination_id")]))[0];
-    return { kind, row: found.row, type: databaseTypeOf(found.engine === "postgresql" ? "standalonepostgresql" : `standalone${found.engine}`), status: String(rowValue(found.row, "status") ?? ""), swarmDestination: swarm, serverId: destination ? rowValue(destination, "server_id") : null, directorySuffix: String(rowValue(found.row, "uuid")) };
+    const type = databaseTypeOf(found.engine === "postgresql" ? "standalonepostgresql" : `standalone${found.engine}`);
+    const status = text(rowValue(found.row, "status"));
+    const serverId = destination ? rowValue(destination, "server_id") : null;
+    const dbUuid = text(rowValue(found.row, "uuid"));
+    return {
+      kind,
+      row: found.row,
+      type,
+      status,
+      swarmDestination: swarm,
+      serverId,
+      directorySuffix: dbUuid,
+      restore: {
+        kind,
+        uuid: dbUuid,
+        type: importDatabaseType(type),
+        image: (rowValue(found.row, "image") as string | null) ?? null,
+        status,
+        swarm,
+        serverId: serverId === null || serverId === undefined ? null : (serverId as string | number),
+        container: dbUuid,
+        network: text(destination ? rowValue(destination, "network") : "") || "coolify",
+        directorySuffix: dbUuid,
+        sqliteFiles: found.engine === "sqlite" ? sqliteDatabaseFiles((rowValue(found.row, "sqlite_databases") as string | null) ?? null) : null,
+      },
+    };
   }
   const service = (await rows("services", "t.deleted_at IS NULL AND t.uuid = $1", [uuid]))[0];
   if (!service) return null;
   const database = (await rows("service_databases", "t.deleted_at IS NULL AND t.service_id = $1 AND t.uuid = $2", [rowValue(service, "id"), databaseUuid ?? ""]))[0];
   if (!database) return null;
+  const type = databaseTypeOf(serviceDatabaseType(database));
+  const status = text(rowValue(database, "status"));
+  const swarm = rowValue(service, "destination_type") === SWARM_DOCKER;
+  const serverId = rowValue(service, "server_id");
+  const container = `${text(rowValue(database, "name"))}-${text(rowValue(service, "uuid"))}`;
+  const destination = swarm ? undefined : (await rows("standalone_dockers", "t.id = $1", [rowValue(service, "destination_id")]))[0];
   return {
     kind,
     row: database,
-    type: databaseTypeOf(serviceDatabaseType(database)),
-    status: String(rowValue(database, "status") ?? ""),
-    swarmDestination: rowValue(service, "destination_type") === SWARM_DOCKER,
-    serverId: rowValue(service, "server_id"),
-    directorySuffix: `${String(rowValue(database, "name"))}-${String(rowValue(service, "uuid"))}`,
+    type,
+    status,
+    swarmDestination: swarm,
+    serverId,
+    directorySuffix: container,
+    restore: {
+      kind,
+      uuid: text(rowValue(database, "uuid")),
+      type: importDatabaseType(type),
+      image: (rowValue(database, "image") as string | null) ?? null,
+      status,
+      swarm,
+      serverId: serverId === null || serverId === undefined ? null : (serverId as string | number),
+      container,
+      network: text(destination ? rowValue(destination, "network") : "") || "coolify",
+      directorySuffix: container,
+      sqliteFiles: null,
+    },
+  };
+}
+
+/** S3Storage::ownedByCurrentTeamAPI(): by uuid, or by id when the value is digits; usable; its key and secret decrypted. */
+export async function findImportStorage(tx: SqlExecutor, orgId: string, secret: string | undefined, wanted: string): Promise<ImportStorage | null> {
+  const r = await tx.execute<{ type: string | null; region: string | null; bucket: string | null; endpoint: string | null; use_path_style_endpoint: boolean | null; skip_tls_verification: boolean | null; key: string; secret: string }>(
+    "SELECT type, region, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, key, secret FROM deploy.s3_storages WHERE is_usable = true AND (uuid = $1 OR id = $2) ORDER BY id LIMIT 1",
+    [wanted, /^\d+$/.test(wanted) ? Number(wanted) : -1],
+  );
+  const s = r.rows[0];
+  if (!s) return null;
+  return {
+    type: s.type ?? "s3",
+    region: s.region ?? "",
+    bucket: s.bucket,
+    endpoint: s.endpoint,
+    usePathStyleEndpoint: s.use_path_style_endpoint === true,
+    skipTlsVerification: s.skip_tls_verification === true,
+    key: await columnCipher(tx, orgId, secret, "s3_storages.key").decrypt(s.key),
+    secret: await columnCipher(tx, orgId, secret, "s3_storages.secret").decrypt(s.secret),
   };
 }
 
@@ -129,7 +216,7 @@ export async function databaseImportsApi(c: ApiV1Context, kind: "standalone" | "
   if (sub === undefined) return m === "POST" ? startImport(c, kind, uuid, databaseUuid) : null;
   if (sub === "uploads") return m === "POST" ? upload(c, kind, uuid, databaseUuid) : null;
   // ->whereNumber('activity_id')
-  return m === "GET" && /^\d+$/.test(sub) ? showImport(c, kind, uuid, databaseUuid) : null;
+  return m === "GET" && /^\d+$/.test(sub) ? showImport(c, kind, uuid, databaseUuid, sub) : null;
 }
 
 /** $request->all() of a JSON, form or multipart body (a file stays a File). */
@@ -147,11 +234,24 @@ const isFile = (v: unknown): v is File => typeof File !== "undefined" && v insta
 const laravelFailed = (errors: Errors): CoolifyAnswer => coolifyJson(obj({ message: "Validation failed.", errors: obj(errors.map(([k, v]): [string, PhpValue] => [k, v])) }), 422);
 const fileError = (text: string): CoolifyAnswer => coolifyJson(obj({ message: "Validation failed.", errors: obj({ file: [text] }) }), 422);
 
-/** uploadDatabaseImport(): the uploadBackup policy, the upload's rules, its name and size; then it would be staged and sent to the server (501). */
+/** Dropzone's chunk fields (dzchunkindex, dztotalchunkcount, dzTotalFilesize); none: the request is the whole file. */
+export function uploadChunkOf(all: Record<string, unknown>, size: number): { index: number; total: number; totalSize: number } {
+  const int = (v: unknown): number | null => (typeof v === "string" && /^\d+$/.test(v.trim()) ? Number.parseInt(v, 10) : typeof v === "number" && Number.isInteger(v) ? v : null);
+  const total = int(all.dztotalchunkcount);
+  const index = int(all.dzchunkindex);
+  const totalSize = int(all.dzTotalFilesize) ?? size;
+  return total !== null && total > 0 && index !== null && index < total ? { index, total, totalSize } : { index: 0, total: 1, totalSize };
+}
+
+/**
+ * uploadDatabaseImport(): the uploadBackup policy, the upload's rules, its name and size; then (DP-148), where the SSH
+ * executor and the Workflow are bound, the chunk is written to the database's server and, after the last one, the
+ * file joined there (Coolify stages it on its own instance). Without them, 501.
+ */
 async function upload(c: ApiV1Context, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<CoolifyAnswer> {
   const all = await requestAll(c.request);
-  return c.sql(c.env, c.orgId, async (tx) => {
-    const target = await findTarget(tx, kind, uuid, databaseUuid);
+  const staged = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | { server: { uuid: string; conn: ExecutorConn }; database: string; uploadId: string; file: File }> => {
+    const target = await findImportTarget(tx, kind, uuid, databaseUuid);
     if (!target) return notFoundOf(kind);
     // uploadBackup: DatabasePolicy's own message (ServiceDatabasePolicy answers false).
     const no = await denied(c, true, kind === "standalone" ? POLICY_DENIALS.databaseUploadBackup : undefined);
@@ -166,8 +266,24 @@ async function upload(c: ApiV1Context, kind: "standalone" | "service", uuid: str
     const file = all.file as File;
     if (!file.name || !hasAllowedExtension(file.name)) return fileError("Unsupported backup file extension.");
     if (Number.parseInt(String(all.dzTotalFilesize ?? "0"), 10) > MAX_BYTES) return fileError("The backup exceeds the 10 GiB limit.");
-    return unavailable(DATABASE_IMPORTS_API_MESSAGES.uploadUnavailable);
+    if (!canRunResourceJobs(c.env)) return unavailable(DATABASE_IMPORTS_API_MESSAGES.uploadUnavailable);
+    const serverId = target.restore.serverId;
+    const connection = serverId === null ? null : await loadServerConnection(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, serverId);
+    if (!connection) return message("The database server or container is invalid.", 400);
+    return { server: { uuid: connection.serverUuid, conn: connection.conn }, database: target.restore.uuid, uploadId: String(all.upload_id), file };
   });
+  if ("status" in staged) return staged;
+  const { file, uploadId } = staged;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const access = importServerAccess(c.env, staged.server);
+    const answer = await stageUploadChunk(access.remote, access.upload, staged.database, uploadId, { name: file.name, bytes }, uploadChunkOf(all, bytes.length));
+    if (!answer.done) return coolifyJson(obj({ upload_id: uploadId, done: answer.percent, status: true }));
+    return coolifyJson(obj({ upload_id: uploadId, filename: answer.filename, mime_type: answer.mimeType, size: answer.size }), 201);
+  } catch (e) {
+    const failure = importFailure(e);
+    return failure.status === 422 ? fileError(failure.message) : message(failure.message, failure.status);
+  }
 }
 
 /** Laravel's validator of startDatabaseImport()'s rules, with Laravel's own messages (Validator::make()). */
@@ -213,12 +329,29 @@ function validateImport(payload: Record<string, unknown>): Errors {
   return errors;
 }
 
+const phpBool = (v: unknown): boolean => v === true || v === 1 || v === "1";
+
+/** DatabaseImportSource of the request's payload. */
+export function importRequestOf(payload: Record<string, unknown>): ImportRequest {
+  const text = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
+  return {
+    source: String(payload.source) as ImportRequest["source"],
+    uploadId: text(payload.upload_id),
+    path: text(payload.path),
+    s3StorageUuid: text(payload.s3_storage_uuid),
+    options: { dumpAll: phpBool(payload.dump_all), replaceExisting: phpBool(payload.replace_existing), keepOwners: phpBool(payload.keep_owners), sqliteDatabase: text(payload.sqlite_database), restoreMysqlUsers: phpBool(payload.restore_mysql_users) },
+  };
+}
+
+/** Laravel's serialization of a date: 2026-12-02T10:11:12.000000Z. */
+const laravelDate = (iso: string | null): PhpValue => (iso === null ? null : `${iso.slice(0, 19)}.000000Z`);
+
 /** startDatabaseImport() and StartDatabaseImport's checks before the backup reaches the server. */
 async function startImport(c: ApiV1Context, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<CoolifyAnswer> {
   // $request->json()->all() ?: $request->request->all(): the JSON body, else the form body.
   const payload = await requestAll(c.request);
-  return c.sql(c.env, c.orgId, async (tx) => {
-    const target = await findTarget(tx, kind, uuid, databaseUuid);
+  const checked = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | PreparedImport> => {
+    const target = await findImportTarget(tx, kind, uuid, databaseUuid);
     if (!target) return notFoundOf(kind);
     // update: DatabasePolicy's own message (ServiceDatabasePolicy answers false).
     const no = await denied(c, true, kind === "standalone" ? POLICY_DENIALS.databaseUpdate : undefined);
@@ -226,6 +359,15 @@ async function startImport(c: ApiV1Context, kind: "standalone" | "service", uuid
     const errors = validateImport(payload);
     if (errors.length) return laravelFailed(errors);
     if (!hasDeployAbility(c)) return message(DATABASE_IMPORTS_API_MESSAGES.deployNeeded, 403);
+    // DP-148: where the SSH executor and the Workflow are bound, StartDatabaseImport runs.
+    if (canRunResourceJobs(c.env)) {
+      try {
+        return await prepareImport(tx, c.orgId, c.orgPublicId, c.env.DEPLOY_ENCRYPTION_KEY, target.restore, importRequestOf(payload), await c.allows(true), (t, wanted) => findImportStorage(t, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, wanted));
+      } catch (e) {
+        if (e instanceof DatabaseImportError) return message(e.message, e.status);
+        throw e;
+      }
+    }
     const refuse = (text: string, status = 422) => message(text, status);
     if (!["postgresql", "mysql", "mariadb", "mongodb", "sqlite"].includes(target.type)) return refuse("Database imports are not supported for this database type.");
     if (!target.status.startsWith("running")) return refuse("The database must be running before an import can start.");
@@ -258,15 +400,42 @@ async function startImport(c: ApiV1Context, kind: "standalone" | "service", uuid
     if (!(await allowsSourcePath(key))) return refuse(DATABASE_IMPORTS_API_MESSAGES.ownBackupsOnly, 403);
     return unavailable(DATABASE_IMPORTS_API_MESSAGES.importUnavailable);
   });
+  if ("status" in checked && "body" in checked) return checked;
+  const prepared = checked as PreparedImport;
+  let id: number;
+  try {
+    const plan = await planImport(prepared, { remote: importServerAccess(c.env, prepared.server).remote, s3Http: c.s3.http });
+    id = newImportId();
+    await dispatchImportJob(c.env, { orgId: c.orgId, databaseImport: { id, database: prepared.target.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup } });
+  } catch (e) {
+    const failure = importFailure(e);
+    return message(failure.message, failure.status);
+  }
+  const url = kind === "standalone" ? `/api/v1/databases/${uuid}/imports/${id}` : `/api/v1/services/${uuid}/databases/${databaseUuid ?? ""}/imports/${id}`;
+  return coolifyJson(obj({ id, status: "queued", message: "Database import queued.", status_url: url }), 202, { location: url });
 }
 
-/** showDatabaseImport(): the view policy, then the import's activity — none exists, as no import starts. */
-async function showImport(c: ApiV1Context, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
-    const target = await findTarget(tx, kind, uuid, databaseUuid);
+/** showDatabaseImport(): the view policy, then the import's activity — DP-148: its Workflow instance's status. */
+async function showImport(c: ApiV1Context, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined, id: string): Promise<CoolifyAnswer> {
+  const found = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | { database: string; canSeeOutput: boolean }> => {
+    const target = await findImportTarget(tx, kind, uuid, databaseUuid);
     if (!target) return notFoundOf(kind);
     const no = await denied(c, false);
     if (no) return no;
-    return message("Database import not found.", 404);
+    return { database: target.restore.uuid, canSeeOutput: c.canReadSensitive && (await c.allows(true)) };
   });
+  if ("status" in found) return found;
+  const s = await importStatus(c.env.DEPLOYMENT_WORKFLOW?.get ? { get: (instance) => c.env.DEPLOYMENT_WORKFLOW!.get!(instance) } : undefined, found.database, id);
+  if (!s) return message("Database import not found.", 404);
+  return coolifyJson(
+    obj({
+      id: s.id,
+      status: s.status,
+      exit_code: s.exitCode,
+      output: found.canSeeOutput ? s.output : null,
+      created_at: laravelDate(s.createdAt),
+      updated_at: laravelDate(s.finishedAt ?? s.createdAt),
+      finished_at: laravelDate(s.finishedAt),
+    }),
+  );
 }

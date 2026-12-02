@@ -6,8 +6,8 @@
 //
 // A standalone database's backup schedules. DP-145: the cron runs them and "Back up now" queues a run
 // (DatabaseBackupJob, backup-job.ts) where the SSH executor and the deployment Workflow are bound; elsewhere
-// "Back up now" answers 501. Deleting a schedule removes its rows; deleting its backup files on the server
-// or on S3 is still refused while files exist.
+// "Back up now" answers 501. Deleting a schedule removes its rows; its backup files on the server or on S3 are deleted
+// by handlers/database-backups.ts where the bindings are (DP-148), and refused here while files exist.
 import type { DatabaseBackupChanges, DeployDatabaseBackupExecutionRow, DeployDatabaseBackupListRow, DeployDatabaseBackupRow, DeployDatabaseRow, NewDatabaseBackup } from "@saas/db/deploy";
 import { DATABASE_TABLES, type DatabaseEngine } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
@@ -216,6 +216,8 @@ export interface BackupExecution {
   startedAt: string | null;
   finishedAt: string | null;
   s3Uploaded: boolean | null;
+  /** DP-148: the local file is gone (no Restore from it; its Delete removes the row only). */
+  localStorageDeleted: boolean;
 }
 
 const iso = (v: string | Date | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : `${v.replace(" ", "T")}Z`);
@@ -269,6 +271,7 @@ export async function listBackups(store: DatabaseBackupStore, uuid: string) {
           startedAt: iso(x.created_at),
           finishedAt: iso(x.finished_at),
           s3Uploaded: x.s3_uploaded,
+          localStorageDeleted: x.local_storage_deleted === true,
         }),
       ),
     },

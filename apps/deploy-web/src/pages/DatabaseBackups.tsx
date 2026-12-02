@@ -7,9 +7,9 @@
 // /project/{uuid}/environment/{env_uuid}/database/{db_uuid}/backups: the
 // schedules of a database, its counts and its executions; a schedule opens in
 // a dialog (?schedule={backup_uuid}), as in Coolify, whose
-// …/backups/{backup_uuid}/{section?} links redirect here. Configuration only:
-// nothing runs a schedule yet, so "Back up now" says the SSH executor is not
-// available and the executions stay empty. Import is not ported.
+// …/backups/{backup_uuid}/{section?} links redirect here. DP-145 runs the
+// schedules; DP-148 adds the "Import backup" dialog (DatabaseImport.tsx), an
+// execution's Restore (the dialog with its file) and its Delete.
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
@@ -18,6 +18,7 @@ import { Reicon } from "../components/Reicon";
 import { Button, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { TableDropdown } from "../components/CoolifyList";
 import { databasePath, databasesApi, databaseUuidFromPath, DatabaseWorkspace, type DatabaseShowData } from "./DatabaseChrome";
+import { DatabaseImport } from "./DatabaseImport";
 
 interface BackupItem {
   uuid: string;
@@ -41,6 +42,7 @@ interface Execution {
   startedAt: string | null;
   finishedAt: string | null;
   s3Uploaded: boolean | null;
+  localStorageDeleted?: boolean;
 }
 
 interface BackupsData {
@@ -553,6 +555,8 @@ function DatabaseBackupsContent() {
   const [data, setData] = useState<BackupsData | null>(null);
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  // DP-148: the Import backup dialog, opened empty or with an execution's file.
+  const [importOpen, setImportOpen] = useState<{ path: string | null } | null>(null);
   const [schedule, setSchedule] = useState<string | null>(() => new URLSearchParams(window.location.search).get("schedule"));
 
   const load = useCallback(async () => {
@@ -596,6 +600,14 @@ function DatabaseBackupsContent() {
     if (!r.ok) return notify.error(summarize(r.error.messages));
     notify.success(r.data.message);
   }
+  /** BackupExecutions::deleteBackup(): the local file, the S3 copies when chosen, then the execution. */
+  async function deleteExecution(x: Execution, selected: string[]) {
+    const s3 = selected.includes("delete_backup_s3") ? "?delete_s3=1" : "";
+    const r = await postJson<{ message: string }>(`${base}/backups/${x.backupUuid}/executions/${x.uuid}${s3}`, {}, "DELETE");
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
+    await load();
+  }
 
   return (
     <DatabaseWorkspace database={database} orgId={me.team?.id} active="Backups" canUpdate={show.canUpdate} canManage={show.canManage}>
@@ -605,6 +617,19 @@ function DatabaseBackupsContent() {
           helper="Automate database backups and track the latest execution for each schedule."
           actions={
             data.canUpdate ? (
+              <>
+              <ModalInput
+                title="Import backup"
+                open={importOpen !== null}
+                onOpenChange={(o) => setImportOpen(o ? { path: null } : null)}
+                trigger={
+                  <button type="button" className="button">
+                    Import backup
+                  </button>
+                }
+              >
+                {importOpen ? <DatabaseImport key={importOpen.path ?? ""} api={base} initialPath={importOpen.path} /> : null}
+              </ModalInput>
               <ModalInput
                 title="New Scheduled Backup"
                 open={addOpen}
@@ -625,6 +650,7 @@ function DatabaseBackupsContent() {
                   }}
                 />
               </ModalInput>
+              </>
             ) : undefined
           }
         >
@@ -766,7 +792,27 @@ function DatabaseBackupsContent() {
                     <span>{x.s3Uploaded === null ? "Local only" : x.s3Uploaded ? "Uploaded" : "Failed"}</span>
                     <span>{x.startedAt ? ago(x.startedAt) : ""}</span>
                     <span className="truncate">{x.databaseName ?? ""}</span>
-                    <span />
+                    <span className="flex justify-end gap-1">
+                      {data.canUpdate && x.status === "success" && x.filename && !x.localStorageDeleted ? (
+                        <button type="button" className="icon-button" title="Restore this backup" aria-label="Restore this backup" onClick={() => setImportOpen({ path: x.filename })}>
+                          <Reicon name="refresh" className="size-4" />
+                        </button>
+                      ) : null}
+                      {data.canDelete ? (
+                        <ModalConfirmation
+                          title="Delete backup"
+                          trigger={
+                            <button type="button" className="icon-button" title="Delete backup" aria-label="Delete backup">
+                              <Reicon name="trash" className="size-4" />
+                            </button>
+                          }
+                          actions={x.localStorageDeleted || !x.filename ? ["This backup execution record will be deleted."] : ["This backup will be permanently deleted from local storage."]}
+                          checkboxes={x.s3Uploaded ? [{ id: "delete_backup_s3", label: "Delete the selected backup permanently from every S3 storage" }] : []}
+                          confirmationText={null}
+                          onSubmit={(selected) => deleteExecution(x, selected)}
+                        />
+                      ) : null}
+                    </span>
                   </div>
                 ))}
               </div>

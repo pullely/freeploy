@@ -1,0 +1,51 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-148
+  title: "Backup restore and import, and deleting backup files"
+spec:
+  goal: >-
+    Coolify's database import (Project\Database\Import and ImportForm, StartDatabaseImport, DatabaseImportCommandBuilder,
+    CleanupDatabaseImport, and /api/v1's upload_import, create_import and show_import) for the standalone databases and,
+    through the API, service databases: a restore from a file on the server (a backup execution's file), from a file
+    uploaded through the API or the console (each chunk of at most 8 MiB written to the server with the SSH executor's
+    /upload, joined after the last one), or from an S3 storage (HeadObject for the size, the helper image with its MinIO
+    alias set with the keys on stdin, mc cp). Coolify's checks, then the restore script of each engine byte for byte
+    (pg_restore or psql, the all-databases variants, mysql and mariadb with their system-database filter, mongorestore,
+    SQLite's .restore; PostgreSQL's PROGRAM scan; bz2, xz and zip through the helper), run by an instance of the
+    deployment Workflow whose status is the import's, and CleanupDatabaseImport afterwards. Coolify has no custom
+    restore command at 91b7e3e: the import command is shown read-only. ClickHouse, Redis, KeyDB and Dragonfly have no
+    import. Also the backup files' deletes: one execution (BackupExecutions::deleteBackup, delete_execution_by_uuid)
+    and every execution of a schedule (DeleteScheduledDatabaseBackup, delete_backup_by_uuid) — deleteBackupsLocally()
+    on the server and deleteS3Copies() with DeleteObject. Without SSH_SESSION and DEPLOYMENT_WORKFLOW every route keeps
+    its 501.
+  affects:
+    - apps/deploy-core-worker/src/databases/import-commands.ts
+    - apps/deploy-core-worker/src/databases/imports.ts
+    - apps/deploy-core-worker/src/databases/import-server.ts
+    - apps/deploy-core-worker/src/databases/backup-files.ts
+    - apps/deploy-core-worker/src/databases/backups.ts
+    - apps/deploy-core-worker/src/api-v1/database-imports.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - apps/deploy-core-worker/src/handlers/database-imports.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/executor.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/s3-storages/objects.ts
+    - apps/api-edge/src/api-v1/index.ts
+    - apps/deploy-web/src/pages/DatabaseBackups.tsx
+    - apps/deploy-web/src/pages/DatabaseImport.tsx
+    - packages/db/src/deploy/database-backup-runs.ts
+    - tests/deploy-core-worker/fixtures/database-imports/**
+    - tests/deploy-core-worker/src/database-import-commands.test.ts
+    - tests/deploy-core-worker/src/database-imports.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/database-import-commands.test.ts passes: every restore script, the helper's normalize script, PostgreSQL's scan and safety command, streamFromHelper() and CleanupDatabaseImport's commands equal fixtures/database-imports/goldens.json, emitted by emit.php from Coolify's own PHP"
+    - "tests/deploy-core-worker/src/database-imports.test.ts passes: over the API fixture's database, a fake SSH executor and a fake Workflow binding, an import from the server, from S3 and from an upload sends Coolify's checks and starts a Workflow with Coolify's command list (the restore script decoded equals the golden); an empty file is refused; an import's status is its Workflow instance's; an execution's delete runs deleteBackupsLocally() then deletes the row, a failure keeps it; a schedule's delete with its files; the Workflow job runs the list and then the cleanup, stopping the restore after a timeout; without the bindings the 501 stays"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, apps/api-edge, tests/deploy-core-worker, tests/api-edge and tests/db; packages/contracts and packages/db build; the new SQL runs against a real Postgres; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a running PostgreSQL database with a backup schedule: Back up now gives a successful execution; a marker table created afterwards is gone after a restore from that execution's file (POST /api/v1/databases/{uuid}/imports with source server and the execution's filename, replace_existing true) and GET …/imports/{id} answers finished with exit code 0; an uploaded .sql (POST …/imports/uploads, then source upload) creates its table; DELETE …/backups/{backup}/executions/{execution} removes the file from the server and the execution"
+  gates: []
