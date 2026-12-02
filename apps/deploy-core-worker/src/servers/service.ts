@@ -53,6 +53,11 @@ export interface ServerContext {
   variables: KeyCipher;
   /** What runs on a server (DP-126): only when the worker has the SSH executor (env.SSH_SESSION). */
   ssh?: ServerSshAccess;
+  /** DP-227: the Delete page's options (servers/delete-page.ts) over the org's transaction; without it, the rows only. */
+  deletion?: {
+    page(uuid: string): Promise<import("./delete-page.js").DeletePage | null>;
+    remove(uuid: string, selectedActions: readonly string[]): Promise<import("./delete-page.js").DeleteOutcome | null>;
+  };
 }
 
 /**

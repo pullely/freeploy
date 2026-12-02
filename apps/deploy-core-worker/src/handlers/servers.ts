@@ -24,7 +24,9 @@
 //                                            the Cloud Token page (DP-45): handleServerCloudToken in cloud-tokens.ts
 //   …      /servers/{uuid}/ca-certificate[/regenerate]
 //                                            the CA Certificate page (DP-48): handleServerCaCertificate in ca-certificate.ts
-//   DELETE /servers/{uuid}                   Delete::delete (no body: the edge does not forward one)
+//   GET    /servers/{uuid}/delete            Delete::render: the options and lists of the Delete page (DP-227)
+//   DELETE /servers/{uuid}?actions=a,b       Delete::delete with the selected options (DP-227; no body: the edge does not
+//                                            forward one)
 //   …      /servers/{uuid}/{advanced,docker-cleanup,log-drains,swarm,sentinel}[/{action}]
 //                                            the settings pages (DP-42): see server-settings.ts
 //   …      /servers/{uuid}/destinations[/scan] the server's destinations (DP-44): see destinations.ts
@@ -97,6 +99,7 @@ import {
 } from "../servers/service.js";
 import { serverSshOf } from "../servers/connection-sql.js";
 import { definedResources } from "../api-v1/servers.js";
+import { deleteFromPage, deletePage } from "../servers/delete-page.js";
 import { rowsOf } from "../api-v1/context.js";
 
 const COLUMN = "private_keys.private_key";
@@ -137,13 +140,18 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 }
 
 /** The server service's context over one org's transaction (also /api/v1's, DP-78). */
-export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW">): ServerContext {
+export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW">): ServerContext {
   const ssh = serverSshOf(tx, orgId, env);
   return {
     store: sqlStore(tx, orgId),
     cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
     variables: columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, "shared_environment_variables.value"),
     ...(ssh ? { ssh } : {}),
+    // DP-227: Delete::render() and Delete::delete() with their options.
+    deletion: {
+      page: (uuid) => deletePage(tx, uuid),
+      remove: (uuid, selectedActions) => deleteFromPage(tx, orgId, env, uuid, selectedActions),
+    },
   };
 }
 
@@ -232,6 +240,9 @@ export async function handleServers(
     if (method === "GET") op = { write: false, run: async () => show(first!) };
     else if (method === "PATCH") op = { write: true, run: async () => update(first!) };
     else if (method === "DELETE") op = { write: true, run: async () => remove(first!) };
+  } else if (segments.length === 2 && UUID_RE.test(first!) && second === "delete") {
+    // DP-227: Delete::render() — the checkboxes and the lists of the page.
+    if (method === "GET") op = { write: false, run: async () => deleteOptions(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "role") {
     if (method === "PATCH") op = { write: true, run: async () => role(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "private-key") {
@@ -348,9 +359,17 @@ export async function handleServers(
     return serverDestinationsRoute({ env, orgId, requestId, uuid, action, body, method, canWrite, notFound }, destinationsRunner);
   }
 
+  async function deleteOptions(uuid: string): Promise<Response> {
+    const data = await runner(env, orgId, async (c) => (c.deletion ? c.deletion.page(uuid) : (await c.store.findByUuid(uuid)) ? { checkboxes: [], resourcesToDelete: [], detachedApplications: [], isCoolifyHost: false } : null));
+    return data ? successResponse(data, requestId) : notFound();
+  }
+
+  /** Delete::delete($password, $selectedActions): the selected options travel as ?actions=a,b (the edge forwards no body). */
   async function remove(uuid: string): Promise<Response> {
-    const deleted = await runner(env, orgId, (c) => deleteServer(c, uuid));
-    if (!deleted) return notFound();
+    const selected = (new URL(request.url).searchParams.get("actions") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+    const outcome = await runner(env, orgId, async (c) => (c.deletion ? c.deletion.remove(uuid, selected) : (await deleteServer(c, uuid)) ? ({ deleted: true } as const) : null));
+    if (!outcome) return notFound();
+    if (!outcome.deleted) return errorResponse(outcome.status === 501 ? "unsupported" : "validation_failed", outcome.message, outcome.status, requestId);
     return successResponse({ deleted: true }, requestId);
   }
 
