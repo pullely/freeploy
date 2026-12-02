@@ -56,7 +56,7 @@ import {
 } from "../services/start.js";
 import type { DeploymentExecutor } from "./engine.js";
 import type { DeploymentJobDeps, DeploymentSteps } from "./job.js";
-import { sessionExecutor } from "./session-executor.js";
+import { sessionExecutor, sudoScript } from "./session-executor.js";
 import { loadServerConnection } from "./sql.js";
 
 /** DeleteResourceJob's options (the API's query: delete_volumes, delete_connected_networks, delete_configurations, docker_cleanup). */
@@ -298,7 +298,7 @@ async function prepareServiceStart(deps: ResourceJobDeps, tx: SqlExecutor, param
   if (!found) return null;
   const server = await serviceServer(deps, tx, params.orgId, found);
   if (typeof server === "string") return server;
-  if (server.user !== "root") return SERVICE_START_MESSAGES.nonRootServer;
+  // DP-162: a non-root SSH user starts it with sudo (startService()).
   const loaded = await loadServiceRows(store, found, ctx.configuration.ciphers);
   parseService(loaded.store, serviceParserContext(found));
   await writeServiceRows(store, loaded, ctx.configuration.ciphers);
@@ -343,14 +343,16 @@ async function startService(deps: ResourceJobDeps, params: ServiceJobParams, sto
   const executor = server.executor;
   try {
     // saveComposeConfigs()
-    for (const step of serviceConfigFiles(input, newPublicId())) {
-      const result = await executor.run(step);
+    // DP-162: instant_remote_process() with sudo; instant_remote_write_file()'s `sudo tee` (serviceConfigFiles()).
+    for (const step of serviceConfigFiles(input, newPublicId(), server.user)) {
+      const result = await executor.run(step.input === undefined ? { script: sudoScript(executor, [step.script]) } : step);
       if (result.exitCode !== 0) return { error: failureText(result.stderr, secrets, result.exitCode) };
     }
     const ensured = await ensureContentFilesOnServer(executor, files, serviceWorkdir(input.uuid));
     const projectMounts = stopBeforeStart && !params.pullLatestImages ? "" : ((await instantRemote(executor, [serviceProjectMountsCommand(input.uuid)], false)) ?? "");
-    const commands = serviceStartCommands(input, { pullLatestImages: params.pullLatestImages, stopBeforeStart, contentFileEchoes: contentFileEchoCommands(ensured.log), projectMounts });
-    const result = await executor.run({ script: commands.join("\n") });
+    const commands = serviceStartCommands(input, { pullLatestImages: params.pullLatestImages, stopBeforeStart, contentFileEchoes: contentFileEchoCommands(ensured.log), projectMounts, user: server.user });
+    // remote_process(): DP-162: with sudo for a non-root SSH user.
+    const result = await executor.run({ script: sudoScript(executor, commands) });
     return { error: result.exitCode === 0 ? null : failureText(result.stderr, secrets, result.exitCode) };
   } catch (e) {
     return { error: redactSensitiveText(message(e), secrets) };

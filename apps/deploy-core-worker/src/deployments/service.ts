@@ -28,6 +28,7 @@ import { newPublicId } from "../helpers/names.js";
 import { buildUnavailableReason, validateGitRef, type DeploymentExecutor } from "./engine.js";
 import { buildLogEntry, decodeDeploymentLogLines, exportAllDeploymentLogs, exportDeploymentLogs, type DeploymentLogLine } from "./logs.js";
 import { phpTrim } from "./php.js";
+import { sudoScript } from "./session-executor.js";
 import { logRedactionSecretsFor, type LogRedactionSecrets, type RuntimeVariable } from "./runtime-env.js";
 
 type Id = string | number;
@@ -437,7 +438,8 @@ export async function toggleDebug(ctx: DeploymentServiceContext, applicationUuid
 
 /** The remote side of instant_remote_process(): the trimmed output, or an error with what the server said. */
 async function instant(executor: DeploymentExecutor, command: string): Promise<string> {
-  const result = await executor.run({ script: command });
+  // DP-162: with sudo for a non-root SSH user.
+  const result = await executor.run({ script: sudoScript(executor, [command]) });
   if (result.exitCode !== 0) throw new Error(phpTrim(result.stderr) || `SSH command failed with exit code: ${result.exitCode}`);
   return phpTrim(result.stdout);
 }

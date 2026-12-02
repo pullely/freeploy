@@ -1,0 +1,39 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-162
+  title: "Sudo for a non-root SSH user outside the deployments"
+spec:
+  goal: >-
+    Every SSH path of deploy-core-worker sends a non-root server's commands as Coolify's instant_remote_process() and
+    remote_process() send them for Server::isNonRoot(): each through parseCommandsByLineForSudo(), but where Coolify
+    passes no_sudo. That covers the server's validation and installation, the proxy's start, stop and configuration,
+    the Docker cleanup, the status check, an application's stop, the registry logins, the backups' commands, and the
+    starts of databases and services, whose refusal of a non-root server is lifted (their pulls with the SSH user's
+    registry logins, a service's files written with sudo tee).
+  affects:
+    - apps/deploy-core-worker/src/executor.ts
+    - apps/deploy-core-worker/src/servers/connection.ts
+    - apps/deploy-core-worker/src/servers/install.ts
+    - apps/deploy-core-worker/src/servers/proxy.ts
+    - apps/deploy-core-worker/src/servers/remote.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/authorized-keys.ts
+    - apps/deploy-core-worker/src/deployments/session-executor.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/databases/start-engine.ts
+    - apps/deploy-core-worker/src/databases/start-plan.ts
+    - apps/deploy-core-worker/src/services/start.ts
+    - tests/deploy-core-worker/fixtures/sudo-actions/**
+    - tests/deploy-core-worker/fixtures/database-start/**
+    - tests/deploy-core-worker/fixtures/docker-cleanup/**
+    - tests/deploy-core-worker/src/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/sudo-actions.test.ts replays Coolify's validation steps, InstallPrerequisites, InstallDocker, StopProxy, StartProxy and StopApplication for a server reached as `deploy` (goldens from fixtures/sudo-actions/emit.php), batch by batch"
+    - "tests/deploy-core-worker/src/database-start.test.ts replays the twelve *.non-root * runs and docker-cleanup.test.ts the two nonroot.* runs, emitted with Coolify's PHP"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, on a server whose SSH user has passwordless sudo and is in the docker group: Validate Server passes, the proxy restarts, a PostgreSQL database and a one-click service start and stop, and a manual Docker cleanup runs"
+  gates: []

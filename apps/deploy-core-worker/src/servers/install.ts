@@ -19,8 +19,8 @@
 //   clears validation_logs, as Coolify's modal does; one that fails leaves its message there.
 // - The modal's loop runs in the Workflow, not in the browser: closing the page does not stop it.
 // - Coolify's dev-only branch (isDev() and server 0) is not ported.
-// - Commands run as given: the sudo prefixes of a non-root user are not ported, as in the rest of the SSH paths.
-import { execBatch } from "../executor.js";
+// - DP-162: a non-root SSH user's commands run with sudo, as remote_process() runs them (sudoCommands()).
+import { execBatch, sudoCommands } from "../executor.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
 import { CA_COMMON_NAME, CA_VALIDITY_DAYS, caCertificateFileCommands, generateSslCertificate, type GenerateSslCertificateOptions, type GeneratedSslCertificate } from "../ssl/ssl-helper.js";
@@ -229,7 +229,7 @@ export async function installOnServer(deps: InstallDeps, step: InstallStep): Pro
       const generated = await (deps.generateCertificate ?? generateSslCertificate)({ commonName: CA_COMMON_NAME, isCaCertificate: true, validityDays: CA_VALIDITY_DAYS, now: (deps.now ?? (() => new Date()))() });
       await deps.store.storeCaCertificate(generated);
       // remote_process(caCertificateFileCommands(…)): its own activity, whose output Coolify does not show here.
-      if (conn) await execBatch(deps.ssh.fetcher, conn, caCertificateFileCommands(generated.sslCertificate));
+      if (conn) await execBatch(deps.ssh.fetcher, conn, sudoCommands(conn, caCertificateFileCommands(generated.sslCertificate)));
     }
     await deps.store.ensureDefaultDestination();
   }
@@ -237,7 +237,8 @@ export async function installOnServer(deps: InstallDeps, step: InstallStep): Pro
   if (!conn) throw new Error("The private key of this server was not found.");
   const log = logWriter((text) => deps.store.appendLog(text), deps.clock ?? Date.now);
   try {
-    const r = await execBatch(deps.ssh.fetcher, conn, commands, INSTALL_TIMEOUT_SECONDS, (_stream, line) => log.line(line));
+    // remote_process(): DP-162: with sudo for a non-root SSH user.
+    const r = await execBatch(deps.ssh.fetcher, conn, sudoCommands(conn, commands), INSTALL_TIMEOUT_SECONDS, (_stream, line) => log.line(line));
     if (r.error) log.line(r.error);
     return { exitCode: r.exitCode };
   } finally {

@@ -332,12 +332,11 @@ describe("the engine, step by step", () => {
     expect(world.database.status).toBe("running:healthy");
   });
 
-  it("refuses a server with a non-root user, which needs sudo", async () => {
-    const run = { ...caseOf("postgresql.defaults"), server: { ...caseOf("postgresql.defaults").server, user: "deploy" } };
-    const world = newWorld(run);
-    const state = await runDatabaseStart(depsOf(world, scriptedExecutor(world)), contextOf(world));
-    expect(state.refused).toBe(DATABASE_OPERATION_MESSAGES.nonRootServer);
-    expect(world.processes).toEqual([]);
-    expect(world.database.started_at).toBeNull();
+  it("DP-162: starts on a server reached as a non-root user, every command with sudo (the *.non-root golden runs)", () => {
+    const runs = runCases.filter((r) => r.id.includes(".non-root "));
+    expect(runs.length).toBeGreaterThanOrEqual(10);
+    const start = goldenRun("postgresql.non-root start").processes[0]!.script;
+    expect(start).toContain("sudo mkdir -p /data/coolify/databases/");
+    expect(start).toContain('DOCKER_CONFIG="$(sudo find "$HOME/.docker/config.json"');
   });
 });

@@ -52,6 +52,7 @@ import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive"
 import { execBatch, instantRemoteProcess, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { stopApplication, type InstantRemote } from "../applications/stop.js";
 import { escapeshellarg } from "../deployments/php.js";
+import { isNonRootUser } from "../helpers/sudo.js";
 import { aggregateForCompose, containerStatus, ownsContainer } from "../deployments/containers-status.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { buildNotification } from "../notifications/payloads.js";
@@ -392,7 +393,10 @@ type Read = { kind: "connection-failed" } | { kind: "answered"; containers: Serv
 /** The one batch of a check. An error of the executor itself is no answer of the server's. */
 async function readServer(fetcher: ExecutorFetch, conn: ExecutorConn): Promise<Read> {
   try {
-    const r = await execBatch(fetcher, conn, [serverContainersScript()], CHECK_TIMEOUT_SECONDS);
+    // DP-162: ServerConnectionCheckJob::runSsh() and GetContainersStatus read as root for a non-root SSH user: the one
+    // script as one `sudo sh -c`, as the sudo parser leaves such a line (what the deployment's status read does, DP-155).
+    const script = serverContainersScript();
+    const r = await execBatch(fetcher, conn, [isNonRootUser(conn.user) ? `sudo sh -c ${escapeshellarg(script)}` : script], CHECK_TIMEOUT_SECONDS);
     if (r.error !== null || r.exitCode === 255) return { kind: "connection-failed" };
     if (r.exitCode !== 0) return { kind: "answered", containers: { dockerAvailable: false } };
     return { kind: "answered", containers: parseServerContainers(r.stdout.join("\n")) };

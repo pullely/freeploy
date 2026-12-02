@@ -34,6 +34,7 @@ interface Rule {
 }
 interface Case {
   id: string;
+  server?: { user?: string };
   serverSettings: Record<string, unknown>;
   applications: Array<{ uuid: string; docker_registry_image_name?: string; docker_images_to_keep?: number }>;
   deployment: { deployment_uuid: string; status: string } | null;
@@ -66,7 +67,8 @@ const rows = async (db: TransactionalSqlExecutor, sql: string, params: unknown[]
 
 /** The case's world on the fixture's server 1: its settings and name, the case's applications in place of the fixture's, a deployment. */
 async function world(db: TransactionalSqlExecutor, c: Case): Promise<void> {
-  await rows(db, "UPDATE deploy.servers SET name = 'srv' WHERE id = 1");
+  // DP-162: the nonroot.* cases reach the server as `deploy`.
+  await rows(db, `UPDATE deploy.servers SET name = 'srv', "user" = $1 WHERE id = 1`, [c.server?.user ?? "root"]);
   const settings = { is_reachable: true, is_usable: true, force_disabled: false, ...c.serverSettings };
   for (const [column, value] of Object.entries(settings)) await rows(db, `UPDATE deploy.server_settings SET ${column} = $1 WHERE server_id = 1`, [value]);
   await rows(db, "DELETE FROM deploy.additional_destinations");

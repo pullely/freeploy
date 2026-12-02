@@ -9,6 +9,15 @@
 import { execBatch, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import type { DeploymentExecutor } from "./engine.js";
 import { base64Encode } from "./php.js";
+import { isNonRootUser, parseCommandsByLineForSudo } from "../helpers/sudo.js";
+
+/**
+ * DP-162: a batch as remote_process() (or DatabaseStartCommandExecutor) sends it: for an executor of a non-root SSH user
+ * each command through parseCommandsByLineForSudo().
+ */
+export function sudoScript(executor: Pick<DeploymentExecutor, "nonRootUser">, commands: string[]): string {
+  return (executor.nonRootUser !== undefined ? parseCommandsByLineForSudo(commands, executor.nonRootUser) : commands).join("\n");
+}
 
 /** A command with content for its stdin, as one line of a batch. */
 export function withStdin(command: string, input: string): string {
@@ -18,6 +27,9 @@ export function withStdin(command: string, input: string): string {
 /** The executor of one server's SshSession. `timeout`: seconds a batch may run (the server's deployment timeout). */
 export function sessionExecutor(fetcher: ExecutorFetch, conn: ExecutorConn, timeout?: number): DeploymentExecutor {
   return {
+    // DP-162: the SSH user when it is not root: instant_remote_process() over this executor (instantRemote()) runs each
+    // command with sudo. A batch given to run() is sent as it is.
+    ...(isNonRootUser(conn.user) ? { nonRootUser: conn.user } : {}),
     async run(process, onOutput) {
       const script = process.input === undefined ? process.script : withStdin(process.script, process.input);
       // The executor hands lines over as they arrive; the engine's log writes are awaited in that order.

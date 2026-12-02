@@ -156,7 +156,8 @@ export async function removeAuthorizedKey(remote: ServerRemote, server: Authoriz
   if (!canRunOn(server)) throw new Error(AUTHORIZED_KEYS_MESSAGES.cannotRunOn);
   const body = await publicKeyBody(privateKey);
   if (await isUsedOnSameHost(server, await fingerprintOf(privateKey), server.privateKeyId, others)) return false;
-  await remote.run(removePublicKeyCommands(body));
+  // no_sudo: the SSH user's own ~/.ssh/authorized_keys.
+  await remote.run(removePublicKeyCommands(body), true, undefined, true);
   return true;
 }
 

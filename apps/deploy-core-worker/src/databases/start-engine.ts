@@ -28,13 +28,14 @@
 //     one is reserved, queued or running (DatabaseOperationReservation, ResourceStartActivity); with no queue
 //     and no activity rows there is nothing to refuse by. This waits for the Workflow that will run a start.
 // Not done here, each named where it would happen: image scans, the stop notification's "expected stop" mark,
-// the Docker cleanup after a stop, a non-root server user (sudo), Swarm, and what Coolify only asks for — the
+// the Docker cleanup after a stop, Swarm, and what Coolify only asks for — the
 // queued jobs, the events and the notification are handed to `effect`.
 import type { DatabaseEngine } from "@saas/db/deploy";
 import type { ComposeLogDrain } from "../deployments/compose.js";
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import { storedApplicationStatus } from "../deployments/engine.js";
 import { escapeshellarg, phpTrim } from "../deployments/php.js";
+import { sudoScript } from "../deployments/session-executor.js";
 import { dockerStopCommand } from "../helpers/docker.js";
 import { redactSensitiveText, remove_iip, sanitize_utf8_text } from "../helpers/remote-process.js";
 import { CA_COMMON_NAME, CA_VALIDITY_DAYS, caCertificateFileCommands, generateSslCertificate, type GenerateSslCertificateOptions, type GeneratedSslCertificate } from "../ssl/ssl-helper.js";
@@ -165,8 +166,6 @@ export const DATABASE_OPERATION_MESSAGES = {
   stopFailed: (message: string): string => `Database stop failed: ${message}`,
   /** StartDatabaseProxy */
   proxyDisabled: (name: string, message: string): string => `TCP Proxy for ${name} database has been disabled due to error: ${message}`,
-  /** Freeploy's: what the engine does not run yet. */
-  nonRootServer: "Starting a database on a server with a non-root user is not available yet.",
 } as const;
 
 /** DatabaseStartException: an expected, user-facing reason why a database could not be started. */
@@ -324,7 +323,7 @@ class Operation {
   /** What StartDatabase::queueStart() refuses before it queues the start; null when the start goes on. */
   async check(): Promise<string | null> {
     if (!this.ctx.server.functional) return DATABASE_OPERATION_MESSAGES.serverNotFunctional;
-    if (this.ctx.server.user !== "root") return DATABASE_OPERATION_MESSAGES.nonRootServer;
+    // DP-162: a non-root SSH user starts it with sudo (instantRemote() and execute()).
     // From here on commands reach the server. A database with started_at may have something there.
     await this.deps.store.markStarted(this.deps.now());
     const prerequisite = await this.prerequisiteError();
@@ -414,8 +413,9 @@ class Operation {
       activity.log.push({ type, output, timestamp: this.deps.now().getTime(), batch: 1, order: activity.log.length + 1 });
     };
     const pending = new Map<"out" | "err", string>();
+    // DP-162: "if ($server->isNonRoot()) $commands = parseCommandsByLineForSudo(…)".
     const result = await this.deps.executor
-      .run({ script: commands.join("\n") }, (stream, chunk) => {
+      .run({ script: sudoScript(this.deps.executor, commands) }, (stream, chunk) => {
         const waiting = (pending.get(stream) ?? "") + chunk;
         const end = Math.max(waiting.lastIndexOf("\n"), waiting.lastIndexOf("\r"));
         if (end < 0) {
@@ -474,7 +474,6 @@ class Operation {
   /** RestartDatabase::handle()'s own checks, before it hands over to the start. */
   async restartCheck(): Promise<string | null> {
     if (!this.ctx.server.functional) return DATABASE_OPERATION_MESSAGES.serverNotFunctional;
-    if (this.ctx.server.user !== "root") return DATABASE_OPERATION_MESSAGES.nonRootServer;
     const prerequisite = await this.prerequisiteError();
     if (prerequisite !== null) return prerequisite;
     // Check remote secrets before stopping: if the secret manager fails, the database keeps running.

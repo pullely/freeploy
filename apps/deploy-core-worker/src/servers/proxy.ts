@@ -26,11 +26,12 @@
 // - CheckProxy's port checks run one batch per port, all at once (Coolify's parallel path); a batch that fails counts
 //   as no conflict, as Coolify's does. Its sequential fallback is not ported.
 // - A build server's proxy is not cleared by CheckProxy; it is not started either.
-// - Commands run as given: the sudo prefixes of a non-root user are not ported, as in the rest of the SSH paths.
+// - DP-162: a non-root SSH user's commands run with sudo (instant_remote_process() and remote_process():
+//   sudoCommands()); the port checks run as given, as Coolify's do.
 import { PhpArray, type PhpKey, type PhpValue } from "../compose/php.js";
 import { dumpYaml, parseDockerComposeYaml, parseYaml, parseYamlWithCustomTags, TaggedValue } from "../compose/yaml.js";
 import { base64Encode, escapeshellarg, phpRtrim, phpTrim } from "../deployments/php.js";
-import { execBatch, instantRemoteProcess } from "../executor.js";
+import { execBatch, instantRemoteProcess, sudoCommands } from "../executor.js";
 import { dockerRemoveCommand, dockerStopCommand, md5 } from "../helpers/docker.js";
 import { dockerNetworkEnsureCommand, dockerProxyNetworkEnsureCommand, isDockerPredefinedNetwork, isUsableDockerNetworkName, traefikAccessLogCommands, traefikAccessLogRotationScript } from "../helpers/proxy.js";
 import { remoteCommandWithTimeout } from "../helpers/remote-process.js";
@@ -947,7 +948,7 @@ export async function prepareRestartProxy(deps: ProxyDeps): Promise<string[]> {
 export async function runProxyCommands(deps: ProxyDeps, commands: string[]): Promise<number> {
   const conn = connectionOf(await loadServerSsh(deps.ssh));
   if (!conn) return 255;
-  const r = await execBatch(deps.ssh.fetcher, conn, commands, PROXY_START_TIMEOUT_SECONDS);
+  const r = await execBatch(deps.ssh.fetcher, conn, sudoCommands(conn, commands), PROXY_START_TIMEOUT_SECONDS);
   return r.exitCode;
 }
 
