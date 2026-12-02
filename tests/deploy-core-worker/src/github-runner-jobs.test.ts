@@ -1,12 +1,13 @@
 // DP-223: the runner's commands (GithubRunnerContainer), the webhook's workflow_job demand (Github::handleWorkflowJob)
-// and ProvisionGithubRunnerJob / CleanupGithubRunnerJob as Workflow steps on the API fixture's database (PGlite with the
+// and ProvisionGithubRunnerJob / CleanupGithubRunnerJob (DP-224: ReconcileGithubRunnersJob, DeregisterGithubRunnerJob) as Workflow steps on the API fixture's database (PGlite with the
 // deploy schema), over a fake SSH executor and a fake runner API. Expected values are read off Coolify 91b7e3e's PHP;
 // the JIT configuration must never be in a step's answer.
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
-import { withOrg } from "@saas/db/deploy";
+import { deleteServer, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { RunnerContainer, runnerCleanupCommands, pullRequestHookScript, RUNNER_LIST_COMMAND } from "@deploy-core-worker/servers/github-runner-container";
-import { cleanupRunner, runGithubRunnerJob, type GithubRunnerJobDeps, type GithubRunnerJobParams } from "@deploy-core-worker/servers/github-runner-jobs";
+import { deregisterRunner, parseRunnerContainers, reconcileQueuedRunners, reconcileRunnerServer, removeRunnersOfDeletedServers, runGithubRunnersReconcileCron, runnerFailure, runReconcileJob } from "@deploy-core-worker/servers/github-runner-reconcile";
+import { cleanupRunner, runGithubRunnerJob, type DeregisterParams, type GithubRunnerJobDeps, type GithubRunnerJobParams } from "@deploy-core-worker/servers/github-runner-jobs";
 import { sqlWorkflowJobStore } from "@deploy-core-worker/servers/github-runner-webhook-sql";
 import { handleWorkflowJob, type WorkflowJobDeps } from "@deploy-core-worker/sources/github-workflow-job";
 import type { GithubRunnerApi } from "@deploy-core-worker/servers/github-runners";
@@ -104,7 +105,7 @@ async function execution(db: TransactionalSqlExecutor, app: string, over: Record
 interface Fake {
   batches: string[][];
   api: string[];
-  created: Array<{ id: string; params: GithubRunnerJobParams }>;
+  created: Array<{ id: string; params: GithubRunnerJobParams | DeregisterParams }>;
   answers: Array<[string, { out?: string; err?: string; exit?: number }]>;
 }
 
@@ -343,6 +344,147 @@ describe("Github::handleWorkflowJob()", () => {
       await execution(db, app);
       expect(await demand(db, payload("completed", { runner_name: "github-hosted-1" }))).toEqual({ answer: "Queued runner cancelled.", dispatched: [] });
       expect((await q(db, "SELECT status, error_message FROM deploy.github_runner_executions"))[0]).toEqual({ status: "cancelled", error_message: "The job ended before a runner started." });
+    });
+  });
+});
+
+// ── DP-224: ReconcileGithubRunnersJob and DeregisterGithubRunnerJob ─────────────────────────────────────────
+
+const NOW = new Date("2026-11-20T10:11:12Z");
+const container = (uuid: string, state: string) => `${uuid} coolify-runner-${uuid} ${state}`;
+
+describe("ReconcileGithubRunnersJob's checks", () => {
+  it("parses the runner containers", () => {
+    const parsed = parseRunnerContainers(`\n${container("abc1", "running")}\n abc1 coolify-runner-abc1-dind exited \nBAD x y\n${container("def2", "paused")}\r\nonly two\n`);
+    expect([...parsed].map(([k, v]) => [k, Object.fromEntries(v)])).toEqual([
+      ["abc1", { "coolify-runner-abc1": "running", "coolify-runner-abc1-dind": "exited" }],
+      ["def2", { "coolify-runner-def2": "paused" }],
+    ]);
+  });
+  it("fails, cancels or times out a runner as failureFor() does", () => {
+    const base = { uuid: "u1", status: "idle", updated_at: "2026-11-20 10:10:00", ready_at: null, started_at: null } as unknown as RunnerExecutionRow;
+    const config = { idle_timeout: 10, job_timeout: 360 };
+    const running = new Map([["coolify-runner-u1", "running"]]);
+    expect(runnerFailure({ ...base, status: "provisioning", updated_at: "2026-11-20 09:51:11" }, config, undefined, NOW)).toEqual(["failed", "Provisioning did not finish in 20 minutes."]);
+    expect(runnerFailure({ ...base, status: "provisioning", updated_at: "2026-11-20 09:51:13" }, config, undefined, NOW)).toBeNull();
+    expect(runnerFailure(base, config, new Map([["coolify-runner-u1", "exited"]]), NOW)).toEqual(["failed", "The runner container stopped before GitHub reported a job result."]);
+    expect(runnerFailure(base, config, undefined, NOW)).toEqual(["failed", "The runner container stopped before GitHub reported a job result."]);
+    expect(runnerFailure(base, config, running, NOW)).toBeNull();
+    expect(runnerFailure({ ...base, ready_at: "2026-11-20 10:01:11" }, config, running, NOW)).toEqual(["cancelled", "No job was assigned to the runner within 10 minutes."]);
+    expect(runnerFailure({ ...base, ready_at: "2026-11-20 10:01:11" }, null, running, NOW)).toBeNull();
+    expect(runnerFailure({ ...base, status: "running", started_at: "2026-11-20 04:11:11" }, config, new Map([["coolify-runner-u1", "restarting"]]), NOW)).toEqual(["timed_out", "The job ran longer than 360 minutes."]);
+  });
+});
+
+describe("ReconcileGithubRunnersJob", () => {
+  it("cleans up stopped and timed out runners and orphaned containers of a server", async () => {
+    await fixture.inCase(async (db) => {
+      const { app, configId } = await runnerWorld(db);
+      const fine = await execution(db, app, { uuid: "exe0000000000000000000001", status: "idle", server_id: 1, github_runner_config_id: configId });
+      const stopped = await execution(db, app, { uuid: "exe0000000000000000000002", status: "running", server_id: 1, github_runner_config_id: configId, trigger_workflow_job_id: 9002 });
+      const idle = await execution(db, app, { uuid: "exe0000000000000000000003", status: "idle", server_id: 1, github_runner_config_id: configId, trigger_workflow_job_id: 9003 });
+      await q(db, "UPDATE deploy.github_runner_executions SET ready_at = '2026-11-20 10:05:00', updated_at = '2026-11-20 10:05:00' WHERE id = $1", [fine]);
+      await q(db, "UPDATE deploy.github_runner_executions SET ready_at = '2026-11-20 09:00:00' WHERE id = $1", [idle]);
+      const fake = fresh();
+      fake.answers.push([RUNNER_LIST_COMMAND, { out: [container("exe0000000000000000000001", "running"), container("exe0000000000000000000002", "exited"), container("exe0000000000000000000003", "running"), container("orphan0000000000000000001", "exited")].join("\n") }]);
+      const deps = { ...depsOf(db, fake), now: () => NOW };
+      expect(await reconcileRunnerServer(deps, ORG, "1")).toEqual({ finished: 2, orphans: 1 });
+      const rows = await q(db, "SELECT id::text, status, error_message FROM deploy.github_runner_executions ORDER BY id");
+      expect(rows).toEqual([
+        { id: String(fine), status: "idle", error_message: null },
+        { id: String(stopped), status: "failed", error_message: "The runner container stopped before GitHub reported a job result." },
+        { id: String(idle), status: "cancelled", error_message: "No job was assigned to the runner within 10 minutes." },
+      ]);
+      expect(fake.created.map((c) => c.params)).toEqual([
+        { kind: "github-runner", orgId: ORG, job: "cleanup", executionId: String(stopped) },
+        { kind: "github-runner", orgId: ORG, job: "cleanup", executionId: String(idle) },
+      ]);
+      expect(fake.batches).toEqual([[RUNNER_LIST_COMMAND], runnerCleanupCommands("orphan0000000000000000001")]);
+    });
+  });
+
+  it("removes the runners of deleted servers and deregisters them", async () => {
+    await fixture.inCase(async (db) => {
+      const { app } = await runnerWorld(db);
+      const gone = await execution(db, app, { status: "running", server_id: 999 });
+      await q(db, "UPDATE deploy.github_runner_executions SET runner_id = 4242 WHERE id = $1", [gone]);
+      await execution(db, app, { uuid: "exe0000000000000000000002", status: "provisioning", server_id: null, trigger_workflow_job_id: 9002 });
+      await execution(db, app, { uuid: "exe0000000000000000000003", status: "completed", server_id: 999, trigger_workflow_job_id: 9003 });
+      const fake = fresh();
+      expect(await removeRunnersOfDeletedServers(depsOf(db, fake))).toBe(2);
+      expect((await q(db, "SELECT uuid FROM deploy.github_runner_executions")).map((r) => r.uuid)).toEqual(["exe0000000000000000000003"]);
+      expect(fake.created.map((c) => c.params)).toEqual([{ kind: "github-runner-deregister", orgId: ORG, githubAppId: String(app), runnerId: "4242" }]);
+    });
+  });
+
+  it("times out queued jobs that waited longer than the App's longest wait, and provisions the others", async () => {
+    await fixture.inCase(async (db) => {
+      const { app } = await runnerWorld(db);
+      await q(db, "UPDATE deploy.github_runner_configs SET capacity_wait_timeout = 30");
+      const old = await execution(db, app);
+      const recent = await execution(db, app, { uuid: "exe0000000000000000000002", trigger_workflow_job_id: 9002 });
+      await q(db, "UPDATE deploy.github_runner_executions SET queued_at = '2026-11-20 09:40:00' WHERE id = $1", [old]);
+      await q(db, "UPDATE deploy.github_runner_executions SET queued_at = '2026-11-20 10:00:00' WHERE id = $1", [recent]);
+      const fake = fresh();
+      expect(await reconcileQueuedRunners({ ...depsOf(db, fake), now: () => NOW })).toEqual({ timedOut: 1, apps: 1 });
+      expect(await q(db, "SELECT status, error_message FROM deploy.github_runner_executions ORDER BY id")).toEqual([
+        { status: "timed_out", error_message: "No runner server had free capacity within 30 minutes." },
+        { status: "queued", error_message: null },
+      ]);
+      expect(fake.created.map((c) => c.params)).toEqual([{ kind: "github-runner", orgId: ORG, job: "provision", executionId: String(recent) }]);
+    });
+  });
+
+  it("reconciles twice a minute apart, on the servers that have runners", async () => {
+    await fixture.inCase(async (db) => {
+      await runnerWorld(db);
+      const names: string[] = [];
+      await runReconcileJob(steps(names, []), { ...depsOf(db, fresh()), now: () => NOW });
+      expect(names).toEqual(["servers 1", "server 1 1", "deleted servers 1", "queued 1", "minute 2 60s", "servers 2", "server 1 2", "deleted servers 2", "queued 2"]);
+      expect(await runGithubRunnersReconcileCron({}, NOW)).toBeNull();
+    });
+  });
+});
+
+describe("DeregisterGithubRunnerJob", () => {
+  it("removes the runner at GitHub, and only logs a failure", async () => {
+    await fixture.inCase(async (db) => {
+      const { app } = await runnerWorld(db);
+      const fake = fresh();
+      expect(await deregisterRunner(depsOf(db, fake), { kind: "github-runner-deregister", orgId: ORG, githubAppId: String(app), runnerId: "77" })).toEqual({ removed: true });
+      expect(fake.api).toEqual(["delete 77"]);
+      expect(await deregisterRunner(depsOf(db, fresh(), { delete: async () => Promise.reject(new Error("Could not remove the runner from GitHub: Bad credentials")) }), { kind: "github-runner-deregister", orgId: ORG, githubAppId: String(app), runnerId: "78" })).toEqual({ removed: false });
+    });
+  });
+  it("is dispatched for a runner whose execution was deleted while it started", async () => {
+    await fixture.inCase(async (db) => {
+      const { app } = await runnerWorld(db);
+      const id = await execution(db, app);
+      const fake = fresh();
+      const deps = depsOf(db, fake, {
+        jit: async () => {
+          await q(db, "DELETE FROM deploy.github_runner_executions WHERE id = $1", [id]);
+          return { runner_id: 779, encoded_jit_config: "SECRET-JIT" };
+        },
+      });
+      expect(await runGithubRunnerJob(steps([], []), deps, { kind: "github-runner", orgId: ORG, job: "provision", executionId: id })).toEqual(["stopped"]);
+      expect(fake.created.map((c) => c.params)).toEqual([{ kind: "github-runner-deregister", orgId: ORG, githubAppId: String(app), runnerId: "779" }]);
+    });
+  });
+  it("leaves a deleted server's runner rows to the reconcile, and a transferred server's to the other instance", async () => {
+    await fixture.inCase(async (db) => {
+      const { app, configId } = await runnerWorld(db);
+      await execution(db, app, { status: "running", server_id: 1, github_runner_config_id: configId });
+      await withOrg(db, ORG, (tx) => deleteServer(tx, 1));
+      expect(await q(db, "SELECT count(*)::int AS n FROM deploy.github_runner_configs")).toEqual([{ n: 0 }]);
+      expect(await q(db, "SELECT count(*)::int AS n FROM deploy.github_runner_executions")).toEqual([{ n: 1 }]);
+    });
+    await fixture.inCase(async (db) => {
+      const { app, configId } = await runnerWorld(db);
+      await execution(db, app, { status: "running", server_id: 1, github_runner_config_id: configId });
+      await q(db, `UPDATE deploy.servers SET server_metadata = '{"transfer":{"status":"transferred"}}' WHERE id = 1`);
+      await withOrg(db, ORG, (tx) => deleteServer(tx, 1));
+      expect(await q(db, "SELECT count(*)::int AS n FROM deploy.github_runner_executions")).toEqual([{ n: 0 }]);
     });
   });
 });

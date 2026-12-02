@@ -42,7 +42,27 @@ export interface GithubRunnerJobParams {
   executionId: string;
 }
 
-export type RunnerWorkflow = { create(options: { id: string; params: GithubRunnerJobParams }): Promise<unknown> };
+/** DP-224: DeregisterGithubRunnerJob's arguments. */
+export interface DeregisterParams {
+  kind: "github-runner-deregister";
+  /** The org's uuid. */
+  orgId: string;
+  githubAppId: string;
+  runnerId: string;
+}
+
+export type RunnerWorkflow = { create(options: { id: string; params: GithubRunnerJobParams | DeregisterParams }): Promise<unknown> };
+
+/** DP-224: DeregisterGithubRunnerJob::dispatch() */
+export async function dispatchDeregister(workflow: RunnerWorkflow | undefined, params: DeregisterParams, at: Date = new Date()): Promise<boolean> {
+  if (!workflow) return false;
+  try {
+    await workflow.create({ id: `runner-deregister-${params.githubAppId}-${params.runnerId}-${at.getTime().toString(36)}`, params });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface GithubRunnerJobDeps {
   db(): TransactionalSqlExecutor & { dispose(): Promise<void> };
@@ -134,9 +154,11 @@ async function withDb<T>(deps: GithubRunnerJobDeps, fn: (db: TransactionalSqlExe
 
 const apiOf = (deps: GithubRunnerJobDeps, tx: SqlExecutor, orgId: string, githubAppId: string | number): Promise<GithubRunnerApi | null> =>
   deps.api ? deps.api(tx, orgId, githubAppId) : sqlRunnerApi(tx, orgId, deps.secret, deps.http, githubAppId).api();
+/** DP-224: the runner API of an App, for DeregisterGithubRunnerJob. */
+export const apiOfRunnerApp = apiOf;
 
 /** The server's commands as instant_remote_process() runs them; null when the server has no private key. */
-async function remoteOn(deps: GithubRunnerJobDeps, tx: SqlExecutor, orgId: string, serverId: string | number) {
+export async function remoteOnServer(deps: GithubRunnerJobDeps, tx: SqlExecutor, orgId: string, serverId: string | number) {
   const loaded = await loadServerConnection(tx, orgId, deps.secret, serverId);
   if (!loaded) return null;
   const fetcher = deps.executorFetch(loaded.serverUuid);
@@ -161,7 +183,7 @@ export async function cleanupRunner(deps: GithubRunnerJobDeps, orgId: string, ex
       return { cleaned: false };
     }
     if (server) {
-      const run = await remoteOn(deps, tx, orgId, server.id);
+      const run = await remoteOnServer(deps, tx, orgId, server.id);
       if (run) await run(runnerCleanupCommands(execution.uuid), { throwError: false });
     }
     if (execution.runner_id !== null) {
@@ -220,15 +242,8 @@ export async function reserveRunnerServer(tx: SqlExecutor, executionId: string |
 async function stopIfFinished(deps: GithubRunnerJobDeps, tx: SqlExecutor, orgId: string, before: RunnerExecutionRow): Promise<{ stop: boolean; execution: RunnerExecutionRow | null; server: RunnerServerRow | null }> {
   const execution = await loadExecution(tx, before.id);
   if (!execution) {
-    // The execution is deleted together with its server: DeregisterGithubRunnerJob (best effort).
-    if (before.runner_id !== null) {
-      try {
-        const api = await apiOf(deps, tx, orgId, before.github_app_id);
-        if (api) await api.deleteRunner(before.runner_id);
-      } catch (e) {
-        console.warn(`Could not remove GitHub runner ${String(before.runner_id)}: ${errorText(e).slice(0, 300)}`);
-      }
-    }
+    // The execution is deleted together with its server: DeregisterGithubRunnerJob::dispatch() (DP-224).
+    if (before.runner_id !== null) await dispatchDeregister(deps.workflow, { kind: "github-runner-deregister", orgId, githubAppId: String(before.github_app_id), runnerId: String(before.runner_id) });
     return { stop: true, execution: null, server: null };
   }
   const server = await loadRunnerServer(tx, execution.server_id);
@@ -254,7 +269,7 @@ async function prepareRunner(deps: GithubRunnerJobDeps, orgId: string, execution
     const stored = groupRow?.runner_group_id ?? null;
     const runnerGroupId = stored !== null && Number(stored) !== 0 ? Number(stored) : (await api.ensureRunnerGroup()).id;
     const container = new RunnerContainer(execution.uuid, config, server.user);
-    const run = await remoteOn(deps, tx, orgId, server.id);
+    const run = await remoteOnServer(deps, tx, orgId, server.id);
     if (!run) throw new Error("The server has no private key.");
     await run(container.prepareCommands(), { timeout: PROVISION_TIMEOUT_SECONDS });
     if (container.usesDind()) {
@@ -292,7 +307,7 @@ async function startRunner(deps: GithubRunnerJobDeps, orgId: string, executionId
     // stopIfFinished() reloaded the server, so a transfer that just finished stops the start command.
     const server = check.server;
     if (!server) throw new Error("The runner's server is gone.");
-    const run = await remoteOn(deps, tx, orgId, server.id);
+    const run = await remoteOnServer(deps, tx, orgId, server.id);
     if (!run) throw new Error("The server has no private key.");
     await run(new RunnerContainer(execution.uuid, config, server.user).startCommands(runner.encoded_jit_config));
     check = await stopIfFinished(deps, tx, orgId, check.execution!);

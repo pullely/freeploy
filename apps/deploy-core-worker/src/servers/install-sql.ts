@@ -40,7 +40,9 @@ export type ServerWorkflowParams =
   | import("./log-drain-job.js").LogDrainParams
   | import("./traefik-check-job.js").TraefikCheckParams
   | import("./sysbox-install-job.js").SysboxInstallParams
-  | import("./github-runner-jobs.js").GithubRunnerJobParams;
+  | import("./github-runner-jobs.js").GithubRunnerJobParams
+  | import("./github-runner-jobs.js").DeregisterParams
+  | import("./github-runner-reconcile.js").ReconcileParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {

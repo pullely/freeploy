@@ -23,7 +23,9 @@
 // CheckTraefikVersionForServerJob in its proxy steps, and a "traefik-check" instance is CheckTraefikVersionJob
 // (servers/traefik-check-job.ts). DP-222: a "sysbox-install" instance is InstallSysbox's remote_process()
 // (servers/sysbox-install-job.ts). DP-223: a "github-runner" instance is ProvisionGithubRunnerJob or
-// CleanupGithubRunnerJob (servers/github-runner-jobs.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
+// CleanupGithubRunnerJob (servers/github-runner-jobs.ts); DP-224: a "github-runners-reconcile" instance is
+// ReconcileGithubRunnersJob and a "github-runner-deregister" one DeregisterGithubRunnerJob
+// (servers/github-runner-reconcile.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
 // SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -53,6 +55,7 @@ import { runTraefikCheckJob, traefikCheckDeps } from "./traefik-check-job.js";
 import type { TraefikNotifier } from "./install-sql.js";
 import { runSysboxInstallJob } from "./sysbox-install-job.js";
 import { PROVISION_TIMEOUT_SECONDS, runGithubRunnerJob, type GithubRunnerJobDeps } from "./github-runner-jobs.js";
+import { deregisterRunner, runReconcileJob } from "./github-runner-reconcile.js";
 
 /** DP-223: what the GitHub runner jobs reach — the database, the servers' SshSessions, GitHub, this Workflow. */
 export function githubRunnerJobDeps(env: Env): GithubRunnerJobDeps {
@@ -157,6 +160,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "sysbox-install") await runSysboxInstallJob(this.scanSteps(step, 65), sentinelDeps(this.env), params);
+      else if (params.kind === "github-runners-reconcile") await runReconcileJob(this.scanSteps(step, 10), githubRunnerJobDeps(this.env));
+      else if (params.kind === "github-runner-deregister") await this.scanSteps(step, 5).do("deregister", () => deregisterRunner(githubRunnerJobDeps(this.env), params));
       else if (params.kind === "github-runner") await runGithubRunnerJob(this.scanSteps(step, Math.ceil(PROVISION_TIMEOUT_SECONDS / 60) + 5), githubRunnerJobDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);
     } finally {

@@ -226,9 +226,16 @@ export async function setServerPrivateKey(tx: SqlExecutor, serverId: string | nu
 /**
  * Delete::delete() and the DeleteServer job's forceDelete: the server, its
  * destinations and its settings (the forceDeleting hook deletes each), and its
- * shared variables (Coolify's foreign key cascades).
+ * shared variables (Coolify's foreign key cascades). DP-224: its GitHub runner configuration, and — when the server
+ * was transferred to another instance, whose runners they now are — its runner executions; the others are removed and
+ * deregistered at GitHub by ReconcileGithubRunnersJob, as Coolify's deleteAndDeregister() does.
  */
 export async function deleteServer(tx: SqlExecutor, id: string | number): Promise<boolean> {
+  await tx.execute(
+    `DELETE FROM deploy.github_runner_executions WHERE server_id = $1 AND EXISTS (SELECT 1 FROM deploy.servers WHERE id = $1 AND server_metadata::jsonb #>> '{transfer,status}' = 'transferred')`,
+    [id],
+  );
+  await tx.execute(`DELETE FROM deploy.github_runner_configs WHERE server_id = $1`, [id]);
   await deleteServerDestinations(tx, id);
   await tx.execute(`DELETE FROM deploy.shared_environment_variables WHERE type = 'server' AND server_id = $1`, [id]);
   await tx.execute(`DELETE FROM deploy.server_settings WHERE server_id = $1`, [id]);
