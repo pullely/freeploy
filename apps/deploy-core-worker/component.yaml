@@ -23,6 +23,8 @@ spec:
     # runtime calls, not deploy order. A pull request deploys nothing, so
     # nothing on one waits.
     - component: membership-worker
+    # DP-152: the hosted email service of a team's email notifications (NOTIFICATIONS_WORKER binding).
+    - component: notifications-worker
     - component: policy-worker
       mode: enforced
       modeRules:
@@ -35,6 +37,7 @@ spec:
     # a months-old copy of a package that has since changed underneath it.
     - component: contracts
     - component: db
+    - component: notifications-client
     # The deploy schema (500_deploy_core) must exist before this serves it.
     - component: db-migrate
   # Runtime secrets: the platform key-encryption key that wraps each org's

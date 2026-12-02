@@ -30,6 +30,13 @@ export type TelegramThread =
 export interface MailMessage {
   subject: string;
   view: string;
+  /** The view's data (MailMessage::view($view, $data)), for the rendered body (mail-views.ts). */
+  data?: Record<string, unknown>;
+}
+
+/** What toMail($notifiable) reads of the team: the email setting "deployment commit details". */
+export interface MailOptions {
+  commitDetails?: boolean;
 }
 
 export type WebhookPayload = { [key: string]: PhpValue | undefined };
@@ -44,7 +51,7 @@ export interface Notification {
   isTest: boolean;
   telegramThread: TelegramThread | null;
   /** GeneralNotification has no email. */
-  toMail: (() => MailMessage) | null;
+  toMail: ((options?: MailOptions) => MailMessage) | null;
   toDiscord(): DiscordMessage;
   toTelegram(): TelegramMessage;
   toSlack(): SlackMessage;
@@ -66,6 +73,10 @@ export interface ApplicationData {
   name: string;
   fqdn?: string | null;
   git_branch?: string | null;
+  /** DP-152: for the commit link of the deployment emails (Application::gitCommitLink()). */
+  git_repository?: string | null;
+  /** data_get($application, 'source.html_url'): the Git source's web URL, when it has one. */
+  source_html_url?: string | null;
   max_restart_count?: number | null;
   environment?: EnvironmentData | null;
 }

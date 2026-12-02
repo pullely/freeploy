@@ -273,4 +273,40 @@ add("VulnerabilityDigest", "over-every-limit", {
   },
 });
 
+// DP-152: the rendered emails. The deployment emails with the team's "deployment commit details" setting on
+// (mail_commit_details: the case's team has it on), and the email views fed text that Markdown would read.
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const COMMIT_MESSAGE = "Fix *the* [parser](x) #1 & <b>it</b>\r\n\r\n  second paragraph, line one  \nline two_with_underscores\n\n\n";
+const withCommit = (cls, id, input) => cases.push({ id: `${cls}.${id}`, class: cls, input, mail_commit_details: true });
+for (const cls of ["DeploymentSuccess", "DeploymentFailed"]) {
+  withCommit(cls, "commit", {
+    application: { ...application, git_repository: "https://user:pass@github.com/acme/fixture.git", git_branch: "feat/x_y" },
+    deployment_uuid: "dpl0000000000000000000008",
+    preview: null,
+    deployment: { commit: SHA, commit_message: COMMIT_MESSAGE },
+  });
+  withCommit(cls, "commit-preview-message-only", {
+    application: { ...application, git_repository: "not a url" },
+    deployment_uuid: "dpl0000000000000000000009",
+    preview: { pull_request_id: 5, fqdn: "https://pr-5.example.com" },
+    deployment: { commit: "HEAD", commit_message: "Only a message" },
+  });
+  withCommit(cls, "commit-sha-only", {
+    application: { ...application, git_repository: "git@gitlab.com:acme/fixture.git" },
+    deployment_uuid: "dpl0000000000000000000010",
+    preview: null,
+    deployment: { commit: SHA.slice(0, 12), commit_message: null },
+  });
+}
+add("BackupFailed", "markdown-output", {
+  backup: { frequency: "0 0 * * *" },
+  database,
+  output: "# not a heading\n* item\n<script>x</script> [a](javascript:alert(1)) " + TRICKY,
+  database_name: "",
+});
+add("BackupSuccess", "tricky", { backup: { frequency: "* * * * *" }, database: { ...database, name: TRICKY }, database_name: "0" });
+add("DockerCleanupFailed", "markdown", { server: { ...server, name: TRICKY }, message: "line *one*\n\n<b>two</b> & `three`" });
+add("DockerCleanupSuccess", "multiline", { server, message: "Removed:\n- a\n- b\n\n    indented" });
+add("StatusChanged", "tricky", { resource: { ...resources.application, name: TRICKY } });
+
 writeFileSync(process.argv[2] ?? "cases.json", JSON.stringify({ cases }, null, 1) + "\n");

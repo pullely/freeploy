@@ -13,6 +13,7 @@ import { buildNotification, NOTIFICATION_CLASSES, testEmailHtml, type Notificati
 import type { PayloadContext } from "@deploy-core-worker/notifications/messages";
 import { phpJsonEncode, type PhpValue } from "@deploy-core-worker/notifications/php";
 import { channelRequest, type SettingsRow } from "@deploy-core-worker/notifications/delivery";
+import { PORTED_MAIL_VIEWS, renderMailView } from "@deploy-core-worker/notifications/mail-views";
 import { mailFromFormatted, resendRequest, telegramButtonFallback, type ChannelRequest } from "@deploy-core-worker/notifications/requests";
 
 const dir = join(process.cwd(), "fixtures", "notifications");
@@ -20,13 +21,14 @@ interface Case {
   id: string;
   class: string;
   input: Record<string, unknown>;
+  mail_commit_details?: boolean;
 }
 interface Sent {
   thread?: string | null;
   requests: ChannelRequest[];
 }
 interface Golden {
-  mail?: { subject: string; view: string; html?: string };
+  mail?: { subject: string; view: string; html?: string; html_error?: string };
   discord: string;
   telegram: string;
   slack: string;
@@ -105,15 +107,27 @@ describe("notification payloads against Coolify's PHP", () => {
     expect(NOTIFICATION_CLASSES.filter((c) => !covered.has(c))).toEqual([]);
   });
 
+  test("DP-152: every class Freeploy sends has its email body ported, held to a golden", () => {
+    const sent = ["Test", "DeploymentSuccess", "DeploymentFailed", "StatusChanged", "RestartLimitReached", "Unreachable", "Reachable", "BackupFailed", "BackupSuccess", "BackupSuccessWithS3Warning", "ScheduledJobRecovered", "DockerCleanupFailed", "DockerCleanupSuccess"];
+    const missing: string[] = [];
+    for (const cls of sent) {
+      const withHtml = cases.filter((c) => c.class === cls && typeof goldens[c.id]!.value.mail?.html === "string");
+      if (withHtml.length === 0) missing.push(`${cls}: no golden`);
+      for (const c of withHtml) if (!PORTED_MAIL_VIEWS.includes(goldens[c.id]!.value.mail!.view)) missing.push(`${c.id}: view not ported`);
+    }
+    expect(missing).toEqual([]);
+  });
+
   test.each(cases.map((c) => [c.id, c] as const))("%s", (_id, c) => {
     const golden = goldens[c.id]!.value;
     const n = buildNotification(ctx, { class: c.class, input: c.input } as NotificationInput);
     const before = mismatches.length;
     if (golden.mail) {
       expect(n.toMail).not.toBeNull();
-      const mail = n.toMail!();
+      const mail = n.toMail!({ commitDetails: c.mail_commit_details === true });
       expectSame(`${c.id} mail`, { subject: mail.subject, view: mail.view }, { subject: golden.mail.subject, view: golden.mail.view });
-      if (golden.mail.html !== undefined) expectSame(`${c.id} mail html`, testEmailHtml(ctx), golden.mail.html);
+      // DP-152: the rendered body of every view Freeploy renders.
+      if (PORTED_MAIL_VIEWS.includes(mail.view)) expectSame(`${c.id} mail html`, renderMailView(ctx, mail), golden.mail.html);
     } else {
       expect(n.toMail).toBeNull();
     }

@@ -47,7 +47,12 @@ import { errorResponse, methodNotAllowed, notFound, successResponse, validationE
 import { readJson } from "./cloud-tokens.js";
 import { SettingsError, ValidationFailed, type Props, type SettingsRow } from "../notifications/settings.js";
 import { isUpdatesAction, runUpdatesAction, updatesView, type UpdatesStore } from "../platform/updates.js";
-import { emailSettingsView, isPlatformEmailAction, runPlatformEmailAction, type EmailStore } from "../platform/email.js";
+import { EMAIL_MESSAGES, emailSettingsView, isPlatformEmailAction, runPlatformEmailAction, sendPlatformTestEmail, type EmailStore } from "../platform/email.js";
+import type { EmailTransport } from "../notifications/email.js";
+import { TestEmailLimiter } from "../notifications/test-send.js";
+import { emailTransportFor, freeployContext } from "./notifications.js";
+
+const platformTestLimiter = new TestEmailLimiter();
 import { isOauthAction, oauthView, runOauthAction, type OauthRow, type OauthStore } from "../platform/oauth.js";
 
 export const BACKUP_MESSAGES = {
@@ -156,6 +161,8 @@ export async function handlePlatformMore(
   request: Request,
   allowed: (action: string) => Promise<Response | null>,
   runner: PlatformMoreRunner = runPlatformMoreAsAdmin,
+  emailTransport: EmailTransport = emailTransportFor(env, requestId),
+  testLimiter: TestEmailLimiter = platformTestLimiter,
 ): Promise<Response> {
   const method = request.method;
   // The gate first: a customer's other methods are the same 404, not a 405 that says the page exists.
@@ -189,7 +196,17 @@ export async function handlePlatformMore(
       if (!isPlatformEmailAction(action)) return validationError(requestId, { action: ["The selected action is invalid."] });
       const r = await act(env, runner, (s) => runPlatformEmailAction(s.email, action, body));
       if (!r.ok) return failure(r.error, requestId);
-      return successResponse({ settings: emailSettingsView(r.value.row, canUpdate, testEmailAddress), canUpdate, message: r.value.message, saved: r.value.saved }, requestId);
+      let message = r.value.message;
+      if (r.value.test) {
+        // RateLimiter::attempt('test-email:'.$team->id, 0, …, 10), then the Test email with the saved sender.
+        if (!testLimiter.attempt("platform")) return failure(new SettingsError(EMAIL_MESSAGES.tooManyMessages), requestId);
+        try {
+          message = (await sendPlatformTestEmail(freeployContext(env), emailTransport, r.value.row, r.value.test)).message;
+        } catch (e) {
+          return failure(e, requestId);
+        }
+      }
+      return successResponse({ settings: emailSettingsView(r.value.row, canUpdate, testEmailAddress), canUpdate, message, saved: r.value.saved }, requestId);
     }
 
     // oauth

@@ -363,7 +363,13 @@ describe("the notifications go through notifyOrg and respect each channel's even
     } as unknown as DeploymentContext;
     expect(deploymentNotification(c, "DeploymentSuccess")).toEqual({
       class: "DeploymentSuccess",
-      input: { application: { uuid: APP, name: "shop", fqdn: "https://shop.example.com", git_branch: "main", environment: { uuid: "env1", name: "production", project: { uuid: "prj1", name: "Shop" } } }, deployment_uuid: "dpl1", preview: null, deployment: null },
+      input: {
+        application: { uuid: APP, name: "shop", fqdn: "https://shop.example.com", git_branch: "main", git_repository: null, source_html_url: null, environment: { uuid: "env1", name: "production", project: { uuid: "prj1", name: "Shop" } } },
+        deployment_uuid: "dpl1",
+        preview: null,
+        // DP-152: the commit details of the email.
+        deployment: { commit: null, commit_message: null },
+      },
     });
     const preview = { ...c, deployment: { deployment_uuid: "dpl2", pull_request_id: 7 } } as unknown as DeploymentContext;
     expect(deploymentNotification(preview, "DeploymentFailed").input).toMatchObject({ preview: { pull_request_id: 7, fqdn: null } });

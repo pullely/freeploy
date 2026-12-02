@@ -84,7 +84,8 @@ describe("@saas/notifications-client enqueueNotification", () => {
 
     const result = await enqueueNotification(makeEnv(handler), baseCtx, baseRequest);
 
-    expect(result).toEqual({ ok: true, notificationId: "ntf_abc123" });
+    // DP-152: the send's status, when the worker answers one.
+    expect(result).toEqual({ ok: true, notificationId: "ntf_abc123", status: "sent" });
     expect(capturedUrl).toBe("https://notifications.internal/v1/notifications");
     expect(capturedInit?.method).toBe("POST");
     const headers = capturedInit?.headers as Record<string, string>;

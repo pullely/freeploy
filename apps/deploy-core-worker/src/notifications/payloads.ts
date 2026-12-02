@@ -7,8 +7,8 @@
 // The resolved values that belong to other parts of Coolify are inputs: a database's link(), a volume
 // backup's target and resourceUrl(), the image scan's findings (ExploitedProblemFound keeps only scalars).
 //
-// Email: the subject and the view's name. The rendered body (Blade + Markdown) is not ported (DP-67 cut),
-// except the test email's, which has no variables (testEmailHtml).
+// Email: the subject, the view's name and the view's data. DP-152: the views of the classes Freeploy sends
+// are rendered by mail-views.ts (renderMailView); the others are not ported yet.
 import { DiscordMessage, NotificationText, PushoverMessage, SlackMessage, type PayloadContext, type TelegramMessage } from "./messages.js";
 import { e, firstFqdn, mbStrlen, mbSubstr, phpRtrim, str, type PhpValue } from "./php.js";
 import {
@@ -16,20 +16,21 @@ import {
   projectName,
   type ApplicationData,
   type EnvironmentData,
+  type MailOptions,
   type Notification,
   type PreviewData,
   type ResourceData,
-  type ScanGateResult,
   type ServerData,
   type VulnerabilityDigestResource,
   type WebhookPayload,
 } from "./notification.js";
+import { deploymentCommitDetailsForMail, resolveDeploymentCommitDetails, type DeploymentCommitDetails, type DeploymentData } from "./commit-details.js";
 import { serverNotification, type ServerNotificationInput } from "./payloads-servers.js";
 import { backupNotification, type BackupNotificationInput } from "./payloads-backups.js";
 
 export type NotificationInput =
   | { class: "Test"; input: { ping?: boolean } }
-  | { class: "DeploymentSuccess" | "DeploymentFailed"; input: { application: ApplicationData; deployment_uuid: string; preview: PreviewData | null; deployment: { scan_gate_result?: ScanGateResult | null } | null } }
+  | { class: "DeploymentSuccess" | "DeploymentFailed"; input: { application: ApplicationData; deployment_uuid: string; preview: PreviewData | null; deployment: DeploymentData | null } }
   | { class: "RestartLimitReached" | "StatusChanged"; input: { resource: ResourceData } }
   | { class: "ContainerRestarted"; input: { name: string; server: ServerData; url: string | null } }
   | { class: "SslExpirationNotification"; input: { resources: Array<{ name: string; uuid: string; environment: EnvironmentData | null }> } }
@@ -135,7 +136,7 @@ interface DeploymentInput {
   application: ApplicationData;
   deployment_uuid: string;
   preview: PreviewData | null;
-  deployment: { scan_gate_result?: ScanGateResult | null } | null;
+  deployment: DeploymentData | null;
 }
 
 function deploymentFields(ctx: PayloadContext, input: DeploymentInput) {
@@ -143,22 +144,36 @@ function deploymentFields(ctx: PayloadContext, input: DeploymentInput) {
   const environment = app.environment ?? null;
   const fqdn = firstFqdn(app.fqdn);
   const deploymentUrl = `${ctx.baseUrl}/project/${str(environment?.project?.uuid)}/environment/${str(environment?.uuid)}/application/${app.uuid}/deployment/${input.deployment_uuid}`;
-  return { app, name: app.name, environmentName: environment?.name ?? null, project: projectName(environment), fqdn, deploymentUrl };
+  const commit = resolveDeploymentCommitDetails(app, input.deployment, input.preview);
+  return { app, name: app.name, environmentName: environment?.name ?? null, project: projectName(environment), fqdn, deploymentUrl, commit };
+}
+
+/** The view data of the deployment emails. */
+function deploymentMailData(
+  options: MailOptions | undefined,
+  fields: { name: string; deploymentUrl: string; commit: DeploymentCommitDetails },
+  fqdn: string | null,
+  pr: number,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return { commit: deploymentCommitDetailsForMail(fields.commit, options?.commitDetails === true), name: fields.name, fqdn, deployment_url: fields.deploymentUrl, pull_request_id: pr, ...extra };
 }
 
 function deploymentSuccess(ctx: PayloadContext, input: DeploymentInput): Notification {
   const B = ctx.brand;
-  const { app, name, environmentName, project, fqdn, deploymentUrl } = deploymentFields(ctx, input);
+  const fields = deploymentFields(ctx, input);
+  const { app, name, environmentName, project, fqdn, deploymentUrl } = fields;
   const preview = input.preview;
   return base({
     kind: "DeploymentSuccess",
     event: "deployment_success",
     telegramThread: "deployment_success",
-    toMail: () => {
+    toMail: (options) => {
       const pr = preview?.pull_request_id ?? 0;
       return {
         subject: pr === 0 ? `${B}: New version is deployed of ${name}` : `${B}: Pull request #${pr} of ${name} deployed successfully`,
         view: "emails.application-deployment-success",
+        data: deploymentMailData(options, fields, pr === 0 ? fqdn : (preview?.fqdn ?? null), pr),
       };
     },
     toDiscord: () => {
@@ -257,7 +272,8 @@ function blockedTitle(headline: string): string {
 
 function deploymentFailed(ctx: PayloadContext, input: DeploymentInput): Notification {
   const B = ctx.brand;
-  const { app, name, environmentName, project, fqdn, deploymentUrl } = deploymentFields(ctx, input);
+  const fields = deploymentFields(ctx, input);
+  const { app, name, environmentName, project, fqdn, deploymentUrl } = fields;
   const preview = input.preview;
   let blocked: string | null = null;
   let blockedChat: string | null = null;
@@ -272,13 +288,21 @@ function deploymentFailed(ctx: PayloadContext, input: DeploymentInput): Notifica
     kind: "DeploymentFailed",
     event: "deployment_failure",
     telegramThread: "deployment_failure",
-    toMail: () => {
+    toMail: (options) => {
       const pr = preview?.pull_request_id ?? 0;
       let subject: string;
+      let mailFqdn = fqdn;
       if (blocked !== null) subject = `${B}: ` + blocked + " (" + name + ").";
       else if (pr === 0) subject = `${B}: Deployment failed of ` + name + ".";
-      else subject = `${B}: Deployment failed of pull request #` + preview!.pull_request_id + " of " + name + ".";
-      return { subject, view: "emails.application-deployment-failed" };
+      else {
+        mailFqdn = preview!.fqdn;
+        subject = `${B}: Deployment failed of pull request #` + preview!.pull_request_id + " of " + name + ".";
+      }
+      return {
+        subject,
+        view: "emails.application-deployment-failed",
+        data: deploymentMailData(options, fields, mailFqdn, pr, { blocked: blocked === null ? null : NotificationText.mailMarkdown(blocked) }),
+      };
     },
     toDiscord: () => {
       let message: DiscordMessage;
@@ -400,7 +424,7 @@ function restartLimitReached(ctx: PayloadContext, r: ResourceData): Notification
     kind: "RestartLimitReached",
     event: "restart_limit_reached",
     telegramThread: "restart_limit_reached",
-    toMail: () => ({ subject: `${B}: ${name} stopped - restart limit reached (${count}/${max})`, view: "emails.application-restart-limit-reached" }),
+    toMail: () => ({ subject: `${B}: ${name} stopped - restart limit reached (${count}/${max})`, view: "emails.application-restart-limit-reached", data: { name, fqdn, resource_url: url, restart_count: count, max_restart_count: max } }),
     toDiscord: () => new DiscordMessage(":warning: Restart limit reached", `${stopped}.\n\n[Open Resource in ${B}](${url})`, DiscordMessage.errorColor(), true),
     toTelegram: () => ({ message: `${B}: ${stopped}.`, buttons: [{ text: `Open Resource in ${B}`, url }] }),
     toPushover: () => new PushoverMessage("Restart limit reached", `${stopped}.`, [{ text: `Open Resource in ${B}`, url }], "error"),
@@ -438,7 +462,7 @@ function statusChanged(ctx: PayloadContext, r: ResourceData): Notification {
     kind: "StatusChanged",
     event: "status_change",
     telegramThread: "status_change",
-    toMail: () => ({ subject: `${B}: ${name} has stopped`, view: "emails.application-status-changes" }),
+    toMail: () => ({ subject: `${B}: ${name} has stopped`, view: "emails.application-status-changes", data: { name, fqdn, resource_url: url } }),
     toDiscord: () => new DiscordMessage(":cross_mark: Resource stopped", `${name} has stopped.\n\n[Open Resource in ${B}](${url})`, DiscordMessage.errorColor(), true),
     toTelegram: () => ({ message: `${B}: ${name} has stopped.`, buttons: [{ text: `Open Resource in ${B}`, url }] }),
     toPushover: () => new PushoverMessage("Resource stopped", `${name} has stopped.`, [{ text: `Open Resource in ${B}`, url }], "error"),
@@ -660,7 +684,7 @@ function scheduledJobRecovered(
   return base({
     kind: "ScheduledJobRecovered",
     event: input.failureEvent,
-    toMail: () => ({ subject: `${B}: ${title}`, view: "emails.scheduled-job-recovered" }),
+    toMail: () => ({ subject: `${B}: ${title}`, view: "emails.scheduled-job-recovered", data: { title, url } }),
     toDiscord: () => {
       const message = new DiscordMessage(":white_check_mark: " + title, "The last run succeeded after failed runs.", DiscordMessage.successColor());
       if (url) message.addField("Link", `[Open in ${B}](` + url + ")");

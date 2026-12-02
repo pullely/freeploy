@@ -10,9 +10,10 @@
 //
 // Not ported, as on DP-67's team page: the named SMTP servers (ManagesSmtpServers' add, switch, rename, delete
 // and templates; smtp_servers) — the server in use is the smtp_* columns, which are ported; toggleSmtp(),
-// toggleResend(), submitSmtp() and submitResend(), which the page does not call. "Send test" runs Coolify's
-// checks, then answers 501 (the hosted email service is not available yet) and stores nothing — Coolify saves
-// the page's sender before it sends.
+// toggleResend(), submitSmtp() and submitResend(), which the page does not call. DP-152/DP-158: "Send test" runs
+// Coolify's checks and saves the page's sender; then the handler sends the Test email with the instance's
+// provider (Resend, or SMTP over Cloudflare's TCP sockets) — the senders of a team's email channel
+// (notifications/email.ts).
 import { hostnameError } from "../servers/ip.js";
 import {
   NULLABLE,
@@ -32,13 +33,41 @@ import {
   type RuleList,
   type SettingsRow,
 } from "../notifications/settings.js";
-import { INSTANCE_EMAIL_NOT_AVAILABLE } from "../notifications/test-send.js";
+import { sendEmail, type EmailTransport } from "../notifications/email.js";
+import { renderMailView } from "../notifications/mail-views.js";
+import type { PayloadContext } from "../notifications/messages.js";
+import { buildNotification } from "../notifications/payloads.js";
 
 export const EMAIL_MESSAGES = {
   saved: "Transactional email settings updated.",
   saveProviderFirst: "Save an email provider first.",
-  testNotAvailable: INSTANCE_EMAIL_NOT_AVAILABLE,
+  testSent: "Test Email sent.",
+  tooManyMessages: "Too many messages sent!",
 };
+
+/**
+ * mail_from_identity($instanceSettings, $asNotification): with the notification sender, its address and name
+ * (the provider's name, then the brand, when it has none) take the provider's sender's place.
+ */
+export function platformSenderRow(row: SettingsRow, usesNotificationSender: boolean): SettingsRow {
+  const address = typeof row.notification_from_address === "string" ? row.notification_from_address.trim() : "";
+  if (!usesNotificationSender || address === "") return row;
+  const name = typeof row.notification_from_name === "string" ? row.notification_from_name.trim() : "";
+  const provider = row.resend_enabled ? "resend" : "smtp";
+  const out: SettingsRow = { ...row, [`${provider}_from_address`]: address };
+  if (name !== "") out[`${provider}_from_name`] = name;
+  return out;
+}
+
+/** The Test email of the instance's settings page, to its address, with the instance's provider (Resend or SMTP). */
+export async function sendPlatformTestEmail(ctx: PayloadContext, transport: EmailTransport, row: SettingsRow, test: PlatformTestEmail): Promise<{ message: string }> {
+  const mail = buildNotification(ctx, { class: "Test", input: {} }).toMail!();
+  const instanceRow: SettingsRow = { ...platformSenderRow(row, test.usesNotificationSender), use_instance_email_settings: false };
+  const html = renderMailView(ctx, mail)!;
+  const result = await sendEmail(ctx, transport, "platform", instanceRow, { to: [test.to], subject: mail.subject, html, idempotencyKey: `test-${transport.randomHex()}` }, true);
+  if (result.status !== "delivered") throw new SettingsError(result.reason);
+  return { message: EMAIL_MESSAGES.testSent };
+}
 
 /** email_provider_labels(). */
 export const EMAIL_PROVIDER_LABELS = { none: "None", smtp: "SMTP", resend: "Resend" } as const;
@@ -126,7 +155,16 @@ export const isPlatformEmailAction = (a: unknown): a is EmailAction => a === "su
  * the page only shows the provider's fields); throws ValidationFailed or SettingsError (an error toast, or the
  * test's 501, which stored nothing).
  */
-export async function runPlatformEmailAction(store: EmailStore, action: EmailAction, body: Props): Promise<{ row: SettingsRow; message: string | null; saved: boolean }> {
+export interface PlatformTestEmail {
+  to: string;
+  usesNotificationSender: boolean;
+}
+
+export async function runPlatformEmailAction(
+  store: EmailStore,
+  action: EmailAction,
+  body: Props,
+): Promise<{ row: SettingsRow; message: string | null; saved: boolean; test?: PlatformTestEmail }> {
   const row = await store.load();
   const state: Props = { ...propsFromRow(row), emailProvider: activeEmailProvider(row), testEmailAddress: null, testUsesNotificationSender: false };
   state.smtpPort = row.smtp_port === null || row.smtp_port === undefined ? null : String(row.smtp_port);
@@ -192,11 +230,25 @@ export async function runPlatformEmailAction(store: EmailStore, action: EmailAct
         },
         names,
       );
-      // The saved provider's rules, with the sender on the page.
-      if (row.resend_enabled) validateResendSettings(state);
-      else validateSmtpSettings(state);
-      // Coolify saves the page's sender and sends the Test email here; nothing is stored or sent.
-      throw new SettingsError(EMAIL_MESSAGES.testNotAvailable, 501);
+      if (!transactionalEmailsEnabled(row)) throw new SettingsError(EMAIL_MESSAGES.saveProviderFirst);
+      // Send with the sender on the page, so that a changed sender can be tested before Save: it is saved first.
+      const sender: SettingsRow = {};
+      if (row.resend_enabled) {
+        validateResendSettings(state);
+        sender.resend_from_address = state.resendFromAddress ?? null;
+        sender.resend_from_name = state.resendFromName ?? null;
+      } else {
+        validateSmtpSettings(state);
+        sender.smtp_from_address = state.smtpFromAddress ?? null;
+        sender.smtp_from_name = state.smtpFromName ?? null;
+      }
+      sender.notification_from_address = state.notificationFromAddress ?? null;
+      sender.notification_from_name = state.notificationFromName ?? null;
+      const changes: SettingsRow = {};
+      for (const [column, value] of Object.entries(sender)) if (!Object.is(row[column] ?? null, value)) changes[column] = value;
+      const saved = Object.keys(changes).length ? await store.save(changes) : row;
+      // The handler sends the Test email once this is stored (sendPlatformTestEmail()).
+      return { row: saved, message: null, saved: Object.keys(changes).length > 0, test: { to: String(state.testEmailAddress), usesNotificationSender: withSender } };
     }
   }
 }

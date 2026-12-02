@@ -3,7 +3,8 @@
 ```
 api-edge ──service binding──▶ deploy-core-worker ──Hyperdrive──▶ Postgres (schema deploy, RLS)
                                    │
-                                   ├──▶ membership-worker (authorization context)
+                                   ├──▶ membership-worker (authorization context; a team's email recipients)
+                                   ├──▶ notifications-worker (the hosted email service, DP-152)
                                    └──▶ policy-worker (decision)
 ```
 

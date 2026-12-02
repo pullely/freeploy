@@ -20,6 +20,7 @@ storages, backups, …) ported from coollabsio/coolify@91b7e3e, one org per row.
   Since DP-101 also the Updates, Backup, Email and Authentication pages
   (`/v1/platform/settings/{updates,backup,email,oauth}`), the OAuth providers
   in `deploy.oauth_settings` owned by the same nil org, the secrets
-  encrypted; what needs a server, sends email or upgrades answers 501.
+  encrypted; what needs a server or upgrades answers 501. The Email page's
+  "Send test" sends with the instance's Resend or SMTP (DP-152, DP-158).
 
 Design: `specs/epics/freeploy-coolify-parity/design.md`.

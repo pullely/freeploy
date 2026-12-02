@@ -12,7 +12,8 @@ import { buildNotification } from "@deploy-core-worker/notifications/payloads";
 import { discordRequest, resendRequest, mailFromFormatted } from "@deploy-core-worker/notifications/requests";
 import { testEmailHtml } from "@deploy-core-worker/notifications/payloads";
 import { safeWebhookUrlMessage } from "@deploy-core-worker/notifications/safe-webhook-url";
-import { SMTP_NOT_AVAILABLE, INSTANCE_EMAIL_NOT_AVAILABLE, TestEmailLimiter, resendErrorMessage } from "@deploy-core-worker/notifications/test-send";
+import { TestEmailLimiter } from "@deploy-core-worker/notifications/test-send";
+import { resendErrorMessage } from "@deploy-core-worker/notifications/email";
 import type { NotificationChannel, SettingsRow } from "@deploy-core-worker/notifications/settings";
 
 const ORG = "org_" + "0".repeat(31) + "a";
@@ -412,19 +413,7 @@ describe("Send test", () => {
     expect((await call("POST", "/email/test", { testEmailAddress: "me@example.com" })).body.error!.message).toBe("Unable to connect to Resend API. Please check your internet connection and try again.");
   });
 
-  it("email: SMTP and the hosted email service answer that they are not available yet, and why", async () => {
-    const { call, mem, limiter } = setup();
-    Object.assign(mem.rows.email, { smtp_enabled: true, smtp_host: "mail.example.com" });
-    let r = await call("POST", "/email/test", { testEmailAddress: "me@example.com" });
-    expect(r.status).toBe(501);
-    expect(r.body.error!.message).toBe(SMTP_NOT_AVAILABLE);
-    expect(SMTP_NOT_AVAILABLE).toContain("connect() TCP sockets with STARTTLS");
-    expect(SMTP_NOT_AVAILABLE).toContain("Email Workers");
-    (limiter as unknown as { until: Map<string, number> }).until.clear();
-    Object.assign(mem.rows.email, { smtp_enabled: false, use_instance_email_settings: true });
-    r = await call("POST", "/email/test", { testEmailAddress: "me@example.com" });
-    expect(r.status).toBe(501);
-    expect(r.body.error!.message).toBe(INSTANCE_EMAIL_NOT_AVAILABLE);
+  it("email: Resend's 422 message (SMTP and the hosted service: email-notifications.test.ts)", () => {
     expect(resendErrorMessage(422, null, "Invalid `to` field.")).toBe("Email validation failed: Invalid `to` field.");
   });
 });
@@ -449,7 +438,7 @@ describe("notify(): the org's channels, the jobs' retries and failure counting",
     expect(enabledChannels(mem.rows, "api_token_expiring")).toEqual(["email", "discord", "slack", "pushover"]);
   });
 
-  it("retries 429 and 5xx (10 s apart, 5 tries), resets failure_count on a success, skips email", async () => {
+  it("retries 429 and 5xx (10 s apart, 5 tries), resets failure_count on a success; email without recipients fails", async () => {
     const { env, mem, net, runner } = setup();
     on(mem);
     mem.rows.discord.failure_count = 2;
@@ -459,7 +448,8 @@ describe("notify(): the org's channels, the jobs' retries and failure counting",
       sleeps.push(ms);
     });
     expect(outcomes.map((o) => [o.channel, o.status])).toEqual([
-      ["email", "skipped"],
+      // The team has no member with an address (membership-worker answers none): EmailChannel's "No email recipients found".
+      ["email", "failed"],
       ["discord", "delivered"],
       ["slack", "delivered"],
       ["pushover", "delivered"],

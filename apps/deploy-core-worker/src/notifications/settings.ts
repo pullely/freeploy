@@ -13,7 +13,7 @@
 //
 // Not ported: the named SMTP servers of the email page (ManagesSmtpServers: add, switch, rename, delete,
 // templates) — the server in use is the smtp_* columns, which are ported; SafeSmtpHost's DNS check of a
-// changed SMTP host (no DNS in a Worker; SMTP is not sent anyway); toggleSmtp()/toggleResend(), which the
+// changed SMTP host when the page saves it (DP-158 checks it when it sends); toggleSmtp()/toggleResend(), which the
 // page at 91b7e3e does not call.
 import { hostnameError } from "../servers/ip.js";
 import { safeWebhookUrlMessage } from "./safe-webhook-url.js";
@@ -403,7 +403,7 @@ export function validateSmtpSettings(state: Props): void {
     smtpServerName: [[NULLABLE], [R.string()], [R.maxString(255)]],
     smtpFromAddress: [[R.required(), "required"], [R.email(), "email"]],
     smtpFromName: [[R.required(), "required"], [R.string()]],
-    // A stored host is checked again at send time (SafeSmtpHost: not ported, see the header).
+    // A stored host is checked again at send time (notifications/email.ts, SafeSmtpHost::connectionAddress()).
     smtpHost: [[R.required(), "required"], [R.string()]],
     smtpPort: [[R.required(), "required"], [R.numeric(), "numeric"]],
     smtpEncryption: [[R.required(), "required"], [R.string()], [R.in(["starttls", "tls", "none"])]],
