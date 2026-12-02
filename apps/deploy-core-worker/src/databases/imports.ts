@@ -64,7 +64,8 @@ import {
   type RestoreOptions,
 } from "./import-commands.js";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg } from "@saas/db/deploy";
+import { releaseDatabaseOperation, withOrg } from "@saas/db/deploy";
+import { IMPORT_OPERATION_SECONDS, RESERVATION_MESSAGES, type OperationReservations } from "./operation-reservation.js";
 
 /** StartDatabaseImport::MAX_BYTES: 10 GiB. */
 export const IMPORT_MAX_BYTES = 10 * 1024 * 1024 * 1024;
@@ -336,6 +337,8 @@ export interface ImportRuntime {
   operationUuid?: () => string;
   /** bin2hex(random_bytes(16)) of a PostgreSQL restore's temporary databases (replaceable in tests). */
   suffix?: () => string;
+  /** DP-196: the staged upload moved into the import — nothing left for CleanupDatabaseImportUploads. */
+  uploadImported?: (uploadId: string) => Promise<void>;
 }
 
 /** What the import's Workflow runs: the commands and the cleanup, nothing secret. */
@@ -379,6 +382,7 @@ export async function planImport(p: PreparedImport, rt: ImportRuntime): Promise<
     // instant_scp(): the staged file moved to the server path Coolify copies it to; its folder removed.
     const serverPath = `/tmp/database-import-${operation}`;
     const magic = (await rt.remote([`head -c 6 -- ${escapeshellarg(staged)} | od -An -tx1`, `mv -- ${escapeshellarg(staged)} ${escapeshellarg(serverPath)}`, `rm -rf -- ${escapeshellarg(uploadDirectory(target.uuid, request.uploadId ?? ""))}`], true)).output ?? "";
+    await rt.uploadImported?.(request.uploadId ?? "").catch(() => undefined);
     commands = [...(await copyIntoContainer(rt, serverPath, magic, operation, container, containerPath, cleanup)), `rm -f ${escapeshellarg(serverPath)}`];
     cleanup.serverTmpPath = serverPath;
   } else if (request.source === "server") {
@@ -419,6 +423,23 @@ export async function planImport(p: PreparedImport, rt: ImportRuntime): Promise<
   const restore = buildRestoreCommand({ type: target.type, image: target.image, sqliteFiles: target.sqliteFiles ?? [] }, containerPath, { ...request.options, sqliteDatabase: p.sqliteDatabase }, rt.suffix?.());
   commands.push(...restoreScriptCommands(container, scriptPath, restore));
   return { commands, cleanup };
+}
+
+/**
+ * DP-196: StartDatabaseImport::handle()'s DatabaseOperationReservation::acquire() — another start, restart or import of
+ * the database answers 409 — around the request's part of an import. The token goes to the Workflow, which releases it
+ * after its cleanup; a request that fails before the import is queued releases it here.
+ */
+export async function withImportReservation<T>(reservations: OperationReservations | null, databaseUuid: string, fn: (token: string | undefined) => Promise<T>): Promise<T> {
+  if (!reservations) return fn(undefined);
+  const token = await reservations.acquire(databaseUuid, IMPORT_OPERATION_SECONDS);
+  if (token === null) throw new DatabaseImportError(RESERVATION_MESSAGES.inProgress, 409);
+  try {
+    return await fn(token);
+  } catch (e) {
+    await reservations.release(databaseUuid, token).catch(() => undefined);
+    throw e;
+  }
 }
 
 /** A failure of the request's own commands on the server (an exception Coolify does not catch): 500, with the error's text. */
@@ -498,6 +519,8 @@ export interface ImportJobParams {
     serverId: string;
     commands: string[];
     cleanup: ImportCleanup;
+    /** DP-196: the request's DatabaseOperationReservation, released after the cleanup. */
+    reservation?: string;
   };
 }
 
@@ -572,6 +595,18 @@ export async function runImportJob(steps: ImportSteps, deps: ImportJobDeps, para
     await execBatch(deps.executorFetch(server.uuid), server.conn, commands).catch(() => undefined);
     return "null";
   });
+  // DP-196: the database is free for another start, restart, import or backup.
+  if (job.reservation) {
+    await steps.do("release", async () => {
+      const db = deps.db();
+      try {
+        await withOrg(db, orgId, (tx) => releaseDatabaseOperation(tx, job.database, job.reservation!));
+      } finally {
+        await db.dispose();
+      }
+      return "null";
+    });
+  }
   const output = redactSensitiveText(ran.output.length > KEPT_OUTPUT_CHARS ? ran.output.slice(-KEPT_OUTPUT_CHARS) : ran.output);
   return { status: ran.exitCode === 0 ? "finished" : "error", exitCode: ran.exitCode, output: output === "" ? "" : `${output}\n`, finishedAt: (deps.now?.() ?? new Date()).toISOString() };
 }

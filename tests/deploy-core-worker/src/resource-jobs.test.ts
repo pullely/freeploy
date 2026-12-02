@@ -156,7 +156,8 @@ describe("databases", () => {
       // `docker compose up` brings the container up.
       const result = await runResourceJob(s.steps, jobDeps(db, server, (script) => script.includes(`docker compose -f /data/coolify/databases/${uuid}/docker-compose.yml`) && server.running.add(uuid)), created[0]!.params);
       expect(result).toEqual({ error: null, status: "running:healthy" });
-      expect(s.names).toEqual(["database start 1", "database start 2", "database start 3", "database start 4"]);
+      // DP-196: the request's reservation renewed first, released last.
+      expect(s.names).toEqual(["database start reservation", "database start 1", "database start 2", "database start 3", "database start 4", "database start release"]);
       const batch = server.scripts.find((x) => x.includes("docker compose"))!;
       expect(batch).toContain(`mkdir -p /data/coolify/databases/${uuid}`);
       expect(batch).toContain(`docker compose -f /data/coolify/databases/${uuid}/docker-compose.yml up -d`);
@@ -186,6 +187,9 @@ describe("databases", () => {
       const api = apiOf(db, env);
       const uuid = (await api("POST", "/databases/postgresql", POSTGRES)).body.uuid as string;
       expect(await api("POST", `/databases/${uuid}/start`)).toEqual({ status: 200, body: { message: "Database starting request queued." } });
+      // DP-196: the queued start holds the database (DatabaseOperationReservation) until its run releases it.
+      expect(await api("POST", `/databases/${uuid}/restart`)).toEqual({ status: 409, body: { message: "Another start, restart or import of this database is already in progress." } });
+      await rows(db, "DELETE FROM deploy.database_operation_cache");
       expect(await api("POST", `/databases/${uuid}/restart`)).toEqual({ status: 200, body: { message: "Database restarting request queued." } });
       // An exited database is already stopped.
       expect(await api("POST", `/databases/${uuid}/stop`)).toEqual({ status: 400, body: { message: "Database is already stopped." } });
@@ -222,8 +226,9 @@ describe("databases", () => {
       const s = stepsOf();
       const result = await runResourceJob(s.steps, jobDeps(db, server), created[0]!.params);
       expect(result).toEqual({ error: null, status: "running:healthy" });
-      expect(s.names[0]).toBe("database restart 1");
-      expect(s.names).toHaveLength(5);
+      expect(s.names[0]).toBe("database restart reservation");
+      expect(s.names[1]).toBe("database restart 1");
+      expect(s.names).toHaveLength(7);
       // DP-202: RestartDatabase's expectStop($database) before the start script stops the container.
       expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.resource_stop_expectations WHERE resource_type = 'App\\Models\\StandalonePostgresql' AND expires_at > now()")).toEqual([{ n: 1 }]);
     });

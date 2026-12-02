@@ -47,6 +47,7 @@ import {
   type QueuedDatabaseStart,
 } from "../databases/operations.js";
 import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type OrgRun } from "../databases/start-sql.js";
+import { holdForRun, sqlReservations, START_OPERATION_SECONDS } from "../databases/operation-reservation.js";
 import { serviceParserContext, serviceServerIsFunctional, serviceStatus } from "../services/configuration.js";
 import { escapeshellarg } from "./php.js";
 import { parseService } from "../services/parser.js";
@@ -88,6 +89,8 @@ export interface DatabaseJobParams {
   uuid: string;
   /** StopDatabase's $dockerCleanup. */
   dockerCleanup: boolean;
+  /** DP-196: the token of the request's DatabaseOperationReservation (a start or restart); without one the run takes it. */
+  reservation?: string;
   delete?: ResourceDeleteOptions;
 }
 
@@ -213,24 +216,42 @@ function kept(progress: QueuedDatabaseStart): QueuedDatabaseStart {
 async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: DatabaseJobParams): Promise<ResourceJobResult> {
   const { orgId, uuid } = params;
   if (params.job === "start" || params.job === "restart") {
-    // StartDatabase / RestartDatabase: RestartDatabase's checks, the start's steps, then StartDatabaseProxy — one step each.
-    let progress = queuedDatabaseStart(params.job);
-    for (let n = 1; !progress.done && n <= 12; n++) {
-      const before = progress;
-      progress = JSON.parse(
-        await steps.do(`database ${params.job} ${n}`, async () => {
-          // RestartDatabase: expectStop() before the start script stops the container.
-          if (params.job === "restart" && n === 1) await expectDatabaseStop(deps, orgId, uuid);
-          return JSON.stringify(kept((await withDatabaseAccess(deps, orgId, uuid, (access) => runQueuedDatabaseStartStep(access, before))) ?? { ...before, done: true }));
-        }),
-      ) as QueuedDatabaseStart;
+    // DP-196: StartDatabase::handle()'s reservation — the request's renewed for the run, else taken now.
+    const reservations = sqlReservations((work) => inOrg(deps, orgId, work), orgId);
+    const held = JSON.parse(await steps.do(`database ${params.job} reservation`, async () => JSON.stringify(await holdForRun(reservations, uuid, params.reservation, START_OPERATION_SECONDS)))) as { token: string } | { refused: string };
+    if ("refused" in held) return { error: held.refused, status: null };
+    try {
+      return await runDatabaseStartJob(steps, deps, params, params.job);
+    } finally {
+      await steps.do(`database ${params.job} release`, async () => (await reservations.release(uuid, held.token).catch(() => undefined), "null"));
     }
-    const { state } = progress;
-    const error = state.refused ?? state.activity?.error ?? (state.thrown ? state.thrown.message : null) ?? progress.proxy?.error ?? null;
-    // executeDatabaseStartCommands(): once the start's commands ran.
-    if (state.activity) await scanAfterStart(steps, deps, orgId, "database", uuid);
-    return { error, status: state.status };
   }
+  return runOtherDatabaseJob(steps, deps, params);
+}
+
+async function runDatabaseStartJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: DatabaseJobParams, job: "start" | "restart"): Promise<ResourceJobResult> {
+  const { orgId, uuid } = params;
+  // StartDatabase / RestartDatabase: RestartDatabase's checks, the start's steps, then StartDatabaseProxy — one step each.
+  let progress = queuedDatabaseStart(job);
+  for (let n = 1; !progress.done && n <= 12; n++) {
+    const before = progress;
+    progress = JSON.parse(
+      await steps.do(`database ${job} ${n}`, async () => {
+        // RestartDatabase: expectStop() before the start script stops the container (after the reservation is held).
+        if (job === "restart" && n === 1) await expectDatabaseStop(deps, orgId, uuid);
+        return JSON.stringify(kept((await withDatabaseAccess(deps, orgId, uuid, (access) => runQueuedDatabaseStartStep(access, before))) ?? { ...before, done: true }));
+      }),
+    ) as QueuedDatabaseStart;
+  }
+  const { state } = progress;
+  const error = state.refused ?? state.activity?.error ?? (state.thrown ? state.thrown.message : null) ?? progress.proxy?.error ?? null;
+  // executeDatabaseStartCommands(): once the start's commands ran.
+  if (state.activity) await scanAfterStart(steps, deps, orgId, "database", uuid);
+  return { error, status: state.status };
+}
+
+async function runOtherDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: DatabaseJobParams): Promise<ResourceJobResult> {
+  const { orgId, uuid } = params;
   if (params.job === "stop") {
     return JSON.parse(
       await steps.do("database stop", async () => {

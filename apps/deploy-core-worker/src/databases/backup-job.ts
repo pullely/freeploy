@@ -33,6 +33,7 @@ import {
   disableBackupS3,
   findBackupForRun,
   insertBackupExecution,
+  databaseOperationHeldByOther,
   insertBackupS3Replica,
   liveBackupReplicas,
   localBackupExecutions,
@@ -61,6 +62,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import { dockerReadOnlyFileMountOption, dockerRemoveCommand } from "../helpers/docker.js";
 import { redactSensitiveText } from "../helpers/remote-process.js";
 import { newPublicId } from "../helpers/names.js";
+import { RESERVATION_MESSAGES } from "./operation-reservation.js";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { slug } from "../labels/labels.js";
 import { validateShellSafePath } from "../services/compose-helpers.js";
@@ -577,6 +579,14 @@ async function prepare(deps: BackupJobDeps, params: BackupJobParams): Promise<Pr
   await inOrg(deps, params.orgId, (tx) => markStaleBackupExecutionsFailed(tx, l.backup.id, timeout * 2));
   // A database that does not run takes no backup (logSkippedRun('database_not_running')).
   if (!String(l.db.database.status ?? "").startsWith("running")) return { run: false };
+  // DP-196: databaseOperationInProgress() — a start, restart or import holds the database: recordSkippedBackup().
+  if (await inOrg(deps, params.orgId, (tx) => databaseOperationHeldByOther(tx, l.db.database.uuid))) {
+    const names = l.backup.dump_all ? "all" : l.backup.databases_to_backup;
+    await inOrg(deps, params.orgId, (tx) =>
+      insertBackupExecution(tx, { orgId: params.orgId, backupId: l.backup.id, uuid: newPublicId(), databaseName: names !== null && names !== "" ? (names.length > 250 ? `${names.slice(0, 250)}...` : names) : null, filename: null, status: "failed", message: RESERVATION_MESSAGES.backupSkipped, createdAt: now(deps).toISOString().slice(0, 19).replace("T", " ") }),
+    );
+    return { run: false };
+  }
   const databases = databasesToBackup(l.engine, l.backup, l.db.database.values);
   if (databases.length === 0) return { run: false };
   return { run: true, backupId: l.backup.id, databases, deadline: now(deps).getTime() + timeout * 1000, uuidPrefix: newPublicId(16) };

@@ -33,6 +33,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import { findImportStorage, findImportTarget, uploadChunkOf } from "../api-v1/database-imports.js";
 import { buildRestoreCommand } from "../databases/import-commands.js";
 import { importServerAccess } from "../databases/import-server.js";
+import { forgetUpload, noteImportUpload, sqlReservations } from "../databases/operation-reservation.js";
 import {
   DATABASE_IMPORT_MESSAGES,
   DatabaseImportError,
@@ -45,6 +46,7 @@ import {
   prepareImport,
   serverFileExists,
   stageUploadChunk,
+  withImportReservation,
   validS3Key,
   validServerPath,
   type ImportRequest,
@@ -193,6 +195,8 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
       const bytes = new Uint8Array(await file.arrayBuffer());
       const access = await server();
       const answer = await stageUploadChunk(access.remote, access.upload, t.uuid, uploadId, { name: file.name, bytes }, uploadChunkOf(all, bytes.length));
+      // DP-196: what CleanupDatabaseImportUploads deletes after a day without an import.
+      await noteImportUpload((fn) => inOrg(env, orgId, fn), orgId, t.uuid, uploadId, t.serverId!);
       return successResponse(answer.done ? { uploadId, done: 100, filename: answer.filename, mimeType: answer.mimeType, size: answer.size } : { uploadId, done: answer.percent }, requestId, answer.done ? 201 : 200);
     }
 
@@ -205,9 +209,13 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
     if (source === "upload" && !text(body.uploadId)) throw new DatabaseImportError(IMPORT_CONSOLE_MESSAGES.selectFile);
     const req: ImportRequest = { source, uploadId: text(body.uploadId), path: text(body.path), s3StorageUuid: text(body.s3StorageUuid), options: optionsOf(body) };
     const prepared = await inOrg(env, orgId, (tx) => prepareImport(tx, orgId, orgPublicId(orgId), env.DEPLOY_ENCRYPTION_KEY, t, req, auth.canWrite, (x, wanted) => findImportStorage(x, orgId, env.DEPLOY_ENCRYPTION_KEY, wanted)));
-    const plan = await planImport(prepared, { remote: importServerAccess(env, prepared.server).remote, s3Http });
+    const run = <T>(fn: (tx: SqlExecutor) => Promise<T>) => inOrg(env, orgId, fn);
     const id = newImportId();
-    await dispatchImportJob(env, { orgId, databaseImport: { id, database: t.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup } });
+    // DP-196: DatabaseOperationReservation for the import, released by its Workflow after the cleanup.
+    await withImportReservation(sqlReservations(run, orgId), t.uuid, async (reservation) => {
+      const plan = await planImport(prepared, { remote: importServerAccess(env, prepared.server).remote, s3Http, uploadImported: (uploadId) => forgetUpload(run, t.uuid, uploadId) });
+      await dispatchImportJob(env, { orgId, databaseImport: { id, database: t.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup, ...(reservation ? { reservation } : {}) } });
+    });
     return successResponse({ id, status: "queued", message: source === "s3" ? IMPORT_CONSOLE_MESSAGES.s3Restoring : IMPORT_CONSOLE_MESSAGES.queued }, requestId, 202);
   } catch (e) {
     return fail(e);

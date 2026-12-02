@@ -35,6 +35,7 @@ import {
   type DatabaseStartState,
 } from "./start-engine.js";
 import { databaseWorkdir } from "./start-plan.js";
+import { RESERVATION_MESSAGES, START_OPERATION_SECONDS, type OperationReservations } from "./operation-reservation.js";
 
 /** One database's rows and server, as an operation on it needs them. */
 export interface DatabaseServerAccess {
@@ -52,6 +53,8 @@ export interface DatabaseServerAccess {
    * its CA certificate was created; true when it is (or will be) queued. Absent where the server's Workflow is not bound.
    */
   queueRegenerateServerCertificates?: () => Promise<boolean>;
+  /** DP-196: DatabaseOperationReservation for a start or restart run here; absent where the caller holds it (a Workflow run). */
+  reservations?: OperationReservations;
 }
 
 export const OPERATION_MESSAGES = {
@@ -141,22 +144,33 @@ export async function performDatabaseAction(access: DatabaseServerAccess, action
     if (result === DATABASE_OPERATION_MESSAGES.stopped) answer.message = result;
     else answer.refused = result;
   } else {
-    const state = action === "start" ? await runDatabaseStart(deps, ctx, access.context) : await runDatabaseRestart(deps, ctx, access.context);
-    answer.refused = state.refused;
-    answer.activity = activityOf(state);
-    if (action === "restart" && state.refused === null) answer.message = OPERATION_MESSAGES.restarting;
-    if (beside.proxyQueued) {
-      // StartDatabaseProxy::dispatch($database)
-      try {
-        const proxy = await runDatabaseProxyStart(deps, await access.context());
-        answer.proxy = { started: proxy.disabled === null, disabled: proxy.disabled, error: null };
-      } catch (e) {
-        answer.proxy = { started: false, disabled: null, error: e instanceof Error ? e.message : String(e) };
-      }
+    // StartDatabase::handle() / RestartDatabase::handle(): the reservation first; another operation refuses the action.
+    const token = access.reservations ? await access.reservations.acquire(ctx.database.uuid, START_OPERATION_SECONDS) : undefined;
+    if (token === null) return { ...answer, refused: RESERVATION_MESSAGES.inProgress };
+    try {
+      await startOrRestart(access, deps, ctx, action, answer, beside);
+    } finally {
+      if (token) await access.reservations!.release(ctx.database.uuid, token).catch(() => undefined);
     }
   }
   answer.status = (await access.context()).database.status;
   return answer;
+}
+
+async function startOrRestart(access: DatabaseServerAccess, deps: DatabaseEngineDeps, ctx: DatabaseOperationContext, action: "start" | "restart", answer: DatabaseActionAnswer, beside: Beside): Promise<void> {
+  const state = action === "start" ? await runDatabaseStart(deps, ctx, access.context) : await runDatabaseRestart(deps, ctx, access.context);
+  answer.refused = state.refused;
+  answer.activity = activityOf(state);
+  if (action === "restart" && state.refused === null) answer.message = OPERATION_MESSAGES.restarting;
+  if (beside.proxyQueued) {
+    // StartDatabaseProxy::dispatch($database)
+    try {
+      const proxy = await runDatabaseProxyStart(deps, await access.context());
+      answer.proxy = { started: proxy.disabled === null, disabled: proxy.disabled, error: null };
+    } catch (e) {
+      answer.proxy = { started: false, disabled: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
 }
 
 /** General::instantSave()'s StartDatabaseProxy::run(): the proxy of the database as it is stored now. */
