@@ -8,8 +8,7 @@
 // authorize again — and, in Freeploy, answer that the SSH executor is not available yet.
 //
 // Departures: an action's key is the first 16 hex digits of an md5 (Coolify: of a sha1) of the same JSON — a key the page
-// sends back, never compared with Coolify's; RefreshCandidates::isQueued() is false, because Freeploy queues no version
-// check (no row reads "Checking" while a check waits).
+// sends back, never compared with Coolify's. RefreshCandidates::isQueued() reads `data.queuedChecks` (DP-215).
 import { md5 } from "../helpers/docker.js";
 import { tidyTitle } from "./finding.js";
 import { imageName, ImageRef } from "./image-ref.js";
@@ -251,8 +250,7 @@ export function images(
     const open: boolean = single || (!opened && PROBLEM_STATUSES.includes(st));
     opened = opened || open;
     const others = actions.slice(1);
-    // RefreshCandidates::isQueued(): Freeploy queues no version check.
-    const checking = st === "check_needed" && scan !== null && imageSecurity.checkReason === REASON_VERSIONS_UNCHECKED && isQueued(scan);
+    const checking = st === "check_needed" && scan !== null && imageSecurity.checkReason === REASON_VERSIONS_UNCHECKED && isQueued(scan, data);
     const withWhy = st === "update_now" || st === "update_available" || st === "no_fix";
 
     rows.push({
@@ -283,8 +281,8 @@ export function images(
   return rows;
 }
 
-/** RefreshCandidates::isQueued(): a version check waits in the queue. Freeploy queues none. */
-export const isQueued = (_scan: ImageScanRow): boolean => false;
+/** RefreshCandidates::isQueued(): a version check waits in the queue or runs (DP-215: the page reads the marks into `queuedChecks`). */
+export const isQueued = (scan: ImageScanRow, data: ScanData): boolean => data.queuedChecks?.has(scan.id) ?? false;
 
 const badgeType = (status: string): string => (status === "update_now" ? "error" : status === "update_available" ? "warning" : "neutral");
 

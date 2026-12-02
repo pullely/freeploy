@@ -13,6 +13,8 @@ import { handleImageScanPages, type ImageScanPagesRunner } from "@deploy-core-wo
 import { handleServerImageScanning, type ImageScanSettingsRunner } from "@deploy-core-worker/handlers/image-scan-settings";
 import { buildsImage, scanImageName } from "@deploy-core-worker/image-scan/scan-image";
 import { lockRetryDelay, prepareStateKey, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflowParams } from "@deploy-core-worker/image-scan/scan-jobs";
+import { afterScan, candidateCheckOnce, queueCandidateCheck } from "@deploy-core-worker/image-scan/candidate-jobs";
+import type { NotificationInput } from "@deploy-core-worker/notifications/payloads";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
 import { query, seedScans, seedVariables, type Dp113Case } from "./image-scan-seed.js";
@@ -317,6 +319,56 @@ describe("Scan now, Prepare scanner and Delete scanner data", () => {
       expect(((await h.serverPage(server.uuid)).body.data!.scanning as Record<string, unknown>).prepareState).toBeNull();
       expect((await h.serverPage(server.uuid, "PATCH", { action: "enable" })).body.data!.toasts).toEqual([{ type: "success", message: "Image scanning turned on. Coolify is getting the scanner." }]);
       expect(created).toHaveLength(2);
+    });
+  });
+});
+
+describe("after a scan: the notifications and the version check (DP-215)", () => {
+  it("records the baseline, queues the check, holds a new exploited problem, and alerts once the check has a result", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const server = await scanServer(db);
+      const fake = fakeServer();
+      const j = job(db, fake.fetch);
+      const created: Array<{ id: string; params: ImageScanWorkflowParams }> = [];
+      const sent: NotificationInput[] = [];
+      j.deps.followUp = {
+        workflow: { create: async (o) => void created.push(o) },
+        notify: async (_org, input) => void sent.push(input),
+        baseUrl: "https://stage.freeploy.io",
+      };
+      await runResourceScanJob(j.stepsApi, j.deps, params());
+      expect(j.steps).toEqual(["targets", "scan 1 attempt 1", "after scan 1 attempt 1", "clear queued marks"]);
+      const scanId = Number((await q(db, "SELECT id FROM deploy.image_scans WHERE resource_type = $1 AND resource_id = $2 AND image_id = $3", [server.morph, server.dbId, `sha256:${HEX}`]))[0]!.id);
+      const state = async () => (await q(db, "SELECT notified_ids, is_baseline FROM deploy.image_scan_notification_states WHERE resource_type = $1 AND resource_id = $2", [server.morph, server.dbId]))[0];
+      // The first scan of the owner is its baseline: recorded, nothing sent; its version check is queued once.
+      expect(await state()).toEqual({ notified_ids: ["CVE-2026-0001"], is_baseline: true });
+      expect(sent).toEqual([]);
+      expect(created.map((c) => c.params)).toEqual([{ kind: "image-scan-candidates", orgId: ORG, scanId }]);
+      expect(Object.keys(await cache(db))).toContain(`image-scan:version-check-queued:${scanId}`);
+      await queueCandidateCheck(j.deps, ORG, scanId);
+      expect(created).toHaveLength(1);
+
+      // Past the baseline, a new exploited problem waits for its outstanding check (ImageScanAlertCheckJob).
+      await q(db, "UPDATE deploy.image_scan_notification_states SET is_baseline = false, notified_ids = '[]'::jsonb");
+      await afterScan(j.deps, ORG, scanId);
+      expect(sent).toEqual([]);
+      expect(created[1]!.params).toMatchObject({ kind: "image-scan-alert-check", orgId: ORG, scanId });
+
+      // The check (ImageRescanJob::canRunOn(): a functional server): the registry does not answer, so it fails; the alert
+      // that waited for it goes out.
+      await q(db, "UPDATE deploy.server_settings SET is_usable = true WHERE server_id = $1", [server.id]);
+      expect(await candidateCheckOnce(j.deps, { kind: "image-scan-candidates", orgId: ORG, scanId }, true)).toBe("done");
+      const candidates = (await q(db, "SELECT candidates FROM deploy.image_scans WHERE id = $1", [scanId]))[0]!.candidates as Record<string, unknown>;
+      expect([candidates.status, candidates.error, candidates.entries]).toEqual(["failed", "registry", []]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ class: "ExploitedProblemFound", input: { count: 1, exploited: true, action: null, checkIncomplete: true } });
+      expect((sent[0] as { input: { url: string } }).input.url).toMatch(new RegExp(`^https://stage\\.freeploy\\.io/project/[^/]+/environment/[^/]+/database/${POSTGRES}/vulnerabilities$`));
+      expect(await state()).toEqual({ notified_ids: ["CVE-2026-0001"], is_baseline: false });
+      expect(Object.keys(await cache(db))).not.toContain(`image-scan:version-check-queued:${scanId}`);
+      // Told once: the alert check that wakes later sends nothing more.
+      await afterScan(j.deps, ORG, scanId, { candidateCheck: true });
+      expect(sent).toHaveLength(1);
     });
   });
 });

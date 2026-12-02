@@ -69,13 +69,19 @@ export interface ImageScanRunServerRow extends SqlRow {
   image_scan_syft_timeout: number | null;
   image_scan_grype_timeout: number | null;
   image_scan_cpus: string | null;
+  /** DP-215: what Server::isFunctional() reads. */
+  ip?: string | null;
+  is_reachable?: boolean | null;
+  is_usable?: boolean | null;
+  force_disabled?: boolean | null;
 }
 
 /** Server::with('settings'): what ScannerCommands and the scan read of a server of the org. */
 export async function findImageScanRunServer(tx: SqlExecutor, serverId: string | number): Promise<ImageScanRunServerRow | null> {
   const r = await tx.execute<ImageScanRunServerRow>(
     `SELECT s.id::text AS id, s.uuid, s.name, s."user", s.server_metadata, ss.is_image_scan_enabled, ss.image_scan_memory_mb, ss.image_scan_syft_timeout,
-            ss.image_scan_grype_timeout, ss.image_scan_cpus::text AS image_scan_cpus
+            ss.image_scan_grype_timeout, ss.image_scan_cpus::text AS image_scan_cpus,
+            s.ip, ss.is_reachable, ss.is_usable, ss.force_disabled
        FROM deploy.servers s LEFT JOIN deploy.server_settings ss ON ss.server_id = s.id
       WHERE s.id = $1 AND s.deleted_at IS NULL`,
     [serverId],

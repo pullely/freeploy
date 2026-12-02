@@ -1,0 +1,2236 @@
+{
+  "tags": [
+    {
+      "id": "t1",
+      "current": "1.27.1",
+      "tags": [
+        "1.26.0",
+        "1.27.1",
+        "1.27.2",
+        "1.27.3",
+        "1.28.0",
+        "2.0.1",
+        "latest",
+        "1.27.3-alpine",
+        "1.29.0-rc1"
+      ]
+    },
+    {
+      "id": "t2",
+      "current": "15-alpine",
+      "tags": [
+        "15-alpine",
+        "15.4-alpine",
+        "15.5-alpine",
+        "16-alpine",
+        "16.1-alpine",
+        "15"
+      ]
+    },
+    {
+      "id": "t3",
+      "current": "15.4-alpine",
+      "tags": [
+        "15.4-alpine",
+        "15.5-alpine",
+        "15.10-alpine",
+        "16.0-alpine",
+        "16-alpine"
+      ]
+    },
+    {
+      "id": "t4",
+      "current": "v1.2",
+      "tags": [
+        "v1.2",
+        "v1.3",
+        "v1.10",
+        "v2.0",
+        "1.9",
+        "v1.3-beta1",
+        "v1.4.sig"
+      ]
+    },
+    {
+      "id": "t5",
+      "current": "8.0.40",
+      "tags": [
+        "8.0.40",
+        "8.0.45",
+        "8.0.41",
+        "8.4.3",
+        "9.1.0",
+        "9.1"
+      ]
+    },
+    {
+      "id": "t6",
+      "current": "latest",
+      "tags": [
+        "1.0",
+        "2.0"
+      ]
+    },
+    {
+      "id": "t7",
+      "current": "sha-3f2a1c",
+      "tags": [
+        "sha-3f2a1c"
+      ]
+    },
+    {
+      "id": "t8",
+      "current": "release-1.2",
+      "tags": [
+        "release-1.2",
+        "release-1.3"
+      ]
+    },
+    {
+      "id": "t9",
+      "current": "1",
+      "tags": [
+        "1",
+        "2",
+        "1.5",
+        "3",
+        "10"
+      ]
+    },
+    {
+      "id": "t10",
+      "current": "2024.01.15",
+      "tags": [
+        "2024.01.15",
+        "2024.02.01",
+        "2025.01.01"
+      ]
+    },
+    {
+      "id": "t11",
+      "current": "1.2.3",
+      "tags": [
+        "1.2.3",
+        "1.2.3",
+        "01.2.4",
+        "1.2.4"
+      ]
+    },
+    {
+      "id": "t12",
+      "current": "1.0.0+build1",
+      "tags": [
+        "1.0.0+build1",
+        "1.0.1+build1",
+        "1.1.0+build1"
+      ]
+    },
+    {
+      "id": "t13",
+      "current": "v1",
+      "tags": [
+        "v1",
+        "v1.1",
+        "v2",
+        "sha256-abc"
+      ]
+    },
+    {
+      "id": "t14",
+      "current": "edge",
+      "tags": [
+        "edge"
+      ]
+    },
+    {
+      "id": "t15",
+      "current": "1.2.3_x",
+      "tags": [
+        "1.2.3_x",
+        "1.2.4_x",
+        "2.0.0_x"
+      ]
+    }
+  ],
+  "evaluator": [
+    {
+      "id": "fixes-kev",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": false
+    },
+    {
+      "id": "adds-kev",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"CVE-2025-9000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"zlib\",\"ver\":\"1.2.13\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":80,\"desc\":\"CVE-2025-9000 in zlib.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": false
+    },
+    {
+      "id": "fewer",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-4000\",\"rel\":[],\"sev\":\"Medium\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":2,\"desc\":\"CVE-2024-4000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"CVE-2024-4000\",\"rel\":[],\"sev\":\"Medium\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":2,\"desc\":\"CVE-2024-4000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": true
+    },
+    {
+      "id": "same",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": false
+    },
+    {
+      "id": "eol-left",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": false,
+      "currentEol": {
+        "name": "debian",
+        "version": "10"
+      },
+      "candidateEol": null
+    },
+    {
+      "id": "eol-new",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}",
+      "countMedium": false,
+      "currentEol": null,
+      "candidateEol": {
+        "name": "alpine",
+        "version": "3.10"
+      }
+    },
+    {
+      "id": "alias",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "candidate": "{\"eol\":null}\n{\"id\":\"GHSA-AAAA-BBBB-CCCC\",\"rel\":[],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":1,\"desc\":\"GHSA-AAAA-BBBB-CCCC in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}",
+      "countMedium": false
+    },
+    {
+      "id": "medium-epss",
+      "current": "{\"eol\":null}\n{\"id\":\"CVE-2024-5000\",\"rel\":[],\"sev\":\"Medium\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":1,\"desc\":\"CVE-2024-5000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\",\"epss\":0.5}",
+      "candidate": "{\"eol\":null}",
+      "countMedium": false
+    }
+  ],
+  "registry": [
+    {
+      "id": "none",
+      "config": null,
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "not-json",
+      "config": "nope",
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "auth",
+      "config": "{\"auths\":{\"ghcr.io\":{\"auth\":\"dTpw\"}}}",
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "hub",
+      "config": "{\"auths\":{\"https://index.docker.io/v1/\":{\"auth\":\"dTpw\"}}}",
+      "registry": "docker.io"
+    },
+    {
+      "id": "username-password",
+      "config": "{\"auths\":{\"registry.example.com:5000\":{\"username\":\"u\",\"password\":\"p\"}}}",
+      "registry": "registry.example.com:5000"
+    },
+    {
+      "id": "bad-auth",
+      "config": "{\"auths\":{\"ghcr.io\":{\"auth\":\"bm9jb2xvbg==\"}}}",
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "store",
+      "config": "{\"credsStore\":\"desktop\",\"auths\":{\"ghcr.io\":{\"auth\":\"dTpw\"}}}",
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "helper",
+      "config": "{\"credHelpers\":{\"https://GHCR.io/\":\"gh\"},\"auths\":{\"ghcr.io\":{\"auth\":\"dTpw\"}}}",
+      "registry": "ghcr.io"
+    },
+    {
+      "id": "other",
+      "config": "{\"auths\":{\"quay.io\":{\"auth\":\"dTpw\"}}}",
+      "registry": "ghcr.io"
+    }
+  ],
+  "runs": [
+    {
+      "id": "update-patch",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.26.0\n1.27.1\n1.27.2\n1.27.3\n1.28.0\n2.0.1\nlatest\n1.27.3-alpine\n1.29.0-rc1"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.1'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.3'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "no-better-major",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": null,
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": null,
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.27.2\n3.0.0"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.2'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:3.0.0'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:5555555555555555555555555555555555555555555555555555555555555555"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2024-4000\",\"rel\":[],\"sev\":\"Medium\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":2,\"desc\":\"CVE-2024-4000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "5555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "5555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "5555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "private-no-login",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "ghcr.io/acme/app",
+        "tag": "1.2.3"
+      },
+      "scan": {
+        "image_ref": "ghcr.io/acme/app:1.2.3",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 1\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            ".docker/config.json"
+          ],
+          "output": "{}"
+        }
+      ]
+    },
+    {
+      "id": "private-login",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "ghcr.io/acme/app",
+        "tag": "1.2.3"
+      },
+      "scan": {
+        "image_ref": "ghcr.io/acme/app:1.2.3",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "sequence": [
+            {
+              "output": "coolify-scan-exit tags 1\ncoolify-scan-payload"
+            },
+            {
+              "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.2.3\n1.2.4"
+            }
+          ]
+        },
+        {
+          "match": [
+            ".docker/config.json"
+          ],
+          "output": "{\"auths\":{\"ghcr.io\":{\"auth\":\"cm9ib3Q6bm90LWEtcmVhbC10b2tlbg==\"}}}"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''ghcr.io/acme/app:1.2.3'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''ghcr.io/acme/app:1.2.4'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}"
+        }
+      ]
+    },
+    {
+      "id": "daily-limit",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": [
+          "cve-2024-1000"
+        ]
+      },
+      "daily_today": 20,
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.27.3\n1.28.0"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.1'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.3'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.28.0'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        }
+      ]
+    },
+    {
+      "id": "lock-busy",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "lock_held": true,
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.27.3"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.1'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.3'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        }
+      ]
+    },
+    {
+      "id": "not-a-version",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "latest"
+      },
+      "scan": {
+        "image_ref": "nginx:latest",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": true,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:latest'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ]
+    },
+    {
+      "id": "sbom-reused",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": null,
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "sboms": [
+        "3"
+      ],
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.27.3"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.3'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "eol-only",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": null,
+        "rows": [
+          {
+            "id": "CVE-2024-3000",
+            "rel": [],
+            "sev": "Low",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 0.1,
+            "desc": "CVE-2024-3000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": {
+          "name": "debian",
+          "version": "10"
+        },
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.28.0"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.28.0'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-3000\",\"rel\":[],\"sev\":\"Low\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":0.1,\"desc\":\"CVE-2024-3000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "new-exploit-in-candidate",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": null,
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n1.27.1\n1.27.4"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''nginx:1.27.4'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-2000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":false,\"risk\":20,\"desc\":\"CVE-2024-2000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}\n{\"id\":\"CVE-2025-9000\",\"rel\":[],\"sev\":\"High\",\"pkg\":\"zlib\",\"ver\":\"1.2.13\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":80,\"desc\":\"CVE-2025-9000 in zlib.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":7.5}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        }
+      ]
+    },
+    {
+      "id": "dockerfile-base",
+      "app": {
+        "build_pack": "dockerfile",
+        "image": null,
+        "tag": null
+      },
+      "scan": {
+        "image_ref": "a1parityimageapp00000001:0123abcd",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": null,
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": "node:20.1.0",
+        "builds_image": true,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": [
+        {
+          "match": [
+            "coolify-scan-oom tags"
+          ],
+          "output": "coolify-scan-exit tags 0\ncoolify-scan-payload\n20.1.0\n20.2.0\n22.0.0"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''node:20.1.0'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        {
+          "match": [
+            "'image'\\'' '\\''digest'\\'' '\\''node:20.2.0'\\''"
+          ],
+          "output": "coolify-scan-exit digest 0\ncoolify-scan-payload\nsha256:7777777777777777777777777777777777777777777777777777777777777777"
+        },
+        {
+          "match": [
+            "coolify-scan-exit inspect"
+          ],
+          "output": "coolify-scan-exit inspect 0\ncoolify-scan-payload\nsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|docker.io/library/nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111|linux/amd64|200000000"
+        },
+        {
+          "match": [
+            "df -P -B1"
+          ],
+          "output": "100000000000 100000000000"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "6666666666666666666666666666666666666666666666666666666666666666"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "6666666666666666666666666666666666666666666666666666666666666666"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "6666666666666666666666666666666666666666666666666666666666666666"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}\n{\"id\":\"CVE-2024-1000\",\"rel\":[\"GHSA-aaaa-bbbb-cccc\"],\"sev\":\"Critical\",\"pkg\":\"openssl\",\"ver\":\"3.0.1\",\"type\":\"deb\",\"art\":\"art1\",\"fix\":\"fixed\",\"fixv\":[\"3.0.2\"],\"kev\":true,\"risk\":90,\"desc\":\"CVE-2024-1000 in openssl.\",\"rdesc\":\"\",\"cvss\":[{\"source\":\"nvd@nist.gov\",\"version\":\"3.1\",\"score\":9.8}],\"rcvss\":[],\"ns\":\"debian:distro:debian:12\",\"mt\":\"exact-direct-match\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom sbom",
+            "7777777777777777777777777777777777777777777777777777777777777777"
+          ],
+          "output": "coolify-scan-exit sbom 0\ncoolify-scan-payload"
+        },
+        {
+          "match": [
+            "coolify-scan-oom packages",
+            "7777777777777777777777777777777777777777777777777777777777777777"
+          ],
+          "output": "coolify-scan-exit packages 0\ncoolify-scan-payload\n{\"id\":\"p1\",\"name\":\"openssl\",\"version\":\"3.0.1\",\"type\":\"deb\",\"licenses\":[\"Apache-2.0\"],\"purl\":\"pkg:deb/debian/openssl@3.0.1\",\"layer\":\"\"}"
+        },
+        {
+          "match": [
+            "coolify-scan-oom grype",
+            "7777777777777777777777777777777777777777777777777777777777777777"
+          ],
+          "output": "coolify-scan-exit grype 0\ncoolify-scan-payload\n{\"eol\":null}"
+        }
+      ]
+    },
+    {
+      "id": "nothing-relevant",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-3000",
+            "rel": [],
+            "sev": "Low",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 0.1,
+            "desc": "CVE-2024-3000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "responses": []
+    }
+  ],
+  "after": [
+    {
+      "id": "held",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 1,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "options": {}
+    },
+    {
+      "id": "gave-up",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 1,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "options": {
+        "candidateCheck": true,
+        "checkGaveUp": true
+      }
+    },
+    {
+      "id": "hold-over",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 90,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": []
+      },
+      "options": {
+        "candidateCheck": true
+      }
+    },
+    {
+      "id": "baseline",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 5,
+        "candidates": null
+      },
+      "state": null,
+      "options": {}
+    },
+    {
+      "id": "already-notified",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 90,
+        "candidates": null
+      },
+      "state": {
+        "is_baseline": false,
+        "notified_ids": [
+          "ghsa-aaaa-bbbb-cccc"
+        ]
+      },
+      "options": {}
+    },
+    {
+      "id": "baseline-rescan",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 90,
+        "candidates": null,
+        "deployment": true
+      },
+      "state": {
+        "is_baseline": true,
+        "notified_ids": [],
+        "baseline_deployment": true,
+        "created_minutes_ago": 30
+      },
+      "options": {}
+    },
+    {
+      "id": "baseline-old",
+      "app": {
+        "build_pack": "dockerimage",
+        "image": "nginx",
+        "tag": "1.27.1"
+      },
+      "scan": {
+        "image_ref": "nginx:1.27.1",
+        "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "rows": [
+          {
+            "id": "CVE-2024-1000",
+            "rel": [
+              "GHSA-aaaa-bbbb-cccc"
+            ],
+            "sev": "Critical",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": true,
+            "risk": 90,
+            "desc": "CVE-2024-1000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 9.8
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          },
+          {
+            "id": "CVE-2024-2000",
+            "rel": [],
+            "sev": "High",
+            "pkg": "openssl",
+            "ver": "3.0.1",
+            "type": "deb",
+            "art": "art1",
+            "fix": "fixed",
+            "fixv": [
+              "3.0.2"
+            ],
+            "kev": false,
+            "risk": 20,
+            "desc": "CVE-2024-2000 in openssl.",
+            "rdesc": "",
+            "cvss": [
+              {
+                "source": "nvd@nist.gov",
+                "version": "3.1",
+                "score": 7.5
+              }
+            ],
+            "rcvss": [],
+            "ns": "debian:distro:debian:12",
+            "mt": "exact-direct-match"
+          }
+        ],
+        "eol": null,
+        "base_image_ref": null,
+        "builds_image": false,
+        "scanned_minutes_ago": 90,
+        "candidates": null,
+        "deployment": true
+      },
+      "state": {
+        "is_baseline": true,
+        "notified_ids": [],
+        "baseline_deployment": true,
+        "created_minutes_ago": 300
+      },
+      "options": {}
+    }
+  ]
+}

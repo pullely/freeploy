@@ -79,6 +79,48 @@ function usernameFromAuth(entry: Record<string, unknown>): string | null {
   }
 }
 
+/** basicAuth(): the entry's `auth` when it decodes to "user:password", else one made of `username` and `password`. */
+function basicAuth(entry: Record<string, unknown>): string | null {
+  const auth = typeof entry.auth === "string" ? entry.auth : "";
+  const decoded = /^[A-Za-z0-9+/]+={0,2}$/.test(auth) ? base64DecodeStrict(auth) : null;
+  if (decoded !== null && decoded.includes(0x3a)) return auth;
+  const { username, password } = entry;
+  if (typeof username === "string" && username !== "" && !username.includes(":") && typeof password === "string" && password !== "") {
+    return bytesToBase64(new TextEncoder().encode(`${username}:${password}`));
+  }
+  return null;
+}
+
+const bytesToBase64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+
+/**
+ * DP-215: singleRegistryConfig() — a Docker config with only the login of one registry, base64 encoded, for a registry
+ * call of the version check. A credential helper or store cannot be read and wins over `auths` (status `helper`). The
+ * config holds a credential: it travels only in an SSH batch and is never stored, logged or answered.
+ */
+export function singleRegistryConfig(config: string | null, registryName: string): { status: "ok" | "helper" | "none"; config: string | null } {
+  const registry = normalizeRegistry(registryName);
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(config ?? "");
+  } catch {
+    return { status: "none", config: null };
+  }
+  if (!isArrayLike(decoded)) return { status: "none", config: null };
+  const helpers = isArrayLike(decoded.credHelpers) ? Object.keys(decoded.credHelpers).map(normalizeRegistry) : [];
+  const store = typeof decoded.credsStore === "string" && decoded.credsStore !== "";
+  if (store || helpers.includes(registry)) return { status: "helper", config: null };
+  for (const [key, entry] of Object.entries(isArrayLike(decoded.auths) ? decoded.auths : {})) {
+    const auth = isArrayLike(entry) && normalizeRegistry(key) === registry ? basicAuth(entry) : null;
+    if (auth !== null) {
+      const configKey = registry === DOCKER_HUB ? "https://index.docker.io/v1/" : registry;
+      // json_encode(…, JSON_UNESCAPED_SLASHES): the key and the auth are ASCII here.
+      return { status: "ok", config: bytesToBase64(new TextEncoder().encode(JSON.stringify({ auths: { [configKey]: { auth } } }))) };
+    }
+  }
+  return { status: "none", config: null };
+}
+
 /** PHP compares registry names byte by byte; they are ASCII, so code units give the same order. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

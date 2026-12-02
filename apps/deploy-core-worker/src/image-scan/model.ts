@@ -177,6 +177,8 @@ export interface ScanData {
   servers: ReadonlyMap<number, ScanServer>;
   /** The scan owner of each row, set where ResourceScans sets the `resource` relation. */
   owners: Map<number, ScanOwner>;
+  /** DP-215: RefreshCandidates::isQueued() — the scans whose version check is queued or running, where a page read them. */
+  queuedChecks?: ReadonlySet<number>;
 }
 
 /** $scan->resource. */

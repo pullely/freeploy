@@ -47,7 +47,9 @@ import {
   saveImageScanPolicy,
   updateApplicationImageOverrides,
   updateApplicationScanSetting,
+  getImageScanCacheMany,
 } from "@saas/db/deploy";
+import { versionCheckQueuedKey } from "../image-scan/refresh-candidates.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { applicationShow } from "../applications/service.js";
@@ -466,6 +468,9 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
       const resource = await findResource(tx, kind, uuid, decrypt);
       if (resource === null) return null;
       const scanData = await loadScanData(tx, [resource], now, true);
+      // DP-215: RefreshCandidates::isQueued() of the scans shown.
+      const queued = await getImageScanCacheMany(tx, scanData.scans.map((s) => versionCheckQueuedKey(s.id)));
+      scanData.queuedChecks = new Set(scanData.scans.filter((s) => queued.has(versionCheckQueuedKey(s.id))).map((s) => s.id));
 
       if (route === "sbom") {
         // ImageScanSbomController
