@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-190
+  title: "Close-out documentation for the parity epic: the milestone table, remaining gaps, WAITING and risks"
+spec:
+  goal: >-
+    IMPLEMENTATION-STATUS's milestone table states every milestone's current state with the tasks landed up to #177
+    (DP-114..DP-183), with no summary statement that a later note contradicts; a "Remaining gaps" section lists, grouped
+    and once each, what is still not ported; WAITING W2 says what the cloud-provider feature needs today and W7 records
+    the open decision on revealing a private key; the risks file marks what later work resolved and carries the decision
+    as DP-N; the parity inventory check's output is recorded.
+  affects:
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - WAITING.md
+    - tasks/**
+  doneWhen:
+    - "every milestone row of IMPLEMENTATION-STATUS's table names its tasks and PRs up to #177, and no row says something waits on W1, W3 or W5 or is not ported where a later note ports it"
+    - "IMPLEMENTATION-STATUS has a Remaining gaps section grouped as engine, servers, databases, notifications, console and platform, one line per gap, no duplicates"
+    - "WAITING.md has W2 rewritten to the current truth and a new W7 with the need, two options with their trade-offs and the done signal"
+    - "risks-and-open-questions.md marks DP-B resolved for deployments and adds DP-N for the private key reveal"
+    - "node tools/parity/inventory.ts --coolify <checkout> --ref 91b7e3e --out specs/epics/freeploy-coolify-parity/parity --check reports no drift, and its lines are in IMPLEMENTATION-STATUS"
+    - "ai/context/deployment.md, the README's 08-docs block, .rebrand/values.json, intent.yaml, ci.yml and pnpm-lock.yaml are unchanged"
+  gates: []

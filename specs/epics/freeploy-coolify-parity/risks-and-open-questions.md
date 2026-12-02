@@ -14,7 +14,7 @@ small tasks, one PR each; the inventory is generated and every row has a
 parity test; the report is regenerated on every merge and counts only
 `verified` rows; we prefer verified depth over unverified breadth.
 
-## DP-B — SSH from Cloudflare (RISK)
+## DP-B — SSH from Cloudflare (RESOLVED for deployments, 2026-11-30; open for the terminal)
 
 Cloudflare Containers may impose cold starts, outbound TCP limits and session
 lifetimes that hurt long deployments and terminals. Measured early in DP4
@@ -24,12 +24,25 @@ same `SshSession` interface; the decision is recorded here and in
 `IMPLEMENTATION-STATUS.md`. The `nexo` token needs the Containers scope
 (`WAITING.md` if it lacks it).
 
+- **Resolved:** Containers stay. The Containers scope came with the brokered
+  `workers-containers-deploy` template (WAITING W3, resolved 2026-11-30), and
+  the executor runs on stage and prod (DP-133). Long work does not depend on
+  one long session: a deployment, backup or cleanup is a Workflow of bounded
+  steps whose commands go to the executor in batches (DP-131, DP-137), and the
+  executor keeps one SSH connection per server open between batches, dialling
+  again after a failed keepalive or ten idle minutes (DP-137).
+- **Still open:** the terminal is not ported, so the idle-terminal measurement
+  has not been made; revisit when it is.
+
 ## DP-C — Concentrated SSH-key risk (RISK, mitigated)
 
 Holding many orgs' private keys concentrates risk. Mitigations: per-org
 envelope encryption; decryption only inside the executor, per request; keys
 never logged; per-server rate limits; every command audited; rotation tooling
 ported from `RotatePrivateKeyJob`; a written incident plan in `SECURITY.md`.
+Rotation is in place since DP-170 (`POST /private-keys/{uuid}/rotate`: the new
+key added, tested and moved to, the old key removed after a delay). Revealing
+a stored key stays refused until DP-N is decided.
 
 ## DP-D — "Exact UI" in React (RISK)
 
@@ -104,3 +117,21 @@ milestone for them. Revisit after DP13.
 - **Why deferred:** Coolify has no gallery page, so there is no reference to compare one against. Building one means rendering every component with synthesised props on both the reference (through Blade) and Freeploy, a harness project of its own. The same components are already compared, with real props, on every page that renders them, and every later milestone's pages add more of them.
 - **Instead:** component parity is measured through the page routes (the visual and DOM gate per route). `x-modal-confirmation`, used for account and passkey deletion, is ported with the first page that needs its full three steps; until then those flows use a simpler confirmation, noted in IMPLEMENTATION-STATUS.
 - **Revisit:** at DP13 certification, if a component never appears on a gated route.
+
+## DP-N — Revealing a private key (OPEN, owner's decision; WAITING W7)
+
+Coolify shows a stored private key only after the user confirms their
+password. Freeploy's password hashes and confirmation stamps live in
+identity-worker's schema; deploy-core-worker can neither read them nor call
+identity-worker, so the reveal answers 501 (DP-36). Two ways:
+
+- **A — a service binding** from deploy-core-worker to identity-worker, which
+  checks the password (or a fresh DP-20 confirmation) and answers yes or no.
+  Credentials stay with the service that owns them; costs a new edge in the
+  deploy graph and an internal identity endpoint.
+- **B — a cross-schema read** of the hash or stamp by deploy-core-worker's
+  role. No new binding; but a second service gains read access to credential
+  data and depends on identity's schema.
+
+Recommendation: A, the narrower grant. Decided when the owner records the
+choice here and in WAITING W7.

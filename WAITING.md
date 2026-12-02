@@ -7,11 +7,12 @@ The agent re-checks every entry at the start of each loop iteration.
 
 - **Resolved by:** the owner saved a Hetzner Cloud API token for a throwaway project as a network secret on the agent's environment (`api.hetzner.cloud`; the proxy injects it, the agent never sees it). The agent creates the test VM itself when a check needs one — Ubuntu 24.04, the smallest type, labelled `e2e=true`, with an SSH key generated for the run and added to Freeploy as a private key through its own API — and deletes the VM and key after the run. No `TEST_SERVER_*` secrets are needed.
 
-## W2 — Hetzner token (optional; blocks the DP11 cloud-provider feature)
+## W2 — Hetzner token in Freeploy (optional; only for an end-to-end check of the DP11 cloud-provider feature)
 
-- **Need:** a Read & Write API token for a dedicated throwaway Hetzner project.
-- **Steps:** add it as workspace secret `TEST_HETZNER_TOKEN`.
-- **Unblocked when:** `secrets_list` shows `TEST_HETZNER_TOKEN`.
+- **No longer blocks the feature.** Creating a cloud server works inside Freeploy with the provider token a user saves there, as in Coolify: the org's Cloud Tokens (DP-45, encrypted per org), the console's Provision a server for Hetzner, Vultr, DigitalOcean and Hostinger (DP-118) and `POST /api/v1/servers/{provider}` (DP-110), then the validation once the server runs (DP-160: the provider's status, the real address, then Validate and install). Freeploy's own workers call the provider; no workspace secret is involved, so `TEST_HETZNER_TOKEN` is not needed. Tested with a fake provider only; not checked on stage.
+- **Why W1's token does not cover it:** the owner's Hetzner token is a network secret on the e2e agent's environment (W1): the proxy adds it to the agent's own requests, and the agent never sees the value, so it cannot save it in Freeploy as a cloud token, and Freeploy's workers on Cloudflare do not go through that proxy.
+- **Need (optional):** for the stage check, a Read & Write API token for a dedicated throwaway Hetzner project, saved by the owner in the stage console under Keys & Tokens → Cloud Tokens of a test org (not in chat, not in the repository).
+- **Unblocked when:** the stage test org lists a Hetzner cloud token; the agent then provisions the smallest server from the console, sees it reach "Server validated" without a click, and deletes it at Hetzner afterwards (Freeploy's `delete_from_provider` is not ported yet).
 
 ## W3 — ✅ Cloudflare Containers for DP4's executor (resolved 2026-11-30)
 
@@ -34,3 +35,11 @@ The agent re-checks every entry at the start of each loop iteration.
 ## W6 — Reference host
 
 - **Need:** none from a person for now: the reference Coolify runs on GitHub-hosted Ubuntu runners in the parity workflow, because this build machine has no Docker. If runner limits make it impractical, a small VM with Docker is needed (`REFERENCE_HOST`).
+
+## W7 — Decision: revealing a private key
+
+- **Need:** an owner decision. Coolify's Private Key page shows the stored key only after the user confirms their password (`Show::revealPrivateKey`, Fortify's password confirmation). In Freeploy, `POST …/deploy/private-keys/{uuid}/reveal` answers 501 "Revealing the private key needs a password confirmation, which is not available yet." (DP-36): password hashes live in identity-worker's schema, and deploy-core-worker can neither read them nor call identity-worker. Everything else about keys (create, generate, rotate since DP-170) works.
+- **Option A — a service binding from deploy-core-worker to identity-worker** (identity-worker checks the password, or a fresh `/v1/auth/password/confirm` stamp from DP-20, and answers yes or no). The password never leaves identity-worker and the decision stays with the service that owns credentials; costs a new binding (a new edge in the deploy graph, checked by the config tests) and an internal endpoint on identity-worker.
+- **Option B — a cross-schema read** of the password hash (or the confirmation stamp) by deploy-core-worker's database role. No new binding or deploy order; but a second service holds read access to credential data, the row-level security and grants of identity's tables must be widened, and the identity schema becomes a contract deploy-core-worker depends on.
+- **Steps:** the owner picks A or B (A is the narrower grant) and says so in a task or PR comment; the agent then ports the reveal on that path.
+- **Unblocked when:** the decision is recorded here and in `risks-and-open-questions.md` (DP-N); done when a key is shown only after the password is confirmed, and the reveal's 501 is gone.
