@@ -9,7 +9,7 @@
 // occurrence of its frequency in that timezone at or before the tick. When that occurrence is no older than the
 // catch-up window, a backup run is started: an instance of the deployment Workflow whose id names the schedule and the
 // occurrence, so the ticks that see the same occurrence start it once (a second create with that id fails).
-import { asPlatformAdmin, listScheduledBackupsToRun, type ScheduledBackupToRunRow } from "@saas/db/deploy";
+import { asPlatformAdmin, listScheduledBackupsToRun, listScheduledServiceDatabaseBackupsToRun, type ScheduledBackupToRunRow } from "@saas/db/deploy";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { dueCronOccurrence } from "../helpers/cron.js";
@@ -77,7 +77,9 @@ export async function runBackupCron(env: Env, at: Date): Promise<BackupDispatchS
   const workflow = env.DEPLOYMENT_WORKFLOW!;
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await dispatchScheduledBackups({ backups: () => asPlatformAdmin(db, (tx) => listScheduledBackupsToRun(tx)), create: (options) => workflow.create(options) }, at);
+    // DP-197: and the schedules of services' databases.
+    const backups = () => asPlatformAdmin(db, async (tx) => [...(await listScheduledBackupsToRun(tx)), ...(await listScheduledServiceDatabaseBackupsToRun(tx))].sort((a, b) => Number(a.id) - Number(b.id)));
+    return await dispatchScheduledBackups({ backups, create: (options) => workflow.create(options) }, at);
   } finally {
     await db.dispose();
   }

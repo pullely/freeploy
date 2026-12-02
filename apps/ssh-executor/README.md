@@ -13,6 +13,7 @@ use, then pinned.
     POST /upload  { conn, path, contentBase64, mode }  → { exit, hostkey, error? }
     GET  /terminal   WebSocket; X-Freeploy-Terminal: base64 { conn, command, attach }
     POST /terminal/close                               → { closed }
+    POST /download { conn, path }                     → the file, streamed (DP-195) | 404 { error }
 
 Since DP-192 it is also Coolify's terminal server (`docker/coolify-terminal`):
 `/terminal` opens a session on the server's connection with a PTY

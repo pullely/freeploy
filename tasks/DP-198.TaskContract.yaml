@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-198
+  title: "Databases: the console's import of a service's database (ImportBackup)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ImportBackup modal on a service's Backups page: the service's databases a restore supports, and
+    for the chosen one DP-148's import dialog over routes under /services/{uuid}/databases/{stack_service_uuid}/import
+    (the container <name>-<service uuid> on the service's server), with DP-196's reservation.
+  affects:
+    - apps/deploy-core-worker/src/handlers/database-imports.ts
+    - apps/deploy-core-worker/src/handlers/services.ts
+    - apps/deploy-core-worker/src/handlers/volume-backup-pages.ts
+    - apps/deploy-web/src/pages/VolumeBackups.tsx
+    - tests/deploy-core-worker/src/service-database-import.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/service-database-import.test.ts shows a service database's import form, restores a server file into its container through the queued Workflow list, refuses a second import with 409, and lists the service's compatible databases"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Import backup on a service's Backups page restores an uploaded dump into its PostgreSQL"
+  gates: []

@@ -1,0 +1,43 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "contentDisposition": {
+        "pg-dump-postgres-1763633472.dmp": "attachment; filename=\"pg-dump-postgres-1763633472.dmp\"; filename*=UTF-8''pg-dump-postgres-1763633472.dmp",
+        "mysql-dump-my db-1763633472.sql": "attachment; filename=\"mysql-dump-my_db-1763633472.sql\"; filename*=UTF-8''mysql-dump-my%20db-1763633472.sql",
+        "dump-ä€.gz": "attachment; filename=\"dump-_____.gz\"; filename*=UTF-8''dump-%C3%A4%E2%82%AC.gz",
+        "a\"b;c.tar.gz": "attachment; filename=\"a_b_c.tar.gz\"; filename*=UTF-8''a%22b%3Bc.tar.gz"
+    },
+    "urls": [
+        {
+            "case": "aws-virtual-hosted",
+            "endpoint": "https://s3.eu-central-1.amazonaws.com",
+            "usePathStyleEndpoint": false,
+            "region": "eu-central-1",
+            "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "url": "https://freeploy-backups.s3.eu-central-1.amazonaws.com/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?response-content-disposition=attachment%3B%20filename%3D%22pg-dump-postgres-1763633472.dmp%22%3B%20filename%2A%3DUTF-8%27%27pg-dump-postgres-1763633472.dmp&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=900&X-Amz-Signature=b8526e5fd1110d77e0958307b840e6d3be5f868562a416e08c49ace74d22502c"
+        },
+        {
+            "case": "minio-path-style",
+            "endpoint": "http://93.184.216.34:9000",
+            "usePathStyleEndpoint": true,
+            "region": "us-east-1",
+            "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "url": "http://93.184.216.34:9000/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?response-content-disposition=attachment%3B%20filename%3D%22pg-dump-postgres-1763633472.dmp%22%3B%20filename%2A%3DUTF-8%27%27pg-dump-postgres-1763633472.dmp&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=900&X-Amz-Signature=2121ffb0651ab9d2936eac9bf8fb85dce564f2095ea4e266e97aedada05cf559"
+        },
+        {
+            "case": "supabase-path",
+            "endpoint": "https://abc.supabase.co/storage/v1/s3",
+            "usePathStyleEndpoint": true,
+            "region": "eu-central-1",
+            "filename": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "url": "https://abc.supabase.co/storage/v1/s3/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?response-content-disposition=attachment%3B%20filename%3D%22pg-dump-postgres-1763633472.dmp%22%3B%20filename%2A%3DUTF-8%27%27pg-dump-postgres-1763633472.dmp&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=900&X-Amz-Signature=69e9cda77d93cc44b060517bef88bca0f6ee57da9953ab2eaec63583dd355376"
+        },
+        {
+            "case": "space-in-name",
+            "endpoint": "https://s3.eu-central-1.amazonaws.com",
+            "usePathStyleEndpoint": true,
+            "region": "eu-central-1",
+            "filename": "/data/coolify/backups/databases/team-1/my-db0000000000000000000001/mysql-dump-my db-1763633472.sql",
+            "url": "https://s3.eu-central-1.amazonaws.com/freeploy-backups/data/coolify/backups/databases/team-1/my-db0000000000000000000001/mysql-dump-my%20db-1763633472.sql?response-content-disposition=attachment%3B%20filename%3D%22mysql-dump-my_db-1763633472.sql%22%3B%20filename%2A%3DUTF-8%27%27mysql-dump-my%2520db-1763633472.sql&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=900&X-Amz-Signature=821d47de5c73fa5e03f29df2df70b62d9227a27f8c534e8d67cac00bd5eec794"
+        }
+    ]
+}

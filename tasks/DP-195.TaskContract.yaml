@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-195
+  title: "Database backups: downloading a backup (the server's file streamed, else an S3 link)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's download.backup route: the console's Download of a backup execution streams the local file from
+    the database's server through the SSH executor's new /download (never buffered in the Worker), and falls back to a
+    presigned S3 link of its first usable copy (the schedule's primary storage first), with Coolify's messages otherwise.
+  affects:
+    - apps/ssh-executor/main.go
+    - apps/ssh-executor/main_test.go
+    - apps/ssh-executor/README.md
+    - apps/deploy-core-worker/src/executor.ts
+    - apps/deploy-core-worker/src/databases/backup-download.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/s3-storages/curl-transfer.ts
+    - packages/db/src/deploy/database-backup-runs.ts
+    - apps/deploy-web/src/lib/api.ts
+    - apps/deploy-web/src/pages/DatabaseBackups.tsx
+    - tests/deploy-core-worker/src/database-backup-download.test.ts
+    - tests/deploy-core-worker/fixtures/s3/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/database-backup-download.test.ts holds the S3 link to Coolify's temporaryUrl() byte for byte and drives the download over the PGlite fixture: the stream, the fall-back to the primary copy, the messages"
+    - "go test in apps/ssh-executor streams a file over the in-process SSH server and answers 404 for a missing one"
+    - "the new SQL runs on Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Download on a successful backup execution saves the dump from the server, and on an S3-only schedule opens the storage's link"
+  gates: []

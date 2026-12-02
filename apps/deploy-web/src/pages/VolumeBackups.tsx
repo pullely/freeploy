@@ -25,6 +25,7 @@ import { Button, Callout, DangerZone, Empty, FormInput, Listbox, ModalConfirmati
 import { SortHeader, TableDropdown, type ListState } from "../components/CoolifyList";
 import { useResourceSection, resourceApi, type ApplicationSectionData, type ServiceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
+import { DatabaseImport } from "./DatabaseImport";
 import { environmentPath, environmentUuidFromPath, projectUuidFromPath } from "./ProjectChrome";
 import { serviceUuidFromPath } from "../lib/service-templates";
 import { backupFilterOptions, filterBackups, scheduleStatus, type BackupListItem } from "../lib/volume-backups";
@@ -40,7 +41,23 @@ interface Target {
   existing: { uuid: string; frequency: string } | null;
 }
 
-type IndexData = (ApplicationSectionData | ServiceSectionData) & { backups: BackupItem[]; targets: Target[]; databaseBackups?: BackupItem[] };
+type IndexData = (ApplicationSectionData | ServiceSectionData) & { backups: BackupItem[]; targets: Target[]; databaseBackups?: BackupItem[]; importDatabases?: Array<{ uuid: string; name: string }> };
+
+/** DP-198: ImportBackup — the "Import backup" modal of a service's Backups page: pick a database, then restore into it. */
+function ServiceImportBackup({ api, databases }: { api: string; databases: Array<{ uuid: string; name: string }> }) {
+  const [selected, setSelected] = useState(databases.length === 1 ? databases[0]!.uuid : "");
+  if (databases.length === 0) return <Empty title="No compatible databases" description="This service does not contain a database that supports backup imports." iconName="database" size="sm" />;
+  return (
+    <div className="flex flex-col gap-6">
+      {databases.length > 1 ? (
+        <div className="max-w-sm">
+          <Listbox id="selectedDatabaseUuid" label="Database" required placeholder="Select a database" value={selected} onChange={setSelected} options={databases.map((d) => ({ value: d.uuid, label: d.name }))} />
+        </div>
+      ) : null}
+      {selected ? <DatabaseImport key={selected} api={`${api}/databases/${encodeURIComponent(selected)}`} /> : null}
+    </div>
+  );
+}
 
 interface Settings {
   frequency: string;
@@ -759,6 +776,7 @@ function ApplicationBackupShowContent() {
 function ServiceStorageBackupsContent() {
   const { me, data } = useResourceSection<IndexData>("service", "storage-backups");
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("backup_uuid"));
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
   const [section, setSection] = useState<Section>("general");
@@ -800,19 +818,33 @@ function ServiceStorageBackupsContent() {
           helper="Manage database, persistent volume, and directory backup schedules for this service."
           actions={
             data.canUpdate ? (
-              <ModalInput
-                title="New storage backup"
-                open={creating}
-                onOpenChange={setCreating}
-                trigger={
-                  <button type="button" className="button button-highlighted">
-                    <Reicon name="plus" className="size-3.5" />
-                    Add backup
-                  </button>
-                }
-              >
-                <CreateBackup kind="service" base={base} targets={data.targets} onSaved={() => window.location.assign(indexPath("service"))} />
-              </ModalInput>
+              <span className="flex flex-wrap items-center gap-2">
+                <ModalInput
+                  title="Import backup"
+                  open={importing}
+                  onOpenChange={setImporting}
+                  trigger={
+                    <button type="button" className="button">
+                      Import backup
+                    </button>
+                  }
+                >
+                  {importing ? <ServiceImportBackup api={resourceApi("service", me.team?.id, uuid)} databases={data.importDatabases ?? []} /> : null}
+                </ModalInput>
+                <ModalInput
+                  title="New storage backup"
+                  open={creating}
+                  onOpenChange={setCreating}
+                  trigger={
+                    <button type="button" className="button button-highlighted">
+                      <Reicon name="plus" className="size-3.5" />
+                      Add backup
+                    </button>
+                  }
+                >
+                  <CreateBackup kind="service" base={base} targets={data.targets} onSaved={() => window.location.assign(indexPath("service"))} />
+                </ModalInput>
+              </span>
             ) : undefined
           }
         >

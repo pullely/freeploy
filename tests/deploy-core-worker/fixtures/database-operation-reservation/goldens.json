@@ -1,0 +1,55 @@
+{
+    "messages": {
+        "inProgress": "Another start, restart or import of this database is already in progress.",
+        "expired": "The queued start or restart waited too long in the queue and was not run. Start the database again."
+    },
+    "seconds": {
+        "reservation": 600,
+        "start": 900,
+        "import": 7200,
+        "uploadMaxAge": 86400
+    },
+    "key": "database-operation-pending:db0000000000000000000001",
+    "trace": [
+        {
+            "call": "acquire",
+            "answer": "token"
+        },
+        {
+            "call": "acquire again",
+            "answer": null
+        },
+        {
+            "call": "renew by the holder",
+            "answer": true
+        },
+        {
+            "call": "renew by a stranger",
+            "answer": false
+        },
+        {
+            "call": "isHeldByOther after a stranger's release",
+            "answer": true
+        },
+        {
+            "call": "isHeldByOther for the holder",
+            "answer": false
+        },
+        {
+            "call": "isHeldByOther after the holder's release",
+            "answer": false
+        },
+        {
+            "call": "acquire after the release",
+            "answer": "token"
+        },
+        {
+            "call": "renew after the TTL",
+            "answer": false
+        },
+        {
+            "call": "acquire after the TTL",
+            "answer": true
+        }
+    ]
+}

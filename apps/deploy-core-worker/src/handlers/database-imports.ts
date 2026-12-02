@@ -16,6 +16,11 @@
 //                                               dumpAll, replaceExisting, keepOwners, restoreMysqlUsers, sqliteDatabase }
 //   GET    /databases/{uuid}/import/{id}        the activity monitor: the import's status and output
 //
+// DP-198: and a service's database — the Import backup dialog of a service database's backups (Coolify's
+// project.database.import with a ServiceDatabase: the container <name>-<service uuid> on the service's server) — at
+// /v1/organizations/{org}/deploy/services/{uuid}/databases/{stack_service_uuid}/import[/…], dispatched by handleServices
+// (services.ts) with the same routes.
+//
 // Coolify's policy: view, update (write). Here: deploy.resource.read and deploy.resource.write; a denial answers 404.
 // Everything that runs on the server needs SSH_SESSION and DEPLOYMENT_WORKFLOW; without them those routes answer 501.
 import type { Env } from "../env.js";
@@ -33,6 +38,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import { findImportStorage, findImportTarget, uploadChunkOf } from "../api-v1/database-imports.js";
 import { buildRestoreCommand } from "../databases/import-commands.js";
 import { importServerAccess } from "../databases/import-server.js";
+import { forgetUpload, noteImportUpload, sqlReservations } from "../databases/operation-reservation.js";
 import {
   DATABASE_IMPORT_MESSAGES,
   DatabaseImportError,
@@ -45,6 +51,7 @@ import {
   prepareImport,
   serverFileExists,
   stageUploadChunk,
+  withImportReservation,
   validS3Key,
   validServerPath,
   type ImportRequest,
@@ -74,7 +81,10 @@ export function formatBytes(bytes: number, precision = 2): string {
   return `${Number((bytes / 1024 ** i).toFixed(precision))} ${units[i]}`;
 }
 
-async function inOrg<T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+/** The org's transaction over the platform database; replaceable in tests. */
+export type ImportOrgRunner = <T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>) => Promise<T>;
+
+async function inOrgOfEnv<T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
     return await withOrg(db, orgId, fn);
@@ -91,12 +101,26 @@ function optionsOf(body: Record<string, unknown>): ImportRequest["options"] {
   return { dumpAll: bool(body.dumpAll), replaceExisting: bool(body.replaceExisting), keepOwners: bool(body.keepOwners), restoreMysqlUsers: bool(body.restoreMysqlUsers), sqliteDatabase: text(body.sqliteDatabase) };
 }
 
-async function target(env: Env, orgId: string, uuid: string): Promise<ImportTarget | null> {
-  return inOrg(env, orgId, async (tx) => (await findImportTarget(tx, "standalone", uuid, undefined))?.restore ?? null);
+async function target(env: Env, orgId: string, uuid: string, serviceUuid: string | undefined, inOrg: ImportOrgRunner): Promise<ImportTarget | null> {
+  return inOrg(env, orgId, async (tx) => (serviceUuid === undefined ? await findImportTarget(tx, "standalone", uuid, undefined) : await findImportTarget(tx, "service", serviceUuid, uuid))?.restore ?? null);
 }
 
-/** segments: what follows /databases ([uuid, "import", …]). */
-export async function handleDatabaseImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http = s3Fetch): Promise<Response> {
+/** The routes of a service's database: …/services/{uuid}/databases/{stack_service_uuid}/import[/…]. */
+export const isServiceDatabaseImportRoute = (segments: readonly string[]): boolean => segments.length >= 4 && segments.length <= 5 && segments[1] === "databases" && segments[3] === "import";
+
+/**
+ * segments: what follows /databases ([uuid, "import", …]); for a service's database (DP-198) what follows /services
+ * ([service uuid, "databases", stack_service_uuid, "import", …]).
+ */
+export async function handleDatabaseImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http = s3Fetch, inOrg: ImportOrgRunner = inOrgOfEnv): Promise<Response> {
+  if (isServiceDatabaseImportRoute(segments)) {
+    if (!UUID_RE.test(segments[0]!)) return errorResponse("not_found", "Not found", 404, requestId);
+    return handleImports(env, requestId, actor, orgId, [segments[2]!, ...segments.slice(3)], request, s3Http, inOrg, segments[0]);
+  }
+  return handleImports(env, requestId, actor, orgId, segments, request, s3Http, inOrg);
+}
+
+async function handleImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http, inOrg: ImportOrgRunner, serviceUuid?: string): Promise<Response> {
   const [uuid, , sub, extra] = segments;
   const method = request.method;
   if (!uuid || !UUID_RE.test(uuid) || extra !== undefined) return errorResponse("not_found", "Not found", 404, requestId);
@@ -114,7 +138,7 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
   const unavailable = () => errorResponse("unsupported", IMPORT_CONSOLE_MESSAGES.unavailable, 501, requestId);
 
   try {
-    const t = await target(env, orgId, uuid);
+    const t = await target(env, orgId, uuid, serviceUuid, inOrg);
     if (!t) return notFound();
     switch (route) {
       case "show": {
@@ -193,6 +217,8 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
       const bytes = new Uint8Array(await file.arrayBuffer());
       const access = await server();
       const answer = await stageUploadChunk(access.remote, access.upload, t.uuid, uploadId, { name: file.name, bytes }, uploadChunkOf(all, bytes.length));
+      // DP-196: what CleanupDatabaseImportUploads deletes after a day without an import.
+      await noteImportUpload((fn) => inOrg(env, orgId, fn), orgId, t.uuid, uploadId, t.serverId!);
       return successResponse(answer.done ? { uploadId, done: 100, filename: answer.filename, mimeType: answer.mimeType, size: answer.size } : { uploadId, done: answer.percent }, requestId, answer.done ? 201 : 200);
     }
 
@@ -205,9 +231,13 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
     if (source === "upload" && !text(body.uploadId)) throw new DatabaseImportError(IMPORT_CONSOLE_MESSAGES.selectFile);
     const req: ImportRequest = { source, uploadId: text(body.uploadId), path: text(body.path), s3StorageUuid: text(body.s3StorageUuid), options: optionsOf(body) };
     const prepared = await inOrg(env, orgId, (tx) => prepareImport(tx, orgId, orgPublicId(orgId), env.DEPLOY_ENCRYPTION_KEY, t, req, auth.canWrite, (x, wanted) => findImportStorage(x, orgId, env.DEPLOY_ENCRYPTION_KEY, wanted)));
-    const plan = await planImport(prepared, { remote: importServerAccess(env, prepared.server).remote, s3Http });
+    const run = <T>(fn: (tx: SqlExecutor) => Promise<T>) => inOrg(env, orgId, fn);
     const id = newImportId();
-    await dispatchImportJob(env, { orgId, databaseImport: { id, database: t.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup } });
+    // DP-196: DatabaseOperationReservation for the import, released by its Workflow after the cleanup.
+    await withImportReservation(sqlReservations(run, orgId), t.uuid, async (reservation) => {
+      const plan = await planImport(prepared, { remote: importServerAccess(env, prepared.server).remote, s3Http, uploadImported: (uploadId) => forgetUpload(run, t.uuid, uploadId) });
+      await dispatchImportJob(env, { orgId, databaseImport: { id, database: t.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup, ...(reservation ? { reservation } : {}) } });
+    });
     return successResponse({ id, status: "queued", message: source === "s3" ? IMPORT_CONSOLE_MESSAGES.s3Restoring : IMPORT_CONSOLE_MESSAGES.queued }, requestId, 202);
   } catch (e) {
     return fail(e);

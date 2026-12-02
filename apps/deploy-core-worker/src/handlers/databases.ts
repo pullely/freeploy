@@ -59,6 +59,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import { performDatabaseAction, type DatabaseServerAccess } from "../databases/operations.js";
 import { dispatchRegenerateSslCertJob } from "../ssl/regenerate-job.js";
+import { sqlReservations } from "../databases/operation-reservation.js";
 import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type DatabaseOperationTarget, type OrgRun } from "../databases/start-sql.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
@@ -136,6 +137,8 @@ async function serverAccess(env: Env, orgId: string, uuid: string, tx: SqlExecut
     context: () => run(async (t) => (await loadDatabaseOperationContext(t, orgId, secret, uuid))?.ctx ?? loaded.ctx),
     store: sqlDatabaseOperationStore(run, orgId, secret, loaded.target),
     executor: await serverExecutor(env, tx, orgId, loaded.target),
+    // DP-196: DatabaseOperationReservation around Heading's start and restart.
+    reservations: sqlReservations(run, orgId),
     // DP-168: RegenerateSslCertJob for the server whose CA certificate was just created.
     ...(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW && serverId !== null ? { queueRegenerateServerCertificates: () => queueRegenerate(serverId) } : {}),
   };

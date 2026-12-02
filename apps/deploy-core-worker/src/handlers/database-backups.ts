@@ -46,6 +46,10 @@ import {
 import { loadServerConnection } from "../deployments/sql.js";
 import { BACKUP_FILES_MESSAGES, deleteExecutionS3Copies, deleteExecutionWithFiles, deleteLocalBackupFiles } from "../databases/backup-files.js";
 import { importServerAccess } from "../databases/import-server.js";
+import { downloadBackup, type BackupDownloadDeps } from "../databases/backup-download.js";
+import { downloadFile } from "../executor.js";
+import { contentDisposition } from "../s3-storages/curl-transfer.js";
+import { sessionFetch } from "../deployments/session-executor.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
@@ -145,6 +149,13 @@ export async function handleDatabaseBackups(
       if (!auth.ok) return auth.response;
       return backupFilesResponse(requestId, () => deleteScheduleWithFiles(env, orgId, uuid, backup!, options));
     }
+  } else if (segments.length === 6 && UUID_RE.test(backup!) && segments[3] === "executions" && UUID_RE.test(segments[4]!) && segments[5] === "download") {
+    // DP-195: download.backup — the local file streamed from the server, else a link to an S3 copy.
+    if (method !== "GET") return methodNotAllowed(requestId);
+    const auth = await authorizeDeploy(env, requestId, actor, orgId, true);
+    if (!auth.ok) return auth.response;
+    if (!env.SSH_SESSION || !env.PLATFORM_DB) return errorResponse("unsupported", BACKUP_DOWNLOAD_UNAVAILABLE, 501, requestId);
+    return backupDownloadResponse(env, requestId, orgId, uuid!, backup!, segments[4]!);
   } else if (segments.length === 5 && UUID_RE.test(backup!) && segments[3] === "executions" && UUID_RE.test(segments[4]!)) {
     // DP-148: BackupExecutions::deleteBackup()
     if (method !== "DELETE") return methodNotAllowed(requestId);
@@ -169,6 +180,54 @@ export async function handleDatabaseBackups(
     }
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
+}
+
+// ── DP-195: downloading a backup ────────────────────────────────────────────
+
+export const BACKUP_DOWNLOAD_UNAVAILABLE = "Downloading a backup needs the SSH executor, which is not available here.";
+
+/**
+ * download.backup's answer: the file (application/octet-stream, as an attachment), or — for an S3 copy — the presigned
+ * link as `{ redirect }` (the console opens it: a fetch with the session's bearer token cannot follow a redirect to
+ * the storage), or Coolify's message with its status.
+ */
+export async function backupDownloadResponse(env: Env, requestId: string, orgId: string, uuid: string, backupUuid: string, executionUuid: string, deps?: Partial<BackupDownloadDeps>): Promise<Response> {
+  const found = await orgTx(env, orgId, async (tx) => {
+    const db = await findDatabaseByUuid(tx, uuid);
+    if (!db || !backupSolutionAvailable(db.engine)) return null;
+    const backup = await findDatabaseBackup(tx, DATABASE_TABLES[db.engine].morphClass, db.id, backupUuid);
+    return backup ? { serverId: db.server_id, backup } : null;
+  });
+  if (!found) return errorResponse("not_found", "Not found", 404, requestId);
+  const result = await downloadBackup(
+    {
+      orgId,
+      secret: env.DEPLOY_ENCRYPTION_KEY,
+      inOrg: (fn) => orgTx(env, orgId, fn),
+      server: async () => {
+        if (found.serverId === null) return null;
+        const c = await orgTx(env, orgId, (tx) => loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, found.serverId!));
+        return c ? { uuid: c.serverUuid, conn: c.conn } : null;
+      },
+      download: (server, path) => downloadFile(sessionFetch(env.SSH_SESSION!, server.uuid), server.conn, path),
+      ...deps,
+    },
+    { id: String(found.backup.id), s3_storage_id: found.backup.s3_storage_id, save_s3: found.backup.save_s3, disable_local_backup: found.backup.disable_local_backup },
+    executionUuid,
+  );
+  if (result.kind === "file") {
+    // Coolify's header; a name a header cannot carry as it is takes FileDownloadStorageService::contentDisposition().
+    const plain = /^[\x20-\x7e]*$/.test(result.filename) && !result.filename.includes('"');
+    const headers: Record<string, string> = {
+      "content-type": "application/octet-stream",
+      "content-disposition": plain ? `attachment; filename="${result.filename}"` : contentDisposition(result.filename),
+      "x-request-id": requestId,
+    };
+    if (result.size > 0) headers["content-length"] = String(result.size);
+    return new Response(result.body, { status: 200, headers });
+  }
+  if (result.kind === "redirect") return successResponse({ redirect: result.url }, requestId);
+  return errorResponse(result.status === 404 ? "not_found" : "internal_error", result.message, result.status, requestId);
 }
 
 // ── DP-148: deleting backup files ───────────────────────────────────────────

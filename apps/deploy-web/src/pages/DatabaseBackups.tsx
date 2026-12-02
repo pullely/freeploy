@@ -9,10 +9,10 @@
 // a dialog (?schedule={backup_uuid}), as in Coolify, whose
 // …/backups/{backup_uuid}/{section?} links redirect here. DP-145 runs the
 // schedules; DP-148 adds the "Import backup" dialog (DatabaseImport.tsx), an
-// execution's Restore (the dialog with its file) and its Delete.
+// execution's Restore (the dialog with its file) and its Delete; DP-195 its Download.
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
-import { getJson, postJson, summarize } from "../lib/api";
+import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Button, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
@@ -600,6 +600,11 @@ function DatabaseBackupsContent() {
     if (!r.ok) return notify.error(summarize(r.error.messages));
     notify.success(r.data.message);
   }
+  /** download_file(): the backup from the server, else its S3 copy (DP-195). */
+  async function downloadExecution(x: Execution) {
+    const r = await downloadFromEdge(`${base}/backups/${x.backupUuid}/executions/${x.uuid}/download`, (x.filename ?? "backup").split("/").pop()!);
+    if (!r.ok) notify.error(r.message);
+  }
   /** BackupExecutions::deleteBackup(): the local file, the S3 copies when chosen, then the execution. */
   async function deleteExecution(x: Execution, selected: string[]) {
     const s3 = selected.includes("delete_backup_s3") ? "?delete_s3=1" : "";
@@ -793,6 +798,11 @@ function DatabaseBackupsContent() {
                     <span>{x.startedAt ? ago(x.startedAt) : ""}</span>
                     <span className="truncate">{x.databaseName ?? ""}</span>
                     <span className="flex justify-end gap-1">
+                      {data.canManageBackups && x.status === "success" ? (
+                        <button type="button" className="icon-button" title="Download backup" aria-label="Download backup" onClick={() => void downloadExecution(x)}>
+                          <Reicon name="upload" className="size-4 rotate-180" />
+                        </button>
+                      ) : null}
                       {data.canUpdate && x.status === "success" && x.filename && !x.localStorageDeleted ? (
                         <button type="button" className="icon-button" title="Restore this backup" aria-label="Restore this backup" onClick={() => setImportOpen({ path: x.filename })}>
                           <Reicon name="refresh" className="size-4" />

@@ -24,6 +24,8 @@
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import {
   DATABASE_ENGINES,
+  acquireDatabaseOperation,
+  releaseDatabaseOperation,
   DATABASE_TABLES,
   attachTag,
   databaseBackupExecutionLiveS3Copies,
@@ -65,6 +67,7 @@ import { newPublicId } from "../helpers/names.js";
 import { nestedServer, requestBoolean as inputBoolean } from "./applications.js";
 import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob } from "../databases/backup-job.js";
+import { RESERVATION_MESSAGES, RESERVATION_TTL_SECONDS } from "../databases/operation-reservation.js";
 import { deleteExecutionWithFiles, type ExecutionFile } from "../databases/backup-files.js";
 import { importServerAccess } from "../databases/import-server.js";
 import { loadServerConnection } from "../deployments/sql.js";
@@ -473,7 +476,17 @@ async function createDatabaseApi(c: ApiV1Context, engine: DatabaseEngine): Promi
  * to the deployment Workflow — never before, so that a job never reads rows that are not there yet.
  */
 async function afterCommit(c: ApiV1Context, queue: readonly ResourceJobParams[], answer: CoolifyAnswer): Promise<CoolifyAnswer> {
-  if (answer.status < 300) for (const job of queue) await dispatchResourceJob(c.env, job);
+  if (answer.status < 300) {
+    for (const job of queue) {
+      try {
+        await dispatchResourceJob(c.env, job);
+      } catch (e) {
+        // StartDatabase::dispatchReserved(): a job that cannot be queued gives its reservation back.
+        if (job.resource === "database" && job.reservation) await c.sql(c.env, c.orgId, (tx) => releaseDatabaseOperation(tx, job.uuid, job.reservation!)).catch(() => undefined);
+        throw e;
+      }
+    }
+  }
   return answer;
 }
 
@@ -662,7 +675,13 @@ async function action(c: ApiV1Context, routeUuid: string, which: "start" | "rest
     if (which === "start" && status.includes("running")) return message("Database is already running.", 400);
     if (which === "stop" && (status.includes("stopped") || status.includes("exited"))) return message("Database is already stopped.", 400);
     if (canRunResourceJobs(c.env)) {
-      queue.push({ orgId: c.orgId, resource: "database", job: which, uuid: found.db.uuid, dockerCleanup });
+      // DP-196: StartDatabase::reserveOperation() for a start or restart; another operation answers 409.
+      let reservation: string | undefined;
+      if (which !== "stop") {
+        reservation = crypto.randomUUID();
+        if (!(await acquireDatabaseOperation(tx, c.orgId, found.db.uuid, reservation, RESERVATION_TTL_SECONDS))) return message(RESERVATION_MESSAGES.inProgress, 409);
+      }
+      queue.push({ orgId: c.orgId, resource: "database", job: which, uuid: found.db.uuid, dockerCleanup, ...(reservation ? { reservation } : {}) });
       return message({ start: "Database starting request queued.", restart: "Database restarting request queued.", stop: "Database stopping request queued." }[which], 200);
     }
     return unavailable({ start: DATABASE_SERVICE_MESSAGES.startUnavailable, restart: DATABASE_SERVICE_MESSAGES.restartUnavailable, stop: DATABASE_SERVICE_MESSAGES.stopUnavailable }[which]);

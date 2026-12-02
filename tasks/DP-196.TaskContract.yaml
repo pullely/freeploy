@@ -1,0 +1,40 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-196
+  title: "Databases: one start, restart or import at a time (DatabaseOperationReservation), and the staged uploads' cleanup"
+spec:
+  goal: >-
+    Coolify 91b7e3e's DatabaseOperationReservation as a lease row in Postgres (migration 820): the API's and the console's
+    start and restart, and every import, hold the database, a second operation answers Coolify's 409 and a backup run
+    records Coolify's skipped execution; and CleanupDatabaseImportUploads, which deletes on the server an import upload
+    not imported within a day unless an operation holds its database.
+  affects:
+    - packages/db/src/migrations/820_deploy_database_operation_cache/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/database-operation-cache.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/databases/operation-reservation.ts
+    - apps/deploy-core-worker/src/databases/operations.ts
+    - apps/deploy-core-worker/src/databases/imports.ts
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - apps/deploy-core-worker/src/api-v1/database-imports.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/handlers/database-imports.ts
+    - apps/deploy-core-worker/src/index.ts
+    - tests/deploy-core-worker/src/database-operation-reservation.test.ts
+    - tests/deploy-core-worker/src/resource-jobs.test.ts
+    - tests/deploy-core-worker/fixtures/database-operation-reservation/**
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/database-operation-reservation.test.ts replays Coolify's reservation trace over PGlite and refuses a second start, restart or import with Coolify's 409 while one holds the database, skips a backup with Coolify's execution, and cleans an expired staged upload on its server"
+    - "migration 820 applies twice to PGlite (tests/db) and to Postgres, and the new SQL runs on Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a second /api/v1 start of a database while its first start runs answers 409, and an upload left for a day is gone from the server's /tmp/database-import-uploads"
+  gates: []

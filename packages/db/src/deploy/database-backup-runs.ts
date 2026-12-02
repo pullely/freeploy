@@ -419,3 +419,81 @@ export async function backupExecutionsWithLiveS3Copies(tx: SqlExecutor, backupId
   );
   return r.rows.map((x) => x.id);
 }
+
+// ── DP-195: downloading a backup ────────────────────────────────────────────
+
+/**
+ * HasS3Replicas::s3Download()'s replicas of an execution: uploaded, not deleted, on a usable storage of the execution's
+ * org, by id with the schedule's primary storage first; each with its storage (key and secret still encrypted).
+ */
+export async function downloadableBackupReplicas(tx: SqlExecutor, executionId: Id, primaryStorageId: Id | null): Promise<BackupStorageRow[]> {
+  const r = await tx.execute<BackupStorageRow>(
+    `SELECT ${STORAGE_COLUMNS}
+       FROM deploy.database_backup_s3_replicas r
+       JOIN deploy.scheduled_database_backup_executions x ON x.id = r.execution_id
+       JOIN deploy.s3_storages s ON s.id = r.s3_storage_id AND s.org_id = x.org_id AND s.is_usable
+      WHERE r.execution_id = $1 AND r.s3_uploaded AND NOT r.s3_storage_deleted
+      ORDER BY (s.id IS NOT DISTINCT FROM $2::bigint) DESC, r.id`,
+    [executionId, primaryStorageId],
+  );
+  return r.rows;
+}
+
+// ── DP-197: a service's database ────────────────────────────────────────────
+
+export const SERVICE_DATABASE_MORPH_CLASS = "App\\Models\\ServiceDatabase";
+const SERVICE_DATABASE = "App\\\\Models\\\\ServiceDatabase";
+const SWARM = "App\\\\Models\\\\SwarmDocker";
+
+/** A service's database as a backup run reads it (ScheduledDatabaseBackup::database() of a ServiceDatabase, its service). */
+export interface ServiceDatabaseBackupTargetRow extends SqlRow {
+  id: string;
+  uuid: string;
+  name: string;
+  image: string | null;
+  custom_type: string | null;
+  status: string;
+  service_uuid: string;
+  service_name: string;
+  /** $service->server: null when the service has none. */
+  server_id: string | null;
+  /** $service->destination->network */
+  network: string | null;
+  environment_uuid: string;
+  environment_name: string;
+  project_uuid: string;
+  project_name: string;
+}
+
+/** The schedule's ServiceDatabase (not deleted) with its service, the service's server, network, environment and project. */
+export async function findServiceDatabaseForBackupRun(tx: SqlExecutor, databaseId: Id): Promise<ServiceDatabaseBackupTargetRow | null> {
+  const r = await tx.execute<ServiceDatabaseBackupTargetRow>(
+    `SELECT d.id::text AS id, d.uuid, d.name, d.image, d.custom_type, d.status, s.uuid AS service_uuid, s.name AS service_name, s.server_id::text AS server_id,
+            CASE WHEN s.destination_type = E'${SWARM}' THEN (SELECT w.network FROM deploy.swarm_dockers w WHERE w.id = s.destination_id)
+                 ELSE (SELECT sd.network FROM deploy.standalone_dockers sd WHERE sd.id = s.destination_id) END AS network,
+            e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name
+       FROM deploy.service_databases d
+       JOIN deploy.services s ON s.id = d.service_id AND s.deleted_at IS NULL
+       JOIN deploy.environments e ON e.id = s.environment_id
+       JOIN deploy.projects p ON p.id = e.project_id
+      WHERE d.id = $1 AND d.deleted_at IS NULL`,
+    [databaseId],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** ScheduledJobManager's backups of services' databases: the enabled schedules of a database of a service, with its server. */
+export async function listScheduledServiceDatabaseBackupsToRun(tx: SqlExecutor): Promise<ScheduledBackupToRunRow[]> {
+  const r = await tx.execute<ScheduledBackupToRunRow>(
+    `SELECT b.id::text AS id, b.uuid, b.org_id::text AS org_id, b.frequency, ss.server_timezone,
+            (ss.is_reachable AND ss.is_usable AND NOT ss.force_disabled AND sv.ip <> '' AND sv.ip <> '${PLACEHOLDER_IP}') AS server_functional
+       FROM deploy.scheduled_database_backups b
+       JOIN deploy.service_databases d ON d.id = b.database_id AND d.deleted_at IS NULL
+       JOIN deploy.services s ON s.id = d.service_id AND s.deleted_at IS NULL
+       JOIN deploy.servers sv ON sv.id = s.server_id AND sv.deleted_at IS NULL
+       JOIN deploy.server_settings ss ON ss.server_id = sv.id
+      WHERE b.enabled AND b.database_type = E'${SERVICE_DATABASE}'
+      ORDER BY b.id`,
+  );
+  return r.rows;
+}

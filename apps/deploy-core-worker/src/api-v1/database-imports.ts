@@ -31,12 +31,14 @@ import {
   planImport,
   prepareImport,
   stageUploadChunk,
+  withImportReservation,
   type ImportRequest,
   type ImportStorage,
   type ImportTarget as RestoreTarget,
   type PreparedImport,
 } from "../databases/imports.js";
 import { importServerAccess } from "../databases/import-server.js";
+import { forgetUpload, noteImportUpload, sqlReservations } from "../databases/operation-reservation.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import type { ExecutorConn } from "../executor.js";
 import { findApiDatabase } from "./databases.js";
@@ -250,7 +252,7 @@ export function uploadChunkOf(all: Record<string, unknown>, size: number): { ind
  */
 async function upload(c: ApiV1Context, kind: "standalone" | "service", uuid: string, databaseUuid: string | undefined): Promise<CoolifyAnswer> {
   const all = await requestAll(c.request);
-  const staged = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | { server: { uuid: string; conn: ExecutorConn }; database: string; uploadId: string; file: File }> => {
+  const staged = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | { server: { uuid: string; conn: ExecutorConn }; serverId: string; database: string; uploadId: string; file: File }> => {
     const target = await findImportTarget(tx, kind, uuid, databaseUuid);
     if (!target) return notFoundOf(kind);
     // uploadBackup: DatabasePolicy's own message (ServiceDatabasePolicy answers false).
@@ -270,7 +272,7 @@ async function upload(c: ApiV1Context, kind: "standalone" | "service", uuid: str
     const serverId = target.restore.serverId;
     const connection = serverId === null ? null : await loadServerConnection(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, serverId);
     if (!connection) return message("The database server or container is invalid.", 400);
-    return { server: { uuid: connection.serverUuid, conn: connection.conn }, database: target.restore.uuid, uploadId: String(all.upload_id), file };
+    return { server: { uuid: connection.serverUuid, conn: connection.conn }, serverId: String(serverId), database: target.restore.uuid, uploadId: String(all.upload_id), file };
   });
   if ("status" in staged) return staged;
   const { file, uploadId } = staged;
@@ -278,6 +280,8 @@ async function upload(c: ApiV1Context, kind: "standalone" | "service", uuid: str
     const bytes = new Uint8Array(await file.arrayBuffer());
     const access = importServerAccess(c.env, staged.server);
     const answer = await stageUploadChunk(access.remote, access.upload, staged.database, uploadId, { name: file.name, bytes }, uploadChunkOf(all, bytes.length));
+    // DP-196: what CleanupDatabaseImportUploads deletes after a day without an import.
+    await noteImportUpload((fn) => c.sql(c.env, c.orgId, fn), c.orgId, staged.database, uploadId, staged.serverId);
     if (!answer.done) return coolifyJson(obj({ upload_id: uploadId, done: answer.percent, status: true }));
     return coolifyJson(obj({ upload_id: uploadId, filename: answer.filename, mime_type: answer.mimeType, size: answer.size }), 201);
   } catch (e) {
@@ -404,9 +408,14 @@ async function startImport(c: ApiV1Context, kind: "standalone" | "service", uuid
   const prepared = checked as PreparedImport;
   let id: number;
   try {
-    const plan = await planImport(prepared, { remote: importServerAccess(c.env, prepared.server).remote, s3Http: c.s3.http });
-    id = newImportId();
-    await dispatchImportJob(c.env, { orgId: c.orgId, databaseImport: { id, database: prepared.target.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup } });
+    const run = <T>(fn: (tx: SqlExecutor) => Promise<T>) => c.sql(c.env, c.orgId, fn);
+    const importId = newImportId();
+    id = importId;
+    // DP-196: DatabaseOperationReservation for the import (409 while another operation holds the database), released by its Workflow.
+    await withImportReservation(sqlReservations(run, c.orgId), prepared.target.uuid, async (reservation) => {
+      const plan = await planImport(prepared, { remote: importServerAccess(c.env, prepared.server).remote, s3Http: c.s3.http, uploadImported: (uploadId) => forgetUpload(run, prepared.target.uuid, uploadId) });
+      await dispatchImportJob(c.env, { orgId: c.orgId, databaseImport: { id: importId, database: prepared.target.uuid, serverId: prepared.server.id, commands: plan.commands, cleanup: plan.cleanup, ...(reservation ? { reservation } : {}) } });
+    });
   } catch (e) {
     const failure = importFailure(e);
     return message(failure.message, failure.status);

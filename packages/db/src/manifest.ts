@@ -390,5 +390,14 @@ export const manifest: MigrationManifest = {
       description:
         "A stop Freeploy starts itself (freeploy-coolify-parity DP9, DP-202) — deploy.resource_stop_expectations, Coolify's cache entry resource-stop-expected:{morph class}:{id} (NotifyResourceStoppedJob::expectStop) as one row per resource with its expiry, confined to the org by forced row-level security",
     },
+    {
+      id: "820_deploy_database_operation_cache",
+      context: "deploy",
+      path: "820_deploy_database_operation_cache/up.sql",
+      checksum:
+        "e02d989db36110513fad741e54de7f0e62f64774c71ff22f154c80860588101a",
+      description:
+        "A database's operation reservation and its staged import uploads (freeploy-coolify-parity DP4, DP-196) — deploy.database_operation_cache, Coolify's cache keys database-operation-pending:{uuid} (one start, restart or import at a time; a backup skipped meanwhile) and the staged uploads CleanupDatabaseImportUploads deletes after a day, one row per key with its owner token and expiry, confined to the org by forced row-level security",
+    },
   ],
 };

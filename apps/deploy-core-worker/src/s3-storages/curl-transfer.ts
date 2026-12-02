@@ -38,12 +38,14 @@ export function usesCurlTransfer(type: string | null | undefined, endpoint: stri
  * temporaryUploadUrl() (PUT, PutObject) and temporaryUrl() (GET, GetObject) of the S3 disk: the object's URL with the
  * query of a presigned request, in the SDK's order, signed for the storage's region at `now`.
  */
-export async function presignedObjectUrl(c: S3Connection, method: "PUT" | "GET", key: string, now: Date, expiresSeconds = CURL_TRANSFER_URL_TTL_SECONDS): Promise<string> {
+export async function presignedObjectUrl(c: S3Connection, method: "PUT" | "GET", key: string, now: Date, expiresSeconds = CURL_TRANSFER_URL_TTL_SECONDS, requestQuery: Array<[string, string]> = []): Promise<string> {
   const req = deleteObjectRequest(c, key);
   const date = amzDate(now);
   const region = c.region ?? "";
   const credential = `${c.key}/${date.slice(0, 8)}/${region}/s3/aws4_request`;
   const query: Array<[string, string]> = [
+    // The operation's own query (GetObject's ResponseContentDisposition) stands before the signature's.
+    ...requestQuery,
     ["X-Amz-Content-Sha256", UNSIGNED_PAYLOAD],
     ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
     ["X-Amz-Credential", credential],
@@ -54,6 +56,28 @@ export async function presignedObjectUrl(c: S3Connection, method: "PUT" | "GET",
   const signature = await sign({ method, path: req.path, query, headers: [["host", req.host]], payloadHash: UNSIGNED_PAYLOAD }, { accessKeyId: c.key, secretAccessKey: c.secret }, region, "s3", date);
   const search = [...query, ["X-Amz-Signature", signature.signature] as [string, string]].map(([k, v]) => `${k}=${uriEncode(v)}`).join("&");
   return `${req.url}?${search}`;
+}
+
+/** FileDownloadStorageService::LINK_TTL_MINUTES, in seconds. */
+export const DOWNLOAD_LINK_TTL_SECONDS = 15 * 60;
+
+/** PHP's rawurlencode(): every byte but the unreserved ones, as %XX. */
+const rawurlencode = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** FileDownloadStorageService::contentDisposition(): an ASCII fallback (each other byte as "_") and the UTF-8 name. */
+export function contentDisposition(name: string): string {
+  const bytes = Array.from(new TextEncoder().encode(name), (byte) => String.fromCharCode(byte)).join("");
+  const fallback = bytes.replace(/[^A-Za-z0-9._-]/g, "_") || "download";
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${rawurlencode(name)}`;
+}
+
+/**
+ * DP-195: HasS3Replicas::s3Download()'s link — temporaryUrl($filename, now + LINK_TTL_MINUTES, ['ResponseContentDisposition'
+ * => contentDisposition(basename($filename))]) of the storage's disk: a presigned GetObject valid 15 minutes.
+ */
+export function presignedDownloadUrl(c: S3Connection, filename: string, now: Date): Promise<string> {
+  const base = filename.replace(/\/+$/, "").split("/").pop() ?? filename;
+  return presignedObjectUrl(c, "GET", filename, now, DOWNLOAD_LINK_TTL_SECONDS, [["response-content-disposition", contentDisposition(base)]]);
 }
 
 /** curlConfigValue() */
