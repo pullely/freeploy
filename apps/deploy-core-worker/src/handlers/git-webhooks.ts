@@ -6,11 +6,13 @@
 //
 //   POST /v1/internal/webhooks/source/github/events          Github::normal  (a GitHub App's deliveries)
 //   POST /v1/internal/webhooks/source/github/events/manual   Github::manual  (a repository's own webhook)
-//   POST /v1/internal/webhooks/source/{gitlab,gitea}/events[/manual], /bitbucket/events/manual
-//                                                            501: not ported (DP-72 cut them; see the status note)
+//   POST /v1/internal/webhooks/source/gitlab/events[/manual]  Gitlab::normal, Gitlab::manual   (DP-153)
+//   POST /v1/internal/webhooks/source/gitea/events[/manual]   Gitea::normal, Gitea::manual     (DP-153)
+//   POST /v1/internal/webhooks/source/bitbucket/events/manual Bitbucket::manual                (DP-153; /events is 404)
 //
 // DP-144: where SSH_SESSION and DEPLOYMENT_WORKFLOW are bound, a GitHub delivery queues deployments (a push, a pull
-// request's preview) and a closed pull request's cleanup; see sources/github-webhook.ts.
+// request's preview) and a closed pull request's cleanup; see sources/github-webhook.ts. DP-153: GitLab, Gitea and
+// Bitbucket deliveries do the same; see sources/git-host-webhooks.ts.
 //
 // No actor: the signature is the authentication. A delivery names no org, so the App or the applications it is
 // for are found across orgs with asPlatformAdmin() — which answers only org ids and row ids — and everything
@@ -33,10 +35,14 @@ import {
   deleteApplicationPreview,
   insertSkippedDeployment,
   findGithubAppPrivateKey,
+  findOauthSourceById,
+  findOauthSourceWebhookTargets,
+  listOauthSourceWebhookApplications,
 } from "@saas/db/deploy";
 import { errorResponse } from "../http.js";
 import { columnCipher } from "./cloud-tokens.js";
-import { githubAppWebhook, githubManualWebhook, type WebhookAnswer, type WebhookDeps, type WebhookOrgContext, type WebhookQueueOptions } from "../sources/github-webhook.js";
+import { githubAppWebhook, githubManualWebhook, type Handled, type WebhookAnswer, type WebhookDelivery, type WebhookDeps, type WebhookOrgContext, type WebhookQueueOptions } from "../sources/github-webhook.js";
+import { bitbucketManualWebhook, giteaAppWebhook, giteaManualWebhook, gitlabAppWebhook, gitlabManualWebhook } from "../sources/git-host-webhooks.js";
 import { queueDeployment } from "../deployments/service.js";
 import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
 import { dispatchPreviewJob, type PreviewJobParams } from "../deployments/preview-jobs.js";
@@ -53,12 +59,10 @@ export const GIT_WEBHOOK_INTERNAL_RE = /^\/v1\/internal\/webhooks\/source\/(gith
 export const WEBHOOK_MAX_BODY_BYTES = 25 * 1024 * 1024;
 
 export const GIT_WEBHOOK_MESSAGES = {
-  /** Freeploy's: the GitLab, Gitea and Bitbucket receivers are not ported (DP-72's cut). */
-  providerUnavailable: (provider: string) => `${provider} webhooks are not available yet.`,
+  /** A path routes/webhooks.php has no route for (Bitbucket's App webhook). */
+  notFound: "Not found",
   tooLarge: "The webhook payload is too large.",
 } as const;
-
-const PROVIDER_NAME: Record<string, string> = { gitlab: "GitLab", gitea: "Gitea", bitbucket: "Bitbucket" };
 
 function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<WebhookDeps, "http">): WebhookOrgContext {
   const ciphers = new Map<string, ReturnType<typeof columnCipher>>();
@@ -86,6 +90,9 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
     syncPermissions: async (app) => {
       await checkGithubAppPermissions(sourceCtx(), app.uuid);
     },
+    // DP-153: Gitlab::normal() and Gitea::normal().
+    oauthSource: (kind, id) => findOauthSourceById(tx, kind, id),
+    oauthSourceApplications: (kind, sourceId, repositoryProjectId, branch) => listOauthSourceWebhookApplications(tx, kind, sourceId, repositoryProjectId, branch),
     // DP-144: queue_application_deployment(is_webhook: true), where deployments can run.
     ...(canRunWebhookDeployments(env)
       ? {
@@ -126,6 +133,14 @@ export function sqlWebhookDeps(env: Env): WebhookDeps {
         await db.dispose();
       }
     },
+    async oauthSourceTargets(kind) {
+      const db = createSqlExecutor(env.PLATFORM_DB!);
+      try {
+        return await asPlatformAdmin(db, (tx) => findOauthSourceWebhookTargets(tx, kind));
+      } finally {
+        await db.dispose();
+      }
+    },
     async inOrg(orgId, fn) {
       const db = createSqlExecutor(env.PLATFORM_DB!);
       try {
@@ -160,15 +175,24 @@ async function readRaw(request: Request): Promise<string | null> {
   return new TextDecoder().decode(bytes);
 }
 
+/** routes/webhooks.php: the receiver of each provider's path (Bitbucket has only the manual one). */
+const RECEIVERS: Record<string, { normal?: (deps: WebhookDeps, delivery: WebhookDelivery) => Promise<Handled>; manual: (deps: WebhookDeps, delivery: WebhookDelivery) => Promise<Handled> }> = {
+  github: { normal: githubAppWebhook, manual: githubManualWebhook },
+  gitlab: { normal: gitlabAppWebhook, manual: gitlabManualWebhook },
+  gitea: { normal: giteaAppWebhook, manual: giteaManualWebhook },
+  bitbucket: { manual: bitbucketManualWebhook },
+};
+
 export async function handleGitWebhook(request: Request, env: Env, requestId: string, provider: string, manual: boolean, deps?: WebhookDeps): Promise<Response> {
   if (request.method !== "POST") return errorResponse("unsupported", "Method not allowed", 405, requestId);
-  if (provider !== "github") return errorResponse("unsupported", GIT_WEBHOOK_MESSAGES.providerUnavailable(PROVIDER_NAME[provider] ?? provider), 501, requestId);
+  const receiver = manual ? RECEIVERS[provider]?.manual : RECEIVERS[provider]?.normal;
+  if (!receiver) return errorResponse("not_found", GIT_WEBHOOK_MESSAGES.notFound, 404, requestId);
   if (!deps && !env.PLATFORM_DB) return errorResponse("internal_error", "Service unavailable", 503, requestId);
   const raw = await readRaw(request);
   if (raw === null) return errorResponse("payload_too_large", GIT_WEBHOOK_MESSAGES.tooLarge, 413, requestId);
   const d = deps ?? sqlWebhookDeps(env);
   try {
-    const handled = manual ? await githubManualWebhook(d, { headers: request.headers, raw }) : await githubAppWebhook(d, { headers: request.headers, raw });
+    const handled = await receiver(d, { headers: request.headers, raw });
     // What Coolify queues runs after the answer is made; its failure does not change the answer.
     for (const job of handled.after) {
       try {

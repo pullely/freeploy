@@ -18749,6 +18749,288 @@
       "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
     },
     {
+      "id": "preview.gitlab.other",
+      "about": "a preview deployment: a gitlab pull request of a repository by its URL",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://gitlab.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.com/acme/app/pull/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.gitlab.deploykey",
+      "about": "a preview deployment: a gitlab pull request cloned with a deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@gitlab.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.com/acme/app/pull/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "preview.gitea.other",
+      "about": "a preview deployment: a gitea pull request of a repository by its URL",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://gitea.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitea.example.com/acme/app/pull/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.gitea.deploykey",
+      "about": "a preview deployment: a gitea pull request cloned with a deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@gitea.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitea.example.com/acme/app/pull/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "preview.bitbucket.other",
+      "about": "a preview deployment: a Bitbucket pull request by its URL: its commit is checked out",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://bitbucket.org/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://bitbucket.org/acme/app/pull-requests/7",
+        "git_type": "bitbucket"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "bitbucket",
+        "commit": "abcdef123456"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "preview.bitbucket.deploykey",
+      "about": "a preview deployment: a Bitbucket pull request cloned with a deploy key",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "git@bitbucket.org:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://bitbucket.org/acme/app/pull-requests/7",
+        "git_type": "bitbucket"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "bitbucket",
+        "commit": "abcdef123456"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "deployKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+    },
+    {
+      "id": "preview.bitbucket.redeploy",
+      "about": "a preview deployment: a Bitbucket pull request redeployed without a commit: the latest earlier deployment's",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://bitbucket.org/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://bitbucket.org/acme/app/pull-requests/7",
+        "git_type": "bitbucket"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "bitbucket"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": ""
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "abcdef123456",
+          "pull_request_id": 7,
+          "git_type": "bitbucket"
+        }
+      ]
+    },
+    {
+      "id": "preview.bitbucket.no-commit",
+      "about": "a preview deployment: a Bitbucket pull request without a commit and no earlier deployment: it fails",
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "source_id": null,
+        "source_type": null,
+        "git_repository": "https://bitbucket.org/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://bitbucket.org/acme/app/pull-requests/7",
+        "git_type": "bitbucket"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "bitbucket"
+      },
+      "responses": [
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
       "id": "preview.dockercompose.first",
       "about": "a preview deployment: a Docker Compose application's first preview: the base branch's file, the preview's domains from the application's",
       "application": {

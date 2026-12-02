@@ -111,6 +111,25 @@ case('ghapp.first', 'a GitHub App\'s pull request', dict(D, git_repository='acme
 case('ghapp.fails', 'a GitHub App\'s pull request whose build fails', dict(D, git_repository='acme/private-app', source_id=None, source_type=None), [LS, DF, {'match': 'bash /artifacts/build.sh', 'errorOutput': 'ERROR: failed to build\n', 'exitCode': 1}], **gh)
 case('deploykey.first', 'a pull request cloned with a deploy key', dict(D, git_repository='git@github.com:acme/private-app.git', source_id=None, source_type=None), [LS, DF], deployKey=deploykey['deployKey'])
 
+# DP-153: GitLab, Gitea and Bitbucket repositories (no source): a merge request's merge-requests/<id>/head, a Gitea pull
+# request's pull/<id>/head, and a Bitbucket pull request's commit (Bitbucket has no pull request refs over git) — by
+# URL, and with a deploy key. A Bitbucket redeploy without a commit builds the latest earlier deployment's commit.
+GL_LS = {'match': 'ls-remote', 'output': PR_SHA + '\trefs/merge-requests/7/head\n'}
+BB = 'abcdef123456'
+for host, url, key_url, git_type, ls in [
+    ('gitlab', 'https://gitlab.com/acme/app.git', 'git@gitlab.com:acme/app.git', 'gitlab', GL_LS),
+    ('gitea', 'https://gitea.example.com/acme/app.git', 'git@gitea.example.com:acme/app.git', 'gitea', LS),
+]:
+    hosted = {'preview': {'git_type': git_type, 'pull_request_html_url': url.removesuffix('.git') + '/pull/7'}, 'deployment': {'git_type': git_type}}
+    case(host + '.other', f'a {host} pull request of a repository by its URL', dict(D, source_id=None, source_type=None, git_repository=url), [ls, DF], **hosted)
+    case(host + '.deploykey', f'a {host} pull request cloned with a deploy key', dict(D, source_id=None, source_type=None, git_repository=key_url), [ls, DF], deployKey=deploykey['deployKey'], **hosted)
+BB_HOSTED = {'preview': {'git_type': 'bitbucket', 'pull_request_html_url': 'https://bitbucket.org/acme/app/pull-requests/7'}}
+case('bitbucket.other', 'a Bitbucket pull request by its URL: its commit is checked out', dict(D, source_id=None, source_type=None, git_repository='https://bitbucket.org/acme/app.git'), [{'match': 'ls-remote', 'output': ''}, DF], deployment={'git_type': 'bitbucket', 'commit': BB}, **BB_HOSTED)
+case('bitbucket.deploykey', 'a Bitbucket pull request cloned with a deploy key', dict(D, source_id=None, source_type=None, git_repository='git@bitbucket.org:acme/app.git'), [{'match': 'ls-remote', 'output': ''}, DF], deployKey=deploykey['deployKey'], deployment={'git_type': 'bitbucket', 'commit': BB}, **BB_HOSTED)
+case('bitbucket.redeploy', 'a Bitbucket pull request redeployed without a commit: the latest earlier deployment\'s', dict(D, source_id=None, source_type=None, git_repository='https://bitbucket.org/acme/app.git'), [{'match': 'ls-remote', 'output': ''}, DF], deployment={'git_type': 'bitbucket'},
+     earlierDeployments=[{'deployment_uuid': 'dep0000000000000000000000', 'status': 'finished', 'commit': BB, 'pull_request_id': PR, 'git_type': 'bitbucket'}], **BB_HOSTED)
+case('bitbucket.no-commit', 'a Bitbucket pull request without a commit and no earlier deployment: it fails', dict(D, source_id=None, source_type=None, git_repository='https://bitbucket.org/acme/app.git'), [DF], deployment={'git_type': 'bitbucket'}, **BB_HOSTED)
+
 # DP-149: a Docker Compose application's preview (deploy_docker_compose_buildpack with pull_request_id): its domains from
 # generate_preview_fqdn_compose() in the job's constructor, the Compose file of the base branch read on the server (or the
 # pull request's own from the checkout, for a branch of the repository itself), its pull request parse, and its own

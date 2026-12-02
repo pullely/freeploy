@@ -334,10 +334,11 @@ describe("pieces of a preview deployment (DP-143)", () => {
     expect(previewCustomLabels(null)).toEqual([]);
   });
 
-  it("the clone of a pull request: through a source after the clone; with a deploy key or none only for GitHub and Gitea", () => {
+  it("the clone of a pull request: through a source after the clone; with a deploy key or none for a known git type (DP-153: GitLab and Bitbucket too)", () => {
     const base = { deploymentUuid: "dep1", fullRepoUrl: "https://github.com/a/b", branch: "main", commit: "HEAD", isShallowCloneEnabled: true, isSubmodulesEnabled: false, isLfsEnabled: false };
     expect(gitImportCommand({ ...base, pullRequest: { id: 7, gitType: null, via: "source", port: 22 } })).toContain(" && docker exec dep1 bash -c 'export GIT_LFS_SKIP_SMUDGE=1 && cd '\\''/artifacts/dep1'\\'' && git fetch origin '\\''pull/7/head:pr-7-coolify'\\'' && git checkout '\\''pr-7-coolify'\\'''");
-    expect(gitImportCommand({ ...base, pullRequest: { id: 7, gitType: "gitlab", via: "other", port: 22 } })).toBe(gitImportCommand(base));
+    expect(gitImportCommand({ ...base, pullRequest: { id: 7, gitType: null, via: "other", port: 22 } })).toBe(gitImportCommand(base));
+    expect(gitImportCommand({ ...base, pullRequest: { id: 7, gitType: "gitlab", via: "other", port: 22 } })).toContain("git fetch origin merge-requests/7/head:pr-7-coolify && git checkout '\\''pr-7-coolify'\\''");
     expect(gitImportCommand({ ...base, pullRequest: { id: 7, gitType: "github", via: "other", port: 2222 } })).toMatch(/^docker exec dep1 bash -c 'echo '\\''Checking out pull\/7\/head:pr-7-coolify'\\''' && docker exec dep1 bash -c '.* -p 2222 -o Port=2222 -o LogLevel=ERROR -i \/root\/\.ssh\/id_rsa" git fetch origin pull\/7\/head:pr-7-coolify && git checkout '\\''pr-7-coolify'\\'''$/);
   });
 

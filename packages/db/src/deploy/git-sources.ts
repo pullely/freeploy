@@ -407,6 +407,44 @@ export async function listGithubAppWebhookApplications(tx: SqlExecutor, githubAp
   return r.rows;
 }
 
+/** DP-153: the morph class of a GitLab App and of a Gitea App, escaped for an E'' literal. */
+const OAUTH_SOURCE_MORPH: Record<"gitlab" | "gitea", { table: string; secret: string; morph: string }> = {
+  gitlab: { table: "deploy.gitlab_apps", secret: "webhook_token", morph: "App\\\\Models\\\\GitlabApp" },
+  gitea: { table: "deploy.gitea_apps", secret: "webhook_secret", morph: "App\\\\Models\\\\GiteaApp" },
+};
+
+/**
+ * DP-153, asPlatformAdmin(): every GitLab App with a webhook token, or Gitea App with a webhook secret — the sources
+ * GitlabApp::findByWebhookToken() and GiteaApp::findBySignature() try, by id. Only org ids and row ids: the secrets
+ * are encrypted per org and read inside each org's withOrg().
+ */
+export async function findOauthSourceWebhookTargets(admin: SqlExecutor, kind: "gitlab" | "gitea"): Promise<WebhookTarget[]> {
+  const { table, secret } = OAUTH_SOURCE_MORPH[kind];
+  const r = await admin.execute<WebhookTarget>(`SELECT org_id::text AS org_id, id FROM ${table} WHERE ${secret} IS NOT NULL AND ${secret} <> '' ORDER BY id`);
+  return r.rows;
+}
+
+/**
+ * DP-153: Gitlab::normal() and Gitea::normal(): Application::where('source_id', $app)->where('source_type', GitlabApp or
+ * GiteaApp)->where('repository_project_id', $id)[->where('git_branch', $branch)], by id.
+ */
+export async function listOauthSourceWebhookApplications(
+  tx: SqlExecutor,
+  kind: "gitlab" | "gitea",
+  sourceId: string | number,
+  repositoryProjectId: number,
+  branch: string | null,
+): Promise<DeployWebhookApplicationRow[]> {
+  const r = await tx.execute<DeployWebhookApplicationRow>(
+    `${WEBHOOK_APPLICATION_SELECT}
+      WHERE a.deleted_at IS NULL AND a.source_id = $1 AND a.source_type = E'${OAUTH_SOURCE_MORPH[kind].morph}' AND a.repository_project_id = $2
+        AND ($3::text IS NULL OR a.git_branch = $3)
+      ORDER BY a.id`,
+    [String(sourceId), repositoryProjectId, branch],
+  );
+  return r.rows;
+}
+
 // ── Previews ────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface DeployApplicationPreviewRow extends SqlRow {

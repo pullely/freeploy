@@ -396,6 +396,8 @@ export interface World {
   startNext: string[];
   /** The commit messages earlier deployments stored, by commit (reuse_commit_message). */
   earlierMessages: Record<string, string>;
+  /** DP-153: the earlier deployments' pull requests and commits, oldest first (resolve_bitbucket_pull_request_commit). */
+  earlierPullRequestCommits: Array<{ pullRequestId: number; commit: string }>;
   nextQueuedCalls: Array<{ applicationId: string | number; serverId: string | number | null }>;
   /** DP-72: what was asked of GitHub, and the repository id stored. */
   github: Array<{ method: string; url: string }>;
@@ -432,6 +434,7 @@ export function newWorld(run: RunCase): World {
     effects: [],
     startNext: [],
     earlierMessages: Object.fromEntries((run.earlierDeployments ?? []).filter((d) => typeof d.commit_message === "string" && d.commit_message !== "" && d.status !== "skipped").map((d) => [String(d.commit ?? "HEAD"), String(d.commit_message)])),
+    earlierPullRequestCommits: (run.earlierDeployments ?? []).map((d) => ({ pullRequestId: Number(d.pull_request_id ?? 0), commit: String(d.commit ?? "HEAD") })),
     nextQueuedCalls: [],
     github: [],
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
@@ -570,6 +573,7 @@ export function storeOf(world: World): DeploymentStore {
     setCommitMessage: async (_applicationId, commit, message) => {
       if (world.build.commit === commit) world.build.commitMessage = message;
     },
+    pullRequestCommit: async (_applicationId, pullRequestId) => [...world.earlierPullRequestCommits].reverse().find((d) => d.pullRequestId === pullRequestId && d.commit !== "HEAD" && d.commit !== "")?.commit ?? null,
     reuseCommitMessage: async (_id, _applicationId, commit) => {
       if (world.build.commitMessage === null) world.build.commitMessage = world.earlierMessages[commit] ?? null;
     },

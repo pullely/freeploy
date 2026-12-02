@@ -1,0 +1,47 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-153
+  title: "GitLab, Gitea and Bitbucket webhooks and their deployments"
+spec:
+  goal: >-
+    Coolify's GitLab, Gitea and Bitbucket webhook controllers replace the 501 of /webhooks/source/{gitlab,gitea}/events,
+    their /manual paths and /webhooks/source/bitbucket/events/manual (Bitbucket's App path is 404, as Coolify has no
+    route). Each checks its token or signature as Coolify does — GitLab's X-Gitlab-Token with hash_equals() against a
+    GitLab App's webhook token or the application's GitLab secret, Gitea's X-Gitea-Signature / X-Forgejo-Signature /
+    X-Hub-Signature-256 and Bitbucket's X-Hub-Signature (sha256=) as HMAC-SHA256 of the raw body — before anything of the
+    delivery is acted on, and answers with Coolify's exact messages. A push queues the application's deployment through
+    the GitHub webhook's queueing path (queue_application_deployment, is_webhook, the pushed commit); an opened or updated
+    merge / pull request from a trusted repository creates its preview and queues the preview's deployment with its git
+    type; a closed, merged, rejected or fulfilled one runs CleanupPreviewDeployment. The engine clones a GitLab, Gitea or
+    Bitbucket repository's pull request as Coolify's generateGitImportCommands() does by URL and with a deploy key
+    (GitLab's merge-requests/<id>/head, Gitea's pull/<id>/head, a Bitbucket pull request's commit), and a Bitbucket
+    redeploy without a commit builds the latest earlier deployment's commit (resolve_bitbucket_pull_request_commit), or
+    fails with Coolify's message. No secret is logged or stored in Workflow state.
+  affects:
+    - apps/deploy-core-worker/src/sources/git-host-webhooks.ts
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - apps/deploy-core-worker/src/handlers/git-webhooks.ts
+    - apps/deploy-core-worker/src/deployments/build.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/api-edge/src/git-webhooks-facade.ts
+    - packages/db/src/deploy/git-sources.ts
+    - packages/db/src/deploy/deployment-builds.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/fixtures/git-hosts/**
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/git-host-webhooks.test.ts
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/preview-deployments.test.ts
+    - tests/deploy-core-worker/src/sources-webhooks.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/git-host-webhooks.test.ts passes: every signed delivery of fixtures/git-hosts (Coolify's Gitlab::normal/manual, Gitea::normal/manual and Bitbucket::manual through Laravel's HTTP kernel) is answered as Coolify answers (status, content type, Retry-After, body), queues Coolify's deployments (commit, pull request, git type), leaves Coolify's previews and queues the cleanups Coolify queued; without the executor a deployment answers Freeploy's \"not available yet\""
+    - "the same file passes for every import case: the commands Freeploy runs to clone a GitLab, Gitea or Bitbucket repository (by URL and with a deploy key, a branch, a pinned commit, a pull request of each git type, shallow clones, submodules and LFS) are Application::generateGitImportCommands()'s byte for byte"
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts passes, with the preview.gitlab.*, preview.gitea.* and preview.bitbucket.* runs of fixtures/deployments replayed whole against Coolify's ApplicationDeploymentJob (a Bitbucket redeploy at the earlier commit, and one that fails without it)"
+    - "the new SQL (findOauthSourceWebhookTargets, listOauthSourceWebhookApplications, findPullRequestDeploymentCommit) runs on the local Postgres; tests/db passes"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: a public GitLab repository deploys by its URL, and a curl of a push payload to /webhooks/source/gitlab/events/manual with X-Gitlab-Token set to the application's GitLab webhook secret answers \"Deployment queued.\" and deploys it"
+  gates: []

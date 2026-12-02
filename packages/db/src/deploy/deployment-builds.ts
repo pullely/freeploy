@@ -97,6 +97,20 @@ export async function setDeploymentCommitMessage(tx: SqlExecutor, applicationId:
 }
 
 /**
+ * DP-153: resolve_bitbucket_pull_request_commit()'s query — the commit of the latest other deployment of the
+ * application's pull request whose commit is not HEAD or empty, or null.
+ */
+export async function findPullRequestDeploymentCommit(tx: SqlExecutor, applicationId: string | number, pullRequestId: number, exceptId: string | number): Promise<string | null> {
+  const r = await tx.execute<{ commit: string | null }>(
+    `SELECT "commit" FROM deploy.application_deployment_queues
+      WHERE application_id = $1 AND pull_request_id = $2 AND id <> $3 AND "commit" NOT IN ('HEAD', '')
+      ORDER BY id DESC LIMIT 1`,
+    [String(applicationId), pullRequestId, String(exceptId)],
+  );
+  return r.rows[0]?.commit ?? null;
+}
+
+/**
  * reuse_commit_message(): a deployment without a message takes the one an earlier deployment of the same commit
  * stored. True when one was found.
  */
