@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-208
+  title: "The TCP proxies of public databases in the status check, on Swarm (coolify-proxy_<uuid>) and off it"
+spec:
+  goal: >-
+    Coolify 91b7e3e's GetContainersStatus block for the TCP proxy of a public database: a missing proxy (on a Swarm
+    manager the service coolify-proxy_<uuid>, elsewhere the container <uuid>-proxy) or, on a standalone server, one
+    with an older configuration version (claimed once in ten minutes) gets StartDatabaseProxy; a private database's
+    leftover proxy gets StopDatabaseProxy. StartDatabaseProxy has no Swarm branch of its own at that commit; the
+    lookup is the Swarm branch. The actions run as the database's proxy-start and proxy-stop jobs.
+  affects:
+    - packages/db/src/deploy/monitoring.ts
+    - apps/deploy-core-worker/src/servers/database-proxy-check.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - tests/deploy-core-worker/fixtures/swarm/**
+    - tests/deploy-core-worker/src/database-proxy-check.test.ts
+    - tests/deploy-core-worker/src/swarm-status.test.ts
+    - tests/deploy-core-worker/src/server-monitoring.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the ten proxy.* golden cases of Coolify's GetContainersStatus (five on a Swarm manager, five on a standalone server) ask for the proxy job Coolify ran (database-proxy-check.test.ts)"
+    - "the scheduled check over the fixture's database asks for a missing, an outdated and an orphaned proxy (server-monitoring.test.ts)"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a public database's removed proxy comes back within a check, and a private database's leftover proxy is removed"
+  gates: []

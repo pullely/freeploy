@@ -67,7 +67,8 @@ const row = (over: Partial<MonitoredResourceRow>): MonitoredResourceRow => ({
   ...over,
 });
 
-const statusCases = Object.values(goldens).filter((g) => g.case.run === "status");
+// DP-208's proxy.* cases are database-proxy-check.test.ts's.
+const statusCases = Object.values(goldens).filter((g) => g.case.run === "status" && !g.case.id.startsWith("proxy."));
 
 describe("GetContainersStatus on a Swarm manager, against Coolify's", () => {
   it("has the cases", () => {

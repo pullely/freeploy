@@ -121,6 +121,8 @@ export interface MonitoredResourceRow extends SqlRow {
   deploying: boolean;
   /** Applications on more than one server: ComplexStatusCheck's, not this check's. */
   additional_servers: boolean;
+  /** DP-208: a standalone database's or a service database's is_public (its TCP proxy); false for the others. */
+  is_public?: boolean;
   /** DP-143: a preview's application and pull request. */
   application_id?: string | null;
   pull_request_id?: number | null;
@@ -140,7 +142,7 @@ export async function listServerMonitoredResources(tx: SqlExecutor, serverId: Id
             t.restart_count, t.max_restart_count, t.restart_limit_reached, t.last_restart_at::text AS last_restart_at, t.docker_compose_raw, t.git_branch,
             NULL::text AS service_id, NULL::text AS service_uuid, e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name,
             EXISTS (SELECT 1 FROM deploy.application_deployment_queues q WHERE q.application_id = t.id::text AND q.pull_request_id = 0 AND q.status IN ('queued', 'in_progress')) AS deploying,
-            EXISTS (SELECT 1 FROM deploy.additional_destinations ad WHERE ad.application_id = t.id) AS additional_servers
+            EXISTS (SELECT 1 FROM deploy.additional_destinations ad WHERE ad.application_id = t.id) AS additional_servers, false AS is_public
        FROM deploy.applications t ${ENVIRONMENT}
       WHERE t.deleted_at IS NULL AND ${ON_SERVER}
       ORDER BY t.id`,
@@ -153,7 +155,7 @@ export async function listServerMonitoredResources(tx: SqlExecutor, serverId: Id
       `SELECT 'database' AS kind, $4::text AS "table", $5::text AS morph_class, t.id::text AS id, t.uuid, t.name, t.status, NULL::text AS fqdn,
               t.restart_count, NULL::int AS max_restart_count, false AS restart_limit_reached, t.last_restart_at::text AS last_restart_at, NULL::text AS docker_compose_raw, NULL::text AS git_branch,
               NULL::text AS service_id, NULL::text AS service_uuid, e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name,
-              false AS deploying, false AS additional_servers
+              false AS deploying, false AS additional_servers, COALESCE(t.is_public, false) AS is_public
          FROM deploy.${d.table} t ${ENVIRONMENT}
         WHERE t.deleted_at IS NULL AND ${ON_SERVER}
         ORDER BY t.id`,
@@ -169,7 +171,8 @@ export async function listServerMonitoredResources(tx: SqlExecutor, serverId: Id
       `SELECT $2::text AS kind, $3::text AS "table", $4::text AS morph_class, x.id::text AS id, x.uuid, x.name, x.status, ${kind === "service_application" ? "x.fqdn" : "NULL::text"} AS fqdn,
               ${kind === "service_application" ? "x.restart_count, x.max_restart_count, x.restart_limit_reached, x.last_restart_at::text" : "0 AS restart_count, NULL::int AS max_restart_count, false AS restart_limit_reached, NULL::text"} AS last_restart_at,
               t.docker_compose_raw, NULL::text AS git_branch, t.id::text AS service_id, t.uuid AS service_uuid,
-              e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name, false AS deploying, false AS additional_servers
+              e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name, false AS deploying, false AS additional_servers,
+              ${kind === "service_database" ? "COALESCE(x.is_public, false)" : "false"} AS is_public
          FROM deploy.${table} x JOIN deploy.services t ON t.id = x.service_id AND t.deleted_at IS NULL ${ENVIRONMENT}
         WHERE x.deleted_at IS NULL AND t.server_id = $1
         ORDER BY t.id, x.id`,
@@ -182,7 +185,7 @@ export async function listServerMonitoredResources(tx: SqlExecutor, serverId: Id
     `SELECT 'preview' AS kind, 'application_previews' AS "table", $4::text AS morph_class, x.id::text AS id, x.uuid, t.name, x.status, x.fqdn,
             x.restart_count, x.max_restart_count, x.restart_limit_reached, x.last_restart_at::text AS last_restart_at, NULL::text AS docker_compose_raw, t.git_branch,
             NULL::text AS service_id, NULL::text AS service_uuid, e.uuid AS environment_uuid, e.name AS environment_name, p.uuid AS project_uuid, p.name AS project_name,
-            false AS deploying, false AS additional_servers, t.id::text AS application_id, x.pull_request_id
+            false AS deploying, false AS additional_servers, false AS is_public, t.id::text AS application_id, x.pull_request_id
        FROM deploy.application_previews x JOIN deploy.applications t ON t.id = x.application_id AND t.deleted_at IS NULL ${ENVIRONMENT}
       WHERE x.deleted_at IS NULL AND ${ON_SERVER}
       ORDER BY x.id`,

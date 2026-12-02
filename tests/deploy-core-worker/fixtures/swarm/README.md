@@ -10,6 +10,11 @@ golden-tested with the `swarm.*` runs of `../deployments` (DP-182).
   answers (Spec.Name, Spec.Labels) and the lines of `docker service ls` (Name, Replicas), recording the application's and
   the preview's status after; `CleanupPreviewDeployment::run()` of a closed pull request and `StopApplication::run()`
   over `Process::fake()`, recording each SSH process's remote script. Nothing in it is a port.
+- DP-208: the `proxy.*` cases add a PostgreSQL (`pgs…1`, public or not, public port 5433) and run
+  `GetContainersStatus::run()` on a Swarm manager (its services, the TCP proxy as the service `coolify-proxy_<uuid>`) and,
+  with `"swarm": false`, on a standalone server (its containers with `Name`, `Config.Labels` and `State`, the proxy as
+  the container `<uuid>-proxy` and its `coolify.databaseProxyConfigVersion`), recording the scripts StartDatabaseProxy or
+  StopDatabaseProxy ran and the database's `is_public` after (`src/database-proxy-check.test.ts`).
 - `goldens.json` — its output, never edited by hand: per case, the case itself, the statuses, the scripts and what was
   thrown.
 
