@@ -34,7 +34,7 @@ import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInO
 import { enabledChannels } from "../notifications/delivery.js";
 import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js";
 import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerate-job.js";
-import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
+import { cloudDeletionDeps, deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
 import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sentinel-job.js";
 import { checkLogDrainContainer, runLogDrainJob } from "./log-drain-job.js";
@@ -111,7 +111,14 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
         const { orgId, serverId } = params;
         await runCloudValidateJob(steps, (n) => validateNewCloudServerAttempt(sqlCloudValidateStore(perStatement(db, orgId), orgId, this.env, serverId), n));
       } else if (params.kind === "ssl-regenerate") await runRegenerateSslCertJob(steps, regenerateSslCertDeps(this.env), params);
-      else if (params.kind === "delete-server") await runDeleteServerJob(steps, deleteServerDeps(this.env), params);
+      else if (params.kind === "delete-server")
+        await runDeleteServerJob(
+          steps,
+          deleteServerDeps(this.env),
+          params,
+          // DP-210: HetznerDeletionFailed to the org's channels.
+          cloudDeletionDeps(this.env, async (orgId, hetznerServerId, errorMessage) => void (await notifyOrg(this.env, orgId, buildNotification(freeployContext(this.env), { class: "HetznerDeletionFailed", input: { hetznerServerId, teamId: 0, errorMessage } })))),
+        );
       else if (params.kind === "rotate-key") await runRotateKeyJob(steps, rotateKeyDeps(this.env), params);
       else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);

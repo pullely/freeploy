@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-210
+  title: "delete_from_provider: a server deleted at Hetzner, Vultr, DigitalOcean or Hostinger, and a transferred server's archive"
+spec:
+  goal: >-
+    DELETE /api/v1/servers/{uuid}?delete_from_provider=true no longer answers 501 where SSH_SESSION and the Workflows are
+    bound: Coolify 91b7e3e's DeleteServer deletes the server's resources (from Freeploy only), then its cloud server at
+    Hetzner, Vultr and DigitalOcean (and turns off a Hostinger VPS's auto-renewal) with the org's cloud token, in
+    Coolify's order and with its messages — a Hetzner failure sent as HetznerDeletionFailed, the others ending the job
+    before the server's rows go. A transferred server's archive with resources is deleted with its resources' rows.
+  affects:
+    - apps/deploy-core-worker/src/servers/delete-from-provider.ts
+    - apps/deploy-core-worker/src/servers/delete-server-job.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - tests/deploy-core-worker/fixtures/delete-from-provider/**
+    - tests/deploy-core-worker/src/delete-from-provider.test.ts
+    - tests/deploy-core-worker/src/server-delete-job.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/delete-from-provider.test.ts replays 17 cases of Coolify's DeleteServer::handle() (fixtures/delete-from-provider/goldens.json): every provider request with its token, the error that ends the job, HetznerDeletionFailed and whether the server goes"
+    - "the API's dispatch with the cloud server, the job's steps and rows, a failure that keeps the server, the token query and the transferred server's archive are tested on the API fixture's database; without the Workflows the API keeps its 501"
+    - "no cloud token is in a step's answer, a log line or the Workflow's parameters"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Hetzner server deleted with ?delete_from_provider=true is gone from the Hetzner console and from Freeploy"
+  gates: []
