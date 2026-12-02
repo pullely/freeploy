@@ -28,7 +28,7 @@ import { SERVER_USERNAME_PATTERN, timezones } from "../servers/validation.js";
 import { validateCronExpressionStrict } from "../helpers/cron.js";
 import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type ApiV1Context } from "./context.js";
 import { rowValue } from "./models.js";
-import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
+import { proxyDispatcherOf, throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
 import { addError, descriptionRules, extraFields, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
 import { legacyRoleConflict, notRegex, primaryResources, PROXY_TYPES, SERVER_NAME_CONTROL_CHARACTERS, SERVER_ROLES } from "./servers.js";
@@ -191,7 +191,11 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
   const all = body.all;
   const errors = await validateUpdate(all);
   if (errors.length) return validationFailed(errors);
-  return c.sql(c.env, c.orgId, async (tx) => {
+  // DP-150: changeProxy()'s StartProxy::dispatch() is the server's Workflow ("start"), started once the new type is
+  // committed, where the SSH executor and the Workflow are bound.
+  const startProxy = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
+  const queued: Array<{ id: string | number; uuid: string }> = [];
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
     if (!f) return message(SERVER_UPDATE_MESSAGES.notFound, 404);
     if (!(await c.allows(true))) return COOLIFY_API.unauthorized();
@@ -245,10 +249,12 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
       const retryAfter = await throttleValidationInOrg(tx, c.env, filled(all.ip) ? String(all.ip) : rawIp);
       if (retryAfter !== null) return throttledAnswer(retryAfter);
     }
+    let startsProxy = false;
     if (proxyTypeChanged) {
       const buildAfter = role === null ? isBuildServer(f) : role === "build";
       // proxySet(): a type that is not NONE, on a functional server that is not a Swarm worker or a build server.
-      if (requestedProxy!.toUpperCase() !== "NONE" && functional(f) && rowValue(f.settings, "is_swarm_worker") !== true && !buildAfter) return unavailable(SERVER_UPDATE_MESSAGES.startProxyUnavailable);
+      startsProxy = requestedProxy!.toUpperCase() !== "NONE" && functional(f) && rowValue(f.settings, "is_swarm_worker") !== true && !buildAfter;
+      if (startsProxy && !startProxy) return unavailable(SERVER_UPDATE_MESSAGES.startProxyUnavailable);
       if (rowValue(f.settings, "is_sentinel_enabled") === true && sentinelEnabled(f) && rowValue(f.settings, "is_traffic_analytics_enabled") === true) return unavailable(SERVER_UPDATE_MESSAGES.sentinelRestartUnavailable);
     }
 
@@ -282,9 +288,12 @@ export async function updateServerApi(c: ApiV1Context, uuid: string): Promise<Co
       // changeProxy(): the type upper-cased, status exited, the saved configuration and settings forgotten.
       Object.assign(proxy, { type: requestedProxy!.toUpperCase(), status: "exited", last_saved_proxy_configuration: null, last_saved_settings: null, last_applied_settings: null, certificates_restart_required: false });
       await tx.execute(`UPDATE deploy.servers SET proxy = $2::json, detected_traefik_version = NULL, traefik_outdated_info = NULL, updated_at = ${NOW} WHERE id = $1`, [serverId, JSON.stringify(proxy)]);
+      if (startsProxy) queued.push({ id: serverId as string | number, uuid: String(rowValue(server, "uuid")) });
     }
     // DP-126: ValidateServer runs now, on what was just saved (Coolify queues it); its outcome is the server's validation_logs.
     if (validateNow) await validateServerInOrg(tx, c.orgId, c.env, serverId as string | number, "action", false);
     return coolifyJson(obj({ uuid: String(rowValue(server, "uuid")) }), 201);
   });
+  for (const server of queued) await startProxy!(server, "start");
+  return answer;
 }

@@ -11,6 +11,7 @@ import { normalizeRegistry, parseConfig, providerFor, providerPreset, REGISTRY_P
 import { registriesCard, REGISTRY_MESSAGES, registryUsers, type DockerConfigReader, type RegistryStore } from "@deploy-core-worker/registries/service";
 import { validateRegistryLogin, validateSelectedServers } from "@deploy-core-worker/registries/validation";
 import type { DeployRegistryUserRow, DeployServerRow } from "@saas/db/deploy";
+import { serverRemote, type ServerRemoteOf } from "@deploy-core-worker/servers/remote";
 
 const ORG = "org_" + "0".repeat(31) + "a";
 const ORG_UUID = "00000000-0000-0000-0000-00000000000a";
@@ -64,7 +65,7 @@ class MemoryStore implements RegistryStore {
 type Body = { data?: Record<string, unknown>; error?: { code: string; message: string; details: { fields?: Record<string, string[]>; denied?: string } } };
 type Card = { uuid: string; name: string; isFunctional: boolean; error: string | null; registries: Array<{ registry: string; logged_in: boolean; source: string | null; username: string | null; used_by: Array<{ type: string; name: string; link: string | null }> }> };
 
-function setup(opts: { write?: boolean; read?: boolean; readDockerConfig?: DockerConfigReader | null } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; readDockerConfig?: DockerConfigReader | null; remote?: ServerRemoteOf | null } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -81,7 +82,7 @@ function setup(opts: { write?: boolean; read?: boolean; readDockerConfig?: Docke
   const orgs: string[] = [];
   const runner: RegistryRunner = async (_env, orgId, fn) => {
     orgs.push(orgId);
-    return fn({ store, readDockerConfig: opts.readDockerConfig ?? null });
+    return fn({ store, readDockerConfig: opts.readDockerConfig ?? null, remote: opts.remote ?? null });
   };
   const init = (method: string, body?: unknown): RequestInit => (body === undefined ? { method } : { method, body: JSON.stringify(body) });
   /** /registries */
@@ -518,5 +519,31 @@ describe("authorization and routing", () => {
     expect(t.asked).toHaveLength(5);
     expect((await route(new Request(`${BASE}/registries/more`, { headers }), t.env)).status).toBe(404);
     expect((await route(new Request(`${BASE}/servers/${SERVER}/registries/a/check/more`, { headers }), t.env)).status).toBe(404);
+  });
+});
+
+describe("the routes over the SSH executor (DP-150)", () => {
+  /** A fake ssh-executor that answers every batch with `exit` (and `err` on stderr). */
+  const remoteOf =
+    (exit: number, err = ""): ServerRemoteOf =>
+    async () =>
+      serverRemote(
+        async () => new Response([...(err ? [{ t: "err", line: err }] : []), { t: "exit", code: exit }].map((e) => JSON.stringify(e)).join("\n") + "\n"),
+        async () => ({ host: "203.0.113.10", port: 22, user: "root", privateKey: "KEY", hostKey: "" }),
+      );
+
+  it("docker login and logout answer Coolify's toasts; a failure gives the toast's title beside docker's error", async () => {
+    const ok = setup({ remote: remoteOf(0) });
+    const r = await ok.server("POST", SERVER, "", login());
+    expect([r.status, r.body.data]).toEqual([200, { message: "Logged in to ghcr.io." }]);
+    const many = await ok.call("POST", login({ selectedServers: [SERVER, BUILD] }));
+    expect([many.status, many.body.data]).toEqual([200, { message: "Logged in to ghcr.io." }]);
+    const out = await ok.server("DELETE", SERVER, "ghcr.io");
+    expect([out.status, out.body.data]).toEqual([200, { message: "Deleted the login for ghcr.io." }]);
+    const failing = setup({ remote: remoteOf(1, "Error response from daemon: unauthorized") });
+    const f = await failing.server("POST", SERVER, "", login());
+    expect(f.status).toBe(422);
+    expect(f.body.error).toMatchObject({ code: "validation_failed", message: "Error response from daemon: unauthorized", details: { title: "Login failed." } });
+    expect(JSON.stringify(f.body)).not.toContain("ghp_secret");
   });
 });

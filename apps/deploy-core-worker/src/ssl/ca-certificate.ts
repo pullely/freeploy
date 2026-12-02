@@ -10,13 +10,16 @@
 // Coolify changes the database first and then runs commands on the server
 // (writeCertificateToServer: SslHelper::caCertificateFileCommands over SSH) and
 // queues RegenerateSslCertJob (every database certificate of the server signed
-// again with the CA). Both need the SSH executor, which is not available yet:
-// the change is stored and `unavailable` says what did not happen.
+// again with the CA). DP-150: the file is written over the SSH executor
+// (`remote`); without it, or when the write fails, the change is stored and
+// `unavailable` says what did not happen. RegenerateSslCertJob is not ported:
+// `deferred` names it.
 import type { DeployServerRow, DeploySslCertificateRow, DeploySslCertificateWithSecretRow } from "@saas/db/deploy";
 import { utcIso } from "../cloud-tokens/service.js";
+import type { ServerRemoteOf } from "../servers/remote.js";
 import { serverShow, type ServerShow } from "../servers/service.js";
 import type { FieldCipher } from "../servers/settings.js";
-import { CA_COMMON_NAME, CA_VALIDITY_DAYS, generateSslCertificate, type GeneratedSslCertificate } from "./ssl-helper.js";
+import { CA_COMMON_NAME, CA_VALIDITY_DAYS, caCertificateFileCommands, generateSslCertificate, type GeneratedSslCertificate } from "./ssl-helper.js";
 import { certificateMatchesPrivateKey, exportCertificatePem, readCertificatePem } from "./x509.js";
 
 export const SSL_CERTIFICATE_COLUMN = "ssl_certificates.ssl_certificate";
@@ -39,6 +42,8 @@ export interface CaCertificateStore {
 export interface CaCertificateContext {
   store: CaCertificateStore;
   cipher: FieldCipher;
+  /** The servers' commands over the SSH executor (DP-150); absent or null without it. */
+  remote?: ServerRemoteOf | null;
 }
 
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy"), then Freeploy's for what needs SSH. */
@@ -53,7 +58,26 @@ export const CA_CERTIFICATE_MESSAGES = {
   regenerated: "CA Certificate regenerated successfully.",
   /** writeCertificateToServer(), and RegenerateSslCertJob after it. */
   writeUnavailable: "Writing the CA certificate to the server needs the SSH executor, which is not available yet.",
+  /** writeCertificateToServer() failed on the server (Coolify's activity shows it). */
+  writeFailed: (error: string) => `The CA certificate is saved, but writing it to the server failed: ${error}`,
+  /** RegenerateSslCertJob, which Freeploy does not run yet. */
+  regenerateDeferred: "Signing the database certificates of the server again with this CA certificate is not available yet.",
 } as const;
+
+/**
+ * writeCertificateToServer(): SslHelper::caCertificateFileCommands() on the server. Null when it was written, else
+ * why not (no SSH executor, or the error of the server).
+ */
+async function writeCertificateToServer(ctx: CaCertificateContext, serverId: string | number, certificate: string): Promise<string | null> {
+  const remote = ctx.remote ? await ctx.remote(serverId) : null;
+  if (!remote) return CA_CERTIFICATE_MESSAGES.writeUnavailable;
+  try {
+    await remote.run(caCertificateFileCommands(certificate));
+    return null;
+  } catch (e) {
+    return CA_CERTIFICATE_MESSAGES.writeFailed(e instanceof Error ? e.message : String(e));
+  }
+}
 
 /** A failure Coolify reports through handleError(): the exception's message as the error toast. */
 export class CaCertificateError extends Error {}
@@ -83,8 +107,10 @@ export async function showCaCertificate(ctx: CaCertificateContext, uuid: string)
 
 export interface CaCertificateSaved extends CaCertificatePage {
   message: string;
-  /** What Coolify does on the server next and Freeploy cannot yet; null when there is nothing to do there. */
+  /** What Coolify does on the server next and did not happen; null when it did, or there is nothing to do there. */
   unavailable: string | null;
+  /** The jobs Coolify queues next that Freeploy does not run yet (RegenerateSslCertJob). */
+  deferred: string[];
   /** False where Coolify answers its success toast without storing anything: the server has no CA certificate. */
   stored: boolean;
 }
@@ -110,7 +136,7 @@ export async function saveCaCertificate(ctx: CaCertificateContext, uuid: string,
   }
   const ca = await ctx.store.findCa(server.id);
   if (!ca) {
-    return { server: serverShow(server), certificateContent: cleaned, certificateValidUntil: null, message: CA_CERTIFICATE_MESSAGES.saved, unavailable: null, stored: false };
+    return { server: serverShow(server), certificateContent: cleaned, certificateValidUntil: null, message: CA_CERTIFICATE_MESSAGES.saved, unavailable: null, deferred: [], stored: false };
   }
   const privateKey = await ctx.cipher.decrypt(SSL_PRIVATE_KEY_COLUMN, ca.ssl_private_key);
   if (!(await certificateMatchesPrivateKey(der, privateKey))) throw new CaCertificateError(CA_CERTIFICATE_MESSAGES.mismatch);
@@ -121,7 +147,8 @@ export async function saveCaCertificate(ctx: CaCertificateContext, uuid: string,
     certificateContent: cleaned,
     certificateValidUntil: utcIso(ca.valid_until),
     message: CA_CERTIFICATE_MESSAGES.saved,
-    unavailable: CA_CERTIFICATE_MESSAGES.writeUnavailable,
+    unavailable: await writeCertificateToServer(ctx, server.id, cleaned),
+    deferred: [CA_CERTIFICATE_MESSAGES.regenerateDeferred],
     stored: true,
   };
 }
@@ -147,7 +174,8 @@ export async function regenerateCaCertificate(ctx: CaCertificateContext, uuid: s
     certificateContent: generated.sslCertificate,
     certificateValidUntil: utcIso(row.valid_until),
     message: CA_CERTIFICATE_MESSAGES.regenerated,
-    unavailable: CA_CERTIFICATE_MESSAGES.writeUnavailable,
+    unavailable: await writeCertificateToServer(ctx, server.id, generated.sslCertificate),
+    deferred: [CA_CERTIFICATE_MESSAGES.regenerateDeferred],
     stored: true,
   };
 }

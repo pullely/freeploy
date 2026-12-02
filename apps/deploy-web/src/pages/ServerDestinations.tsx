@@ -2,10 +2,10 @@
 // app/Livewire/Server/Destinations.php (Apache-2.0), modified.
 //
 // /server/{uuid}/destinations: the server's Docker networks, and adding one.
-// Scan networks runs `docker network ls` on the server, which needs the SSH
-// executor: the API answers that it is not available yet, so the Discovered
-// networks card (and its Add destination buttons) never shows. As in Coolify,
-// the page asks for validation first when the server is not functional.
+// Scan networks runs `docker network ls` on the server (DP-150); the networks it
+// finds that no destination has yet show in Discovered networks, each with Add
+// destination (Destinations::add: the server's name and the network's). As in
+// Coolify, the page asks for validation first when the server is not functional.
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
@@ -30,6 +30,8 @@ function ServerDestinationsContent() {
   const base = `/v1/organizations/${me.team?.id ?? ""}/deploy/servers/${encodeURIComponent(uuid)}/destinations`;
   const [data, setData] = useState<ServerDestinations | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [networks, setNetworks] = useState<Array<{ Name?: unknown }>>([]);
+  const [loaded, setLoaded] = useState(0);
 
   useEffect(() => {
     void (async () => {
@@ -41,15 +43,27 @@ function ServerDestinationsContent() {
       }
       setData(r.data);
     })();
-  }, [base]);
+  }, [base, loaded]);
   useEffect(() => {
     if (data) document.title = `${limit(data.server.name, 10)} > Destinations | Freeploy`;
   }, [data]);
 
-  /** Destinations::scan(): not available yet (the error toast says why). */
+  /** Destinations::scan(): the networks found on the server that no destination has. */
   async function scan() {
-    const r = await postJson<object>(`${base}/scan`, {});
-    if (!r.ok) notify.error(summarize(r.error.messages));
+    const r = await postJson<{ networks: Array<{ Name?: unknown }>; message: string }>(`${base}/scan`, {});
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    setNetworks(r.data.networks);
+    notify.success(r.data.message);
+  }
+
+  /** Destinations::add($name): a destination named after the server and the network. */
+  async function add(name: string) {
+    if (!data) return;
+    const r = await postJson<{ uuid: string; unavailable: string | null }>(base, { name: `${data.server.name}-${name}`, network: name });
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (r.data.unavailable) notify.error(r.data.unavailable);
+    setNetworks((list) => list.filter((n) => String(n.Name) !== name));
+    setLoaded((n) => n + 1);
   }
 
   if (!data) return null;
@@ -110,7 +124,23 @@ function ServerDestinationsContent() {
               ))
             )}
           </SettingsSection>
-        ) : (
+        ) : null}
+        {server.isFunctional && networks.length > 0 ? (
+          <SettingsSection id="server-found-networks-section" title="Discovered networks" helper="Networks found on the server that are not registered as Freeploy destinations." flush>
+            {networks.map((network) => (
+              <div key={String(network.Name)} className="flex items-center justify-between gap-4 border-b border-neutral-200 px-4 py-3 last:border-b-0 dark:border-white/[0.08]">
+                <div>
+                  <p className="text-sm font-medium text-neutral-950 dark:text-fg">{String(network.Name)}</p>
+                  <p className="mt-0.5 text-xs text-neutral-500 dark:text-fg-dim">Docker network</p>
+                </div>
+                <Button onClick={() => void add(String(network.Name))} disabled={!canUpdate}>
+                  Add destination
+                </Button>
+              </div>
+            ))}
+          </SettingsSection>
+        ) : null}
+        {server.isFunctional ? null : (
           <SettingsSection title="Destinations" helper={HELPER}>
             <Empty size="sm" title="Server validation required" description="Validate this server before managing its destinations." iconName="destinations" />
           </SettingsSection>

@@ -262,7 +262,10 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
     allowed,
   );
   if (invalid) return invalid;
-  return c.sql(c.env, c.orgId, async (tx) => {
+  // StartProxy::dispatch() once the new type is committed: the Workflow reads the server afresh.
+  const queued: Array<{ id: string | number; uuid: string }> = [];
+  const startProxy = c.env.SSH_SESSION ? proxyDispatcherOf(c.orgId, c.env) : undefined;
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
     if (!f) return notFound();
     const no = await denied(c, true);
@@ -275,13 +278,15 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
     const redirectChanged = "redirect_enabled" in all || "redirect_url" in all || "proxy_error_page" in all;
     const resolverValue = "traefik_certificate_resolver" in all ? (filled(all.traefik_certificate_resolver) ? String(all.traefik_certificate_resolver) : null) : undefined;
     const resolverChanged = resolverValue !== undefined && resolverValue !== ((setting(f, "traefik_certificate_resolver") as string | null) ?? null);
-    // What Coolify runs on the server after saving: refused before anything is stored.
+    // What Coolify runs on the server after saving: refused before anything is stored when it cannot run.
+    // DP-150: StartProxy::dispatch() is the server's Workflow ("start") where the SSH executor and it are bound.
+    let startsProxy = false;
     if (proxyTypeChanged) {
       // changeProxy(): StartProxy when proxySet() (a type, not NONE, on a functional server that is not a Swarm worker and can host resources).
-      const startsProxy = requested!.toUpperCase() !== "NONE" && functional(f) && setting(f, "is_swarm_worker") !== true && !isBuildServer(f);
+      startsProxy = requested!.toUpperCase() !== "NONE" && functional(f) && setting(f, "is_swarm_worker") !== true && !isBuildServer(f);
       // …and Sentinel again when traffic analytics reads the proxy's log.
       const restartsSentinel = setting(f, "is_sentinel_enabled") === true && sentinelEnabled(f) && setting(f, "is_traffic_analytics_enabled") === true;
-      if (startsProxy) return unavailable(SERVER_SETTINGS_API_MESSAGES.startProxyUnavailable);
+      if (startsProxy && !startProxy) return unavailable(SERVER_SETTINGS_API_MESSAGES.startProxyUnavailable);
       if (restartsSentinel) return unavailable(SERVER_SETTINGS_API_MESSAGES.sentinelRestartUnavailable);
     }
     if ((redirectChanged || resolverChanged) && functional(f)) return unavailable(SERVER_SETTINGS_API_MESSAGES.redirectUnavailable);
@@ -299,9 +304,12 @@ async function updateProxy(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer
     if (proxyTypeChanged) {
       Object.assign(proxy, { type: requested!.toUpperCase(), status: "exited", last_saved_proxy_configuration: null, last_saved_settings: null, last_applied_settings: null, certificates_restart_required: false });
       await saveServer(tx, f, { proxy, detected_traefik_version: null, traefik_outdated_info: null });
+      if (startsProxy) queued.push({ id: rowValue(f.server, "id") as string | number, uuid: String(rowValue(f.server, "uuid")) });
     }
     return coolifyJson(proxyPayload(c, await fresh(tx, f)));
   });
+  for (const server of queued) await startProxy!(server, "start");
+  return answer;
 }
 
 /**

@@ -1,0 +1,43 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-150
+  title: "Server-page actions over SSH: networks, registry logins, the CA certificate, the SSH key, the proxy type"
+spec:
+  goal: >-
+    Where SSH_SESSION is bound, the server-page actions that still answered 501 run as Coolify runs them, inline over
+    the server's SshSession (servers/remote.ts): a destination's Docker network created with the proxy connected
+    (StandaloneDocker's created hook), removed before its row (Destination/Show::delete), and the server scanned for
+    networks (Server/Destinations::scan, with the console's Discovered networks and Add destination); the Docker
+    registry logins read, `docker login` with the password on the remote shell's stdin and masked in any error,
+    the login check and `docker logout` (DockerRegistryLogins, Login, ServerRegistries); the CA certificate written to
+    the server after a save or a regeneration (SslHelper::caCertificateFileCommands); the SSH key removed from
+    authorized_keys before the API deletes a server with remove_ssh_key (AuthorizedKeys::remove); and StartProxy
+    queued in the server's Workflow after the API changes a server's proxy type (Server::changeProxy). Without
+    SSH_SESSION every route answers as before.
+  affects:
+    - apps/deploy-core-worker/src/servers/remote.ts
+    - apps/deploy-core-worker/src/servers/authorized-keys.ts
+    - apps/deploy-core-worker/src/destinations/service.ts
+    - apps/deploy-core-worker/src/handlers/destinations.ts
+    - apps/deploy-core-worker/src/registries/commands.ts
+    - apps/deploy-core-worker/src/registries/service.ts
+    - apps/deploy-core-worker/src/handlers/registries.ts
+    - apps/deploy-core-worker/src/ssl/ca-certificate.ts
+    - apps/deploy-core-worker/src/handlers/ca-certificate.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - apps/deploy-core-worker/src/api-v1/servers-update.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - apps/deploy-web/src/pages/ServerDestinations.tsx
+    - tests/deploy-core-worker/src/server-ssh-actions.test.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - tests/deploy-core-worker/src/ca-certificate.test.ts
+    - tests/deploy-core-worker/fixtures/server-ssh-actions/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/server-ssh-actions.test.ts passes against a fake ssh-executor: the network, authorized_keys and registry commands equal Coolify's (goldens made with its PHP); add, delete and scan of destinations, docker login (the password never in the request body as text, masked in errors), check and logout, the CA file written, and the SSH key kept while another record of the same host uses it"
+    - "tests/deploy-core-worker/src/server-proxy.test.ts passes: a changed proxy type is saved and one StartProxy instance queued; without SSH_SESSION or the Workflow the change answers 501 and stores nothing"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; packages/contracts and packages/db build; the authorized-keys query runs against a real Postgres; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, on a validated Hetzner server: POST /servers/{uuid}/destinations creates the network (docker network ls shows it), POST …/destinations/scan lists a network made by hand, DELETE /destinations/{uuid} removes it; a docker login to a test registry shows on the Registries card and logs out; the CA certificate regenerates into /data/coolify/ssl/coolify-ca.crt"
+  gates: []

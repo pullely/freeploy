@@ -4,22 +4,26 @@
 //
 // What the destination Livewire components do, as plain operations on one
 // org's destinations. A destination is a row here and a Docker network on its
-// server. The three steps that run on the server need the SSH executor, which
-// is not deployed; each follows the order Coolify itself keeps between the
-// row and the command:
+// server. The three steps that run on the server go over the SSH executor
+// (DP-150, `remote`); without it each keeps the order Coolify itself keeps
+// between the row and the command:
 //
 //   add     Coolify stores the row first; the created hook then creates the
-//           network and ignores a failure (throwError false). So the row is
-//           stored and the answer says the network step is not available yet.
-//           (Starting the proxy creates every destination's network anyway:
-//           ensureProxyNetworksExist.)
+//           network, connects the proxy and ignores a failure (throwError
+//           false). Without the executor the row is stored and the answer says
+//           the network step is not available yet. (Starting the proxy creates
+//           every destination's network anyway: ensureProxyNetworksExist.)
 //   delete  Coolify removes the network first and deletes the row only when
-//           that worked. So a standalone destination is not deleted: 501. A
-//           Swarm destination has no command and is deleted.
-//   scan    Only a command (docker network ls): 501, nothing stored.
+//           that worked. Without the executor a standalone destination is not
+//           deleted: 501. A Swarm destination has no command and is deleted.
+//   scan    Only a command (docker network ls); without the executor 501.
 import type { DeployDestinationResourceRow, DeployDestinationRow, DeployServerRow, DeployUsableServerRow, DestinationType, NewDestination } from "@saas/db/deploy";
 import { DEPLOY_UNIQUE_INDEXES, refusingDuplicates } from "@saas/db/deploy";
+import { escapeshellarg } from "../deployments/php.js";
+import { dockerNetworkRemoveCommand } from "../helpers/docker.js";
 import { kebab, newPublicId } from "../helpers/names.js";
+import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
+import type { ServerRemoteOf } from "../servers/remote.js";
 import { ServerError, serverShow, type ServerShow } from "../servers/service.js";
 import type { NewDestinationInput, UpdateDestinationInput } from "./validation.js";
 
@@ -39,6 +43,8 @@ export interface DestinationStore {
 
 export interface DestinationContext {
   store: DestinationStore;
+  /** The servers' commands over the SSH executor (DP-150); absent or null without it. */
+  remote?: ServerRemoteOf | null;
 }
 
 export const DESTINATION_MESSAGES = {
@@ -46,6 +52,9 @@ export const DESTINATION_MESSAGES = {
   saved: "Destination saved.",
   networkExists: "Network already added to this server.",
   hasResources: "You must delete all resources before deleting this destination.",
+  /** Server/Destinations::scan() */
+  scanDone: "Scan done.",
+  scanNothing: "No new destinations found on this server.",
   /** Freeploy's: the SSH executor is not deployed yet. */
   createNetworkUnavailable: "Creating the Docker network on the server needs the SSH executor, which is not available yet.",
   removeNetworkUnavailable: "Removing the Docker network from the server needs the SSH executor, which is not available yet.",
@@ -116,9 +125,10 @@ export async function updateDestination(ctx: DestinationContext, uuid: string, i
 /**
  * Show::delete(). A standalone destination: refused while resources use it,
  * then Coolify disconnects the proxy from the network and removes the network
- * on the server, and deletes the row only after that succeeded — so without
- * the SSH executor the row stays and the answer is 501. A Swarm destination
- * has neither the guard nor a command: the row is deleted.
+ * on the server, and deletes the row only after that succeeded (a failure is
+ * the error toast, 422) — without the SSH executor the row stays and the
+ * answer is 501. A Swarm destination has neither the guard nor a command: the
+ * row is deleted.
  *
  * Coolify's view disables the button for the default network ("coolify");
  * its delete() does not check, and neither does this.
@@ -128,9 +138,28 @@ export async function deleteDestination(ctx: DestinationContext, uuid: string): 
   if (!row) return false;
   if (row.type === "standalone") {
     if (await ctx.store.isAttached(row.type, row.id)) throw new ServerError(DESTINATION_MESSAGES.hasResources);
-    throw new ServerError(DESTINATION_MESSAGES.removeNetworkUnavailable, null, 501);
+    const remote = ctx.remote ? await ctx.remote(row.server_id) : null;
+    if (!remote) throw new ServerError(DESTINATION_MESSAGES.removeNetworkUnavailable, null, 501);
+    // The proxy leaves the network (whatever that answers), then the network goes; a failure keeps the row.
+    await remote.run([networkDisconnectProxyCommand(row.network)], false);
+    await onServer(() => remote.run([dockerNetworkRemoveCommand(row.network)]));
   }
   return ctx.store.delete(row.type, row.id);
+}
+
+/** Show::delete()'s first command. */
+export const networkDisconnectProxyCommand = (network: string): string => `docker network disconnect ${escapeshellarg(network)} coolify-proxy`;
+
+/** StandaloneDocker::proxyConnectCommand() */
+export const proxyConnectCommand = (network: string): string => `docker network connect ${escapeshellarg(network)} coolify-proxy >/dev/null 2>&1 || true`;
+
+/** handleError() of a command that failed on the server: its message as the error toast. */
+async function onServer<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw new ServerError(e instanceof Error ? e.message : String(e));
+  }
 }
 
 export interface DestinationResource {
@@ -193,9 +222,10 @@ export async function serverDestinations(ctx: DestinationContext, serverUuid: st
 /**
  * New/Docker::submit(): a Swarm server gets a Swarm destination, any other a
  * standalone one, unless the server already has that network. The row is
- * stored as Coolify stores it; a standalone destination's created hook would
- * now create the network on the server, which is not available yet (see the
- * top of this file) — `unavailable` says so. A Swarm destination has no hook.
+ * stored as Coolify stores it; a standalone destination's created hook then
+ * creates the network on the server and connects the proxy to it, whatever
+ * that answers. Without the SSH executor `unavailable` says the step did not
+ * run. A Swarm destination has no hook.
  */
 export async function addDestination(ctx: DestinationContext, serverUuid: string, input: NewDestinationInput): Promise<{ uuid: string; unavailable: string | null } | null> {
   const server = await ctx.store.findServer(serverUuid);
@@ -208,12 +238,42 @@ export async function addDestination(ctx: DestinationContext, serverUuid: string
     () => ctx.store.insert({ type, uuid: newPublicId(), name: input.name, network: input.network, serverId: server.id }),
     () => new ServerError(DESTINATION_MESSAGES.networkExists),
   );
-  return { uuid: row.uuid, unavailable: type === "standalone" ? DESTINATION_MESSAGES.createNetworkUnavailable : null };
+  if (type !== "standalone") return { uuid: row.uuid, unavailable: null };
+  const remote = ctx.remote ? await ctx.remote(server.id) : null;
+  if (!remote) return { uuid: row.uuid, unavailable: DESTINATION_MESSAGES.createNetworkUnavailable };
+  // The created hook: instant_remote_process([networkCreateCommand(), proxyConnectCommand()], $server, false).
+  await remote.run([dockerProxyNetworkEnsureCommand(input.network), proxyConnectCommand(input.network)], false);
+  return { uuid: row.uuid, unavailable: null };
 }
 
-/** Server/Destinations::scan(): `docker network ls` on the server. */
-export async function scanDestinations(ctx: DestinationContext, serverUuid: string): Promise<boolean> {
+/** The scan's command: every network on the server, one JSON document a line. */
+export const NETWORK_LS_COMMAND = 'docker network ls --format "{{json .}}"';
+
+/** format_docker_command_output_to_json(): one JSON document a line; nothing at all when a line is not JSON. */
+function dockerJsonLines(output: string | null): Array<Record<string, unknown>> {
+  try {
+    return String(output ?? "")
+      .split("\n")
+      .filter((line) => line !== "" && line !== "0")
+      .map((line) => JSON.parse(line) as unknown)
+      .filter((v): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Server/Destinations::scan(): `docker network ls` on the server (throwError false), without bridge, host, none and
+ * the networks the server's destinations already have. The networks as Docker lists them, and Coolify's toast.
+ */
+export async function scanDestinations(ctx: DestinationContext, serverUuid: string): Promise<{ networks: Array<Record<string, unknown>>; message: string } | false> {
   const server = await ctx.store.findServer(serverUuid);
   if (!server) return false;
-  throw new ServerError(DESTINATION_MESSAGES.scanUnavailable, null, 501);
+  const remote = ctx.remote ? await ctx.remote(server.id) : null;
+  if (!remote) throw new ServerError(DESTINATION_MESSAGES.scanUnavailable, null, 501);
+  // isSwarm(): the Swarm destinations, else the standalone ones.
+  const swarm = Boolean(server.is_swarm_manager) || Boolean(server.is_swarm_worker);
+  const added = new Set((await ctx.store.listForServer(server.id)).filter((d) => d.type === (swarm ? "swarm" : "standalone")).map((d) => d.network));
+  const networks = dockerJsonLines(await remote.run([NETWORK_LS_COMMAND], false)).filter((n) => !["bridge", "host", "none"].includes(String(n.Name)) && !added.has(String(n.Name)));
+  return { networks, message: networks.length === 0 ? DESTINATION_MESSAGES.scanNothing : DESTINATION_MESSAGES.scanDone };
 }

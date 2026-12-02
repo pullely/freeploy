@@ -369,6 +369,9 @@ describe("messages", () => {
       saved: "CA Certificate saved successfully.",
       regenerated: "CA Certificate regenerated successfully.",
       writeUnavailable: UNAVAILABLE,
+      writeFailed: CA_CERTIFICATE_MESSAGES.writeFailed,
+      regenerateDeferred: "Signing the database certificates of the server again with this CA certificate is not available yet.",
     });
+    expect(CA_CERTIFICATE_MESSAGES.writeFailed("boom")).toBe("The CA certificate is saved, but writing it to the server failed: boom");
   });
 });

@@ -8,12 +8,15 @@
 // console's server service (createServer(), deleteServer()) and stores. Validating a server, removing the SSH key from
 // it, deleting the resources on it or the server at its cloud provider run on the server or the provider: they answer
 // 501 in Coolify's envelope before anything is stored (DP-70's convention). Validating runs when the worker has the SSH
-// executor (DP-126).
+// executor (DP-126), and so does removing the SSH key (DP-150, servers/authorized-keys.ts).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { DATABASE_ENGINES, DATABASE_TABLES, otherBuildServerExists, trustServerSshHostKey, type ApiRow, type ApiTable } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { serverContext } from "../handlers/servers.js";
 import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
+import { removeServerAuthorizedKey } from "../servers/authorized-keys.js";
+import { serverRemoteOf } from "../servers/remote.js";
+import { remove_iip } from "../helpers/remote-process.js";
 import { createServer, deleteServer, isTransferredAway, ServerError } from "../servers/service.js";
 import { normalizeServerIp, serverIpError } from "../servers/ip.js";
 import { SERVER_USERNAME_PATTERN } from "../servers/validation.js";
@@ -240,7 +243,15 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
     if ((force || fromProvider) && !hasDeployAbility(c)) return message("Missing required permissions: deploy. Deleting the resources or the cloud server needs a token with the deploy permission.", 403);
     if (removeSshKey && !fromProvider) {
       if ((await definedResources(rows, server)).length > 0) return message("Delete the resources of the server first, then delete the server with remove_ssh_key.", 422);
-      return unavailable(SERVERS_API_MESSAGES.removeSshKeyUnavailable);
+      // DP-150: AuthorizedKeys::remove() over the SSH executor, before the server's rows go.
+      const remote = await serverRemoteOf(tx, c.orgId, c.env)?.(rowValue(server, "id") as string | number);
+      if (!remote) return unavailable(SERVERS_API_MESSAGES.removeSshKeyUnavailable);
+      // definedResources() is empty: no other step below refuses, so the key goes and then the rows.
+      try {
+        await removeServerAuthorizedKey(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, remote, rowValue(server, "id") as string | number);
+      } catch (e) {
+        return message(`The SSH key was not removed from the server, so the server was not deleted: ${remove_iip(e instanceof Error ? e.message : String(e))}`, 422);
+      }
     }
     if (additional.length && removeResources) return unavailable(SERVERS_API_MESSAGES.stopAdditionalUnavailable);
     if (resources.length) return unavailable(SERVERS_API_MESSAGES.deleteResourcesUnavailable);
