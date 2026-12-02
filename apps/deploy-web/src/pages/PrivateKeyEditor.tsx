@@ -67,15 +67,16 @@ export function PrivateKeyEditorLoading({ name, description }: { name: string; d
   );
 }
 
-/** rotate.blade.php: the dialog shows while servers use the key; Freeploy cannot run a rotation yet. */
+/** rotate.blade.php: the dialog shows while servers use the key; the API starts the rotation (DP-170) where it can. */
 function RotateKey({ base, data, onDeleteOld }: { base: string; data: PrivateKeyShow; onDeleteOld: () => void }) {
   const [open, setOpen] = useState(false);
   const [keyType, setKeyType] = useState<"ed25519" | "rsa">("ed25519");
   if (!data.hasServers && !open) return null;
   const servers = data.usages.rows.filter((r) => r.type === "Server");
   async function rotate() {
-    const r = await postJson(`${base}/${data.uuid}/rotate`, { keyType });
+    const r = await postJson<{ message: string }>(`${base}/${data.uuid}/rotate`, { keyType });
     if (!r.ok) notify.error(summarize(r.error.messages));
+    else notify.success(r.data.message);
   }
   return (
     <div>

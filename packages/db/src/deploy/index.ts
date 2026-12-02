@@ -778,6 +778,7 @@ export * from "./image-scan-pages.js";
 export * from "./image-scan-settings.js";
 // DP-127: the SSH validation rate limit's counters (migration 750).
 export * from "./server-validation-limits.js";
+export * from "./private-key-rotations.js";
 // DP-142: the scheduled status check — the servers to check, their resources, status changes, notification throttles.
 export * from "./monitoring.js";
 // DP-145: a database backup's runs — the schedules the cron finds due, the executions, their S3 replicas, the retention.

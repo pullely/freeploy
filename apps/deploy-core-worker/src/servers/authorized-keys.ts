@@ -99,6 +99,79 @@ export function removePublicKeyCommands(publicKey: string): string[] {
   ]);
 }
 
+// ── DP-170: add() and undoAdd() of a rotation ───────────────────────────────
+
+/** OLD_KEY_NOT_FOUND: add()'s exit code when ~/.ssh/authorized_keys has no line with the old key. */
+export const OLD_KEY_NOT_FOUND = 3;
+
+/**
+ * PrivateKey::authorizedKeysLine(): the public key with a comment that names the instance (the first 12 hex digits of
+ * SHA-256 of config('app.id') ?: config('app.url'); Freeploy's console URL) and the key's uuid.
+ */
+export async function authorizedKeysLine(privateKey: string, uuid: string, instance: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(instance)));
+  const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${await publicKeyBody(privateKey)} cpk:${hex.slice(0, 12)}:${uuid}`;
+}
+
+const ROTATED_LINES_AWK = `function token(    start,c,quoted,escaped) {
+    while (substr($0,pos,1) ~ /[ \\t]/ && pos <= length($0)) pos++
+    start=pos; quoted=0; escaped=0
+    while (pos <= length($0)) {
+        c=substr($0,pos,1)
+        if (escaped) escaped=0
+        else if (c == "\\\\" && quoted) escaped=1
+        else if (c == "\\"") quoted=!quoted
+        else if (!quoted && c ~ /[ \\t]/) break
+        pos++
+    }
+    return substr($0,start,pos-start)
+}
+{
+    pos=1
+    first=token()
+    if (first == "" || substr(first,1,1) == "#") next
+    prefix=""
+    if (first != type) { prefix=first " "; first=token() }
+    data=token()
+    if (first == type && data == key) { print prefix replacement; found=1 }
+}
+END { if (!found) exit 1 }`;
+
+/** rotatedLinesCommands(): the new key's line with the options of each line of the old key, written to $output. */
+function rotatedLinesCommands(newLine: string, oldBody: string, output: string, notFound: string): string[] {
+  return [`old=${escapeshellarg(oldBody)}`, "type=${old%% *}; key=${old#* }", `awk -v type="$type" -v key="$key" -v replacement=${escapeshellarg(newLine)} ${escapeshellarg(ROTATED_LINES_AWK)} "$f" > ${output} || ${notFound}`];
+}
+
+/** add()'s batch: the new key added with the options of every line of the old key; exit 3 without one. */
+export function addAuthorizedKeyCommands(newLine: string, oldBody: string): string[] {
+  return lockedCommands([
+    'f="$HOME/.ssh/authorized_keys"',
+    'tmp=$(mktemp "$f.cpk-XXXXXX")',
+    ...rotatedLinesCommands(newLine, oldBody, '"$tmp"', `{ echo "The old key is not in ~/.ssh/authorized_keys of the SSH user." >&2; exit ${OLD_KEY_NOT_FOUND}; }`),
+    'if [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ]; then echo >> "$f"; fi',
+    "while IFS= read -r entry; do grep -qxF -- \"$entry\" \"$f\" || printf '%s\\n' \"$entry\" >> \"$f\"; done < \"$tmp\"",
+  ]);
+}
+
+/** undoAdd()'s batch: only the exact lines add() wrote removed. */
+export function undoAddAuthorizedKeyCommands(newLine: string, oldBody: string): string[] {
+  return lockedCommands([
+    'f="$HOME/.ssh/authorized_keys"',
+    'if [ ! -f "$f" ]; then exit 0; fi',
+    'tmp=$(mktemp "$f.cpk-XXXXXX")',
+    'cp -p "$f" "$tmp"',
+    ...rotatedLinesCommands(newLine, oldBody, '"$tmp.lines"', "exit 0"),
+    "rc=0",
+    'grep -vxF -f "$tmp.lines" -- "$f" > "$tmp" || rc=$?',
+    'if [ "$rc" -gt 1 ]; then exit 1; fi',
+    'mv -f "$tmp" "$f"',
+  ]);
+}
+
+/** The fingerprint isUsedOnSameHost() compares (PrivateKey::generateFingerprint()); null when the key does not load. */
+export const privateKeyFingerprint = (privateKey: string | null): Promise<string | null> => fingerprintOf(privateKey);
+
 /** hostKeys(): the pinned host keys as "type base64" lines. */
 function hostKeys(sshHostKey: string | null): string[] {
   return String(sshHostKey ?? "")
@@ -177,6 +250,14 @@ const SERVER_KEY_SELECT = `SELECT s.id, s.ip, s."user", s.private_key_id, k.fing
        FROM deploy.servers s
        LEFT JOIN deploy.private_keys k ON k.id = s.private_key_id
        LEFT JOIN deploy.server_settings ss ON ss.server_id = s.id`;
+
+/** isUsedOnSameHost()'s query: the org's other server records of the same SSH user, their keys decrypted on demand. */
+export async function otherServersOfUser(tx: SqlExecutor, orgId: string, secret: string | undefined, user: string, exceptId: string | number): Promise<OtherServer[]> {
+  const cipher = columnCipher(tx, orgId, secret, "private_keys.private_key");
+  const others = (await tx.execute<ServerKeyRow>(`${SERVER_KEY_SELECT} WHERE s."user" = $1 AND s.id <> $2 AND s.deleted_at IS NULL ORDER BY s.id`, [user, exceptId])).rows;
+  const keys = await Promise.all(others.map((o) => (o.private_key === null ? null : cipher.decrypt(o.private_key).catch(() => null))));
+  return others.map((o, i) => ({ id: o.id, ip: o.ip, privateKeyId: o.private_key_id, fingerprint: o.fingerprint, privateKey: async () => keys[i] ?? null, sshHostKey: o.ssh_host_key }));
+}
 
 /**
  * AuthorizedKeys::remove($server, $server->privateKey) on one of the org's servers, with its rows read in the

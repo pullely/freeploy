@@ -37,6 +37,9 @@ export interface KeyCipher {
 export interface OrgContext {
   store: PrivateKeyStore;
   cipher: KeyCipher;
+  /** DP-170: the org's transaction and uuid, for a rotation's state and the servers of a key. */
+  tx?: import("@saas/db/hyperdrive").SqlExecutor;
+  orgId?: string;
 }
 
 /** Copy shown to the user. Coolify's, with the brand swapped where it names the product. */
