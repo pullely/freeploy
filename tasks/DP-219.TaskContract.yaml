@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-219
+  title: "Image scanning: the deployment gate and the deploy path's scans"
+spec:
+  goal: >-
+    Coolify 91b7e3e's DeploymentImageScan (inside ApplicationDeploymentJob) runs in deploy-core-worker's deployment engine
+    at Coolify's call points: the deploy gate of a Docker image, a Dockerfile build and a Docker Compose application by
+    the resolved "Block deploys" mode and "If the scan cannot run" (SecurityGate), the wait for the server's scan lease,
+    stored scans reused, the start pins of a security update (ImageStartPin), the Compose image overrides the file no
+    longer names, the base image of a Dockerfile build, and the scan of the started images queued as an "image-scan"
+    instance of the server's Workflow.
+  affects:
+    - packages/db/src/deploy/image-scan-gate.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/image-scan-gate.ts
+    - apps/deploy-core-worker/src/deployments/image-scan-gate-sql.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/image-scan/security-gate.ts
+    - apps/deploy-core-worker/src/image-scan/start-pin.ts
+    - apps/deploy-core-worker/src/image-scan/dockerfile-base-image.ts
+    - apps/deploy-core-worker/src/image-scan/scan-image.ts
+    - apps/deploy-core-worker/src/image-scan/scan-jobs.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/deployments-scan-gate.test.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-compose.test.ts
+    - tests/deploy-core-worker/src/deployment-goldens.ts
+    - tests/db/src/deploy-image-scan-gate.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-scan-gate.test.ts replays the 26 scangate.* runs of fixtures/deployments/goldens.json (emitted by Coolify's own PHP with scanning on, spliced in with merge.php so every earlier run stays as it was): every SSH process byte for byte (the scanner's batches among them), the log, the statuses, the gate's stored result, the scans left and the scan jobs queued, also one step at a time with the state kept as JSON"
+    - "every earlier deployment run replays as before: the engine without image scan deps neither gates nor scans"
+    - "the new SQL runs on PGlite (tests/db/src/deploy-image-scan-gate.test.ts) and on Postgres 16; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Docker image application with scanning on and Block deploys set to On deploys an image without exploited problems (Image scan: passed.) and is blocked on one with a CISA KEV problem; with the gate off, the started image is scanned after the deployment"
+  gates: []

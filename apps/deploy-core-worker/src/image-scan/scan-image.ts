@@ -105,6 +105,8 @@ export interface ScanRowValues {
   isBaseline?: boolean;
   grypeDbBuiltAt?: Date | null;
   scanned?: boolean;
+  /** DP-219: the base image of the final stage of a Dockerfile build (spec 7.4); undefined leaves the column as it is. */
+  baseImageRef?: string | null;
 }
 
 /** What a scan reads and writes besides the server. */
@@ -132,6 +134,8 @@ export interface ScanEnv {
   remote(commands: string[], timeout: number): Promise<string | null>;
   store: ScanStore;
   now(): Date;
+  /** DP-219: waits this many seconds; a deploy gate's wait for the server lock (ScanOptions.lockWaitSeconds) needs it. */
+  pause?(seconds: number): Promise<void>;
   /** Str::lower(Str::random(24)) */
   runId(): string;
 }
@@ -144,7 +148,14 @@ export interface ScanOptions {
   retryWhenBusy?: boolean;
   pullWhenMissing?: boolean;
   deploymentId?: number | null;
+  /** DP-219: a deploy gate waits up to this long for the server lock; 0 (the default) tries once (background scans). */
+  lockWaitSeconds?: number;
+  /** DP-219: the base image of the final stage of a Dockerfile build (spec 7.4), stored on a completed scan. */
+  baseImageRef?: string | null;
 }
+
+/** DP-219: how often a deploy gate that waits for the server lock tries it again (Laravel's Lock::block() tries every 250 ms). */
+export const GATE_LOCK_POLL_SECONDS = 5;
 
 /** What a scan answers: never secret, small enough for a Workflow step's result. */
 export interface ScanOutcome {
@@ -154,7 +165,15 @@ export interface ScanOutcome {
   saved: boolean;
   scanId: number | null;
   scanUuid: string | null;
+  /**
+   * DP-219: the context of a failure's message (`error_context` without its detail, which is for the error log only):
+   * the server's name, a number, the step. The deploy gate words its result with it.
+   */
+  errorContext?: Record<string, string | number>;
 }
+
+/** The context of a failure without its detail. */
+const messageContext = (context: Context): Record<string, string | number> => Object.fromEntries(Object.entries(context).filter(([key]) => key !== "detail"));
 
 // ── cache keys ──────────────────────────────────────────────────────────────
 
@@ -185,6 +204,27 @@ export class ServerLock {
   async acquire(): Promise<boolean> {
     if ((await this.store.cacheGet(gateWaitingKey(this.server.id))) !== null) return false;
     return this.store.cacheAdd(serverLockKey(this.server.id), { owner: this.owner }, lockTtl(this.server));
+  }
+
+  /**
+   * DP-219, acquireServerLock($lock, $server, $lockWaitSeconds > 0): a deploy gate that has to wait marks the server with
+   * gateWaitingKey(), so background scans leave the lock to it, and tries again every GATE_LOCK_POLL_SECONDS until the
+   * wait is over; the mark goes when it stops waiting.
+   */
+  async acquireWaiting(cache: Pick<ScanStore, "cachePut" | "cacheForget">, waitSeconds: number, pause: (seconds: number) => Promise<void>, now: () => Date): Promise<boolean> {
+    const take = () => this.store.cacheAdd(serverLockKey(this.server.id), { owner: this.owner }, lockTtl(this.server));
+    if (await take()) return true;
+    const deadline = now().getTime() + waitSeconds * 1000;
+    await cache.cachePut(gateWaitingKey(this.server.id), true, waitSeconds + 5);
+    try {
+      while (now().getTime() < deadline) {
+        await pause(Math.max(1, Math.min(GATE_LOCK_POLL_SECONDS, Math.ceil((deadline - now().getTime()) / 1000))));
+        if (await take()) return true;
+      }
+      return false;
+    } finally {
+      await cache.cacheForget(gateWaitingKey(this.server.id));
+    }
   }
 
   /** Lock::release(): only this owner's lease. */
@@ -276,13 +316,16 @@ class ScanRun {
 
   async handle(): Promise<ScanOutcome> {
     const { server } = this.env;
-    if (server.transferredAway || !this.options.scanEnabled) return unsaved("scanning_off");
+    if (server.transferredAway || !this.options.scanEnabled) return unsaved("scanning_off", this.context);
     if (ImageRef.tryParse(this.imageRef) === null) {
       const failure = new ScanFailed("unknown", {}, `invalid image reference '${this.imageRef}' of ${this.owner.name}: Invalid image reference.`);
       return this.failBeforeRow("unknown", failure.errorContext(this.context));
     }
     const lock = new ServerLock(this.env.store, server);
-    if (!(await lock.acquire())) return this.options.retryWhenBusy ? unsaved("lock_busy") : this.failBeforeRow("lock_busy", this.context);
+    const wait = this.options.lockWaitSeconds ?? 0;
+    const pause = this.env.pause;
+    const acquired = wait > 0 && pause !== undefined ? await lock.acquireWaiting(this.env.store, wait, (s) => pause(s), () => this.env.now()) : await lock.acquire();
+    if (!acquired) return this.options.retryWhenBusy ? unsaved("lock_busy", this.context) : this.failBeforeRow("lock_busy", this.context);
     try {
       return await this.scan();
     } finally {
@@ -458,6 +501,8 @@ class ScanRun {
       repoDigest: image.repo_digest,
       imageRef: mbSubstr(this.imageRef, 0, 512),
       ...(link === undefined ? {} : { deploymentQueueId: link }),
+      // DP-219: validBaseImageRef() — a reference ImageRef accepts, of at most 512 characters.
+      ...(validBaseImageRef(this.options.baseImageRef ?? null) === null ? {} : { baseImageRef: this.options.baseImageRef! }),
       status: "completed",
       errorCode: null,
       errorContextJson: null,
@@ -509,7 +554,7 @@ class ScanRun {
     if (scan === null || !scan.created) return this.failBeforeRow(code, context);
     await this.rememberError(code, context);
     await this.forgetProgress();
-    return { status: "failed", errorCode: code, saved: true, scanId: scan.id, scanUuid: scan.uuid };
+    return { status: "failed", errorCode: code, saved: true, scanId: scan.id, scanUuid: scan.uuid, errorContext: messageContext(context) };
   }
 
   private async failBeforeRow(code: ImageScanErrorCode, context: Context): Promise<ScanOutcome> {
@@ -519,7 +564,7 @@ class ScanRun {
     const otherRunActive = typeof otherRun === "string" && otherRun !== this.runId;
     if (!(otherRunActive && code === "lock_busy")) await this.rememberError(code, context);
     await this.forgetProgress();
-    return unsaved(code);
+    return unsaved(code, context);
   }
 
   private async forgetProgress(): Promise<void> {
@@ -535,7 +580,10 @@ class ScanRun {
   }
 }
 
-const unsaved = (code: ImageScanErrorCode): ScanOutcome => ({ status: "failed", errorCode: code, saved: false, scanId: null, scanUuid: null });
+/** ScanImage::validBaseImageRef() */
+const validBaseImageRef = (ref: string | null): string | null => (ref === null || [...ref].length > 512 || ImageRef.tryParse(ref) === null ? null : ref);
+
+const unsaved = (code: ImageScanErrorCode, context: Context = {}): ScanOutcome => ({ status: "failed", errorCode: code, saved: false, scanId: null, scanUuid: null, errorContext: messageContext(context) });
 
 /** ScanImage::runStep(): one batch and the exit code of $step; no output or no marker means it did not run. */
 export async function runStep(remote: ScanEnv["remote"], commands: string[], step: string, timeout: number): Promise<StepResult> {

@@ -97,8 +97,12 @@
 // about persistent storage and mixed proxies. The last of them to end sends the one notification of them all
 // (sendMultiServerDeploymentNotification()).
 //
+// DP-219: image scanning in the deployment (DeploymentImageScan, image-scan-gate.ts) — the deploy gate before the start,
+// the start pins of a security update, the Compose image overrides and the scan after the start — at Coolify's call
+// points, each marked "DP-219" here; without EngineDeps.imageScan none of them runs.
+//
 // What Coolify does here and Freeploy does not yet (each named where it would happen):
-// Railpack, private Git sources of GitLab and Gitea, the image scan gate,
+// Railpack, private Git sources of GitLab and Gitea,
 // the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
 // notifications and the container status check (both asked of `effects`), the retry
@@ -116,6 +120,7 @@ import { dockerPsByOwnerCommands, dockerRemoveCommandWithTimeout, dockerStopComm
 import { remoteCommandWithTimeout, sanitize_utf8_text } from "../helpers/remote-process.js";
 import { ComposeError, explodeList, generateApplicationContainerName, generateComposeFile, previewCustomLabels, productionImageName, resolveDockerImageTag, stopGracePeriodSeconds, type ComposeInput, type ComposeResult } from "./compose.js";
 import { seccompProfileMountFlags } from "./docker-run-options.js";
+import { DeploymentImageScan, initialImageScanState, withPullPolicyNever, type GateJob, type ImageScanGateDeps, type ImageScanState } from "./image-scan-gate.js";
 import {
   addHostFlags,
   analyzeBuildTimeVariables,
@@ -198,7 +203,7 @@ import {
 } from "../applications/compose-parser.js";
 import { validateDockerComposeForInjection } from "../services/compose-validation.js";
 import { PhpArray, deepClone, type PhpValue } from "../compose/php.js";
-import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
+import { dumpYaml, parseDockerComposeYaml, parseYaml } from "../compose/yaml.js";
 import { ComposeError as ComposeParserError } from "../services/compose-helpers.js";
 import { EnvFormatError } from "../environment-variables/env-format.js";
 import { newPublicId } from "../helpers/names.js";
@@ -608,6 +613,11 @@ export interface EngineDeps {
   primaryExecutor?: () => Promise<DeploymentExecutor>;
   /** DP-207: new_public_id() of a deployment queued for an additional server. */
   newDeploymentUuid?: () => string;
+  /**
+   * DP-219: what the image scan steps read and write (image-scan-gate.ts: the gate, the start pins, the scan after the
+   * start). Without it, a deployment neither gates nor scans, as Coolify's job does with scanning off.
+   */
+  imageScan?: ImageScanGateDeps;
 }
 
 // ── Errors, as PHP classes ──────────────────────────────────────────────────────────────────────────────
@@ -735,6 +745,8 @@ export interface EngineState {
   buildServer?: EngineBuildServer | null;
   /** DP-156: $this->server is the build server (true) or the deployment's server. */
   onBuildServer?: boolean;
+  /** DP-219: what the image scan steps keep (image-scan-gate.ts): image references, digests, scan ids, the gate's result. */
+  imageScan?: ImageScanState;
 }
 
 /** The build packs that keep their image over a restart: the others need the cloned repository to start. */
@@ -1138,6 +1150,26 @@ interface Command {
   commandHidden?: boolean;
   /** A cleanup command that must also run after a cancel. */
   skipCancellationCheck?: boolean;
+}
+
+/**
+ * DP-219, DeploymentImageScan::pinCompose(): Yaml::parse() of the job's Compose file, the image of the application's
+ * service set, and Yaml::dump($compose, 10); null when the file has no such service.
+ */
+function withServiceImage(yaml: string, container: string, image: string): string | null {
+  let compose: PhpValue;
+  try {
+    compose = parseYaml(yaml);
+  } catch {
+    return null;
+  }
+  const services = compose instanceof PhpArray ? compose.get("services") : undefined;
+  const service = services instanceof PhpArray ? services.get(container) : undefined;
+  if (!(services instanceof PhpArray) || service === undefined || service === null) return null;
+  const changed = service instanceof PhpArray ? service : new PhpArray();
+  changed.set("image", image);
+  services.set(container, changed);
+  return dumpYaml(compose, 10, 4);
 }
 
 // ── The job ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -1673,7 +1705,63 @@ class Job {
       if (e instanceof ComposeError) throw deploymentException(e.message);
       throw e;
     }
+    // DP-219: the image the gate pinned stands in the application's service from then on ($this->docker_compose).
+    const pinned = this.state.imageScan?.pinnedImage ?? null;
+    if (pinned !== null) this.composed = { ...this.composed, yaml: withServiceImage(this.composed.yaml, this.state.containerName, pinned) ?? this.composed.yaml };
     return this.composed;
+  }
+
+  // ── DP-219: image scanning in the deployment (DeploymentImageScan) ──
+
+  private imageScanSteps: DeploymentImageScan | null | undefined;
+
+  /** $this->imageScan(): the image scan steps, made on first use; null without EngineDeps.imageScan. */
+  private get imageScan(): DeploymentImageScan | null {
+    if (this.imageScanSteps !== undefined) return this.imageScanSteps;
+    const deps = this.deps.imageScan;
+    if (!deps) return (this.imageScanSteps = null);
+    this.state.imageScan ??= initialImageScanState();
+    this.imageScanSteps = new DeploymentImageScan(deps, this.imageScanJob(), this.state.imageScan);
+    return this.imageScanSteps;
+  }
+
+  /** What DeploymentImageScan reads of the job when a step needs it (its `read`, `write`, `run` and checkForCancellation). */
+  private imageScanJob(): GateJob {
+    const created = this.ctx.deployment.created_at ? new Date(`${String(this.ctx.deployment.created_at).replace(" ", "T").replace(/Z?$/, "Z")}`) : null;
+    return {
+      deploymentId: Number(this.id),
+      deploymentUuid: this.uuid,
+      pullRequestId: this.pr,
+      commit: this.state.commit,
+      rollback: Boolean(this.ctx.deployment.rollback),
+      skipBuild: () => this.state.skipBuild,
+      isThisAdditionalServer: this.isThisAdditionalServer,
+      server: () => ({ id: Number(this.server.id), name: this.server.name, user: this.server.user ?? "root" }),
+      mainServer: { id: Number(this.app.server_id), name: this.app.server_name ?? "", isSwarm: this.swarm },
+      useBuildServer: () => this.useBuildServer,
+      buildServer: () => (this.state.buildServer ? { id: Number(this.state.buildServer.id), name: this.state.buildServer.name } : null),
+      productionImageName: () => this.image,
+      containerName: this.state.containerName,
+      customStartCommand: this.pack === "dockercompose" ? this.customStartCommand : null,
+      customBuildCommand: this.pack === "dockercompose" ? this.customBuildCommand : null,
+      dockerfile: this.build.dockerfile,
+      dockerfileTarget: this.app.dockerfile_target_build,
+      saved: (name) => this.state.saved[name],
+      startedAt: created !== null && !Number.isNaN(created.getTime()) ? created : null,
+      now: () => this.deps.now(),
+      run: (...commands) => this.exec(...commands),
+      instant: (commands) => this.instant(commands, false),
+      log: (message, type) => this.log(message, type ?? "stdout"),
+      checkForCancellation: () => this.checkForCancellation(),
+      isDeploymentException: (e) => e instanceof PhpException && e.failure.phpClass === DEPLOYMENT_EXCEPTION,
+      blocked: (message) => deploymentException(message, 0, undefined, true),
+      // pinCompose(): only when the job's Compose file has the application's service.
+      pinCompose: async (image) => {
+        if (withServiceImage(this.compose().yaml, this.state.containerName, image) === null) return false;
+        this.composed = null;
+        return true;
+      },
+    };
   }
 
   // ── handle(), before its try ──
@@ -2638,8 +2726,11 @@ class Job {
     if (this.pr !== 0) this.composeBuildVariables = await this.composeVariables();
     await this.generateBuildEnvVariables();
     await this.loadComposeFileForDeployment();
-    // imageScan()->forgetStaleComposeImageOverrides(): not ported (Freeploy scans no Compose service images yet).
-    const { yaml, composeFile, buildEnvironment, input, fingerprint } = this.rawCompose ? await this.rawComposeFile() : await this.parsedComposeFile();
+    // DP-219: imageScan()->forgetStaleComposeImageOverrides(): the file from Git decides which security updates still apply.
+    await this.imageScan?.forgetStaleComposeImageOverrides();
+    const { yaml: generated, composeFile, buildEnvironment, input, fingerprint } = this.rawCompose ? await this.rawComposeFile() : await this.parsedComposeFile();
+    // $this->generated_docker_compose: the gate may write it again (DP-219).
+    let yaml = generated;
     await this.syncPreservedStorageTypesWithRepository();
     this.state.composeGenerated = true;
     await this.exec(
@@ -2659,7 +2750,14 @@ class Job {
     // save_runtime_environment_variables(): after the build, with every runtime variable.
     await this.saveComposeRuntimeEnvironmentVariables(input);
     await this.pullComposeImages(yaml);
-    // imageScan()->applyComposeStartPins() and checkComposeGate(): not ported.
+    // DP-219: imageScan()->applyComposeStartPins(), then checkComposeGate() — every image gated before the running
+    // containers stop; the file it may write again (pull_policy never for the checked images) is the one that starts.
+    const gate = this.imageScan;
+    if (gate !== null) {
+      await gate.applyComposeStartPins();
+      gate.composePath = `${this.workdir}${this.composeLocation}`;
+      yaml = await gate.checkComposeGate(yaml);
+    }
 
     // startDeployPhase()
     await this.deps.store.markDeployStarted(this.id);
@@ -3150,7 +3248,10 @@ class Job {
     const parsed = compose instanceof PhpArray ? compose : new PhpArray();
     const withEnvFiles = withRepositoryEnvFiles(parsed, composeDirectoryOf(this.composeLocation), kept?.envFiles ?? []).compose;
     const withSecrets = kept?.secrets ? this.withComposeBuildSecrets(withEnvFiles, kept.secrets.keys, kept.secrets.hash) : withEnvFiles;
-    return dumpYaml(withBuildFingerprint(withSecrets, kept?.fingerprint ?? ""), 10, 4);
+    const yaml = dumpYaml(withBuildFingerprint(withSecrets, kept?.fingerprint ?? ""), 10, 4);
+    // DP-219: the file as checkComposeGate() wrote it again ($this->generated_docker_compose).
+    const scan = this.state.imageScan;
+    return scan?.pullPolicyNever ? withPullPolicyNever(yaml, scan.checkedImages) : yaml;
   }
 
   /** create_workdir() */
@@ -3684,6 +3785,8 @@ class Job {
       await this.generateBuildEnvVariables();
       if (this.simple || this.pack === "dockerfile") await this.addBuildEnvVariablesToDockerfile();
       await this.buildImage();
+      // DP-219: imageScan()->rememberDockerfileBaseImage() after build_image() (and a preview's build_pull_request_image()).
+      if (this.pack === "dockerfile") await this.imageScan?.rememberDockerfileBaseImage();
     }
     s.next = "env";
   }
@@ -4031,6 +4134,10 @@ class Job {
 
   /** rolling_update() up to the new container: started first (a rolling update), or after the old one is stopped. */
   async deploy(): Promise<void> {
+    // DP-219: rolling_update() — imageScan()->applyStartPin(), then imageScan()->checkGate($this->production_image_name),
+    // before its try: a blocked image stops the deployment before the deploy phase, its log already written.
+    await this.imageScan?.applyStartPin();
+    await this.imageScan?.checkGate(this.image);
     await this.rollingUpdate(async () => {
       const app = this.app;
       // startDeployPhase(): from here on a newer deployment does not cancel this one.
@@ -4094,14 +4201,17 @@ class Job {
       // "{$this->coolify_variables} docker compose …": a deployment that never read its repository has none, the space stays.
       const variables = this.state.coolifyVariables ?? "";
       if (this.pack === "dockerimage") {
-        await this.pullDockerImage(project);
+        // DP-219: the gate pulled and scanned the pinned image, or a start pin tagged the scanned build: no pull.
+        if (!((this.imageScan?.pinnedImage() ?? null) !== null || this.imageScan?.startPinned() === true)) await this.pullDockerImage(project);
         await this.exec({ command: executeInDocker(this.uuid, `${variables} ${project} up --build -d`), hidden: true });
       } else if (this.useBuildServer) {
         // DP-156: no helper on the deployment server — Docker Compose on the server itself, with its SSH user's registry
         // logins, pulls the image the build server pushed.
+        // DP-219: a pinned digest cannot change in the registry, so Compose pulls it only when it is missing.
+        const pull = (this.imageScan?.pinnedImage() ?? null) !== null ? "" : "--pull always ";
         const dir = this.configurationDir;
         await this.exec({
-          command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}${variables} docker compose --project-name ${this.composeProject} --project-directory ${dir} -f ${dir}${this.deploymentComposeLocation} up --pull always --build -d`,
+          command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}${variables} docker compose --project-name ${this.composeProject} --project-directory ${dir} -f ${dir}${this.deploymentComposeLocation} up ${pull}--build -d`,
           hidden: true,
         });
       } else {
@@ -4450,6 +4560,8 @@ class Job {
   async post(): Promise<void> {
     // Mark deployment as complete FIRST, before any other operations.
     await this.transitionToStatus("finished");
+    // DP-219: imageScan()->linkReusedScans(), right after the deployment is marked finished (post_deployment(), just_restart()).
+    await this.imageScan?.linkReusedScans();
     this.state.next = "finish";
     // just_restart(): completeDeployment(), and nothing of post_deployment().
     if (this.state.restartSkipsPost) return;
@@ -4469,6 +4581,9 @@ class Job {
     } catch {
       // A post-deployment command never fails the deployment.
     }
+    // DP-219: imageScan()->dispatchScanAfterStart(), then refreshSecurity(): neither fails the deployment.
+    await this.imageScan?.dispatchScanAfterStart();
+    await this.imageScan?.refreshSecurity();
     this.state.next = "finish";
   }
 

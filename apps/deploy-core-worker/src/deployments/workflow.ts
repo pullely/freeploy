@@ -70,8 +70,10 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       // DP-156: whether a deployment may build on its own server when no build server is usable.
       buildServerFallback: (orgId: string) => fetchTeamBuildServerFallback(env.MEMBERSHIP_WORKER, orgId),
       // DP-181: ScanResourceImagesJob::dispatchAfterStart(): an "image-scan" instance of the server's Workflow.
+      // DP-219: the same Workflow scans the images an application deployment started (DeploymentImageScan).
       ...(env.SERVER_INSTALL_WORKFLOW
         ? {
+            imageScanWorkflow: env.SERVER_INSTALL_WORKFLOW,
             scanAfterStart: async (orgId: string, resource: "database" | "service", uuid: string) =>
               void (await dispatchScanAfterStart({ db: () => createSqlExecutor(db), executorFetch: (serverUuid) => sessionFetcher(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY }, env.SERVER_INSTALL_WORKFLOW!, orgId, resource, uuid)),
           }

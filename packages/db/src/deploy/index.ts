@@ -795,6 +795,8 @@ export * from "./build-servers.js";
 export * from "./image-scan-run.js";
 // DP-215: the version check's candidates and daily limit, the scan notifications' state rows.
 export * from "./image-scan-notifications.js";
+// DP-219: the image scan gate of an application deployment — its result, "Deploy anyway", the blocked images, reused scans.
+export * from "./image-scan-gate.js";
 // DP-178: Sentinel — the push endpoint's server lookup across orgs, the heartbeat, the token, the metrics settings.
 export * from "./sentinel.js";
 // DP-179: StartLogDrain — a server's log drain columns, its services' networks, the enabled flags.

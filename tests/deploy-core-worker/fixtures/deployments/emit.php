@@ -148,7 +148,8 @@ function run(array $case): array
     ApplicationDeploymentJob::$batch_counter = 0;
     // DP-136: a Compose run reads its file in a folder named by new_public_id() (Str::random): counted, so the file is the same every time.
     // DP-207: so are the uuids of the deployments a multi-server run queues for its additional servers.
-    if (str_starts_with($case['id'], 'dockercompose.') || str_starts_with($case['id'], 'swarm.dockercompose.') || str_starts_with($case['id'], 'multi.')) {
+    // DP-219: and so are the run IDs and lock tokens of the image scans a gated run starts.
+    if (str_starts_with($case['id'], 'dockercompose.') || str_starts_with($case['id'], 'swarm.dockercompose.') || str_starts_with($case['id'], 'multi.') || str_starts_with($case['id'], 'scangate.')) {
         $randomCount = 0;
         Illuminate\Support\Str::createRandomStringsUsing(function (int $length) use (&$randomCount): string {
             $randomCount++;
@@ -294,6 +295,34 @@ function run(array $case): array
             $earlier['configuration_snapshot'] = $application->fresh()->deploymentConfigurationSnapshot();
         }
         make(ApplicationDeploymentQueue::class, $earlier + ['application_id' => $application->id, 'server_id' => $server->id, 'destination_id' => $destination->id]);
+    }
+    // DP-219: image scanning (`imageScan`) — the team's scan rules, an application's own, the stored scans of the
+    // application (their deployment is the id of an earlier deployment), the start pins of a security update, and the
+    // user whose "Deploy anyway" queued the deployment.
+    if (isset($case['imageScan'])) {
+        $scanCase = $case['imageScan'];
+        foreach (['team' => [Team::class, $team->id], 'app' => [Application::class, $application->id], 'server' => [Server::class, $server->id]] as $level => [$scopeType, $scopeId]) {
+            if (isset($scanCase['policies'][$level])) {
+                make(App\Models\ImageScanPolicy::class, ['uuid' => 'pol'.$level, 'scope_type' => $scopeType, 'scope_id' => $scopeId] + $scanCase['policies'][$level]);
+            }
+        }
+        foreach ($scanCase['scans'] ?? [] as $number => $scan) {
+            DB::table('image_scans')->insert([
+                'uuid' => 'scn'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT),
+                'server_id' => $server->id,
+                'resource_type' => Application::class,
+                'resource_id' => $application->id,
+                'created_at' => NOW,
+                'updated_at' => NOW,
+            ] + array_map(fn ($value) => is_array($value) ? json_encode($value) : $value, $scan));
+        }
+        foreach ($scanCase['startPins'] ?? [] as $pin) {
+            App\Services\ImageScan\ImageStartPin::put($application, $pin['ref'], $pin['digest']);
+        }
+        if (isset($scanCase['bypassedBy'])) {
+            $user = make(App\Models\User::class, ['name' => $scanCase['bypassedBy'], 'email' => 'jane@example.com', 'password' => 'x']);
+            $case['deployment']['scan_gate_bypassed_by'] = $user->id;
+        }
     }
     // What the user changed since the last deployment.
     if (isset($case['changedSince']['application'])) {
@@ -458,6 +487,16 @@ function run(array $case): array
             'variables' => $previewVariablesBefore,
             'pullRequestUpdates' => pullRequestUpdates(),
         ],
+    ]) + (! isset($case['imageScan']) ? [] : [
+        // DP-219: what the image scan steps left — the gate's result on the deployment, the application's scans, and
+        // the jobs the deployment queued with what they were given.
+        'imageScan' => [
+            'scan_gate_result' => $deployment?->scan_gate_result === null ? null : json_decode($deployment->scan_gate_result, true, flags: JSON_THROW_ON_ERROR),
+            'scans' => DB::table('image_scans')->where('resource_id', $application->id)->orderBy('id')->get(['id', 'image_id', 'repo_digest', 'image_ref', 'deployment_queue_id', 'status', 'error_code', 'base_image_ref', 'builds_image', 'is_baseline'])->map(fn ($row) => (array) $row)->all(),
+            'deploymentIds' => DB::table('application_deployment_queues')->orderBy('id')->pluck('id', 'deployment_uuid')->all(),
+            'scanJobs' => scanJobs(),
+            'imageOverrides' => $applicationRow->docker_compose_image_overrides,
+        ],
     ]) + (isset($case['githubApp']) || isset($case['deployKey']) ? [
         // DP-72: what the job asked of GitHub, and the repository id it stored (update_repository_project_id).
         'github' => $githubRequests,
@@ -503,6 +542,24 @@ function sentNotifications(): array
     }
 
     return $names;
+}
+
+/** DP-219: the image scan jobs a deployment queued, with what each was given. */
+function scanJobs(): array
+{
+    $jobs = [];
+    foreach (Queue::pushedJobs() as $class => $pushed) {
+        foreach ($pushed as $entry) {
+            $job = $entry['job'];
+            if ($job instanceof App\Jobs\ScanResourceImagesJob) {
+                $jobs[] = ['job' => 'ScanResourceImagesJob', 'deploymentQueueId' => $job->deploymentQueueId, 'imageRefs' => $job->imageRefs, 'retryWhenImageMissing' => $job->retryWhenImageMissing, 'baseImageRef' => $job->baseImageRef];
+            } elseif ($job instanceof App\Jobs\RefreshCandidatesJob) {
+                $jobs[] = ['job' => 'RefreshCandidatesJob'];
+            }
+        }
+    }
+
+    return $jobs;
 }
 
 /** @return list<string> The other jobs the deployment queued (faked, so none ran), by name. */

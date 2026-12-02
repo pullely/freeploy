@@ -41,7 +41,8 @@ function composeInput(run: RunCase): ComposeInput {
  * them and compares the same two files, byte for byte, as the standard input and the command the job wrote.
  */
 // A preview's (DP-143) depends on its preview as the job found it: deployments-engine.test.ts compares it.
-const imageRuns = runCases.filter((run) => run.application.build_pack === "dockerimage" && !run.preview);
+// DP-219: an image scan run's compose file can name the scanned digest (deployments-scan-gate.test.ts compares it).
+const imageRuns = runCases.filter((run) => run.application.build_pack === "dockerimage" && !run.preview && !run.id.startsWith("scangate."));
 
 /** The runs in which Coolify wrote a compose file, with the text it wrote. */
 const composed = imageRuns.flatMap((run) => {
