@@ -22,7 +22,8 @@
 // which is not available yet.", the first in Coolify's order (resource by resource: applications, databases, then
 // services — DP-108's clone_service(), services/clone.ts, whose file mounts are written before its volume data is
 // copied); the transaction is rolled back: nothing is stored. The audit log entry (ui.project.clone_started) and the
-// secret manager links of applications and databases are not written.
+// secret manager links of applications and databases are not written. DP-173: where the SSH executor and the
+// deployment Workflow are bound, the volume data is copied by the Workflow instead (deployments/volume-clone-job.ts).
 import type {
   DeployApplicationRow,
   DeployDatabaseRow,

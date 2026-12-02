@@ -33,6 +33,7 @@ import { needsExecutor, type LoadedResource, type ResourceFrame, type ResourceRo
 import { RESOURCE_OPERATION_MESSAGES, strLimit } from "../applications/resource-operations.js";
 import { APPLICATION_SETTINGS_MESSAGES, SettingsError, SettingsFieldErrors, resourceLimitChanges, resourceLimits, type ResourceLimits } from "../applications/settings.js";
 import { databaseWorkdir, isOutsideResourceDirectory } from "../applications/storage-paths.js";
+import { isRunningStatus } from "../deployments/volume-clone-plan.js";
 import { DatabaseError, serverIsFunctional, showDatabase, type DatabaseContext, type DatabaseShow } from "./service.js";
 
 type Id = string | number;
@@ -75,6 +76,8 @@ export interface DatabaseResourcesContext {
   remote?: import("../servers/remote.js").ServerRemoteOf | null;
   /** DP-154: the SSH executor of a server of the org, where the SshSessions are bound; null without its key. */
   serverExecutor?: (serverId: string | number) => Promise<import("../deployments/engine.js").DeploymentExecutor | null>;
+  /** DP-173: the clone's volume copy as a Workflow instance; only where the SSH executor and the Workflow are bound. */
+  queueVolumeClone?: (plan: import("../deployments/volume-clone-plan.js").VolumeClonePlan) => Promise<void>;
 }
 
 /** A database's healthcheck columns. */
@@ -256,7 +259,15 @@ export async function cloneDatabaseTo(ctx: DatabaseResourcesContext, uuid: strin
   }
 
   const unavailable: string[] = [];
-  if (body.cloneVolumeData === true && volumes.length > 0) unavailable.push(RESOURCE_OPERATION_MESSAGES.volumeDataUnavailable);
+  if (body.cloneVolumeData === true && volumes.length > 0) {
+    // DP-173: CloneVolumeDataWithSourceStopped::run($database, VolumeCloneJob for each volume).
+    if (ctx.queueVolumeClone && source.server_id !== null && source.server_id !== undefined) {
+      await ctx.queueVolumeClone({
+        source: { kind: "database", id: String(source.id), uuid: source.uuid, name: source.name, serverId: String(source.server_id), wasRunning: isRunningStatus(source.status) },
+        volumes: volumes.map((volume, i) => ({ source: volume.name, target: volumeNames[i]!, targetServerId: String(server.id), project: clone })),
+      });
+    } else unavailable.push(RESOURCE_OPERATION_MESSAGES.volumeDataUnavailable);
+  }
   // LocalFileVolume's created hook queues the write of a managed mount inside the clone's own directory.
   if (files.some((f) => !f.is_host_file && !isOutsideResourceDirectory(f.fs_path, databaseWorkdir(clone)))) unavailable.push(RESOURCE_OPERATION_MESSAGES.fileMountsUnavailable);
   return { projectUuid: environment.project_uuid, environmentUuid: environment.uuid, databaseUuid: clone, ...(unavailable.length ? { unavailable: unavailable.join(" ") } : {}) };

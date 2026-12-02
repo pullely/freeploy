@@ -19,6 +19,7 @@ import { generateUrl, normalizeDomainPortOverrides, syncNoindexDomains } from ".
 import { SettingsError, SettingsFieldErrors, jsonValue } from "./settings.js";
 import { loadApplication, needsExecutor, type ApplicationResourcesContext, type ResourceFrame, type ResourcesContext } from "./resources.js";
 import { applicationWorkdir, isOutsideResourceDirectory } from "./storage-paths.js";
+import { isRunningStatus } from "../deployments/volume-clone-plan.js";
 
 type Body = Record<string, unknown>;
 
@@ -215,7 +216,15 @@ export async function cloneApplicationTo(ctx: ApplicationResourcesContext, uuid:
   for (const variable of await ctx.store.environmentVariableIds(l.row.id)) await ctx.store.replicateEnvironmentVariable(variable, { uuid: newPublicId(), applicationId: id });
 
   const unavailable: string[] = [];
-  if (body.cloneVolumeData === true && volumes.length > 0) unavailable.push(RESOURCE_OPERATION_MESSAGES.volumeDataUnavailable);
+  if (body.cloneVolumeData === true && volumes.length > 0) {
+    // DP-173: CloneVolumeDataWithSourceStopped::run($source, VolumeCloneJob for each volume).
+    if (ctx.queueVolumeClone && l.row.server_id !== null && l.row.server_id !== undefined) {
+      await ctx.queueVolumeClone({
+        source: { kind: "application", id: String(l.row.id), uuid: l.row.uuid, name: l.row.name, serverId: String(l.row.server_id), wasRunning: isRunningStatus(l.row.status) },
+        volumes: volumes.map((volume, i) => ({ source: volume.name, target: volumeNames[i]!, targetServerId: String(server.id), project: clone })),
+      });
+    } else unavailable.push(RESOURCE_OPERATION_MESSAGES.volumeDataUnavailable);
+  }
   // LocalFileVolume's created hook queues the write of a managed mount inside the clone's own directory (a
   // mount copied from the source keeps the source's path, which is outside it; a relative path is inside).
   if (files.some((f) => !f.is_host_file && !isOutsideResourceDirectory(f.fs_path, applicationWorkdir(clone)))) unavailable.push(RESOURCE_OPERATION_MESSAGES.fileMountsUnavailable);

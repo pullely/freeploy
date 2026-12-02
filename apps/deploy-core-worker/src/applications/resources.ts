@@ -113,6 +113,11 @@ export interface ApplicationResourcesContext {
   remote?: ServerRemoteOf | null;
   /** DP-154: the SSH executor of a server of the org, where the SshSessions are bound; null without its key. */
   serverExecutor?: (serverId: Id) => Promise<DeploymentExecutor | null>;
+  /**
+   * DP-173: CloneVolumeDataWithSourceStopped::run() — the clone's volume copy as a Workflow instance. Only where the
+   * SSH executor and the deployment Workflow are bound; without it, "Clone volume data" answers that it is not available.
+   */
+  queueVolumeClone?: (plan: import("../deployments/volume-clone-plan.js").VolumeClonePlan) => Promise<void>;
 }
 
 export interface LoadedApplication {

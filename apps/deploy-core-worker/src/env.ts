@@ -26,7 +26,8 @@ export interface Env {
         | import("./deployments/resource-jobs.js").ResourceJobParams
         | import("./deployments/preview-jobs.js").PreviewJobParams
         | import("./databases/backup-job.js").BackupJobParams
-        | import("./databases/imports.js").ImportJobParams;
+        | import("./databases/imports.js").ImportJobParams
+        | import("./deployments/volume-clone-plan.js").VolumeCloneJobParams;
     }): Promise<unknown>;
     /** DP-148: an instance by id — a database import's status is its Workflow instance's. */
     get?(id: string): Promise<{ status(): Promise<{ status: string; output?: unknown; error?: unknown }> }>;

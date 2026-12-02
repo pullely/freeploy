@@ -29,7 +29,8 @@ import { isOutsideResourceDirectory } from "../applications/storage-paths.js";
 import { ENVIRONMENT_VARIABLE_VERSION } from "../environment-variables/service.js";
 import { effectiveServerRole } from "../servers/service.js";
 import { cloneResourceName } from "../databases/resources.js";
-import { loadServiceInfo, ServiceConfigurationError, serviceParserContext } from "./configuration.js";
+import { loadServiceInfo, ServiceConfigurationError, serviceParserContext, serviceStatus } from "./configuration.js";
+import { isRunningStatus } from "../deployments/volume-clone-plan.js";
 import { ComposeError } from "./compose-helpers.js";
 import { parseService } from "./parser.js";
 import { loadServiceRows, writeServiceRows } from "./rows.js";
@@ -137,7 +138,8 @@ export async function cloneService(
   const sourceParts = await partsOf(source.id);
   const cloneParts = await partsOf(id);
 
-  let pendingVolumeClones = 0;
+  // [source volume name, the clone's volume of the same part and mount path] (keyBy('mount_path'): the last wins).
+  const pendingVolumeClones: Array<[string, string]> = [];
   if (cloneVolumeData) {
     const morph = (kind: ServicePartKind) => SERVICE_PART_MORPH_CLASS[kind];
     const sourceVolumes = await rows.volumes(source.id);
@@ -146,8 +148,11 @@ export async function cloneService(
       for (const [partName, cloneId] of cloneParts[kind]) {
         const sourceId = sourceParts[kind].get(partName);
         if (sourceId === undefined) continue;
-        const targets = new Set(cloneVolumes.filter((v) => v.resource_type === morph(kind) && String(v.resource_id) === String(cloneId)).map((v) => v.mount_path));
-        pendingVolumeClones += sourceVolumes.filter((v) => v.resource_type === morph(kind) && String(v.resource_id) === String(sourceId) && targets.has(v.mount_path)).length;
+        const targets = new Map(cloneVolumes.filter((v) => v.resource_type === morph(kind) && String(v.resource_id) === String(cloneId)).map((v) => [v.mount_path, v.name]));
+        for (const v of sourceVolumes) {
+          const target = targets.get(v.mount_path);
+          if (v.resource_type === morph(kind) && String(v.resource_id) === String(sourceId) && target !== undefined) pendingVolumeClones.push([v.name, target]);
+        }
       }
     }
   }
@@ -159,7 +164,16 @@ export async function cloneService(
   }
 
   // CloneVolumeDataWithSourceStopped::run(): only when both servers are known and there is a volume to copy.
-  if (pendingVolumeClones > 0 && source.server_id !== null) unavailable.push(SERVICE_CLONE_MESSAGES.volumeDataUnavailable);
+  if (pendingVolumeClones.length > 0 && source.server_id !== null) {
+    // DP-173: CloneVolumeDataWithSourceStopped::run($source, VolumeCloneJob for each pair).
+    if (ctx.queueVolumeClone) {
+      const parts = [...(await rows.parts("application", source.id)), ...(await rows.parts("database", source.id))];
+      await ctx.queueVolumeClone({
+        source: { kind: "service", id: String(source.id), uuid: source.uuid, name: source.name, serverId: String(source.server_id), wasRunning: isRunningStatus(serviceStatus(parts)) },
+        volumes: pendingVolumeClones.map(([from, to]) => ({ source: from, target: to, targetServerId: String(destination.server_id), project: uuid })),
+      });
+    } else unavailable.push(SERVICE_CLONE_MESSAGES.volumeDataUnavailable);
+  }
   return { id, uuid, name, ...(unavailable.length ? { unavailable: unavailable[0] } : {}) };
 }
 

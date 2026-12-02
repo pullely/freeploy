@@ -38,6 +38,7 @@ import type {
 import { DEPLOY_UNIQUE_INDEXES } from "@saas/db/deploy";
 import { DUPLICATE_ENTRY, refusedBy } from "./unique-violation.js";
 import type { ServerRemoteOf } from "@deploy-core-worker/servers/remote";
+import type { VolumeClonePlan } from "@deploy-core-worker/deployments/volume-clone-job";
 import { RemoteProcessError } from "@deploy-core-worker/executor";
 
 const ORG = "org_" + "0".repeat(31) + "a";
@@ -374,7 +375,7 @@ interface Answer {
 const sealed = (plaintext: string) => `fp1:1:${Buffer.from(plaintext).toString("base64")}`;
 const opened = (stored: string) => Buffer.from(stored.slice("fp1:1:".length), "base64").toString();
 
-function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf; server?: (script: string) => { exitCode?: number; stdout?: string; stderr?: string } } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf; server?: (script: string) => { exitCode?: number; stdout?: string; stderr?: string }; queueVolumeClone?: (plan: VolumeClonePlan) => Promise<void> } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -417,6 +418,7 @@ function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf;
             },
           }
         : {}),
+      ...(opts.queueVolumeClone ? { queueVolumeClone: opts.queueVolumeClone } : {}),
     });
   };
   const servers: Array<string | number> = [];
@@ -1221,6 +1223,21 @@ describe("the Resource Operations page (ResourceOperations, clone_application)",
     const both = await t.post("resource-operations/clone", { destination_uuid: "dst1", cloneVolumeData: true });
     expect(both.data.unavailable).toBe(`${UNAVAILABLE("Copying the volume data to the clone")} ${UNAVAILABLE("Writing the clone's file mounts to the server")}`);
     expect(t.store.rows).toHaveLength(5);
+  });
+
+  it("DP-173: with the Workflow, the volume data is queued (CloneVolumeDataWithSourceStopped) instead of refused", async () => {
+    const plans: VolumeClonePlan[] = [];
+    const t = setup({ queueVolumeClone: async (plan) => void plans.push(plan) });
+    await t.post("storages", { type: "volume", name: "data", mount_path: "/data" });
+    const r = await t.post("resource-operations/clone", { destination_uuid: "dst2", cloneVolumeData: true });
+    expect([r.status, r.data.unavailable]).toEqual([201, undefined]);
+    const clone = t.store.replicas.at(-1)!.uuid as string;
+    expect(plans).toHaveLength(1);
+    expect(plans[0]!.source).toMatchObject({ kind: "application", id: String(t.store.app.id), uuid: t.store.app.uuid, name: t.store.app.name });
+    expect(plans[0]!.volumes).toEqual([{ source: t.store.volumeRows[0]!.name, target: t.store.volumeRows.at(-1)!.name, targetServerId: String(t.store.servers[1]!.id), project: clone }]);
+    // Without "Clone volume data", nothing is queued.
+    await t.post("resource-operations/clone", { destination_uuid: "dst2" });
+    expect(plans).toHaveLength(1);
   });
 
   it("two volumes that would get the same name in the clone: nothing is cloned", async () => {

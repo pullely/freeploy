@@ -1,0 +1,22 @@
+{
+    "local-plain-application": {
+        "command": "sh -c 'docker volume create --label '\\''com.docker.compose.project=c1loneapp000000000001'\\'' --label '\\''com.docker.compose.volume=c1loneapp000000000001-data'\\'' '\\''c1loneapp000000000001-data'\\'''",
+        "bind": false
+    },
+    "local-with-options-service": {
+        "command": "sh -c 'docker volume create --opt '\\''type=nfs'\\'' --opt '\\''o=addr=10.0.0.5,rw'\\'' --opt '\\''device=:/exports/it'\\''\\'\\'''\\''s'\\'' --label '\\''com.docker.compose.project=svc2clone'\\'' --label '\\''com.docker.compose.volume=svc2clone_db-data'\\'' '\\''svc2clone_db-data'\\'''",
+        "bind": false
+    },
+    "bind-volume": {
+        "command": "sh -c 'docker volume create --opt '\\''type=none'\\'' --opt '\\''o= bind ,rw'\\'' --opt '\\''device=/srv/data'\\'' --label '\\''com.docker.compose.project=c3'\\'' --label '\\''com.docker.compose.volume=c3-bind'\\'' '\\''c3-bind'\\'''",
+        "bind": true
+    },
+    "bind-without-type": {
+        "command": "sh -c 'docker volume create --opt '\\''o=bind'\\'' '\\''c4-bind'\\'''",
+        "bind": false
+    },
+    "other-driver": {
+        "command": "sh -c 'docker volume create --driver '\\''rexray/ebs'\\'' --opt '\\''size=20'\\'' --label '\\''com.docker.compose.project=c5'\\'' --label '\\''com.docker.compose.volume=c5-vol'\\'' '\\''c5-vol'\\'''",
+        "bind": false
+    }
+}

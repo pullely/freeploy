@@ -1078,8 +1078,8 @@
    "milestone": "DP6",
    "component": "apps/deploy-core-worker + freeploy integrations",
    "parityTest": "parity/actions/shared-clone-volume-data-with-source-stopped",
-   "taskKey": null,
-   "status": "planned",
+   "taskKey": "DP-173",
+   "status": "ported",
    "class": "Shared\\CloneVolumeDataWithSourceStopped",
    "handle": "Application|Service|StandalonePostgresql|StandaloneRedis|StandaloneMongodb|StandaloneMysql|StandaloneMariadb|StandaloneKeydb|StandaloneDragonfly|StandaloneClickhouse|StandaloneSqlite $source, array $volumeJobs,",
    "runsRemote": true

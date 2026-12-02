@@ -60,19 +60,20 @@ export function cloneMeSqlStore(tx: SqlExecutor, orgId: string): CloneMeStore {
 }
 
 /** One org's clone context over a transaction confined to that org. */
-export function cloneMeContext(tx: SqlExecutor, orgId: string, secret: string | undefined): CloneMeContext {
+export function cloneMeContext(tx: SqlExecutor, orgId: string, secret: string | undefined, jobs?: Pick<Env, "SSH_SESSION" | "DEPLOYMENT_WORKFLOW">): CloneMeContext {
+  // DP-173: with `jobs`, each clone's volume copy is queued (CloneVolumeDataWithSourceStopped).
   return {
     store: cloneMeSqlStore(tx, orgId),
-    application: applicationResourcesContext(tx, orgId, secret),
-    database: (uuid) => databaseResourcesContext(tx, orgId, secret, uuid),
-    service: serviceResourcesContext(tx, orgId, secret),
+    application: applicationResourcesContext(tx, orgId, secret, jobs),
+    database: (uuid) => databaseResourcesContext(tx, orgId, secret, uuid, undefined, jobs),
+    service: serviceResourcesContext(tx, orgId, secret, jobs),
   };
 }
 
 export const runEnvironmentCloneInOrg: EnvironmentCloneRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn(cloneMeContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY)));
+    return await withOrg(db, orgId, (tx) => fn(cloneMeContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env)));
   } finally {
     await db.dispose();
   }

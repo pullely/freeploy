@@ -1,0 +1,7 @@
+[
+  { "id": "local-plain-application", "target": "c1loneapp000000000001-data", "driver": "local", "options": {}, "owner": "application", "project": "c1loneapp000000000001" },
+  { "id": "local-with-options-service", "target": "svc2clone_db-data", "driver": "local", "options": { "type": "nfs", "o": "addr=10.0.0.5,rw", "device": ":/exports/it's" }, "owner": "service", "project": "svc2clone" },
+  { "id": "bind-volume", "target": "c3-bind", "driver": "local", "options": { "type": "none", "o": " bind ,rw", "device": "/srv/data" }, "owner": "application", "project": "c3" },
+  { "id": "bind-without-type", "target": "c4-bind", "driver": "local", "options": { "o": "bind" }, "owner": null, "project": null },
+  { "id": "other-driver", "target": "c5-vol", "driver": "rexray/ebs", "options": { "size": "20" }, "owner": "application", "project": "c5" }
+]
