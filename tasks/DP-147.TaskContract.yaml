@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-147
+  title: "The restart limit: a resource that keeps restarting is stopped, and its team told"
+spec:
+  goal: >-
+    Coolify's restart limit in the scheduled status check (GetContainersStatus with RestartCountTracker,
+    HasRestartLimit::trackRestartCount): when the containers of an application or a service application restarted as
+    often as its max_restart_count (a limit of 0, the default, is none), restart_limit_reached is claimed; the
+    claiming check stops it — an application with StopApplication(previewDeployments false, dockerCleanup false,
+    resetRestartCount false, removeContainers false), its containers kept and its counters kept; a service application
+    with StopServiceApplication's docker stop — and sends RestartLimitReached through notifyOrg once. An application is
+    stopped again while a container still runs. A deployment, a manual start or stop resets the counters (unchanged),
+    and a stopped resource at its limit is not reported as crashed (StatusChanged skips it, unchanged).
+  affects:
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/applications/stop.ts
+    - packages/db/src/deploy/monitoring.ts
+    - tests/deploy-core-worker/src/restart-limit.test.ts
+    - tests/deploy-core-worker/src/server-monitoring.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/restart-limit.test.ts passes: over the API fixture's database and a fake SSH executor, an application whose container restarted max_restart_count times is stopped once (docker stop, no rm), keeps restart_count, is exited with its container present, and RestartLimitReached is sent once; a failed stop is tried again at the next check without a second notification; no limit stops nothing; a service application at its limit gets docker stop and RestartLimitReached once"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; packages/contracts and packages/db build; claimRestartLimit runs against a real Postgres; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Docker image application of busybox (no command: its container exits at once and Docker restarts it) with max_restart_count 3 is exited within a few checks after its third restart, restart_limit_reached true, and a configured Discord or webhook channel with restart_limit_reached on gets one RestartLimitReached"
+  gates: []

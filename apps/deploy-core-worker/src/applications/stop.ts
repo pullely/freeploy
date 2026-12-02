@@ -11,8 +11,10 @@
 // What is written against here is instant_remote_process() (`remote`): the commands, in Coolify's order, each batch
 // its own SSH process. The rows they read and write are in deployments/application-jobs.ts.
 //
-// Not here yet: additional servers (an application deploys to its own server only), CleanupDocker after a stop (no
-// docker cleanup job exists: DP6), NotifyResourceStoppedJob and the ApplicationStopFailed and ServiceStatusChanged
+// DP-146: CleanupDocker after a stop is started by the application job (deployments/application-jobs.ts). DP-147: the
+// restart limit's stop keeps the counters and the containers (resetRestartCount, removeContainers: false).
+//
+// Not here yet: additional servers (an application deploys to its own server only), NotifyResourceStoppedJob and the ApplicationStopFailed and ServiceStatusChanged
 // events (no notification or broadcast receiver: DP11), the helper container cleanup of a cancelled deployment
 // (CleanupCancelledDeployment: the deployment's own Workflow stops at its next cancellation check), the deletion of
 // backup files (delete_backups) and the maintenance page.
@@ -46,16 +48,18 @@ export interface StopOptions {
   /** CleanupDocker::dispatchAfterStop(): kept as asked; no cleanup job exists yet. */
   dockerCleanup?: boolean;
   removeContainers?: boolean;
+  /** DP-147: $resetRestartCount — false for the stop of the restart limit, which keeps the counters. */
+  resetRestartCount?: boolean;
 }
 
 /** The application's update after a stop that had no error. */
 export interface StoppedState {
   status: "exited";
   container_present: boolean;
-  restart_count: 0;
-  last_restart_at: null;
-  last_restart_type: null;
-  restart_limit_reached: false;
+  restart_count?: 0;
+  last_restart_at?: null;
+  last_restart_type?: null;
+  restart_limit_reached?: false;
 }
 
 export type StopOutcome = { error: string; state: null } | { error: null; state: StoppedState };
@@ -145,12 +149,13 @@ export async function stopApplication(remote: InstantRemote, target: StopTarget,
         }
       }
       if (removeContainers && target.build_pack === "dockercompose") await deleteConnectedNetworks(remote, target.uuid);
-      // CleanupDocker::dispatchAfterStop($server) when options.dockerCleanup: no cleanup job yet (DP6).
+      // CleanupDocker::dispatchAfterStop($server) when options.dockerCleanup: the application job starts it (DP-146).
     }
   } catch (e) {
     errors.push(message(e));
   }
   if (errors.length > 0) return { error: errors.join(" "), state: null };
+  if (options.resetRestartCount === false) return { error: null, state: { status: "exited", container_present: containerPresent } };
   return {
     error: null,
     state: { status: "exited", container_present: containerPresent, restart_count: 0, last_restart_at: null, last_restart_type: null, restart_limit_reached: false },
