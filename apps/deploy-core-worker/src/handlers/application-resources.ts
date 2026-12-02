@@ -14,7 +14,8 @@
 //                                            host-file  submitHostFileStorage { host_file_storage_source, host_file_storage_destination }
 //                                            directory  submitFileStorageDirectory { file_storage_directory_source, file_storage_directory_destination }
 //   PATCH  /storages/volumes/{id}          All::submit { name, mountPath, isPreviewSuffixEnabled, renameConfirmed }
-//   DELETE /storages/volumes/{id}          All::delete (?deleteDockerVolume=true needs SSH: 501)
+//   DELETE /storages/volumes/{id}          All::delete (?deleteDockerVolume=true: `docker volume rm -f` over SSH, DP-161;
+//                                          501 without SSH_SESSION)
 //   PATCH  /storages/files/{id}            FileStorage, by `action`: save, instantSave { content, isBasedOnGit,
 //                                          isPreviewSuffixEnabled }, convertToDirectory, convertToFile, loadFromServer
 //   DELETE /storages/files/{id}            FileStorage::delete (?permanently_delete=true needs SSH: 501)
@@ -90,6 +91,7 @@ import { addTag, addTags, removeTag, showTags } from "../applications/tags.js";
 import { cloneApplicationTo, moveApplicationTo, showResourceOperations } from "../applications/resource-operations.js";
 import { deleteApplicationNow, deleteOptions, showDanger, type DeleteOptions } from "../applications/danger.js";
 import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
+import { serverRemoteOf } from "../servers/remote.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -162,6 +164,8 @@ export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secr
     generateLabels: async (uuid) => {
       await resetDefaultLabels(labelSqlContext(tx, orgId, secret), uuid);
     },
+    // DP-161: All::delete()'s `docker volume rm`, where the SSH executor is bound.
+    remote: jobs?.SSH_SESSION ? serverRemoteOf(tx, orgId, { SSH_SESSION: jobs.SSH_SESSION, ...(secret !== undefined ? { DEPLOY_ENCRYPTION_KEY: secret } : {}) }) : null,
     // DP-134: Danger::delete()'s soft delete and DeleteResourceJob, where the SSH executor and the Workflow are bound.
     ...(jobs && canRunApplicationJobs(jobs)
       ? {

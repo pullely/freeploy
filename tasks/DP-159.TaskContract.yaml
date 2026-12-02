@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-159
+  title: "Container logs on /api/v1 over SSH"
+spec:
+  goal: >-
+    Where SSH_SESSION is bound, /api/v1's container logs of an application, a preview, a standalone database, a service
+    and a service's application or database read the server as Coolify's logs_by_uuid controllers do: the docker ps of
+    the resource's containers, the container Coolify picks, `docker logs -n {lines}` with Coolify's timeout, the colours
+    removed and the resource's secrets redacted (sanitizeLogsForExport with logRedactionSecretsFor). Without the binding
+    each route keeps its 501.
+  affects:
+    - apps/deploy-core-worker/src/servers/container-logs.ts
+    - apps/deploy-core-worker/src/api-v1/resource-logs.ts
+    - apps/deploy-core-worker/src/api-v1/applications.ts
+    - apps/deploy-core-worker/src/api-v1/previews.ts
+    - apps/deploy-core-worker/src/api-v1/service-parts.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - tests/deploy-core-worker/src/api-v1-container-logs.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/api-v1-container-logs.test.ts passes: the running container's logs with lines and timestamps, a Compose service_name and its 404, a preview's containers only, a database's password and a service's locked variable redacted, a service part's docker inspect, Swarm answered without a command, a failed command as 500, and 501 without SSH_SESSION"
+    - "the DP-71, DP-85, DP-86 and DP-88 golden suites pass unchanged"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, GET /api/v1/applications/{uuid}/logs?lines=20 of a running application on a validated server answers its last 20 lines"
+  gates: []

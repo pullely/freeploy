@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-161
+  title: "Deleting a volume together with its Docker volume over SSH"
+spec:
+  goal: >-
+    Where SSH_SESSION is bound, Persistent Storage's delete with "Delete the Docker volume" (an application's and a
+    standalone database's page) runs Coolify's `docker volume rm -f` on the resource's server before the row is deleted;
+    a failure is Coolify's toast and the row stays. Without the binding it keeps its 501.
+  affects:
+    - apps/deploy-core-worker/src/applications/storages.ts
+    - apps/deploy-core-worker/src/applications/resources.ts
+    - apps/deploy-core-worker/src/databases/resources.ts
+    - apps/deploy-core-worker/src/handlers/application-resources.ts
+    - apps/deploy-core-worker/src/handlers/database-resources.ts
+    - tests/deploy-core-worker/src/application-resources.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/application-resources.test.ts passes: `docker volume rm -f '{name}'` on the application's server, then the row; a failed command answers \"Failed to delete the Docker volume: …\" and keeps the row; 501 without the binding"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, deleting an application's volume with the Docker volume removes it from `docker volume ls` on the server"
+  gates: []

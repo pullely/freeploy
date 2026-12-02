@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-160
+  title: "A new cloud server validated once it runs"
+spec:
+  goal: >-
+    Where SSH_SESSION and SERVER_INSTALL_WORKFLOW are bound, a server created at Hetzner, Vultr, DigitalOcean or Hostinger
+    (the console's submit and /api/v1's instant_validate) starts ValidateNewCloudServerJob as a "cloud" instance of the
+    server's Workflow once the row is committed: every 30 seconds, 40 times at most, the provider's status and address are
+    read back, and once the server runs, has a real address and accepts SSH, ValidateAndInstallServerJob runs; the last
+    attempt leaves Coolify's "Validate it manually." in the validation logs.
+  affects:
+    - apps/deploy-core-worker/src/servers/cloud-validate.ts
+    - apps/deploy-core-worker/src/servers/cloud-validate-dispatch.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/cloud-new.ts
+    - apps/deploy-core-worker/src/handlers/cloud-server-create.ts
+    - apps/deploy-core-worker/src/api-v1/cloud-servers.ts
+    - apps/deploy-core-worker/src/api-v1/hostinger-servers.ts
+    - apps/deploy-web/src/pages/ServerCreateCloud.tsx
+    - tests/deploy-core-worker/src/cloud-server-validate.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/cloud-server-validate.test.ts passes: a running Hetzner server's status and address written back and the old host key forgotten before the validation; a starting server waits and the 40th attempt gives up; the four providers' refreshes; the steps; the console's redirect and the API's 201 with the instance started after the commit"
+    - "the DP-110 and DP-118 suites pass unchanged (501 without the bindings)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web; the new SQL runs against a real Postgres; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Hetzner server created from the console reaches a validated state without a click"
+  gates: []

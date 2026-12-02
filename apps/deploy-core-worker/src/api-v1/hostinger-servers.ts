@@ -18,6 +18,7 @@ import { publicKeyOpenSSH } from "../keys/ssh-keys.js";
 import { generateRandomName, newPublicId } from "../helpers/names.js";
 import { hostnameError } from "../servers/ip.js";
 import { PREDEFINED_SERVER_VARIABLE_KEYS } from "../servers/service.js";
+import { cloudValidationDispatcherOf } from "../servers/cloud-validate-dispatch.js";
 import { decryptColumn, hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context } from "./context.js";
 import { rowValue } from "./models.js";
 import { addError, readApiBody, validationFailed, type Errors } from "./request.js";
@@ -177,6 +178,22 @@ export async function storeCloudServer(
 
 const orNull = (v: PhpValue | undefined): string | null => (v === undefined || v === null ? null : String(v));
 
+/** A server ValidateNewCloudServerJob::dispatch() is asked for; null without the SSH executor and the Workflow (Freeploy's 501). */
+export type CloudValidationQueue = ((server: { id: string | number; uuid: string }) => void) | null;
+
+/**
+ * DP-160: the controller's transaction with ValidateNewCloudServerJob::dispatch() queued, then the server's Workflow
+ * ("cloud") started for each queued server once the row is committed — where SSH_SESSION and SERVER_INSTALL_WORKFLOW
+ * are bound.
+ */
+export async function withCloudValidation(c: ApiV1Context, fn: (validate: CloudValidationQueue) => Promise<CoolifyAnswer>): Promise<CoolifyAnswer> {
+  const dispatch = cloudValidationDispatcherOf(c.orgId, c.env);
+  const queued: Array<{ id: string | number; uuid: string }> = [];
+  const answer = await fn(dispatch ? (server) => void queued.push(server) : null);
+  for (const server of queued) await dispatch!(server);
+  return answer;
+}
+
 async function storeServer(tx: SqlExecutor, c: ApiV1Context, input: { name: string; privateKeyId: string | number; tokenId: string; vmId: PhpValue | undefined; state: PhpValue | undefined }) {
   return storeCloudServer(tx, c, {
     name: input.name,
@@ -203,7 +220,7 @@ export async function createHostingerServer(c: ApiV1Context): Promise<CoolifyAns
   if ((filled(all.post_install_script_id) || publicKeyIds.length > 0) && !hasDeployAbility(c)) return message(HOSTINGER_SERVER_MESSAGES.scriptNeedsDeploy, 403);
   const instantValidate = filled(all.instant_validate) ? requestBool(all.instant_validate) : hasDeployAbility(c);
   if (instantValidate && !hasDeployAbility(c)) return message(HOSTINGER_SERVER_MESSAGES.validateNeedsDeploy, 403);
-  return c.sql(c.env, c.orgId, async (tx) => {
+  return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
     const token = await providerToken(tx, c, "hostinger", all);
     if ("answer" in token) return token.answer;
     const key = (await rowsOf(tx)("private_keys", "t.uuid = $1", [String(all.private_key_uuid)]))[0];
@@ -243,8 +260,11 @@ export async function createHostingerServer(c: ApiV1Context): Promise<CoolifyAns
       } catch {
         // report($e): the VPS keeps its placeholder IP; the server status check fills it in later.
       }
-      // ValidateNewCloudServerJob::dispatch($server): over SSH.
-      if (instantValidate) return unavailable(HOSTINGER_SERVER_MESSAGES.validateUnavailable);
+      // ValidateNewCloudServerJob::dispatch($server): the server's Workflow after the commit (DP-160), else 501.
+      if (instantValidate) {
+        if (!validate) return unavailable(HOSTINGER_SERVER_MESSAGES.validateUnavailable);
+        validate({ id: server.id, uuid: server.uuid });
+      }
       return coolifyJson(obj({ uuid: server.uuid, hostinger_virtual_machine_id: vmId(vm) ?? null, ip, provisioning: ip === PLACEHOLDER_IP }), 201);
     } catch (e) {
       if (e instanceof RateLimitError) return coolifyJson(obj({ message: e.message }), 429, { "retry-after": String(e.retryAfter) });
@@ -252,7 +272,7 @@ export async function createHostingerServer(c: ApiV1Context): Promise<CoolifyAns
       if (!(e instanceof HostingerApiError)) throw e;
       return coolifyJson(obj({ message: virtualMachineId ? "The Hostinger VPS was purchased but could not be saved in Coolify. Manage it in hPanel." : "Failed to create Hostinger server.", ...(virtualMachineId ? { hostinger_virtual_machine_id: virtualMachineId } : {}) }), 500);
     }
-  });
+  }));
 }
 
 /** PHP's truthiness of a request value (`$request->name ?: …`). */

@@ -37,6 +37,7 @@ import type { DeployDeploymentRow } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
 import { generateComposePreviewDomains } from "../applications/compose-previews.js";
 import { functional } from "./applications.js";
+import { applicationLogs } from "./resource-logs.js";
 import { message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { cleanInput, readApiBody, requestBoolean, validationFailed, type Errors } from "./request.js";
 import { rowValue } from "./models.js";
@@ -187,11 +188,11 @@ async function showPreview(c: ApiV1Context, appUuid: string, raw: string): Promi
   });
 }
 
-/** logs_by_uuid() with a pull request: the checks, then getContainerLogs() on the server (501). */
+/** logs_by_uuid() with a pull request: the checks, then the preview's containers and logs over the SSH executor (DP-159; else 501). */
 async function previewLogs(c: ApiV1Context, appUuid: string, raw: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
     const found = await lookup(tx, c, appUuid, raw, false);
-    return isAnswer(found) ? found : unavailable(PREVIEWS_API_MESSAGES.logsUnavailable);
+    return isAnswer(found) ? found : applicationLogs(tx, c, found.app, Number(rowValue(found.preview, "pull_request_id")), PREVIEWS_API_MESSAGES.logsUnavailable);
   });
 }
 

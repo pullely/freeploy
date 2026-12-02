@@ -37,6 +37,8 @@ import type {
 } from "@saas/db/deploy";
 import { DEPLOY_UNIQUE_INDEXES } from "@saas/db/deploy";
 import { DUPLICATE_ENTRY, refusedBy } from "./unique-violation.js";
+import type { ServerRemoteOf } from "@deploy-core-worker/servers/remote";
+import { RemoteProcessError } from "@deploy-core-worker/executor";
 
 const ORG = "org_" + "0".repeat(31) + "a";
 const ORG_UUID = "00000000-0000-0000-0000-00000000000a";
@@ -372,7 +374,7 @@ interface Answer {
 const sealed = (plaintext: string) => `fp1:1:${Buffer.from(plaintext).toString("base64")}`;
 const opened = (stored: string) => Buffer.from(stored.slice("fp1:1:".length), "base64").toString();
 
-function setup(opts: { write?: boolean; read?: boolean } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; remote?: ServerRemoteOf } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const env: Env = {
@@ -399,6 +401,7 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
         labelled.push({ uuid, settingsOf: row.settings_of, customLabels: row.custom_labels });
         row.custom_labels = `generated:${uuid}`;
       },
+      ...(opts.remote ? { remote: opts.remote } : {}),
     });
   };
   /** path: what follows /applications/, with its query. */
@@ -704,6 +707,37 @@ describe("the Persistent Storage page: volume mounts (Storage, Storages\\All)", 
     const gone = await t.del(`storages/volumes/${cache!.id}`);
     expect([gone.status, gone.data.message, (gone.data.volumes as Items).map((v) => v.name)]).toEqual([200, null, ["app1-data"]]);
     expect((await t.del(`storages/volumes/${cache!.id}`)).status).toBe(404);
+  });
+
+  it("DP-161: with the SSH executor, `docker volume rm -f` on the application's server, then the row; a failure keeps the row", async () => {
+    const ran: Array<{ server: unknown; commands: string[] }> = [];
+    let fail = false;
+    const remote: ServerRemoteOf = async (server) => ({
+      run: async (commands) => {
+        ran.push({ server, commands });
+        if (fail) throw new RemoteProcessError("Error response from daemon: remove app1-cache: volume is in use", 1);
+        return "";
+      },
+      exec: async () => ({ stdout: [], stderr: [], exitCode: 0, hostKey: null, error: null }),
+    });
+    const t = setup({ remote });
+    await t.post("storages", { type: "volume", name: "data", mount_path: "/data" });
+    await t.post("storages", { type: "volume", name: "cache", mount_path: "/cache" });
+    const [data, cache] = t.store.volumeRows;
+    fail = true;
+    const refused = await t.del(`storages/volumes/${cache!.id}?deleteDockerVolume=true`);
+    expect(t.refused(refused)).toEqual([422, "Failed to delete the Docker volume: Error response from daemon: remove app1-cache: volume is in use"]);
+    expect(t.store.volumeRows).toHaveLength(2);
+    fail = false;
+    const gone = await t.del(`storages/volumes/${cache!.id}?deleteDockerVolume=true`);
+    expect([gone.status, (gone.data.volumes as Items).map((v) => v.name)]).toEqual([200, [data!.name]]);
+    expect(ran.map((r) => [r.server, r.commands])).toEqual([
+      [7, ["docker volume rm -f 'app1-cache'"]],
+      [7, ["docker volume rm -f 'app1-cache'"]],
+    ]);
+    // Without deleteDockerVolume nothing runs on the server.
+    await t.del(`storages/volumes/${data!.id}`);
+    expect(ran).toHaveLength(2);
   });
 });
 

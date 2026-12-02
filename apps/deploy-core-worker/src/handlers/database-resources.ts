@@ -14,7 +14,8 @@
 //   GET    /storages                       Storage: the volume, file and directory mounts
 //   POST   /storages                       one of the "Add mount" forms, named by `type`
 //   PATCH  /storages/volumes/{id}          All::submit
-//   DELETE /storages/volumes/{id}          All::delete (?deleteDockerVolume=true needs SSH: 501)
+//   DELETE /storages/volumes/{id}          All::delete (?deleteDockerVolume=true: `docker volume rm -f` over SSH, DP-161;
+//                                          501 without SSH_SESSION)
 //   PATCH  /storages/files/{id}            FileStorage, by `action`
 //   DELETE /storages/files/{id}            FileStorage::delete (?permanently_delete=true needs SSH: 501)
 //   GET    /tags                           Tags
@@ -38,6 +39,7 @@
 // write. Here: deploy.resource.read and deploy.resource.write; a denial
 // answers 404 (never leaks).
 import type { Env } from "../env.js";
+import { serverRemoteOf } from "../servers/remote.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
@@ -172,14 +174,14 @@ function sqlStore(tx: SqlExecutor): DatabaseResourcesStore {
 export const runDatabaseResourcesInOrg: DatabaseResourcesRunner = async (env, orgId, uuid, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, async (tx) => fn(await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid)));
+    return await withOrg(db, orgId, async (tx) => fn(await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid, env.SSH_SESSION)));
   } finally {
     await db.dispose();
   }
 };
 
 /** The context of one org's database inside the caller's org transaction (the API's clone, DP-86). */
-export async function databaseResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined, uuid: string): Promise<DatabaseResourcesContext> {
+export async function databaseResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined, uuid: string, sshSession?: Env["SSH_SESSION"]): Promise<DatabaseResourcesContext> {
   const ciphers = new Map<string, KeyCipher>();
   const cipher = (column: string): KeyCipher => {
     let found = ciphers.get(column);
@@ -194,6 +196,8 @@ export async function databaseResourcesContext(tx: SqlExecutor, orgId: string, s
     content: cipher("local_file_volumes.content"),
     store: sqlStore(tx),
     health: { find: (engine, id) => findDatabaseHealth(tx, engine, id), update: (engine, id, changes) => updateDatabaseHealth(tx, engine, id, changes) },
+    // DP-161: All::delete()'s `docker volume rm`, where the SSH executor is bound.
+    remote: sshSession ? serverRemoteOf(tx, orgId, { SSH_SESSION: sshSession, ...(secret !== undefined ? { DEPLOY_ENCRYPTION_KEY: secret } : {}) }) : null,
   };
 }
 

@@ -77,7 +77,8 @@ interface Mount {
   canCreatePrivateKey: boolean;
 }
 
-type Toasts = { toasts?: Array<{ type: string; message: string }> };
+/** A submit's answer: toasts, or (DP-160) the stored server's page, redirectRoute('server.show'), its validation queued. */
+type Toasts = { toasts?: Array<{ type: string; message: string }>; redirect?: string };
 const showToasts = (data: Toasts | null | undefined) => {
   for (const t of data?.toasts ?? []) (t.type === "success" ? notify.success : notify.error)(t.message);
 };
@@ -310,7 +311,7 @@ function useCommon(mount: Mount, orgBase: string, reloadKeys: (select: string) =
   const [submitting, setSubmitting] = useState(false);
   const base = `${orgBase}/servers/new/${mount.type}/${encodeURIComponent(mount.selectedTokenUuid ?? "")}`;
 
-  /** submit(): a 422's fields inline, toasts, or the stored server's page with the 501's message. */
+  /** submit(): a 422's fields inline, toasts, the stored server's page, or (without the SSH executor) that page with the 501's message. */
   const submit = useCallback(
     async (e: FormEvent<HTMLFormElement>, body: Record<string, unknown>, shown: readonly string[]) => {
       e.preventDefault();
@@ -320,6 +321,7 @@ function useCommon(mount: Mount, orgBase: string, reloadKeys: (select: string) =
       setSubmitting(false);
       if (r.ok) {
         setErrors({});
+        if (typeof r.data?.redirect === "string") return window.location.assign(r.data.redirect);
         return showToasts(r.data);
       }
       const uuid = r.error.details?.uuid;

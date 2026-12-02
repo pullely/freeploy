@@ -20,6 +20,7 @@
 import { DEPLOY_UNIQUE_INDEXES, refusingDuplicates, type DeployFileVolumeRow, type DeployPersistentVolumeRow } from "@saas/db/deploy";
 import { add, blank, length, type FieldErrors } from "../private-keys/validation.js";
 import { newPublicId } from "../helpers/names.js";
+import { escapeshellarg } from "../deployments/php.js";
 import { SettingsError, SettingsFieldErrors } from "./settings.js";
 import { slug } from "./settings-validation.js";
 import { MULTIPLE_SERVERS_VOLUME_REASON, needsExecutor, text, type LoadedResource, type ResourceFrame, type ResourcesContext } from "./resources.js";
@@ -82,6 +83,10 @@ export const STORAGE_MESSAGES = {
   loadUnavailable: needsExecutor("Loading the file from the server"),
   deleteFromServerUnavailable: needsExecutor("Deleting the mount from the server"),
   deleteDockerVolumeUnavailable: needsExecutor("Deleting the Docker volume on the server"),
+  /** All::delete()'s toast when `docker volume rm` fails (DP-161). */
+  deleteDockerVolumeFailed: (error: string) => `Failed to delete the Docker volume: ${error}`,
+  /** Freeploy's: the resource has no server to run the command on. */
+  serverGone: "The resource's server was not found.",
 } as const;
 
 const LARAVEL = {
@@ -389,8 +394,9 @@ export async function updateVolume(ctx: ResourcesContext, uuid: string, id: stri
 
 /**
  * All::delete(): the row goes. Deleting the Docker volume with it
- * (`deleteDockerVolume`) is a command Coolify runs before it deletes the
- * row: 501, and the row stays.
+ * (`deleteDockerVolume`) runs `docker volume rm -f` on the resource's server
+ * before the row is deleted (DP-161); a failure is Coolify's toast and the row
+ * stays. Without the SSH executor: 501, and the row stays.
  */
 export async function deleteVolume(ctx: ResourcesContext, uuid: string, id: string, deleteDockerVolume: boolean): Promise<StoragesSaved | null> {
   const l = await ctx.load(uuid, true);
@@ -400,7 +406,17 @@ export async function deleteVolume(ctx: ResourcesContext, uuid: string, id: stri
   // isDeclaredInCompose() reads the Compose file; an unreadable one counts as declaring the volume.
   if (l.isCompose) throw new SettingsError(STORAGE_MESSAGES.volumeManagedByCompose, 422);
   if (volume.has_backups) throw new SettingsError(STORAGE_MESSAGES.volumeHasBackups, 422);
-  if (deleteDockerVolume) throw new SettingsError(STORAGE_MESSAGES.deleteDockerVolumeUnavailable, 501);
+  if (deleteDockerVolume) {
+    const remote = ctx.remote && l.serverId !== undefined && l.serverId !== null ? await ctx.remote(l.serverId) : null;
+    if (!ctx.remote) throw new SettingsError(STORAGE_MESSAGES.deleteDockerVolumeUnavailable, 501);
+    try {
+      // instant_remote_process() of a server that is gone, or has no key: Coolify's exception, the same toast.
+      if (!remote) throw new Error(STORAGE_MESSAGES.serverGone);
+      await remote.run([`docker volume rm -f ${escapeshellarg(volume.name)}`]);
+    } catch (e) {
+      throw new SettingsError(STORAGE_MESSAGES.deleteDockerVolumeFailed(e instanceof Error ? e.message : String(e)), 422);
+    }
+  }
   await ctx.rows.deleteVolume(l.id, id);
   return saved(ctx, l, null);
 }

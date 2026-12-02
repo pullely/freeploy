@@ -14,8 +14,9 @@
 // by its MD5 fingerprint — Hetzner, DigitalOcean — or its text — Vultr — before one is uploaded), and the server is stored
 // as Team::createServerWithinLimit() stores it (storeCloudServer()). `cloud_init_script` is checked with ValidCloudInitYaml,
 // Symfony's parse errors and all (DP-110's port). Coolify then queues ValidateNewCloudServerJob when `instant_validate` is
-// on (a deploy token's default), which works over SSH: Freeploy answers 501 there, after the server was made and stored —
-// what Coolify commits before it queues the job — so that a server the provider already bills for is never left untracked.
+// on (a deploy token's default): the server's Workflow ("cloud", DP-160) once the row is committed, where SSH_SESSION and
+// SERVER_INSTALL_WORKFLOW are bound; else Freeploy answers 501 there, after the server was made and stored — what Coolify
+// commits before it queues the job — so that a server the provider already bills for is never left untracked.
 // Team::serverLimitReached() is not checked: Freeploy has no server limit (as DP-78's POST /servers and DP-93's Hostinger).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
@@ -29,7 +30,7 @@ import { validateRules, type Rules } from "./rules.js";
 import { cloudProviderApiAnswer, providerToken, rateLimitAnswer, tokenRules, type CloudProvider } from "./cloud-catalogs.js";
 import { at, blank, CloudProviderApiError, dataGet, digitalOceanClient, digitalOcean, hetzner, hetznerClient, isPhpArray, phpValues, RateLimitError, vultr, vultrClient } from "./cloud-providers.js";
 import { cloudInitYamlRule } from "./cloud-init-scripts.js";
-import { HOSTINGER_SERVER_MESSAGES, PLACEHOLDER_IP, filled, phpTruthy, requestBool, storeCloudServer } from "./hostinger-servers.js";
+import { HOSTINGER_SERVER_MESSAGES, PLACEHOLDER_IP, filled, phpTruthy, requestBool, storeCloudServer, withCloudValidation } from "./hostinger-servers.js";
 
 export const CLOUD_SERVER_MESSAGES = {
   scriptNeedsDeploy: "Missing required permissions: deploy. A cloud-init script or extra SSH keys run as root on the new server, so it needs a token with the deploy permission.",
@@ -249,7 +250,7 @@ export async function createHetznerServer(c: ApiV1Context): Promise<CoolifyAnswe
   if (!requestBool(enableIpv4) && !requestBool(enableIpv6)) {
     return coolifyJson(obj({ message: "Validation failed.", errors: obj({ enable_ipv4: [CLOUD_SERVER_MESSAGES.protocols], enable_ipv6: [CLOUD_SERVER_MESSAGES.protocols] }) }), 422);
   }
-  return c.sql(c.env, c.orgId, async (tx) => {
+  return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
     const ready = await prepare(tx, c, "hetzner", all);
     if ("answer" in ready) return ready.answer;
     const client = hetznerClient(c.providers, ready.token.token);
@@ -307,8 +308,11 @@ export async function createHetznerServer(c: ApiV1Context): Promise<CoolifyAnswe
           // report($e)
         }
       }
-      // ValidateNewCloudServerJob::dispatch($server): over SSH.
-      if (checks.instantValidate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+      // ValidateNewCloudServerJob::dispatch($server): the server's Workflow after the commit (DP-160), else 501.
+      if (checks.instantValidate) {
+        if (!validate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+        validate({ id: stored.id, uuid: stored.uuid });
+      }
       return coolifyJson(obj({ uuid: stored.uuid, hetzner_server_id: need(server, "id"), ip }), 201);
     } catch (e) {
       const answer = errorAnswer(e, "Failed to create Hetzner server.");
@@ -324,7 +328,7 @@ export async function createHetznerServer(c: ApiV1Context): Promise<CoolifyAnswe
       }
       return message("Failed to create Hetzner server.", 500);
     }
-  });
+  }));
 }
 
 /** A Throwable the controllers' catch-all answers (a transfer error, a provider client's own error). */
@@ -380,7 +384,7 @@ export async function createVultrServer(c: ApiV1Context): Promise<CoolifyAnswer>
   if (phpTruthy(disablePublicIpv4) && !phpTruthy(enableIpv6)) {
     return coolifyJson(obj({ message: "Validation failed.", errors: obj({ enable_ipv6: [CLOUD_SERVER_MESSAGES.vultrIpv6] }) }), 422);
   }
-  return c.sql(c.env, c.orgId, async (tx) => {
+  return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
     const ready = await prepare(tx, c, "vultr", all);
     if ("answer" in ready) return ready.answer;
     const client = vultrClient(c.providers, ready.token.token);
@@ -450,14 +454,17 @@ export async function createVultrServer(c: ApiV1Context): Promise<CoolifyAnswer>
       } catch {
         // report($e)
       }
-      if (checks.instantValidate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+      if (checks.instantValidate) {
+        if (!validate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+        validate({ id: server.id, uuid: server.uuid });
+      }
       return coolifyJson(obj({ uuid: server.uuid, vultr_instance_id: instanceId, ip }), 201);
     } catch (e) {
       if (!(e instanceof Error)) throw e;
       await deleteUntracked();
       return errorAnswer(e, "Failed to create Vultr server.") ?? message("Failed to create Vultr server.", 500);
     }
-  });
+  }));
 }
 
 /** rawurlencode() */
@@ -515,7 +522,7 @@ export async function createDigitalOceanServer(c: ApiV1Context): Promise<Coolify
   const name = phpTruthy(all.name) ? String(all.name) : generateRandomName();
   const enableIpv6 = requestBoolOr(all, "enable_ipv6", true);
   const monitoring = requestBoolOr(all, "monitoring", true);
-  return c.sql(c.env, c.orgId, async (tx) => {
+  return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
     const ready = await prepare(tx, c, "digitalocean", all);
     if ("answer" in ready) return ready.answer;
     const client = digitalOceanClient(c.providers, ready.token.token);
@@ -573,7 +580,10 @@ export async function createDigitalOceanServer(c: ApiV1Context): Promise<Coolify
       } catch {
         // report($e)
       }
-      if (checks.instantValidate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+      if (checks.instantValidate) {
+        if (!validate) return unavailable(CLOUD_SERVER_MESSAGES.validateUnavailable);
+        validate({ id: server.id, uuid: server.uuid });
+      }
       return coolifyJson(obj({ uuid: server.uuid, digitalocean_droplet_id: dropletId, ip }), 201);
     } catch (e) {
       if (!(e instanceof Error)) throw e;
@@ -587,5 +597,5 @@ export async function createDigitalOceanServer(c: ApiV1Context): Promise<Coolify
       }
       return errorAnswer(e, "Failed to create DigitalOcean server.") ?? message("Failed to create DigitalOcean server.", 500);
     }
-  });
+  }));
 }
