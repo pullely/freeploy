@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-215
+  title: "Image scanning: the version check and the exploited-problem alert"
+spec:
+  goal: >-
+    Coolify 91b7e3e's RefreshCandidates (TagSelector, CandidateEvaluator, the registry calls with the server's login for
+    the image's registry, the candidate scans under the server lease and the daily limit) and
+    ScanNotifications::afterScan() (the baseline, ExploitedProblemFound and its hold for the version check) run in
+    deploy-core-worker: RefreshCandidatesJob and ImageScanAlertCheckJob as kinds of the server's Workflow, queued after
+    every completed scan; the Security page shows a queued check as Checking.
+  affects:
+    - packages/db/src/deploy/image-scan-notifications.ts
+    - packages/db/src/deploy/image-scan-run.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/image-scan/**
+    - apps/deploy-core-worker/src/registries/logins.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-pages.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - tests/deploy-core-worker/fixtures/image-scan-candidates/**
+    - tests/deploy-core-worker/src/image-scan-candidates.test.ts
+    - tests/deploy-core-worker/src/image-scan-run.test.ts
+    - tests/db/src/deploy-image-scan-notifications.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/image-scan-candidates.test.ts replays Coolify's TagSelector, CandidateEvaluator, singleRegistryConfig, twelve RefreshCandidates runs (every SSH process byte for byte, the stored candidates, the SBOM rows, the daily count) and seven afterScan cases (the state row, the alert's fields, the held scans) from fixtures/image-scan-candidates/goldens.json"
+    - "tests/deploy-core-worker/src/image-scan-run.test.ts follows a completed scan through the Workflow job: the baseline, the queued check, the hold and the alert after the check"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Scan now of a Docker image application whose image has a fixed version stores its candidates (the Security page offers the update) and, past its baseline, a new exploited problem sends ExploitedProblemFound to an enabled channel"
+  gates: []

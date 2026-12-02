@@ -192,6 +192,15 @@ export class ServerLock {
   }
 }
 
+/** ScanImage::checkDiskSpace(): `docker save` and the SBOM need image size × 2 + 1 GiB on the Docker root and on the scan directory. */
+export async function checkDiskSpace(remote: ScanEnv["remote"], commands: ScannerCommands, imageSize: number): Promise<void> {
+  const output = await remote(commands.diskFree(), SCAN_TIMEOUTS.default);
+  const free = /(\d+) +(\d+)\s*$/.exec(output ?? "");
+  if (free === null) throw new ScanFailed("unknown", {}, `could not read the free disk space: ${outputTail(output)}`);
+  const needed = imageSize * 2 + DISK_RESERVE_BYTES;
+  if (Number(free[1]) < needed || Number(free[2]) < needed) throw new ScanFailed("disk_space", { n: Math.ceil(needed / DISK_RESERVE_BYTES) }, `needed ${needed} bytes, free ${free[1]} and ${free[2]} bytes`);
+}
+
 // ── ScanImage ───────────────────────────────────────────────────────────────
 
 interface InspectedImage {
@@ -327,13 +336,8 @@ class ScanRun {
     return { id: parts[0]!, hex: id[1]!, repo_digest: parts[1]!.includes("@") && ImageRef.isValidDigest(repoDigest) ? repoDigest : null, platform: parts[2]!, size: Number(parts[3]) };
   }
 
-  /** `docker save` and the SBOM need image size × 2 + 1 GiB on the Docker root and on the scan directory. */
   private async checkDiskSpace(commands: ScannerCommands, imageSize: number): Promise<void> {
-    const output = await this.env.remote(commands.diskFree(), SCAN_TIMEOUTS.default);
-    const free = /(\d+) +(\d+)\s*$/.exec(output ?? "");
-    if (free === null) throw new ScanFailed("unknown", {}, `could not read the free disk space: ${outputTail(output)}`);
-    const needed = imageSize * 2 + DISK_RESERVE_BYTES;
-    if (Number(free[1]) < needed || Number(free[2]) < needed) throw new ScanFailed("disk_space", { n: Math.ceil(needed / DISK_RESERVE_BYTES) }, `needed ${needed} bytes, free ${free[1]} and ${free[2]} bytes`);
+    await checkDiskSpace(this.env.remote, commands, imageSize);
   }
 
   /** Reuses the SBOM of the image on this server; a file that is gone is created again and its row updated in place. */

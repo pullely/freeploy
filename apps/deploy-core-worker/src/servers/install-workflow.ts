@@ -36,14 +36,34 @@ import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
 import { checkAndStartSentinel, runSentinelJob, type SentinelDeps } from "./sentinel-job.js";
 import { checkLogDrainContainer, runLogDrainJob } from "./log-drain-job.js";
-import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps } from "../image-scan/scan-jobs.js";
+import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps, type ImageScanWorkflow } from "../image-scan/scan-jobs.js";
+import { CANDIDATE_STEP_MINUTES, runAlertCheckJob, runCandidateCheckJob } from "../image-scan/candidate-jobs.js";
+import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 
-/** DP-181: what an image scan reaches — the database and the server's SshSession. */
+/**
+ * DP-181: what an image scan reaches — the database and the server's SshSession. DP-215: with this Workflow bound, a
+ * completed scan is followed by its notifications (the org's channels) and its version check.
+ */
 export function imageScanDeps(env: Env): ImageScanDeps {
   const hyperdrive = env.PLATFORM_DB!;
   const sessions = env.SSH_SESSION;
   if (!sessions) throw new Error("The image scan needs SSH_SESSION.");
-  return { db: () => createSqlExecutor(hyperdrive), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY };
+  const workflow = env.SERVER_INSTALL_WORKFLOW;
+  const ctx = freeployContext(env);
+  return {
+    db: () => createSqlExecutor(hyperdrive),
+    executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid),
+    secret: env.DEPLOY_ENCRYPTION_KEY,
+    ...(workflow
+      ? {
+          followUp: {
+            workflow: workflow satisfies ImageScanWorkflow,
+            notify: async (orgId: string, input: NotificationInput) => void (await notifyOrg(env, orgId, buildNotification(ctx, input))),
+            baseUrl: ctx.baseUrl,
+          },
+        }
+      : {}),
+  };
 }
 
 /** DP-146: what a Docker cleanup reaches — the database, the server's SshSession, the org's notification channels. */
@@ -85,6 +105,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "rotate-key") await runRotateKeyJob(steps, rotateKeyDeps(this.env), params);
       else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
+      else if (params.kind === "image-scan-candidates") await runCandidateCheckJob(this.scanSteps(step, CANDIDATE_STEP_MINUTES), imageScanDeps(this.env), params);
+      else if (params.kind === "image-scan-alert-check") await runAlertCheckJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
@@ -94,8 +116,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
   }
 
   /** DP-181: a scan's step may run as long as the server lock lasts (MAX_LOCK_TTL), never twice. */
-  private scanSteps(step: WorkflowStep) {
-    const config = { retries: { limit: 0, delay: 1000 }, timeout: `${IMAGE_SCAN_STEP_MINUTES} minutes` } as const;
+  private scanSteps(step: WorkflowStep, minutes: number = IMAGE_SCAN_STEP_MINUTES) {
+    const config = { retries: { limit: 0, delay: 1000 }, timeout: `${minutes} minutes` } as const;
     return {
       do: <T>(name: string, fn: () => Promise<T>) => step.do(name, config, fn as () => Promise<never>) as Promise<T>,
       sleep: (name: string, seconds: number) => step.sleep(name, seconds * 1000),

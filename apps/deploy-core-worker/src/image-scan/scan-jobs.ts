@@ -44,6 +44,8 @@ import { parseDockerComposeYaml } from "../compose/yaml.js";
 import { PhpArray } from "../compose/php.js";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
+import { isFunctional } from "../servers/service.js";
+import { afterCompletedScan } from "./candidate-jobs.js";
 import { findResource, loadScanData, refreshScanSummary, type DecryptValue } from "./data.js";
 import type { ScanOwner, ScanResource } from "./model.js";
 import { dataGet } from "./php.js";
@@ -84,11 +86,35 @@ export interface PrepareScannerParams {
   serverId: string;
 }
 
-export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams;
+/** DP-215: RefreshCandidatesJob — the version check of one scan (image-scan/candidate-jobs.ts). */
+export interface CandidateCheckParams {
+  kind: "image-scan-candidates";
+  orgId: string;
+  scanId: number;
+}
+
+/** DP-215: ImageScanAlertCheckJob — the alert of a scan looked at again when its wait for the version check ends. */
+export interface AlertCheckParams {
+  kind: "image-scan-alert-check";
+  orgId: string;
+  scanId: number;
+  scannedAt: string | null;
+}
+
+export type ImageScanWorkflowParams = ResourceScanParams | PrepareScannerParams | CandidateCheckParams | AlertCheckParams;
 
 export interface ImageScanSteps {
   do(name: string, fn: () => Promise<string>): Promise<string>;
   sleep(name: string, seconds: number): Promise<void>;
+}
+
+/** DP-215: what follows a completed scan — the notifications (ScanNotifications::afterScan()) and the version check's dispatch. */
+export interface ImageScanFollowUp {
+  workflow: ImageScanWorkflow;
+  /** Team::notify() of an image scan notification (its channels' `image_vulnerabilities` toggles decide). */
+  notify(orgId: string, input: import("../notifications/payloads.js").NotificationInput): Promise<void>;
+  /** base_url(): the console's origin, for the Security page's link. */
+  baseUrl: string;
 }
 
 export interface ImageScanDeps {
@@ -98,9 +124,11 @@ export interface ImageScanDeps {
   now?: () => Date;
   runId?: () => string;
   uuid?: () => string;
+  /** DP-215: absent, a completed scan is followed by nothing. */
+  followUp?: ImageScanFollowUp;
 }
 
-async function inOrg<T>(deps: ImageScanDeps, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+export async function inOrg<T>(deps: ImageScanDeps, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
   const db = deps.db();
   try {
     return await withOrg(db, orgId, fn);
@@ -109,7 +137,7 @@ async function inOrg<T>(deps: ImageScanDeps, orgId: string, fn: (tx: SqlExecutor
   }
 }
 
-const decryptor = (tx: SqlExecutor, orgId: string, secret: string | undefined): DecryptValue => {
+export const decryptor = (tx: SqlExecutor, orgId: string, secret: string | undefined): DecryptValue => {
   const cipher = columnCipher(tx, orgId, secret, "environment_variables.value");
   return (stored) => cipher.decrypt(stored);
 };
@@ -141,12 +169,14 @@ export function sqlScanStore(deps: ImageScanDeps, orgId: string, serverId: strin
 }
 
 /** The server as ScannerCommands reads it. */
-export function scannerServerOf(row: ImageScanRunServerRow): ScannerServer & { id: string; uuid: string; transferredAway: boolean } {
+export function scannerServerOf(row: ImageScanRunServerRow): ScannerServer & { id: string; uuid: string; transferredAway: boolean; functional: boolean } {
   const serverMetadata = typeof row.server_metadata === "string" ? safeJson(row.server_metadata) : row.server_metadata;
   return {
     id: row.id,
     uuid: row.uuid,
     name: row.name,
+    // DP-215: Server::isFunctional()
+    functional: isFunctional({ ip: row.ip ?? "", is_reachable: row.is_reachable === true, is_usable: row.is_usable === true, force_disabled: row.force_disabled === true }),
     user: row.user,
     serverMetadata,
     settings: {
@@ -170,7 +200,7 @@ function safeJson(text: string): unknown {
 }
 
 /** The server, its SSH connection and the remote of a scan; null when the server or its key is gone. */
-async function scanEnvOf(deps: ImageScanDeps, orgId: string, serverId: string | number): Promise<ScanEnv | null> {
+export async function scanEnvOf(deps: ImageScanDeps, orgId: string, serverId: string | number): Promise<(ScanEnv & { server: ReturnType<typeof scannerServerOf> }) | null> {
   const loaded = await inOrg(deps, orgId, async (tx) => {
     const row = await findImageScanRunServer(tx, serverId);
     if (row === null) return null;
@@ -305,6 +335,14 @@ export async function runResourceScanJob(steps: ImageScanSteps, deps: ImageScanD
         if (!lastAttempt && lockWasBusy(outcome)) {
           busy = true;
           break;
+        }
+        // DP-215: ScanImage::run()'s notifyAfterScan() and queueCandidateCheck(), after the lock is released.
+        if (deps.followUp !== undefined && outcome.status === "completed" && outcome.scanId !== null) {
+          const scanId = outcome.scanId;
+          await steps.do(`after scan ${index + 1} attempt ${attempt}`, async () => {
+            await afterCompletedScan(deps, params.orgId, scanId);
+            return "ok";
+          });
         }
         if (retriesMissing(params, attempt, outcome)) missing.push(target.key);
         else {
