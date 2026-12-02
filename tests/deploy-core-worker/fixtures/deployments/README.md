@@ -135,6 +135,14 @@ in the constructor), the base branch's file read on the server, or the pull requ
 keeps, a renamed service on a named network, running preview containers, a failing build. The preview's `after` also has
 its `docker_compose_domains`.
 
+DP-153 adds `preview.{gitlab,gitea}.{other,deploykey}` and `preview.bitbucket.*` (same script): a repository on GitLab,
+Gitea or Bitbucket, by its URL and with a deploy key — a merge request's `merge-requests/<id>/head`, a Gitea pull
+request's `pull/<id>/head`, a Bitbucket pull request's commit (Bitbucket has no pull request refs over git), and a
+Bitbucket redeploy without a commit (`resolve_bitbucket_pull_request_commit()`: the latest earlier deployment's commit,
+or the deployment fails). Regenerated in full for DP-153: the random values of the Docker Compose runs
+(`dockercompose.*`, `preview.dockercompose.*`) are not the same from one machine to the next, so those runs changed too;
+they are replayed with whatever values the file records.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the

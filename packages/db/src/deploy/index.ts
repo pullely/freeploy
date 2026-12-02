@@ -624,6 +624,7 @@ export {
   setDeploymentCommit,
   setDeploymentCommitMessage,
   reuseDeploymentCommitMessage,
+  findPullRequestDeploymentCommit,
   updateApplicationHealthcheck,
   mergeApplicationGitSshKnownHosts,
   findDeploymentUuidsAmong,

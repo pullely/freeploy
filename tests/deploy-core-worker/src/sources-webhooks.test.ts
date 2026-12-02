@@ -318,11 +318,13 @@ describe("the receiver's edges", () => {
     expect(response.status).toBe(413);
   });
 
-  it("answers the receivers that are not ported with 501", async () => {
+  it("routes the GitLab, Gitea and Bitbucket receivers (DP-153), and answers 404 where Coolify has no route", async () => {
     for (const provider of ["gitlab", "gitea", "bitbucket"]) {
       const response = await handleGitWebhook(new Request("https://x/", { method: "POST", body: "{}" }), { ENVIRONMENT: "test" }, "r1", provider, true, world(manual).deps);
-      expect(response.status).toBe(501);
+      expect(response.status).not.toBe(501);
     }
+    const bitbucketApp = await handleGitWebhook(new Request("https://x/", { method: "POST", body: "{}" }), { ENVIRONMENT: "test" }, "r1", "bitbucket", false, world(manual).deps);
+    expect(bitbucketApp.status).toBe(404);
   });
 
   it("never throws on a body that is not JSON, and answers as Coolify does", async () => {

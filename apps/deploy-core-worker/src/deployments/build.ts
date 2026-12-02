@@ -577,13 +577,24 @@ function gitCheckoutCommand(target: string, sshCommand: string, git: string, sub
   return command;
 }
 
-/** DP-143: the "Checking out pull/<id>/head:pr-<id>-coolify" command of a deploy key's or a source-less repository's pull request. */
-export function gitPullRequestEchoCommand(deploymentUuid: string, pullRequestId: number): string {
-  return `docker exec ${deploymentUuid} bash -c '${`echo 'Checking out pull/${pullRequestId}/head:pr-${pullRequestId}-coolify'`.split("'").join("'\\''")}'`;
+/**
+ * DP-143, DP-153: the "Checking out …" command of a deploy key's or a source-less repository's pull request: the ref it
+ * fetches (pull/<id>/head:pr-<id>-coolify, GitLab's merge-requests/<id>/head:pr-<id>-coolify), or for Bitbucket, which
+ * has no pull request refs over git, the application's branch (generateGitImportCommands() leaves $branch as it is).
+ */
+export function gitPullRequestEchoCommand(deploymentUuid: string, pullRequestId: number, gitType: string | null = "github", branch = ""): string {
+  const what = gitType === "bitbucket" ? branch : `${pullRequestRefOf(gitType, pullRequestId)}:pr-${pullRequestId}-coolify`;
+  return `docker exec ${deploymentUuid} bash -c '${`echo 'Checking out ${what}'`.split("'").join("'\\''")}'`;
 }
 
-/** Whether a deploy key's or a source-less repository's pull request is fetched (git_type github or gitea). */
-export const fetchesPullRequestRef = (gitType: string | null): boolean => gitType === "github" || gitType === "gitea";
+/** The pull request ref a deploy key's or a source-less repository fetches: GitLab's merge request, else pull/<id>/head. */
+const pullRequestRefOf = (gitType: string | null, pullRequestId: number): string => (gitType === "gitlab" ? `merge-requests/${pullRequestId}/head` : `pull/${pullRequestId}/head`);
+
+/**
+ * Whether a deploy key's or a source-less repository's pull request is checked out after the clone: a GitHub or Gitea
+ * pull request's ref, a GitLab merge request's ref (DP-153), or a Bitbucket pull request's commit (DP-153).
+ */
+export const fetchesPullRequestRef = (gitType: string | null): boolean => gitType === "github" || gitType === "gitea" || gitType === "gitlab" || gitType === "bitbucket";
 
 /**
  * generateGitImportCommands() with setGitImportSettings(public: true): the one command that clones a public
@@ -638,9 +649,15 @@ export function gitImportCommand(input: GitImportInput & GitImportAuth): string 
   if (!fetchesPullRequestRef(pr.gitType)) return inDocker(command);
   // A deploy key's GIT_SSH_COMMAND, or the server's key for a repository without a source; the ref is not quoted.
   const prSsh = pr.via === "deploy_key" ? input.sshCommand! : gitSshCommand(input.deploymentUuid, pr.port, "/root/.ssh/id_rsa", false);
-  command += ` && cd ${baseDir} && GIT_SSH_COMMAND="${prSsh}" ${git} fetch origin ${ref} && ${gitCheckoutCommand(branch, prSsh, git, input.isSubmodulesEnabled)}`;
+  if (pr.gitType === "bitbucket") {
+    // DP-153: Bitbucket has no pull request refs over git: the pull request's commit is checked out (the clone has it).
+    command += ` && cd ${baseDir} && GIT_SSH_COMMAND="${prSsh}" ${gitCheckoutCommand(input.commit, prSsh, git, input.isSubmodulesEnabled)}`;
+  } else {
+    const prRef = `${pullRequestRefOf(pr.gitType, pr.id)}:${branch}`;
+    command += ` && cd ${baseDir} && GIT_SSH_COMMAND="${prSsh}" ${git} fetch origin ${prRef} && ${gitCheckoutCommand(branch, prSsh, git, input.isSubmodulesEnabled)}`;
+  }
   // Without a source the echo is part of the same command; a deploy key's runs on its own (the caller's).
-  return pr.via === "other" ? `${gitPullRequestEchoCommand(input.deploymentUuid, pr.id)} && ${inDocker(command)}` : inDocker(command);
+  return pr.via === "other" ? `${gitPullRequestEchoCommand(input.deploymentUuid, pr.id, pr.gitType, input.branch)} && ${inDocker(command)}` : inDocker(command);
 }
 
 /** How a private repository is reached (DP-72): a GitHub App's token options, or a deploy key's ssh command. */

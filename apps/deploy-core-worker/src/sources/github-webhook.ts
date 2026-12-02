@@ -20,7 +20,16 @@
 // and runs CleanupPreviewDeployment (a Workflow instance, deployments/preview-jobs.ts). The deployments that start are
 // handed to their Workflow after the transaction. Without the bindings a push still answers Freeploy's "not available
 // yet" in place of "Deployment queued.", and a pull request's deployment is not queued.
-import type { DeployApplicationPreviewRow, DeployDeploymentRow, DeployGithubAppRow, DeployWebhookApplicationRow, NewSkippedDeployment, WebhookTarget } from "@saas/db/deploy";
+import type {
+  DeployApplicationPreviewRow,
+  DeployDeploymentRow,
+  DeployGithubAppRow,
+  DeployOauthSourceRow,
+  DeployWebhookApplicationRow,
+  NewSkippedDeployment,
+  OauthSourceKind,
+  WebhookTarget,
+} from "@saas/db/deploy";
 import type { QueueOutcome } from "../deployments/service.js";
 import type { PreviewJobParams } from "../deployments/preview-jobs.js";
 import { sendPullRequestComment } from "./pr-comments.js";
@@ -87,6 +96,10 @@ export interface WebhookOrgContext {
   syncPermissions(app: DeployGithubAppRow): Promise<void>;
   /** DP-144: queue_application_deployment() in this transaction, where deployments can run; throws DeploymentError. */
   queueDeployment?(applicationUuid: string, options: WebhookQueueOptions): Promise<QueueOutcome | null>;
+  /** DP-153: a GitLab or Gitea App of the org by id (its webhook token or secret encrypted), for Gitlab/Gitea::normal(). */
+  oauthSource?(kind: OauthSourceKind, id: string | number): Promise<DeployOauthSourceRow | null>;
+  /** DP-153: the applications of a GitLab or Gitea App's repository[, on the branch], by id. */
+  oauthSourceApplications?(kind: OauthSourceKind, sourceId: string | number, repositoryProjectId: number, branch: string | null): Promise<DeployWebhookApplicationRow[]>;
 }
 
 /** What a webhook queues a deployment with (DP-144). */
@@ -101,6 +114,8 @@ export interface WebhookDeps {
   githubAppTarget(appId: number, installationId: number | null): Promise<WebhookTarget | null>;
   /** asPlatformAdmin(): which orgs' applications a manual webhook may be for. */
   manualTargets(pattern: string, branches: string[] | null): Promise<WebhookTarget[]>;
+  /** DP-153, asPlatformAdmin(): the GitLab or Gitea Apps that have a webhook token or secret, across orgs. */
+  oauthSourceTargets?(kind: OauthSourceKind): Promise<WebhookTarget[]>;
   inOrg<T>(orgId: string, fn: (ctx: WebhookOrgContext) => Promise<T>): Promise<T>;
   http: SourceHttp;
   tokens: InstallationTokens;
@@ -263,6 +278,24 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
       return null;
     }
   }
+  await ensurePreview(ctx, application, { pullRequestId: pr.pullRequestId, pullRequestHtmlUrl: pr.pullRequestHtmlUrl, gitType: "github" }, !pr.isForkPullRequest);
+  // DP-144: queue_application_deployment(pull_request_id, commit: the head, is_webhook, git_type: 'github'), where it can run.
+  if (!ctx.queueDeployment) return null;
+  const outcome = await ctx.queueDeployment(application.uuid, { commit: pr.commitSha, pullRequestId: pr.pullRequestId, gitType: "github" });
+  return outcome && outcome.status === "queued" ? outcome.dispatch : null;
+}
+
+/**
+ * The preview of a pull request, created once — ApplicationPreview::create() with generate_preview_fqdn(), or a Docker
+ * Compose application's docker_compose_domains and generate_preview_fqdn_compose() (DP-149) — then recordSameRepository().
+ * Shared by every provider's receiver (DP-153).
+ */
+export async function ensurePreview(
+  ctx: WebhookOrgContext,
+  application: DeployWebhookApplicationRow,
+  pr: { pullRequestId: number; pullRequestHtmlUrl: string; gitType: string },
+  isSameRepository: boolean,
+): Promise<DeployApplicationPreviewRow> {
   let preview = await ctx.findPreview(application.id, pr.pullRequestId);
   if (!preview) {
     const compose = application.build_pack === "dockercompose";
@@ -271,7 +304,7 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
       applicationId: application.id,
       pullRequestId: pr.pullRequestId,
       pullRequestHtmlUrl: pr.pullRequestHtmlUrl,
-      gitType: "github",
+      gitType: pr.gitType,
       dockerComposeDomains: compose ? application.docker_compose_domains : null,
     });
     // generate_preview_fqdn(), or a Compose application's generate_preview_fqdn_compose() (DP-149).
@@ -283,11 +316,8 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
       await ctx.updatePreview(preview.id, { fqdn: generated.url, domain_port_overrides: generated.port !== null ? { [generated.url]: generated.port } : null });
     }
   }
-  if (Boolean(preview.is_same_repository) !== !pr.isForkPullRequest) await ctx.updatePreview(preview.id, { is_same_repository: !pr.isForkPullRequest });
-  // DP-144: queue_application_deployment(pull_request_id, commit: the head, is_webhook, git_type: 'github'), where it can run.
-  if (!ctx.queueDeployment) return null;
-  const outcome = await ctx.queueDeployment(application.uuid, { commit: pr.commitSha, pullRequestId: pr.pullRequestId, gitType: "github" });
-  return outcome && outcome.status === "queued" ? outcome.dispatch : null;
+  if (Boolean(preview.is_same_repository) !== isSameRepository) await ctx.updatePreview(preview.id, { is_same_repository: isSameRepository });
+  return preview;
 }
 
 /** $application->source of a manual webhook's application: its GitHub App's credentials, or null (public or none). */
@@ -298,11 +328,13 @@ async function sourceCredentials(ctx: WebhookOrgContext, application: DeployWebh
 }
 
 /** queue_application_deployment() of a push (DP-144): the outcome, a full queue, or Freeploy's refusal. */
-type PushQueued = { kind: "queued" | "skipped"; status: string; message: string; deploymentUuid: string; dispatch: DeployDeploymentRow | null } | { kind: "full"; message: string } | { kind: "refused"; message: string };
+export type PushQueued = { kind: "queued" | "skipped"; status: string; message: string; deploymentUuid: string; dispatch: DeployDeploymentRow | null } | { kind: "full"; message: string } | { kind: "refused"; message: string };
 
-async function queuePush(ctx: WebhookOrgContext, application: DeployWebhookApplicationRow, commit: string | null): Promise<PushQueued> {
+/** queue_application_deployment() of a webhook; a pull request's preview with `pr` (DP-153). */
+export async function queuePush(ctx: WebhookOrgContext, application: DeployWebhookApplicationRow, commit: string | null, pr?: { pullRequestId: number; gitType: string }): Promise<PushQueued> {
+  if (!ctx.queueDeployment) return { kind: "refused", message: WEBHOOK_MESSAGES.deployUnavailable };
   try {
-    const outcome = await ctx.queueDeployment!(application.uuid, { commit: commit ?? "HEAD" });
+    const outcome = await ctx.queueDeployment(application.uuid, { commit: commit ?? "HEAD", ...(pr ? { pullRequestId: pr.pullRequestId, gitType: pr.gitType } : {}) });
     if (!outcome) return { kind: "refused", message: "Application not found." };
     if (outcome.status === "skipped") return { kind: "skipped", status: "skipped", message: outcome.message, deploymentUuid: outcome.deploymentUuid, dispatch: null };
     return { kind: "queued", status: "queued", message: outcome.message, deploymentUuid: outcome.deploymentUuid, dispatch: outcome.dispatch };
@@ -316,14 +348,14 @@ async function queuePush(ctx: WebhookOrgContext, application: DeployWebhookAppli
 }
 
 /** response($message, 429)->header('Retry-After', 60) */
-const queueFull = (message: string): WebhookAnswer => ({ status: 429, body: message, headers: { "Retry-After": "60" } });
+export const queueFull = (message: string): WebhookAnswer => ({ status: 429, body: message, headers: { "Retry-After": "60" } });
 
 // ── The receivers ───────────────────────────────────────────────────────────────────────────────────────
 
 /** What the receiver hands to the PR job after it answered. */
 export type AfterAnswer = () => Promise<void>;
 
-interface Handled {
+export interface Handled {
   answer: WebhookAnswer;
   after: AfterAnswer[];
 }

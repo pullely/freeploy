@@ -19,6 +19,7 @@ import {
   findEnvironmentVariablesByKey,
   mergeApplicationGitSshKnownHosts,
   reuseDeploymentCommitMessage,
+  findPullRequestDeploymentCommit,
   setDeploymentCommit,
   setDeploymentCommitMessage,
   updateApplicationHealthcheck,
@@ -228,6 +229,7 @@ export function sqlDeploymentStore(db: TransactionalSqlExecutor, orgId: string, 
     startNextQueued: async (applicationId, serverId) => (await run((tx) => startNextQueuedDeployments(tx, applicationId, serverId))).map((d) => d.deployment_uuid),
     setCommit: (id, commit) => run((tx) => setDeploymentCommit(tx, id, commit)),
     setCommitMessage: (applicationId, commit, message) => run((tx) => setDeploymentCommitMessage(tx, applicationId, commit, message)),
+    pullRequestCommit: (applicationId, pullRequestId, exceptId) => run((tx) => findPullRequestDeploymentCommit(tx, applicationId, pullRequestId, exceptId)),
     reuseCommitMessage: async (id, applicationId, commit) => {
       await run((tx) => reuseDeploymentCommitMessage(tx, id, applicationId, commit));
     },

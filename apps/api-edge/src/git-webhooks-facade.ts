@@ -35,6 +35,10 @@ const FORWARDED_HEADERS = [
   "x-gitea-event",
   "x-gitea-signature",
   "x-gitea-delivery",
+  // DP-153: Forgejo's names of Gitea's headers, which Gitea::normal() and Gitea::manual() read too.
+  "x-forgejo-event",
+  "x-forgejo-signature",
+  "x-forgejo-delivery",
   "x-event-key",
   "x-request-uuid",
   "cf-connecting-ip",

@@ -280,6 +280,11 @@ export interface DeploymentStore {
   setCommit(deploymentId: string | number, commit: string): Promise<void>;
   /** The commit's message, on every deployment of the application of that commit that was not skipped. */
   setCommitMessage(applicationId: string | number, commit: string, message: string): Promise<void>;
+  /**
+   * DP-153: resolve_bitbucket_pull_request_commit()'s query — the commit of the latest other deployment of the pull
+   * request that is not HEAD or empty, or null.
+   */
+  pullRequestCommit?(applicationId: string | number, pullRequestId: number, exceptDeploymentId: string | number): Promise<string | null>;
   /** reuse_commit_message(): the message an earlier deployment of the commit stored, when this one has none. */
   reuseCommitMessage(deploymentId: string | number, applicationId: string | number, commit: string): Promise<void>;
   /** What a Dockerfile's HEALTHCHECK, or the Nixpacks Rust rule, changes on the application. */
@@ -2380,6 +2385,7 @@ class Job {
     const { port, url, name } = this.repository;
     const app = this.privateGithubApp;
     if (app) await this.updateRepositoryProjectId(app);
+    await this.resolveBitbucketPullRequestCommit();
     // generate_git_import_commands() before the ls-remote: a GitHub App's URL with its token; a deploy key's row.
     const fullRepoUrl = app ? (await this.githubAppImport(app, name)).fullRepoUrl : url;
     const deployKey = this.gitDeploymentType === "deploy_key";
@@ -2418,6 +2424,25 @@ class Job {
       await this.log("Restarting helper container with actual SOURCE_COMMIT value.");
       await this.prepareBuilderImage(false);
     }
+  }
+
+  /**
+   * DP-153: resolve_bitbucket_pull_request_commit(). Bitbucket Cloud has no pull request refs over git, so a preview
+   * deployment without a webhook commit (a manual redeploy) builds the commit of the latest earlier deployment of the
+   * pull request; without one the deployment fails.
+   */
+  private async resolveBitbucketPullRequestCommit(): Promise<void> {
+    const s = this.state;
+    if (this.pr === 0 || this.ctx.deployment.git_type !== "bitbucket" || !(phpTrim(s.commit) === "" || phpTrim(s.commit) === "HEAD")) return;
+    const commit = (await this.deps.store.pullRequestCommit?.(this.app.id, this.pr, this.id)) ?? null;
+    if (commit === null || phpTrim(commit) === "") {
+      throw deploymentException(
+        `Freeploy cannot find the commit of Bitbucket pull request #${this.pr}, because Bitbucket Cloud has no pull request refs over git. Push a commit to the pull request to deploy it with the webhook, or deploy the preview with a commit SHA through the API.`,
+      );
+    }
+    s.commit = commit;
+    await this.deps.store.setCommit(this.id, commit);
+    await this.log(`Using commit ${commit} of the latest deployment of Bitbucket pull request #${this.pr}.`);
   }
 
   /** save_git_ssh_known_hosts(): the host keys SSH accepted on first use, so later deployments reject a changed key. */
@@ -2495,7 +2520,8 @@ class Job {
       // A deploy key: written into the helper, then given to ssh by GIT_SSH_COMMAND.
       this.requireDeployKey();
       // A pull request of a deploy key's repository says what it checks out first, in a command of its own.
-      const echo: Command[] = this.pr !== 0 && fetchesPullRequestRef(this.ctx.deployment.git_type) ? [{ command: gitPullRequestEchoCommand(this.uuid, this.pr), hidden: true }] : [];
+      const echo: Command[] =
+        this.pr !== 0 && fetchesPullRequestRef(this.ctx.deployment.git_type) ? [{ command: gitPullRequestEchoCommand(this.uuid, this.pr, this.ctx.deployment.git_type, this.app.git_branch), hidden: true }] : [];
       commands = [...this.deployKeyCommands(true), ...echo, { command: gitImportCommand({ ...git, isPublic: false, sshCommand: gitSshCommand(this.uuid, repository.port, this.deployKeyLocation) }), hidden: true }];
     } else {
       commands = [{ command: gitImportCommand(git), hidden: true }];
