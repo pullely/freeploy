@@ -16,6 +16,11 @@
 //                                               dumpAll, replaceExisting, keepOwners, restoreMysqlUsers, sqliteDatabase }
 //   GET    /databases/{uuid}/import/{id}        the activity monitor: the import's status and output
 //
+// DP-198: and a service's database — the Import backup dialog of a service database's backups (Coolify's
+// project.database.import with a ServiceDatabase: the container <name>-<service uuid> on the service's server) — at
+// /v1/organizations/{org}/deploy/services/{uuid}/databases/{stack_service_uuid}/import[/…], dispatched by handleServices
+// (services.ts) with the same routes.
+//
 // Coolify's policy: view, update (write). Here: deploy.resource.read and deploy.resource.write; a denial answers 404.
 // Everything that runs on the server needs SSH_SESSION and DEPLOYMENT_WORKFLOW; without them those routes answer 501.
 import type { Env } from "../env.js";
@@ -76,7 +81,10 @@ export function formatBytes(bytes: number, precision = 2): string {
   return `${Number((bytes / 1024 ** i).toFixed(precision))} ${units[i]}`;
 }
 
-async function inOrg<T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+/** The org's transaction over the platform database; replaceable in tests. */
+export type ImportOrgRunner = <T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>) => Promise<T>;
+
+async function inOrgOfEnv<T>(env: Env, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
     return await withOrg(db, orgId, fn);
@@ -93,12 +101,26 @@ function optionsOf(body: Record<string, unknown>): ImportRequest["options"] {
   return { dumpAll: bool(body.dumpAll), replaceExisting: bool(body.replaceExisting), keepOwners: bool(body.keepOwners), restoreMysqlUsers: bool(body.restoreMysqlUsers), sqliteDatabase: text(body.sqliteDatabase) };
 }
 
-async function target(env: Env, orgId: string, uuid: string): Promise<ImportTarget | null> {
-  return inOrg(env, orgId, async (tx) => (await findImportTarget(tx, "standalone", uuid, undefined))?.restore ?? null);
+async function target(env: Env, orgId: string, uuid: string, serviceUuid: string | undefined, inOrg: ImportOrgRunner): Promise<ImportTarget | null> {
+  return inOrg(env, orgId, async (tx) => (serviceUuid === undefined ? await findImportTarget(tx, "standalone", uuid, undefined) : await findImportTarget(tx, "service", serviceUuid, uuid))?.restore ?? null);
 }
 
-/** segments: what follows /databases ([uuid, "import", …]). */
-export async function handleDatabaseImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http = s3Fetch): Promise<Response> {
+/** The routes of a service's database: …/services/{uuid}/databases/{stack_service_uuid}/import[/…]. */
+export const isServiceDatabaseImportRoute = (segments: readonly string[]): boolean => segments.length >= 4 && segments.length <= 5 && segments[1] === "databases" && segments[3] === "import";
+
+/**
+ * segments: what follows /databases ([uuid, "import", …]); for a service's database (DP-198) what follows /services
+ * ([service uuid, "databases", stack_service_uuid, "import", …]).
+ */
+export async function handleDatabaseImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http = s3Fetch, inOrg: ImportOrgRunner = inOrgOfEnv): Promise<Response> {
+  if (isServiceDatabaseImportRoute(segments)) {
+    if (!UUID_RE.test(segments[0]!)) return errorResponse("not_found", "Not found", 404, requestId);
+    return handleImports(env, requestId, actor, orgId, [segments[2]!, ...segments.slice(3)], request, s3Http, inOrg, segments[0]);
+  }
+  return handleImports(env, requestId, actor, orgId, segments, request, s3Http, inOrg);
+}
+
+async function handleImports(env: Env, requestId: string, actor: ActorContext, orgId: string, segments: string[], request: Request, s3Http: S3Http, inOrg: ImportOrgRunner, serviceUuid?: string): Promise<Response> {
   const [uuid, , sub, extra] = segments;
   const method = request.method;
   if (!uuid || !UUID_RE.test(uuid) || extra !== undefined) return errorResponse("not_found", "Not found", 404, requestId);
@@ -116,7 +138,7 @@ export async function handleDatabaseImports(env: Env, requestId: string, actor: 
   const unavailable = () => errorResponse("unsupported", IMPORT_CONSOLE_MESSAGES.unavailable, 501, requestId);
 
   try {
-    const t = await target(env, orgId, uuid);
+    const t = await target(env, orgId, uuid, serviceUuid, inOrg);
     if (!t) return notFound();
     switch (route) {
       case "show": {

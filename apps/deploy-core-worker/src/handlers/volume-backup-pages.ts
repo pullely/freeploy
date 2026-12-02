@@ -76,7 +76,7 @@ import { validateCronExpression } from "../servers/settings-validation.js";
 import { validateBackupFields, type BackupFieldRules } from "../databases/backups.js";
 import { serviceResourcesContext } from "./service-configuration.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
-import { dispatchBackupJob } from "../databases/backup-job.js";
+import { dispatchBackupJob, serviceDatabaseType } from "../databases/backup-job.js";
 
 /**
  * Freeploy's convention (needsExecutor() of applications/resources.ts), written out: this module loads inside the
@@ -274,6 +274,14 @@ async function showIndex(tx: SqlExecutor, r: Resource) {
       executionsCount: Number(b.executions_count),
       databaseRunning: b.database_status.startsWith("running"),
     }));
+    // DP-198: ImportBackup::databases(): the service's databases whose databaseType() a restore supports.
+    const databases = await tx.execute<{ uuid: string; name: string; human_name: string | null; image: string | null; custom_type: string | null }>(
+      "SELECT uuid, name, human_name, image, custom_type FROM deploy.service_databases WHERE service_id = $1 AND deleted_at IS NULL ORDER BY id",
+      [r.id],
+    );
+    page.importDatabases = databases.rows
+      .filter((d) => ["mysql", "mariadb", "postgres", "mongo"].some((t) => serviceDatabaseType(d.image, d.custom_type).includes(t)))
+      .map((d) => ({ uuid: d.uuid, name: d.human_name || d.name }));
   }
   return page;
 }
