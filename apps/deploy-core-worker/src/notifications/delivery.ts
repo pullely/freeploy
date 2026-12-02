@@ -16,7 +16,8 @@
 // Not ported here: the throttles of ThrottledNotification (DP-142: the status check claims StatusChanged's and
 // Unreachable's NotificationThrottle rows itself, servers/status-check.ts) and the hourly rate limit of
 // Reachable/Unreachable (isEmailRateLimited: the status check sends Unreachable once until the server is back);
-// the root team's internal notification when a channel is turned off (no root team); the audit log line.
+// the root team's internal notification when a channel is turned off (no root team). DP-241: the audit log line
+// (notifications.{channel}.auto_disabled) is written by notifyOrg()'s recorder (handlers/notifications.ts).
 // DP-240: the email to the team's admins when a channel is turned off (channel-disabled.ts).
 import type { PayloadContext } from "./messages.js";
 import { buildNotification } from "./payloads.js";

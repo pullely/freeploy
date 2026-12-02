@@ -1,0 +1,34 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-241
+  title: "Audit log lines of the deploy actions (ui.* and api.*)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's auditLog() for the deploy actions it audits: a deploy audit sink in deploy-core-worker that
+    writes Coolify's event name, description and redacted context into events-worker's audit trail
+    (events.event_log and events.audit_entries through @saas/db/events, over the worker's own Hyperdrive
+    connection, no new service binding), the lines of the console's and /api/v1's resource create/update/delete,
+    deploy/start/stop/restart, server, private key, project and cloud token actions, the email page's
+    ui.notifications.email.updated and notifications.{channel}.auto_disabled; the team's audit log shows them with
+    Coolify's source, action and description.
+  affects:
+    - apps/deploy-core-worker/src/audit/**
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/handlers/notifications.ts
+    - apps/events-worker/src/team-audit-log.ts
+    - apps/events-worker/src/api-v1-audit-events.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/src/notifications.test.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - tests/events-worker/src/team-audit-log.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "every case of fixtures/audit/goldens.json (Coolify's AuditEvent::attributesFor() run by emit.php) gives the same source, resource, action, uuid, name, description and redacted metadata (audit-log.test.ts)"
+    - "a listed action writes its line after a 2xx answer only, with the name read before the request; a failing sink or row read never changes the answer; route() wraps the console's and /api/v1's requests (audit-log.test.ts)"
+    - "the email page's save writes the changed field names without the secrets, and turning a channel off writes notifications.{channel}.auto_disabled (notifications.test.ts)"
+    - "the team's audit log shows a ui.*/api.* line with its source and description (team-audit-log.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/events-worker and their tests; tools/parity/inventory.ts --check reports no drift; the config-worker binding loop test passes unchanged"
+    - "after the merge deploys stage, stopping an application in the console and deploying one with an API token show 'web Stopped' (Web UI) and 'web Deployed' (API) on Team → Audit Log"
+  gates: []

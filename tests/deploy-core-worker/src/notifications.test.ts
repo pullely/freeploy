@@ -497,6 +497,35 @@ describe("notify(): the org's channels, the jobs' retries and failure counting",
     expect(o[0]).toMatchObject({ counted: false });
     expect(mem.rows.pushover.failure_count).toBe(1);
   });
+
+  it("DP-241: turning a channel off writes notifications.{channel}.auto_disabled (warning, the reason) as the system", async () => {
+    const { env, mem, runner } = setup();
+    Object.assign(mem.rows.pushover, { pushover_enabled: true, pushover_user_key: "U", pushover_api_token: "T", failure_count: 2 });
+    const lines: unknown[] = [];
+    const audit = async (actorOf: { subjectType: string }, event: string, context: Record<string, unknown>, level?: string) => (lines.push({ actor: actorOf.subjectType, event, context, level }), true);
+    const fetch: Fetch = async () => json({ token: "invalid", errors: ["application token is invalid"] }, 400);
+    await notifyOrg(env, ORG_UUID, failed(freeployContext(env)), runner, fetch, async () => undefined, {}, {}, audit);
+    expect(lines).toEqual([{ actor: "system", event: "notifications.pushover.auto_disabled", context: { reason: "Pushover returned HTTP 400 (Bad Request)." }, level: "warning" }]);
+  });
+});
+
+describe("DP-241: the email page's audit line", () => {
+  it("names the changed fields, never the secrets; nothing when nothing changed", async () => {
+    const { env, mem, net, ctx, runner, limiter } = setup();
+    const lines: Array<{ event: string; context: Record<string, unknown> }> = [];
+    const audit = async (_a: unknown, event: string, context: Record<string, unknown>) => (lines.push({ event, context }), true);
+    const patch = (body: unknown) =>
+      handleNotifications(env, "req_1", actor, ORG_UUID, ["email"], new Request(BASE + "/email", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), runner, net.fetch, () => ctx, limiter, undefined, audit);
+    const smtp = { smtpFromAddress: "a@example.com", smtpFromName: "A", smtpHost: "mail.example.com", smtpPort: "2525", smtpEncryption: "tls", smtpUsername: "u", smtpPassword: "p" };
+    expect((await patch({ action: "submit", emailProvider: "smtp", ...smtp })).status).toBe(200);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.event).toBe("ui.notifications.email.updated");
+    expect(lines[0]!.context.changed_fields).toEqual(expect.arrayContaining(["smtp_enabled", "smtp_host", "smtp_username"]));
+    expect(lines[0]!.context.changed_fields).not.toContain("smtp_password");
+    expect(mem.rows.email.smtp_password).toBe("p");
+    await patch({ action: "submit", emailProvider: "smtp", ...smtp });
+    expect(lines).toHaveLength(1);
+  });
 });
 
 describe("SafeWebhookUrl without DNS", () => {

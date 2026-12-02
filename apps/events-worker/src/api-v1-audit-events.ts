@@ -82,13 +82,15 @@ function auditRow(row: TeamAuditRow, teamId: string, sensitive: boolean): { fiel
   const known = TEAM_EVENTS[row.eventType];
   const resourceType = known ? known.resource : row.subjectKind;
   const resourceName = known ? known.name(row) : row.subjectName;
+  // DP-241: deploy-core-worker's lines keep their level in the payload.
+  const level = e.coolify && !known && typeof row.payload.level === "string" ? row.payload.level : "info";
   const fields: Array<[string, PhpValue]> = [
     ["id", row.id],
     ["team_id", teamId],
     ["event", e.event],
     ["source", e.source],
     ["action", e.action],
-    ["level", "info"],
+    ["level", level],
     ["actor_type", e.actorType],
     ["actor_id", row.actorId],
     ["actor_name", e.actorName],

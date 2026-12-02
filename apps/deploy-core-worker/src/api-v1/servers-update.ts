@@ -19,7 +19,8 @@
 // executor. With it (env.SSH_SESSION, DP-126), ValidateServer runs after the save, before the answer.
 //
 // Server::throttleValidation() (Coolify Cloud's limit on validations) runs before the save when instant_validate runs a
-// validation (DP-127, servers/validation-limit.ts). Not ported: the audit log line (`api.server.updated`).
+// validation (DP-127, servers/validation-limit.ts). DP-241: the audit log line (`api.server.updated`) is written by
+// route() (audit/request-audit.ts), without its changed_fields.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer } from "@saas/contracts/coolify-api";
 import { needsExecutor } from "../applications/resources.js";

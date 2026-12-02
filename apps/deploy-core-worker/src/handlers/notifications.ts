@@ -45,6 +45,7 @@ import { cloudflareConnect } from "../notifications/smtp.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
 import type { Notification } from "../notifications/notification.js";
 import type { ChannelDisabledEmailDeps } from "../notifications/channel-disabled.js";
+import { hyperdriveAuditSink, type AuditSink } from "../audit/audit-log.js";
 import {
   activeEmailProvider,
   channelView,
@@ -198,13 +199,19 @@ export async function notifyOrg(
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   email: Partial<EmailDeps> = {},
   channelDisabled: Partial<ChannelDisabledEmailDeps> = {},
+  audit: AuditSink = hyperdriveAuditSink(env),
 ): Promise<DeliveryOutcome[]> {
+  const requestId = `notify-${randomHex().slice(0, 12)}`;
+  const reasons = new Map<string, string>();
   const recorder: DeliveryRecorder = {
-    recordFailure: (channel, reason) => runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason)),
-    disable: (channel) => runner(env, orgId, (c) => c.recorder.disable(channel)),
+    recordFailure: (channel, reason) => (reasons.set(channel, reason), runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason))),
+    disable: async (channel) => {
+      await runner(env, orgId, (c) => c.recorder.disable(channel));
+      // DP-241: TracksDeliveryFailures' auditLog('notifications.{channel}.auto_disabled', [team_id, reason], 'warning').
+      await audit({ orgId, subjectId: "deploy-core-worker", subjectType: "system", requestId }, `notifications.${channel}.auto_disabled`, { reason: reasons.get(channel) ?? null }, "warning");
+    },
     recordSuccess: (channel) => runner(env, orgId, (c) => c.recorder.recordSuccess(channel)),
   };
-  const requestId = `notify-${randomHex().slice(0, 12)}`;
   const emailDeps: EmailDeps = {
     orgId,
     transport: email.transport ?? emailTransportFor(env, requestId, fetcher),
@@ -251,6 +258,7 @@ export async function handleNotifications(
   ctxFor: (env: Env) => PayloadContext = freeployContext,
   testLimiter: TestEmailLimiter = limiter,
   transportFor: (env: Env, requestId: string, fetcher: Fetch) => EmailTransport = emailTransportFor,
+  audit: AuditSink = hyperdriveAuditSink(env),
 ): Promise<Response> {
   const method = request.method;
   const [first, second] = segments;
@@ -309,7 +317,13 @@ export async function handleNotifications(
       if (channel === "email") {
         if (!isEmailAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });
         const action = body.action;
-        const result = await runner(env, orgId, ({ store }) => runEmailAction(store, action, body));
+        const changed = new Set<string>();
+        const result = await runner(env, orgId, ({ store }) =>
+          runEmailAction({ load: (c) => store.load(c), save: (c, changes) => (Object.keys(changes).forEach((k) => changed.add(k)), store.save(c, changes)) }, action, body),
+        );
+        // DP-241: saveEmailSettings()'s auditLog('ui.notifications.email.updated'): the changed field names, never the secrets.
+        const fields = [...changed].filter((f) => f !== "smtp_password" && f !== "resend_api_key");
+        if (changed.size > 0) await audit({ orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId }, "ui.notifications.email.updated", { changed_fields: fields });
         return successResponse({ ...view(result.row), message: result.message, saved: result.saved, ...(result.draft ? { draft: result.draft } : {}) }, requestId);
       }
       if (!isChannelAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });

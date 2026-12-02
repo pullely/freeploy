@@ -1,4 +1,6 @@
 import type { Env } from "./env.js";
+import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveRowReader, withRequestAudit, type AuditRowReader } from "./audit/request-audit.js";
 import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
 import { handleDatabases } from "./handlers/databases.js";
 import { handleDestinations } from "./handlers/destinations.js";
@@ -87,7 +89,40 @@ export const ORG_DEPLOY_NOTIFICATIONS_RE = /^\/v1\/organizations\/([^/]+)\/deplo
 /** Integrations → Git sources (DP-72): the list, a GitHub App and its actions, GitHub's two redirects, repositories and branches. */
 export const ORG_DEPLOY_SOURCES_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/sources((?:\/[^/]+){0,6})\/?$/;
 
+/** The console's deploy routes below the org, for their audit lines (DP-241). */
+const ORG_DEPLOY_AUDIT_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/(.+?)\/?$/;
+
+/** Replaceable for tests: where the audit lines go and how a resource's row is read (DP-241). */
+export interface AuditDeps {
+  sink: (env: Env) => AuditSink;
+  rows: (env: Env, orgId: string) => AuditRowReader;
+}
+export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader };
+
+/**
+ * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
+ * the console's /deploy/… (`ui.*`) and Coolify's /api/v1 (`api.*`). Requests with no listed action pass straight through.
+ */
 export async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" && !url.pathname.startsWith("/v1/internal/api-v1/")) return dispatch(request, env);
+  const actor = resolveActor(request);
+  const apiV1 = url.pathname.match(API_V1_INTERNAL_RE);
+  const console_ = apiV1 ? null : url.pathname.match(ORG_DEPLOY_AUDIT_RE);
+  const match = apiV1 ?? console_;
+  const orgId = match ? parseOrgPublicId(match[1]!) : null;
+  if (!match || !actor || !orgId) return dispatch(request, env);
+  const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
+  return withRequestAudit(
+    request,
+    { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId: resolveRequestId(request) },
+    auditDeps.sink(env),
+    auditDeps.rows(env, orgId),
+    () => dispatch(request, env),
+  );
+}
+
+async function dispatch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const requestId = resolveRequestId(request);
   try {

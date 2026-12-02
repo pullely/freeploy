@@ -104,6 +104,18 @@ describe("Freeploy's own events and actors", () => {
     expect([system.source, system.actorType]).toEqual(["system", "system"]);
   });
 
+  test("DP-241: a deploy line written under Coolify's event name keeps its name, its source and Coolify's description", () => {
+    const ui = toTeamAuditEvent(row("ui.application.stopped", { description: "web Stopped" }));
+    expect([ui.event, ui.source, ui.action, ui.description, ui.coolify]).toEqual(["ui.application.stopped", "ui", "stopped", "web Stopped", true]);
+    // A user's own /api/v1 token: the line's source is api, the actor stays the user.
+    const api = toTeamAuditEvent(row("api.application.deployed", { description: "web Deployed" }));
+    expect([api.source, api.actorType, api.action]).toEqual(["api", "user", "deployed"]);
+    expect(toTeamAuditEvent(row("notifications.discord.auto_disabled", { description: "Discord Auto Disabled" })).source).toBe("notifications");
+    // Freeploy's own events that look alike keep Freeploy's wording.
+    expect(toTeamAuditEvent(row("webhook.delivery_failed", { description: "x" })).coolify).toBe(false);
+    expect(toTeamAuditEvent(row("api_key.created", { description: "API key created" })).coolify).toBe(false);
+  });
+
   test("a member or user without a display name is named by their email; one with neither by Coolify's resource headline", () => {
     expect(toTeamAuditEvent(row("membership.removed", { memberName: null, memberEmail: "bob@example.com" })).description).toBe("bob@example.com Removed");
     expect(toTeamAuditEvent(row("membership.removed")).description).toBe("Team Member Removed");
