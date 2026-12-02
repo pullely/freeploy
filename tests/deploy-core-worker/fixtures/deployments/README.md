@@ -261,6 +261,17 @@ the repository and a file storage that is a directory, each deleted and written 
 preview copies its pull request's files into its own `-pr-7` mounts (copyRepositoryFilesToPreviewMounts()) without saving
 the rows.
 
+## Raw Compose Deployment (DP-204)
+
+`rawcompose-cases.py` writes the `rawcompose.*` runs (`python3 rawcompose-cases.py cases.json`, a partial emit with the
+prefix `rawcompose.`, then `merge.php`): existing Docker Compose runs with "Raw Compose Deployment" on. The file is deployed
+as written: `Application::oldRawParser()` adds Coolify's labels to each service and runs the `mkdir -p` of each bind mount on
+the server (one process, empty when there is no bind mount), there is no deployment parse, no env file of the repository and
+no build fingerprint, the build is never skipped, and the services start on the server from the application's folder
+(`--project-directory`, no `--project-name`) — a built service and an image, images only, a running application, build-time
+variables, a failing build, bind mounts of every kind, a bind mount Coolify refuses, a preserved repository, a preview, an
+SSH user that is not root and a GitHub App.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -285,8 +296,8 @@ application on one standalone Docker server (reached as root, or as another user
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
-(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
+(DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with
+custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
 the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of
