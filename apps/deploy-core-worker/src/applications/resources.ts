@@ -32,6 +32,7 @@ import type { ServiceInfo } from "../services/configuration.js";
 import { applicationShow, type ApplicationShow } from "./service.js";
 import { serverIsFunctional } from "./settings.js";
 import { applicationWorkdir } from "./storage-paths.js";
+import type { ServerRemoteOf } from "../servers/remote.js";
 
 type Id = string | number;
 
@@ -107,6 +108,8 @@ export interface ApplicationResourcesContext {
    * are bound.
    */
   queueDelete?: (application: { id: Id; uuid: string }, options: import("./danger.js").DeleteOptions) => Promise<void>;
+  /** DP-161: the servers' instant_remote_process() over the SSH executor; absent or null without it. */
+  remote?: ServerRemoteOf | null;
 }
 
 export interface LoadedApplication {
@@ -188,6 +191,8 @@ export interface LoadedResource {
   volumeUnavailableReason: string | null;
   /** Server::isFunctional() of the resource's server. */
   serverIsFunctional: boolean;
+  /** DP-161: the resource's server (an application's destination server, a database's), where a command runs. */
+  serverId?: Id | null;
   /** Nothing of the resource can exist on a server: the Danger Zone deletes its rows at once. */
   nothingOnServer(): Promise<boolean>;
 }
@@ -199,6 +204,8 @@ export interface ResourcesContext {
   content: KeyCipher;
   /** The resource by uuid, or null when it is not the org's. */
   load(uuid: string, canUpdate: boolean): Promise<LoadedResource | null>;
+  /** DP-161: a server's instant_remote_process() over the SSH executor; absent or null without it. */
+  remote?: ServerRemoteOf | null;
 }
 
 /** Application::persistentStorageUnavailableReason() */
@@ -248,6 +255,7 @@ export function applicationResource(ctx: ApplicationResourcesContext, l: LoadedA
     gitBased: !row.has_dockerfile && row.build_pack !== "dockerimage",
     volumeUnavailableReason: Number(row.additional_servers) > 0 ? MULTIPLE_SERVERS_VOLUME_REASON : null,
     serverIsFunctional: serverIsFunctional(row),
+    serverId: row.server_id,
     // It never left 'exited', no container of it is known, and no deployment was ever queued.
     nothingOnServer: async () => row.status.startsWith("exited") && application.containerPresent !== true && !(await ctx.store.hasDeployments(row.id)),
   };
@@ -262,5 +270,6 @@ export function applicationResources(ctx: ApplicationResourcesContext): Resource
       const l = await loadApplication(ctx, uuid, canUpdate);
       return l ? applicationResource(ctx, l) : null;
     },
+    remote: ctx.remote ?? null,
   };
 }

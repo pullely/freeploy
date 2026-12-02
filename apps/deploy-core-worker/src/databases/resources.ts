@@ -71,6 +71,8 @@ export interface DatabaseResourcesContext {
   store: DatabaseResourcesStore;
   /** The Healthcheck page's columns (DP-97, health.ts). */
   health?: DatabaseHealthStore;
+  /** DP-161: the servers' instant_remote_process() over the SSH executor; absent or null without it. */
+  remote?: import("../servers/remote.js").ServerRemoteOf | null;
 }
 
 /** A database's healthcheck columns. */
@@ -120,6 +122,7 @@ export function databaseResource(l: LoadedDatabase): LoadedResource {
     gitBased: false,
     volumeUnavailableReason: null,
     serverIsFunctional: serverIsFunctional(row),
+    serverId: row.server_id,
     // DP-57's delete rule: a database that never left 'exited' and was never started has nothing on a server.
     nothingOnServer: async () => row.status.startsWith("exited") && row.started_at === null,
   };
@@ -134,6 +137,7 @@ export function databaseResources(ctx: DatabaseResourcesContext): ResourcesConte
       const l = await loadDatabase(ctx, uuid, canUpdate);
       return l ? databaseResource(l) : null;
     },
+    remote: ctx.remote ?? null,
   };
 }
 
