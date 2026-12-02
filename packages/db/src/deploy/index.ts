@@ -805,3 +805,5 @@ export * from "./github-deployments.js";
 export * from "./resource-stop-expectations.js";
 // DP-207: a deployment to an additional server — the server and network it runs on, and the cache entries of a deployment to several servers.
 export * from "./multi-server-deployments.js";
+// DP-216: ImageRescanJob — the servers the cron rescans, the owners' previews, retention, unused SBOMs, ended ignores.
+export * from "./image-rescan.js";

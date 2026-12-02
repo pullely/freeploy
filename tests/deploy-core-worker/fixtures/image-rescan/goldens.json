@@ -1,0 +1,652 @@
+{
+    "now": "2026-11-20T10:11:12+00:00",
+    "cron": {
+        "0": "0 2 * * *",
+        "1": "1 2 * * *",
+        "59": "59 2 * * *",
+        "60": "0 3 * * *",
+        "61": "1 3 * * *",
+        "119": "59 3 * * *",
+        "120": "0 4 * * *",
+        "179": "59 4 * * *",
+        "180": "0 2 * * *",
+        "181": "1 2 * * *",
+        "1000": "40 3 * * *",
+        "12345": "45 3 * * *"
+    },
+    "failures": {
+        "days in a row": [
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-01",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-01",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 2,
+                    "last": "2026-11-02",
+                    "notified": false
+                },
+                "failedDays": 2,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 2,
+                    "last": "2026-11-02",
+                    "notified": true
+                },
+                "failedDays": 2,
+                "notified": true
+            },
+            {
+                "state": {
+                    "days": 3,
+                    "last": "2026-11-03",
+                    "notified": true
+                },
+                "failedDays": 3,
+                "notified": true
+            },
+            {
+                "state": null,
+                "failedDays": 0,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-05",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            }
+        ],
+        "a gap": [
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-01",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-03",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            }
+        ],
+        "nothing to notify": [
+            {
+                "state": null,
+                "failedDays": 0,
+                "notified": false
+            },
+            {
+                "state": null,
+                "failedDays": 0,
+                "notified": false
+            }
+        ],
+        "past midnight": [
+            {
+                "state": {
+                    "days": 1,
+                    "last": "2026-11-01",
+                    "notified": false
+                },
+                "failedDays": 1,
+                "notified": false
+            },
+            {
+                "state": {
+                    "days": 2,
+                    "last": "2026-11-02",
+                    "notified": false
+                },
+                "failedDays": 2,
+                "notified": false
+            }
+        ]
+    },
+    "worlds": {
+        "owners": {
+            "listed": {
+                "count": 17,
+                "truncated": false,
+                "labels": [
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "app0web0000000000000001:abc",
+                        "labels": {
+                            "coolify.applicationId": "1",
+                            "coolify.applicationUuid": "app0web0000000000000001",
+                            "coolify.pullRequestId": "0"
+                        }
+                    },
+                    {
+                        "id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                        "ref": "app0web0000000000000001:pr-7-abc",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001",
+                            "coolify.pullRequestId": "7"
+                        }
+                    },
+                    {
+                        "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                        "ref": "app0web0000000000000001:pr-9-abc",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001",
+                            "coolify.pullRequestId": "9"
+                        }
+                    },
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "other-ref",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                        "ref": "nginx:1.25",
+                        "labels": {
+                            "coolify.applicationUuid": "app0img0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "nginx:latest",
+                        "labels": {
+                            "coolify.applicationUuid": "app0img0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                        "ref": "app0far0000000000000001:c1",
+                        "labels": {
+                            "coolify.applicationUuid": "app0far0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                        "ref": "elsewhere:1",
+                        "labels": {
+                            "coolify.applicationUuid": "app0elsewhere00000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                        "ref": "legacy:1",
+                        "labels": {
+                            "coolify.applicationId": "99",
+                            "com.docker.compose.project": "something",
+                            "coolify.name": "legacyappuuid00000000001-104512123456"
+                        }
+                    },
+                    {
+                        "id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                        "ref": "nginx:1",
+                        "labels": {
+                            "coolify.serviceUuid": "svc000000000000000000001",
+                            "coolify.service.subType": "application",
+                            "coolify.service.subUuid": "svcapp000000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                        "ref": "postgres:16",
+                        "labels": {
+                            "coolify.serviceId": "5",
+                            "com.docker.compose.project": "svc000000000000000000001",
+                            "coolify.service.subType": "database",
+                            "com.docker.compose.service": "db"
+                        }
+                    },
+                    {
+                        "id": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                        "ref": "",
+                        "labels": {
+                            "coolify.databaseUuid": "pg00000000000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                        "ref": "app0web0000000000000001:run",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001",
+                            "com.docker.compose.oneoff": "True"
+                        }
+                    },
+                    {
+                        "id": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+                        "ref": "x:1",
+                        "labels": {
+                            "coolify.applicationUuid": "nope"
+                        }
+                    },
+                    {
+                        "id": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+                        "ref": "x:2",
+                        "labels": {}
+                    },
+                    {
+                        "id": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+                        "ref": "postgres:17",
+                        "labels": {
+                            "coolify.databaseUuid": "pg00000000000000000000001",
+                            "flag": "1",
+                            "n": "5"
+                        }
+                    },
+                    {
+                        "id": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+                        "ref": "postgres:15",
+                        "labels": {
+                            "coolify.databaseId": "3",
+                            "com.docker.compose.project": "pg00000000000000000000001"
+                        }
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:abc"
+                        ],
+                        [
+                            "img",
+                            "nginx:latest"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:pr-7-abc"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "owners": [
+                        [
+                            "img",
+                            "nginx:1.25"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "owners": [
+                        [
+                            "far",
+                            "app0far0000000000000001:c1"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                    "owners": [
+                        [
+                            "legacy",
+                            "legacy:1"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                    "owners": [
+                        [
+                            "svc/app",
+                            "nginx:1"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                    "owners": [
+                        [
+                            "svc/db",
+                            "postgres:16"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                    "owners": [
+                        [
+                            "pg",
+                            "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+                    "owners": [
+                        [
+                            "pg",
+                            "postgres:17"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+                    "owners": [
+                        [
+                            "pg",
+                            "postgres:15"
+                        ]
+                    ]
+                }
+            ],
+            "runningRefs": {
+                "web": [
+                    "app0web0000000000000001:abc",
+                    "app0web0000000000000001:pr-7-abc",
+                    "other-ref"
+                ],
+                "img": [
+                    "nginx:1.25",
+                    "nginx:latest"
+                ],
+                "far": [
+                    "app0far0000000000000001:c1"
+                ],
+                "legacy": [
+                    "legacy:1"
+                ],
+                "svc/app": [
+                    "nginx:1"
+                ],
+                "svc/db": [
+                    "postgres:16"
+                ],
+                "pg": [
+                    "",
+                    "postgres:17",
+                    "postgres:15"
+                ]
+            },
+            "kept": []
+        },
+        "retention": {
+            "listed": {
+                "count": 3,
+                "truncated": false,
+                "labels": [
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "app0web0000000000000001:c1",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                        "ref": "app0web0000000000000001:pr-9-zz",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "postgres:10",
+                        "labels": {
+                            "coolify.databaseUuid": "pg00000000000000000000001"
+                        }
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:c1"
+                        ],
+                        [
+                            "pg",
+                            "postgres:10"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:pr-9-zz"
+                        ]
+                    ]
+                }
+            ],
+            "runningRefs": {
+                "web": [
+                    "app0web0000000000000001:c1",
+                    "app0web0000000000000001:pr-9-zz"
+                ],
+                "pg": [
+                    "postgres:10"
+                ]
+            },
+            "kept": [
+                "o01",
+                "p01",
+                "p02",
+                "p03",
+                "p04",
+                "p05",
+                "s01",
+                "s03",
+                "s04",
+                "s05",
+                "s06",
+                "s08",
+                "s10",
+                "v01"
+            ]
+        },
+        "retention off": {
+            "listed": {
+                "count": 3,
+                "truncated": false,
+                "labels": [
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "app0web0000000000000001:c1",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                        "ref": "app0web0000000000000001:pr-9-zz",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "postgres:10",
+                        "labels": {
+                            "coolify.databaseUuid": "pg00000000000000000000001"
+                        }
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:c1"
+                        ],
+                        [
+                            "pg",
+                            "postgres:10"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:pr-9-zz"
+                        ]
+                    ]
+                }
+            ],
+            "runningRefs": {
+                "web": [
+                    "app0web0000000000000001:c1",
+                    "app0web0000000000000001:pr-9-zz"
+                ],
+                "pg": [
+                    "postgres:10"
+                ]
+            },
+            "kept": [
+                "o01",
+                "p01",
+                "p02",
+                "p03",
+                "p04",
+                "p05",
+                "s01",
+                "s03",
+                "s04",
+                "s05",
+                "s10",
+                "v01"
+            ]
+        },
+        "retention keep 0": {
+            "listed": {
+                "count": 3,
+                "truncated": false,
+                "labels": [
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "app0web0000000000000001:c1",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                        "ref": "app0web0000000000000001:pr-9-zz",
+                        "labels": {
+                            "coolify.applicationUuid": "app0web0000000000000001"
+                        }
+                    },
+                    {
+                        "id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "ref": "postgres:10",
+                        "labels": {
+                            "coolify.databaseUuid": "pg00000000000000000000001"
+                        }
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:c1"
+                        ],
+                        [
+                            "pg",
+                            "postgres:10"
+                        ]
+                    ]
+                },
+                {
+                    "image": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+                    "owners": [
+                        [
+                            "web",
+                            "app0web0000000000000001:pr-9-zz"
+                        ]
+                    ]
+                }
+            ],
+            "runningRefs": {
+                "web": [
+                    "app0web0000000000000001:c1",
+                    "app0web0000000000000001:pr-9-zz"
+                ],
+                "pg": [
+                    "postgres:10"
+                ]
+            },
+            "kept": [
+                "o01",
+                "p01",
+                "p02",
+                "p03",
+                "p04",
+                "p05",
+                "s01",
+                "s03",
+                "s04",
+                "s05",
+                "s10",
+                "v01"
+            ]
+        },
+        "listing failed": {
+            "listed": null
+        },
+        "no marker": {
+            "listed": null
+        },
+        "nothing runs": {
+            "listed": {
+                "count": 0,
+                "truncated": false,
+                "labels": []
+            },
+            "targets": [],
+            "runningRefs": [],
+            "kept": []
+        },
+        "truncated": {
+            "listed": {
+                "count": 29620,
+                "truncated": true,
+                "labels": null
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-216
+  title: "Image scanning: the daily rescan (ImageRescanJob)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ImageRescanJob and ScanImage::rescan() run in deploy-core-worker: one shared SBOM and Grype run per
+    running image ID for every owner of it (applications with previews and additional destinations, services' parts,
+    databases), the notifications and version check after each image, the failed-day count, the refresh after ended
+    ignores, retention and the deletion of unused SBOMs; started by the cron tick at Coolify's per-server slot, once per
+    occurrence, as the "image-rescan" kind of the server's Workflow.
+  affects:
+    - packages/db/src/deploy/image-rescan.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/image-scan/**
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/index.ts
+    - tests/deploy-core-worker/fixtures/image-rescan/**
+    - tests/deploy-core-worker/src/image-rescan.test.ts
+    - tests/deploy-core-worker/src/image-scan-run.test.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/image-rescan.test.ts replays Coolify's imageRescanCron(), the failed-day count over four day sequences, and runningContainers(), targets() and applyRetention() over eight worlds from fixtures/image-rescan/goldens.json"
+    - "tests/deploy-core-worker/src/image-scan-run.test.ts runs the job in PGlite over a fake SSH executor: the batches in order, the rescanned row, retention, the deleted SBOM, a failed list's day, a busy lease"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a server with scanning on is rescanned at its slot: the running images' scans are updated (scanned_at), and older scans past the latest five are gone"
+  gates: []
