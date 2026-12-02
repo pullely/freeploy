@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-174
+  title: "Image scans on the server: triage, left 501"
+spec:
+  goal: >-
+    Decide whether Coolify's Syft/Grype image scanning (ScanImage, ScannerCommands, the Grype and Syft parsers,
+    PrepareImageScannerJob, ScanResourceImagesJob and their trigger points, the deployment gate among them) fits this
+    batch. It does not: the scan, its per-server lock and its triggers are a task larger than DP-172 and DP-173
+    together and touch the deployment engine another task is changing. The 501s stay; the note in
+    IMPLEMENTATION-STATUS.md records what is ported, what is not, why, and the order to port it in.
+  affects:
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "IMPLEMENTATION-STATUS.md has the DP-174 note: the routes and actions that still answer 501, the Coolify classes the scan needs with their size, why it is not ported here, and the next steps"
+    - "no code changes; the parity inventory check passes"
+  gates: []
