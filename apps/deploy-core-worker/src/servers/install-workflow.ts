@@ -10,14 +10,16 @@
 // — with ProxyStatusChanged after it (runProxyJob(), servers/proxy.ts). DP-142: a "check" instance is the scheduled
 // status check the cron starts (ServerConnectionCheckJob, ServerCheckJob, NotifyResourceStoppedJob; runServerCheckJob(),
 // servers/status-check.ts). DP-146: a "cleanup" instance is a Docker cleanup (DockerCleanupJob, or CleanupDocker after a
-// stop; runDockerCleanupJob(), servers/docker-cleanup.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// stop; runDockerCleanupJob(), servers/docker-cleanup.ts). DP-160: a "cloud" instance is ValidateNewCloudServerJob, an
+// attempt a step and the 30 seconds between them a sleep (runCloudValidateJob(), servers/cloud-validate.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
 // stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { INSTALL_TIMEOUT_SECONDS, runInstallJob } from "./install.js";
 import { runProxyJob } from "./proxy.js";
-import { sqlInstallJobOps, sqlProxyJobOps, type ServerInstallParams, type ServerWorkflowParams } from "./install-sql.js";
+import { perStatement, sqlInstallJobOps, sqlProxyJobOps, type ServerInstallParams, type ServerWorkflowParams } from "./install-sql.js";
+import { runCloudValidateJob, sqlCloudValidateStore, validateNewCloudServerAttempt } from "./cloud-validate.js";
 import { runServerCheckJob, type ServerCheckDeps } from "./status-check.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
@@ -55,6 +57,10 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       if (params.kind === "check") await runServerCheckJob(steps, this.checkDeps(), params);
       else if (params.kind === "cleanup") await runDockerCleanupJob(steps, dockerCleanupDeps(this.env), params);
       else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params), params.action);
+      else if (params.kind === "cloud") {
+        const { orgId, serverId } = params;
+        await runCloudValidateJob(steps, (n) => validateNewCloudServerAttempt(sqlCloudValidateStore(perStatement(db, orgId), orgId, this.env, serverId), n));
+      }
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {
       await db.dispose();

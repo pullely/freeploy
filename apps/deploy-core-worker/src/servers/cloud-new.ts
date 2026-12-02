@@ -11,9 +11,10 @@
 // filtered as it does; its computed properties are the console's, apps/deploy-web/src/lib/cloud-server.ts) and submit():
 // the component's rules and messages, its own checks, the cloud-init script saved when asked, the server made at the
 // provider through DP-90's clients (the context's fetch: injectable, never the network in tests) and stored as DP-110's
-// storeCloudServer() stores it, with SetsImageScanning's choice. Coolify then queues ValidateNewCloudServerJob, which
-// works over SSH: that answers 501 here, after the row is stored (DP-110's instant_validate departure), so a server the
-// provider already bills for is never left untracked.
+// storeCloudServer() stores it, with SetsImageScanning's choice. Coolify then queues ValidateNewCloudServerJob: the
+// handler starts the server's Workflow for it once the row is committed (DP-160, servers/cloud-validate.ts); without
+// SSH_SESSION and SERVER_INSTALL_WORKFLOW that answers 501, after the row is stored (DP-110's instant_validate
+// departure), so a server the provider already bills for is never left untracked.
 //
 // The component's state lives in the browser here: submit() asks Hetzner for its server types again for the out of stock
 // check and Hostinger for its lists again (providerSelectionsAreValid() does that in Coolify too). Ids the console shows
@@ -325,8 +326,8 @@ export type CloudNewSubmit =
   | { fields: Record<string, string[]> }
   /** handleError() and the other dispatch('error', …): the toasts, in order. */
   | { toasts: string[] }
-  /** Stored: ValidateNewCloudServerJob needs the SSH executor (501). */
-  | { stored: { uuid: string } };
+  /** Stored: ValidateNewCloudServerJob::dispatch() follows (DP-160; the 501 without the SSH executor and the Workflow). */
+  | { stored: { id: string | number; uuid: string } };
 
 /** The component's rules() for step 2 (after selected_token_id and server_name), the `exists` rules over the org's rows. */
 function componentRules(ctx: CloudNewContext, type: CloudType): Rules {
@@ -524,7 +525,7 @@ async function submitHetzner(ctx: CloudNewContext, client: ProviderClient, token
       }
     }
     // ValidateNewCloudServerJob::dispatch($server): over SSH.
-    return { stored: { uuid: row.uuid } };
+    return { stored: { id: row.id, uuid: row.uuid } };
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     // deleteUntrackedHetznerServer()
@@ -602,7 +603,7 @@ async function submitVultr(ctx: CloudNewContext, client: ProviderClient, token: 
     } catch {
       // Non-fatal: the server page polling backfills the IP later.
     }
-    return { stored: { uuid: row.uuid } };
+    return { stored: { id: row.id, uuid: row.uuid } };
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     // deleteUntrackedInstance()
@@ -673,7 +674,7 @@ async function submitDigitalOcean(ctx: CloudNewContext, client: ProviderClient, 
     } catch {
       // Non-fatal: the server page polling backfills the IP later.
     }
-    return { stored: { uuid: row.uuid } };
+    return { stored: { id: row.id, uuid: row.uuid } };
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     // deleteUntrackedDroplet()
@@ -744,7 +745,7 @@ async function submitHostinger(ctx: CloudNewContext, client: ProviderClient, tok
     } catch {
       // report($e)
     }
-    return { stored: { uuid: row.uuid } };
+    return { stored: { id: row.id, uuid: row.uuid } };
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     const toasts = virtualMachineId ? [hostingerUnsavedMessage(virtualMachineId)] : [];
