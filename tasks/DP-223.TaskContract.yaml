@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-223
+  title: "The workflow_job demand, ProvisionGithubRunnerJob and CleanupGithubRunnerJob"
+spec:
+  goal: >-
+    Coolify 91b7e3e's GitHub runner demand is ported where SSH_SESSION and the server's Workflow are bound: the GitHub
+    App webhook's workflow_job (Github::handleWorkflowJob with GithubRunnerExecution::assignJob) creates and matches the
+    runner rows, and ProvisionGithubRunnerJob and CleanupGithubRunnerJob run as "github-runner" instances of the server's
+    Workflow with GithubRunnerContainer's commands. The installation token and the JIT configuration exist only inside
+    the step that uses them: never a step's answer, an instance's params or a log line.
+  affects:
+    - apps/deploy-core-worker/src/servers/github-runner-container.ts
+    - apps/deploy-core-worker/src/servers/github-runner-jobs.ts
+    - apps/deploy-core-worker/src/servers/github-runner-webhook-sql.ts
+    - apps/deploy-core-worker/src/sources/github-workflow-job.ts
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - apps/deploy-core-worker/src/handlers/git-webhooks.ts
+    - apps/deploy-core-worker/src/handlers/github-runners.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - tests/deploy-core-worker/src/github-runner-jobs.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/github-runner-jobs.test.ts holds the runner's commands to Coolify's strings and runs the demand, the provision (with its retries and stops) and the cleanup on the API fixture's database, with no step answering the JIT configuration"
+    - "the jobs' SQL runs on Postgres (the reservation's locks, createOrFirst, the requeue)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a workflow job with the configuration's label runs on an ephemeral runner of the server, which is removed after the job"
+  gates: []

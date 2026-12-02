@@ -24,9 +24,10 @@ import { sourceFetch } from "./sources.js";
 import { effectiveServerRole, serverShow } from "../servers/service.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { RunnerFormError, GITHUB_RUNNER_MESSAGES } from "../servers/github-runners.js";
-import { cancelRunner, checkSysbox, formOf, installSysbox, runnerPage, submitRunnerForm, toggleRunners, type RunnerPageDeps, type RunnerServer, type Toast } from "../servers/github-runners-page.js";
+import { cancelRunner, checkSysbox, formOf, installSysbox, runnerPage, submitRunnerForm, toggleRunners, type RunnerExecutionRow, type RunnerPageDeps, type RunnerServer, type Toast } from "../servers/github-runners-page.js";
 import { sqlRunnerApi, sqlRunnerPageStore } from "../servers/github-runners-sql.js";
 import { dispatchSysboxInstall } from "../servers/sysbox-install-job.js";
+import { dispatchQueuedRunners, dispatchRunnerJob } from "../servers/github-runner-jobs.js";
 
 /** What the page's actions reach in one org's transaction; replaceable for tests. */
 export interface RunnerHandlerContext {
@@ -36,7 +37,7 @@ export interface RunnerHandlerContext {
 
 export type RunnerHandlerRunner = <T>(env: Env, orgId: string, fn: (ctx: RunnerHandlerContext) => Promise<T>) => Promise<T>;
 
-/** The page's deps over one org's transaction. DP-223 adds the jobs' dispatch here (runnerJobHooks). */
+/** The page's deps over one org's transaction, with the runner jobs' dispatch where they can run (DP-223). */
 export function sqlRunnerContext(tx: SqlExecutor, orgId: string, env: Env): RunnerHandlerContext {
   const remoteOf = serverRemoteOf(tx, orgId, env);
   return {
@@ -65,6 +66,13 @@ export function sqlRunnerContext(tx: SqlExecutor, orgId: string, env: Env): Runn
           ? {
               startSysboxInstall: (architecture: string, daemonConfig: string | null) =>
                 dispatchSysboxInstall(workflow, server.show.uuid, { kind: "sysbox-install", orgId, serverId: String(server.id), architecture, daemonConfig }),
+            }
+          : {}),
+        // DP-223: CleanupGithubRunnerJob::dispatch() and ProvisionGithubRunnerJob::dispatchQueued(), where the jobs can run.
+        ...(workflow && env.SSH_SESSION
+          ? {
+              cleanup: async (execution: RunnerExecutionRow) => void (await dispatchRunnerJob(workflow, { kind: "github-runner", orgId, job: "cleanup", executionId: String(execution.id) }, execution.uuid)),
+              dispatchQueued: async (githubAppId: string | number) => void (await dispatchQueuedRunners(workflow, tx, orgId, githubAppId)),
             }
           : {}),
       };

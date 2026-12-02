@@ -48,7 +48,12 @@ import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./
 import { dispatchPreviewJob, type PreviewJobParams } from "../deployments/preview-jobs.js";
 import type { DeployApplicationPreviewRow, DeployDeploymentRow } from "@saas/db/deploy";
 import { generateComposePreviewDomains } from "../applications/compose-previews.js";
-import { InstallationTokens } from "../sources/github.js";
+import { githubInstallationToken, InstallationTokens } from "../sources/github.js";
+import type { DeployGithubAppRow } from "@saas/db/deploy";
+import type { WorkflowJobDeps } from "../sources/github-workflow-job.js";
+import { sqlWorkflowJobStore } from "../servers/github-runner-webhook-sql.js";
+import { dispatchRunnerJob } from "../servers/github-runner-jobs.js";
+import { GithubRunnerApi } from "../servers/github-runners.js";
 import { checkGithubAppPermissions, credentialsOf, type SourceContext } from "../sources/service.js";
 import { sourceFetch, sqlSourceStore } from "./sources.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
@@ -93,6 +98,23 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
     // DP-153: Gitlab::normal() and Gitea::normal().
     oauthSource: (kind, id) => findOauthSourceById(tx, kind, id),
     oauthSourceApplications: (kind, sourceId, repositoryProjectId, branch) => listOauthSourceWebhookApplications(tx, kind, sourceId, repositoryProjectId, branch),
+    // DP-223: the workflow_job demand, where the runner jobs can run (SSH_SESSION and the server's Workflow).
+    ...(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW
+      ? {
+          runnerDemand: (app: DeployGithubAppRow): WorkflowJobDeps => {
+            const workflow = env.SERVER_INSTALL_WORKFLOW!;
+            return {
+              store: sqlWorkflowJobStore(tx, orgId),
+              workflowRunEvent: async (repository, runId) => {
+                const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceContext["store"], cipher }, app);
+                const api = new GithubRunnerApi({ ...credentials, id: app.id, uuid: app.uuid, runner_group_id: app.runner_group_id }, { http: deps.http, token: (a) => githubInstallationToken(deps.http, a), saveRunnerGroup: async () => undefined });
+                return api.workflowRunEvent(repository, runId);
+              },
+              dispatch: async (job, execution) => void (await dispatchRunnerJob(workflow, { kind: "github-runner", orgId, job, executionId: String(execution.id) }, execution.uuid)),
+            };
+          },
+        }
+      : {}),
     // DP-144: queue_application_deployment(is_webhook: true), where deployments can run.
     ...(canRunWebhookDeployments(env)
       ? {
