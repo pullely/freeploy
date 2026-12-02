@@ -144,7 +144,7 @@ describe("GetContainersStatus over the server's containers", () => {
       expect(changes.updates.find((u) => u.resource === postgres)!.changes).toEqual({ status: "exited", restart_count: 0, last_restart_at: null });
       const app = changes.updates.find((u) => u.resource.uuid === APP)!;
       expect(app.changes).toEqual({ container_present: true, restart_count: 2, last_restart_at: "now", last_restart_type: "crash", seen: true });
-      expect(containersStatusChanges([], resources)).toEqual({ updates: [], stopped: [] });
+      expect(containersStatusChanges([], resources)).toEqual({ updates: [], stopped: [], restartLimited: [] });
     });
   });
 

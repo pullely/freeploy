@@ -2,7 +2,9 @@
 // app/Actions/Docker/GetContainersStatus.php, app/Services/RestartCountTracker.php, app/Models/Server.php
 // (getContainers, isReachableChanged, sendReachableNotification, sendUnreachableNotification, markResourcesAsExited),
 // app/Listeners/ServerReachabilityChangedListener (isReachableChanged) and bootstrap/helpers/docker.php
-// (containerOwnerUuid, resolveContainerOwner, resolveServiceContainerOwner, isContainerOfType) (Apache-2.0), modified.
+// (containerOwnerUuid, resolveContainerOwner, resolveServiceContainerOwner, isContainerOfType), and for the restart limit
+// app/Traits/HasRestartLimit.php (trackRestartCount), app/Actions/Application/StopApplication.php and
+// app/Actions/Service/StopServiceApplication.php (Apache-2.0), modified.
 //
 // DP-142: the scheduled status check of one server — Coolify's ServerConnectionCheckJob, ServerCheckJob with
 // GetContainersStatus, and NotifyResourceStoppedJob, as one instance of the server's Workflow ("check", started by the
@@ -18,6 +20,10 @@
 //     on the server gets the status its containers give (ContainerStatusAggregator, containers-status.ts), its
 //     restart count tracked (RestartCountTracker), or exited when it has no container — unless the server has no
 //     container at all (the query may have failed).
+//   - DP-147: an application or a service application whose containers restarted max_restart_count times (when it
+//     has a limit) has restart_limit_reached claimed, is stopped — its containers kept, its counters kept — and its
+//     team gets RestartLimitReached once; an application is stopped again while a container still runs. A deployment
+//     or a manual start or stop resets the counters.
 //   - a resource that was up and is exited now is checked again after CONFIRMATION_DELAY_SECONDS (a Workflow sleep):
 //     still exited, not deploying and not stopped by its restart limit, its team gets StatusChanged — at most once in
 //     STATUS_CHANGED_THROTTLE_MINUTES. A stop that Freeploy runs sets the status itself, so it is no change here.
@@ -25,6 +31,9 @@
 // Each read and each write is its own transaction; no step answers a secret.
 import {
   claimNotificationThrottle,
+  claimRestartLimit,
+  findDeploymentApplicationById,
+  updateApplicationDeploymentState,
   findMonitoredResource,
   findMonitoredServer,
   incrementServerUnreachableCount,
@@ -40,7 +49,9 @@ import {
   type MonitoredServerRow,
 } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
-import { execBatch, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { execBatch, instantRemoteProcess, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { stopApplication, type InstantRemote } from "../applications/stop.js";
+import { escapeshellarg } from "../deployments/php.js";
 import { aggregateForCompose, containerStatus, ownsContainer } from "../deployments/containers-status.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { buildNotification } from "../notifications/payloads.js";
@@ -148,11 +159,24 @@ export interface StatusUpdate {
   changes: MonitoredResourceChanges;
 }
 
-/** What one read of the server changes: the rows' updates, and the resources that were up and are exited now. */
+/** DP-147: a resource whose containers restarted as often as its max_restart_count allows. */
+export interface RestartLimited {
+  resource: MonitoredResourceRow;
+  /** The highest RestartCount of its containers. */
+  restartCount: number;
+  /** A container of it does not read exited (an earlier stop failed or came too late). */
+  stillRunning: boolean;
+}
+
+/** What one read of the server changes: the rows' updates, the resources that were up and are exited now, and those at their restart limit. */
 export interface StatusChanges {
   updates: StatusUpdate[];
   stopped: MonitoredResourceRow[];
+  restartLimited: RestartLimited[];
 }
+
+/** RestartCountTracker::evaluate()'s restart_limit_reached: a limit is set and the containers restarted that often. */
+export const restartLimitReached = (observed: number, max: number | null | undefined): boolean => (max ?? 0) > 0 && observed >= (max ?? 0);
 
 /**
  * GetContainersStatus::handle() over the server's containers and its resources (the applications on several servers
@@ -267,19 +291,30 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
     if (foundDatabases.has(database.id) || isExited(database.status) || noContainers) continue;
     change(database, { status: "exited", restart_count: 0, last_restart_at: null });
   }
+  const restartLimited: RestartLimited[] = [];
   // Each application's containers, aggregated by Compose service, after its restart count.
   for (const [id, statuses] of appStatuses) {
     const application = applications.find((a) => a.id === id)!;
-    const changes: MonitoredResourceChanges = { container_present: true, ...(trackRestartCount(application.restart_count ?? 0, appRestarts.get(id) ?? 0) ?? {}) };
+    const observed = appRestarts.get(id) ?? 0;
+    const changes: MonitoredResourceChanges = { container_present: true, ...(trackRestartCount(application.restart_count ?? 0, observed) ?? {}) };
     const aggregated = aggregateForCompose(statuses, application.docker_compose_raw);
     if (aggregated !== application.status) changes.status = aggregated;
     else changes.seen = true;
     change(application, changes);
+    // DP-147: the restart limit, claimed and acted on by the caller.
+    if (restartLimitReached(observed, application.max_restart_count)) restartLimited.push({ resource: application, restartCount: Math.max(observed, application.restart_count ?? 0), stillRunning: [...statuses.values()].some((s) => !s.includes("exited")) });
   }
   // Each service part's containers, aggregated as its service's Compose file says.
   for (const [key, statuses] of partStatuses) {
     const part = parts.find((p) => `${p.kind}:${p.id}` === key)!;
-    const changes: MonitoredResourceChanges = part.kind === "service_application" ? { ...(trackRestartCount(part.restart_count ?? 0, partRestarts.get(key) ?? 0) ?? {}) } : {};
+    const observed = partRestarts.get(key) ?? 0;
+    const changes: MonitoredResourceChanges = part.kind === "service_application" ? { ...(trackRestartCount(part.restart_count ?? 0, observed) ?? {}) } : {};
+    // DP-147: trackRestartCount() that claims the limit stops the part instead of aggregating its status ("continue").
+    if (part.kind === "service_application" && !part.restart_limit_reached && restartLimitReached(observed, part.max_restart_count)) {
+      if (Object.keys(changes).length) change(part, changes);
+      restartLimited.push({ resource: part, restartCount: Math.max(observed, part.restart_count ?? 0), stillRunning: false });
+      continue;
+    }
     const aggregated = aggregateForCompose(statuses, part.docker_compose_raw);
     if (aggregated !== part.status) changes.status = aggregated;
     else changes.seen = true;
@@ -291,7 +326,7 @@ export function containersStatusChanges(containers: readonly ServerContainer[], 
   for (const u of updates) if (u.changes.status !== undefined) after.set(u.resource, u.changes.status);
   // A preview is not notified (Coolify's NotifyResourceStoppedJob has no preview).
   const stopped = resources.filter((r) => r.kind !== "preview" && isUp(r.status) && after.has(r) && isExited(after.get(r)));
-  return { updates, stopped };
+  return { updates, stopped, restartLimited };
 }
 
 // ── notifications ───────────────────────────────────────────────────────────
@@ -435,7 +470,44 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   const changes = await syncStatuses(deps, orgId, server, read.containers.containers);
   result.updated = changes.updates.filter((u) => u.changes.status !== undefined).length;
   result.stopped = changes.stopped.map((r) => ({ kind: r.kind, id: r.id }));
+  // DP-147: the resources that reached their restart limit are stopped, and their team told once.
+  for (const limited of changes.restartLimited) result.notified.push(...(await enforceRestartLimit(deps, orgId, connection, limited)));
   return result;
+}
+
+/**
+ * GetContainersStatus's restart limit (DP-147). An application: `restart_limit_reached` claimed; when this check claimed
+ * it or a container still runs, StopApplication(previewDeployments: false, dockerCleanup: false, resetRestartCount:
+ * false, removeContainers: false) — its containers stopped, kept, its counters kept; when claimed, RestartLimitReached.
+ * A service application: HasRestartLimit::trackRestartCount() claims it, then StopServiceApplication($part, false,
+ * false) — `docker stop` of its container — and RestartLimitReached. The stop runs here, in the check's step, over the
+ * same SSH session; Coolify queues it.
+ */
+async function enforceRestartLimit(deps: ServerCheckDeps, orgId: string, connection: { serverUuid: string; conn: ExecutorConn }, limited: RestartLimited): Promise<string[]> {
+  const { resource } = limited;
+  if (resource.kind !== "application" && resource.kind !== "service_application") return [];
+  const claimed = await inOrg(deps, orgId, (tx) => claimRestartLimit(tx, resource.kind === "application" ? "applications" : "service_applications", resource.id));
+  const fetcher = deps.executorFetch(connection.serverUuid);
+  const remote: InstantRemote = async (commands, throwError = true) => (await instantRemoteProcess(fetcher, connection.conn, commands, { throwError })).output;
+  try {
+    if (resource.kind === "application") {
+      if (!claimed && !limited.stillRunning) return [];
+      const target = await inOrg(deps, orgId, (tx) => findDeploymentApplicationById(tx, resource.id));
+      if (target) {
+        const outcome = await stopApplication(remote, target, { previewDeployments: false, dockerCleanup: false, resetRestartCount: false, removeContainers: false });
+        if (outcome.state) await inOrg(deps, orgId, (tx) => updateApplicationDeploymentState(tx, target.id, outcome.state));
+      }
+    } else {
+      if (!claimed) return [];
+      await remote([`docker stop ${escapeshellarg(`${resource.name}-${resource.service_uuid}`)}`]);
+      await inOrg(deps, orgId, (tx) => updateMonitoredResource(tx, resource.kind, resource.table, resource.id, { status: "exited" }));
+    }
+  } catch {
+    // A stop that failed is tried again at the next check while a container still runs.
+  }
+  if (!claimed) return [];
+  await deps.notify(orgId, buildNotification(deps.ctx, { class: "RestartLimitReached", input: { resource: { ...resourceData(resource), restart_count: limited.restartCount } } }));
+  return [`RestartLimitReached:${resource.uuid}`];
 }
 
 /**

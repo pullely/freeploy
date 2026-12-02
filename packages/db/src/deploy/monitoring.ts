@@ -234,6 +234,15 @@ export async function updateMonitoredResource(tx: SqlExecutor, kind: MonitoredRe
   return r.rows.length > 0;
 }
 
+/**
+ * DP-147: GetContainersStatus's / HasRestartLimit::trackRestartCount()'s claim of the restart limit — `restart_limit_reached`
+ * set where it was not; true when this call set it (only the claiming check stops the resource and tells its team).
+ */
+export async function claimRestartLimit(tx: SqlExecutor, table: "applications" | "service_applications", id: Id): Promise<boolean> {
+  const r = await tx.execute(`UPDATE deploy.${table} SET restart_limit_reached = true, updated_at = ${NOW} WHERE id = $1 AND deleted_at IS NULL AND NOT restart_limit_reached RETURNING id`, [id]);
+  return r.rows.length > 0;
+}
+
 /** Server::markResourcesAsExited(): every application, database and service part on the server. */
 export async function markServerResourcesExited(tx: SqlExecutor, serverId: Id): Promise<void> {
   for (const row of await listServerMonitoredResources(tx, serverId)) {
