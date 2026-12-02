@@ -272,6 +272,17 @@ no build fingerprint, the build is never skipped, and the services start on the 
 variables, a failing build, bind mounts of every kind, a bind mount Coolify refuses, a preserved repository, a preview, an
 SSH user that is not root and a GitHub App.
 
+## Custom Compose commands (DP-205)
+
+`composecmd-cases.py` writes the `composecmd.*` runs (`python3 composecmd-cases.py cases.json`, a partial emit with the
+prefix `composecmd.`, then `merge.php`): existing Docker Compose runs with `docker_compose_custom_build_command` or
+`docker_compose_custom_start_command`. The build command gets `--project-directory`, `-f` and `--env-file` unless it has its
+own (injectDockerComposeFlags()), `DOCKER_BUILDKIT=1`, the build arguments and a forced rebuild's `--no-cache` after `build`
+(injectDockerComposeBuildArgs()), and runs in the checkout; the image pull before the stop is skipped. The start command
+runs in the helper, or on the server from the application's folder with the repository preserved (one `sh -c` script for
+an SSH user that is not root), or in the helper with the server's paths for a raw Compose file. Also: commands with their
+own flags, a failing build and start, commands Coolify refuses (validateShellSafeCommand()), both commands, and a preview.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -297,7 +308,7 @@ source only a public repository (the public GitHub source, or any host's reposit
 private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
 GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs, a Docker Swarm server
 (DP-182) for the `swarm.*` runs. No golden exists, and the engine refuses or does not reach, a Docker Compose application with
-custom Compose commands, build secrets, additional servers, a build server for a Swarm server,
+build secrets, additional servers, a build server for a Swarm server,
 the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

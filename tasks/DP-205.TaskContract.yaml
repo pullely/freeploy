@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-205
+  title: "Custom Docker Compose build and start commands (docker_compose_custom_build_command, docker_compose_custom_start_command)"
+spec:
+  goal: >-
+    The engine refused a Docker Compose application with a custom build or start command. Coolify 91b7e3e's handling
+    is ported: validateShellSafeCommand() of both when the job starts, the --project-directory it gives each,
+    injectDockerComposeFlags() (-f and --env-file unless the command has them), injectDockerComposeBuildArgs() (the
+    build arguments and a forced rebuild's --no-cache after the build subcommand), DOCKER_BUILDKIT=1, no image reuse and
+    no image pull before the stop for a custom build, and the custom start in the helper, on the server from the
+    application's folder with the repository preserved (one sh -c script for a non-root user), or with a raw Compose
+    file. Held to Coolify's PHP by the composecmd.* golden runs.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/compose-commands.ts
+    - tests/deploy-core-worker/fixtures/deployments/composecmd-cases.py
+    - tests/deploy-core-worker/fixtures/deployments/cases.json
+    - tests/deploy-core-worker/fixtures/deployments/goldens.json
+    - tests/deploy-core-worker/fixtures/deployments/README.md
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the 16 composecmd.* runs byte for byte (build and start commands with and without their own flags, build arguments, a forced rebuild, images only, failing and refused commands, a preserved repository as root and as a non-root user, a raw Compose file, both commands, a preview)"
+    - "the API queues a Docker Compose application with a custom build or start command (deployments-api.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a Compose application with `docker compose up -d web` as its start command starts only that service"
+  gates: []
