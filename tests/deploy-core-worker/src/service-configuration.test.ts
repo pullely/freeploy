@@ -698,6 +698,15 @@ describe("a service's Scheduled Tasks (ScheduledTask\\All with the service as it
     expect((await call("GET", `svc1/scheduled-tasks/${task}`)).status).toBe(404);
   });
 
+  it("DP-191: Execute now starts a ScheduledTaskJob where the SSH executor and the Workflow are bound", async () => {
+    const { call, db, created } = setup({ jobs: true });
+    await call("POST", "svc1/scheduled-tasks", { name: "Vacuum", command: "vacuumdb -a", frequency: "daily", container: "postgresql" });
+    const task = db.tasks[0]!.uuid;
+    const execute = await call("POST", `svc1/scheduled-tasks/${task}/execute`);
+    expect([execute.status, data<Body>(execute).message]).toEqual([200, "Scheduled task executed."]);
+    expect(created).toEqual([{ id: expect.stringMatching(/^scheduled-task-.+-now-[0-9a-z]+$/), params: { orgId: expect.any(String), scheduledTask: task, trigger: "manual" } }]);
+  });
+
   it("hides a task's command from who may only read, refuses their writes with a 404, and a denial reads nothing", async () => {
     const owner = setup();
     await owner.call("POST", "svc1/scheduled-tasks", { name: "Vacuum", command: "vacuumdb -a", frequency: "daily", container: "postgresql" });

@@ -27,7 +27,9 @@ export interface Env {
         | import("./deployments/preview-jobs.js").PreviewJobParams
         | import("./databases/backup-job.js").BackupJobParams
         | import("./databases/imports.js").ImportJobParams
-        | import("./deployments/volume-clone-plan.js").VolumeCloneJobParams;
+        | import("./deployments/volume-clone-plan.js").VolumeCloneJobParams
+        // DP-191: a scheduled task's run (ScheduledTaskJob).
+        | import("./applications/scheduled-task-job.js").ScheduledTaskJobParams;
     }): Promise<unknown>;
     /** DP-148: an instance by id — a database import's status is its Workflow instance's. */
     get?(id: string): Promise<{ status(): Promise<{ status: string; output?: unknown; error?: unknown }> }>;

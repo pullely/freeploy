@@ -11,6 +11,7 @@ import { runDockerCleanupCron } from "./servers/docker-cleanup-cron.js";
 import { notifyDockerCleanupFailed } from "./servers/docker-cleanup.js";
 import { dockerCleanupDeps } from "./servers/install-workflow.js";
 import { runRegenerateSslCertCron } from "./ssl/regenerate-job.js";
+import { runScheduledTaskCron } from "./applications/scheduled-task-schedule.js";
 
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
@@ -31,7 +32,14 @@ export default {
     // DP-146: and the servers' scheduled Docker cleanups (servers/docker-cleanup-cron.ts).
     const notifyCleanupFailed = (orgId: string, server: { id: string; uuid: string; name: string }, error: string) => notifyDockerCleanupFailed(dockerCleanupDeps(env), orgId, server, error);
     // DP-168: and RegenerateSslCertJob twice a day (ssl/regenerate-job.ts).
-    const [checks, backups, cleanups, certificates] = await Promise.allSettled([runMonitoringCron(env, at), runBackupCron(env, at), runDockerCleanupCron(env, at, notifyCleanupFailed), runRegenerateSslCertCron(env, at)]);
+    // DP-191: and the scheduled tasks, one ScheduledTaskJob per task and occurrence (applications/scheduled-task-schedule.ts).
+    const [checks, backups, cleanups, certificates, tasks] = await Promise.allSettled([
+      runMonitoringCron(env, at),
+      runBackupCron(env, at),
+      runDockerCleanupCron(env, at, notifyCleanupFailed),
+      runRegenerateSslCertCron(env, at),
+      runScheduledTaskCron(env, at),
+    ]);
     if (certificates.status === "fulfilled" && certificates.value?.dispatched) console.warn("[scheduled] SSL certificates: regeneration started");
     const summary = checks.status === "fulfilled" ? checks.value : null;
     if (summary && (summary.dispatched > 0 || summary.failed > 0)) console.warn(`[scheduled] server checks: ${summary.dispatched} started, ${summary.skipped} skipped (backoff), ${summary.failed} not started`);
@@ -39,6 +47,8 @@ export default {
     if (b && b.dispatched > 0) console.warn(`[scheduled] database backups: ${b.dispatched} started, ${b.skipped} skipped (server not functional)`);
     const c = cleanups.status === "fulfilled" ? cleanups.value : null;
     if (c && c.dispatched > 0) console.warn(`[scheduled] docker cleanups: ${c.dispatched} started, ${c.skipped} skipped (server not functional)`);
-    for (const r of [checks, backups, cleanups, certificates]) if (r.status === "rejected") throw r.reason;
+    const t = tasks.status === "fulfilled" ? tasks.value : null;
+    if (t && (t.dispatched > 0 || t.deleted > 0)) console.warn(`[scheduled] scheduled tasks: ${t.dispatched} started, ${t.skipped} skipped (server not functional or resource not running), ${t.deleted} deleted (server or resource gone)`);
+    for (const r of [checks, backups, cleanups, certificates, tasks]) if (r.status === "rejected") throw r.reason;
   },
 } satisfies ExportedHandler<Env>;

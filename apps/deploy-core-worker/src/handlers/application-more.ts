@@ -30,7 +30,7 @@
 //   PATCH  /scheduled-tasks/{task_uuid}     Show::submit { isEnabled, name, command, frequency, container, timeout, useShell }
 //   DELETE /scheduled-tasks/{task_uuid}     Show::delete
 //   POST   /scheduled-tasks/{task_uuid}/toggle   toggleEnabled
-//   POST   /scheduled-tasks/{task_uuid}/execute  executeNow (needs SSH: 501)
+//   POST   /scheduled-tasks/{task_uuid}/execute  executeNow (DP-191: a ScheduledTaskJob; 501 without SSH)
 //   GET    /rollback                        Rollback: the setting; the images are not available
 //   PATCH  /rollback                        saveSettings { dockerImagesToKeep }
 //   POST   /rollback/images                 loadImages (needs SSH: 501)
@@ -97,6 +97,8 @@ import {
   updateScheduledTask as saveScheduledTask,
 } from "../applications/scheduled-tasks.js";
 import { loadRollbackImages, rollbackToImage, saveRollback, showRollback } from "../applications/rollback.js";
+import { dispatchScheduledTaskJob } from "../applications/scheduled-task-job.js";
+import { canRunScheduledTasks } from "../applications/scheduled-task-schedule.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -228,7 +230,11 @@ export async function handleApplicationMore(
     else if (depth === 3 && task) {
       op = read((c, w) => showScheduledTask(c, uuid, task, w)) ?? write("PATCH", (c, body) => saveScheduledTask(c, uuid, task, body)) ?? write("DELETE", (c) => removeScheduledTask(c, uuid, task));
     } else if (depth === 4 && task && fourth === "toggle") op = write("POST", (c) => toggleScheduledTask(c, uuid, task));
-    else if (depth === 4 && task && fourth === "execute") op = write("POST", (c) => executeScheduledTask(c, uuid, task));
+    else if (depth === 4 && task && fourth === "execute") {
+      // DP-191: ScheduledTaskJob::dispatch($task), where the SSH executor and the deployment Workflow are bound.
+      const dispatch = canRunScheduledTasks(env) ? (taskUuid: string) => dispatchScheduledTaskJob(env, { orgId, scheduledTask: taskUuid, trigger: "manual" }) : undefined;
+      op = write("POST", (c) => executeScheduledTask(c, uuid, task, dispatch));
+    }
   } else if (section === "rollback") {
     if (depth === 2) op = read((c, w) => showRollback(c, uuid, w)) ?? write("PATCH", (c, body) => saveRollback(c, uuid, body));
     // loadImages() asks only for 'view'.

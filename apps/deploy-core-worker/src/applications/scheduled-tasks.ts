@@ -2,8 +2,9 @@
 // app/Models/ScheduledTask.php and bootstrap/helpers/shared.php (validate_cron_expression) (Apache-2.0), modified.
 //
 // An application's Scheduled Tasks page: commands run inside its container on
-// a cron schedule. The tasks are rows; what runs them (the scheduler) and
-// "Execute now" need the SSH executor, so a task's executions stay empty.
+// a cron schedule. The tasks are rows; DP-191's ScheduledTaskJob runs them
+// (scheduled-task-job.ts) — the cron for each occurrence, "Execute now" here
+// where the SSH executor and the deployment Workflow are bound (else 501).
 import type { DeployScheduledTaskExecutionRow, DeployScheduledTaskRow, ScheduledTaskChanges } from "@saas/db/deploy";
 import { newPublicId } from "../helpers/names.js";
 import { blank, length, type FieldErrors } from "../private-keys/validation.js";
@@ -39,8 +40,10 @@ export const TASK_MESSAGES = {
   deleted: "Scheduled task deleted.",
   /** Show::syncData(): the command of a task for who may not update the resource. */
   hiddenCommand: "Hidden (only admins can view)",
-  /** Freeploy's: the SSH executor is not deployed yet. */
+  /** Freeploy's: without the SSH executor and the deployment Workflow. */
   executeUnavailable: needsExecutor("Running the scheduled task now"),
+  /** Show::executeNow() */
+  executed: "Scheduled task executed.",
 } as const;
 
 export interface TaskItem {
@@ -347,13 +350,22 @@ export async function deleteScheduledTask(ctx: ApplicationMoreContext, uuid: str
   return host ? deleteHostTask(host, taskUuid) : null;
 }
 
-/** Show::executeNow(): ScheduledTaskJob runs the command in the container, which needs the SSH executor. */
-export async function executeHostTask(host: TaskHost, taskUuid: string): Promise<null> {
-  if (!(await host.rows.findTask(taskUuid))) return null;
-  throw new SettingsError(TASK_MESSAGES.executeUnavailable, 501);
+/** Starts a ScheduledTaskJob for the task (its uuid); absent where the SSH executor or the deployment Workflow is not bound. */
+export type DispatchTask = (taskUuid: string) => Promise<void>;
+
+/**
+ * Show::executeNow(): ScheduledTaskJob::dispatch($task) — a disabled task runs too — and "Scheduled task executed.".
+ * Without `dispatch` (no SSH executor or Workflow): Freeploy's 501.
+ */
+export async function executeHostTask(host: TaskHost, taskUuid: string, dispatch?: DispatchTask): Promise<TasksSaved | null> {
+  const task = await host.rows.findTask(taskUuid);
+  if (!task) return null;
+  if (!dispatch) throw new SettingsError(TASK_MESSAGES.executeUnavailable, 501);
+  await dispatch(task.uuid);
+  return afterWrite(host, taskUuid, TASK_MESSAGES.executed);
 }
 
-export async function executeScheduledTask(ctx: ApplicationMoreContext, uuid: string, taskUuid: string): Promise<null> {
+export async function executeScheduledTask(ctx: ApplicationMoreContext, uuid: string, taskUuid: string, dispatch?: DispatchTask): Promise<TasksSaved | null> {
   const host = await hostOf(ctx, uuid, true);
-  return host ? executeHostTask(host, taskUuid) : null;
+  return host ? executeHostTask(host, taskUuid, dispatch) : null;
 }

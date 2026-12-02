@@ -1,0 +1,126 @@
+{
+  "defaults": {
+    "server": { "user": "root" },
+    "resource": { "kind": "application", "status": "running:healthy", "build_pack": "dockerimage", "parts": [] },
+    "task": { "name": "hi", "command": "echo hi", "container": null, "timeout": 300, "use_shell": true, "enabled": true, "consecutive_failures": 0, "failing_since": null },
+    "throttle": null,
+    "responses": []
+  },
+  "commands": [
+    { "command": "echo hi", "use_shell": true },
+    { "command": "php artisan backup:run && echo 'done' > /tmp/x; echo $HOME", "use_shell": true },
+    { "command": "echo it's", "use_shell": true },
+    { "command": "php artisan backup:run", "use_shell": false },
+    { "command": "printf \"%s\\n\" 'a b' c\\ d \"q\\\"uote\" \"\\$x\" \"\\n\"", "use_shell": false },
+    { "command": "  spaced\targs\n here  ", "use_shell": false },
+    { "command": "line one \\\nline two", "use_shell": false },
+    { "command": "trailing\\", "use_shell": false },
+    { "command": "''", "use_shell": false },
+    { "command": "echo \"oops", "use_shell": false },
+    { "command": "   ", "use_shell": false }
+  ],
+  "serving": [
+    { "id": "one-running", "containers": [{ "Names": "a", "State": "running", "Status": "Up 2 hours", "CreatedAt": "2026-11-20 08:00:00 +0000 UTC" }] },
+    { "id": "rolling", "containers": [
+      { "Names": "old", "State": "running", "Status": "Up 2 hours (healthy)", "CreatedAt": "2026-11-20 08:00:00 +0000 UTC" },
+      { "Names": "new", "State": "running", "Status": "Up 1 minute (healthy)", "CreatedAt": "2026-11-20 10:00:00 +0000 UTC" }
+    ] },
+    { "id": "new-starting", "containers": [
+      { "Names": "old", "State": "running", "Status": "Up 2 hours (healthy)", "CreatedAt": "2026-11-20 08:00:00 +0000 UTC" },
+      { "Names": "new", "State": "running", "Status": "Up 5 seconds (health: starting)", "CreatedAt": "2026-11-20 10:00:00 +0000 UTC" }
+    ] },
+    { "id": "all-unhealthy", "containers": [
+      { "Names": "old", "State": "running", "Status": "Up 2 hours (unhealthy)", "CreatedAt": "2026-11-20 08:00:00 +0000 UTC" },
+      { "Names": "new", "State": "running", "Status": "Up 5 seconds (unhealthy)", "CreatedAt": "2026-11-20 10:00:00 +0000 UTC" }
+    ] },
+    { "id": "exited", "containers": [{ "Names": "a", "State": "exited", "Status": "Exited (0) 1 hour ago", "CreatedAt": "2026-11-20 08:00:00 +0000 UTC" }] },
+    { "id": "none", "containers": [] }
+  ],
+  "runs": [
+    { "id": "app.success", "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "app.rolling", "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours (healthy)\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"a1parityimageapp00000001-202020202020\",\"State\":\"running\",\"Status\":\"Up 1 minute (healthy)\",\"CreatedAt\":\"2026-11-20 10:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "app.named-exact", "task": { "container": "a1parityimageapp00000001-101010101010" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours (healthy)\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"a1parityimageapp00000001-202020202020\",\"State\":\"running\",\"Status\":\"Up 1 minute (healthy)\",\"CreatedAt\":\"2026-11-20 10:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "app.named-other", "task": { "container": "nope" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "app.preview-ignored", "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c9\",\"Names\":\"a1parityimageapp00000001-pr-7\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1,coolify.pullRequestId=7\"}\n" }
+    ] },
+    { "id": "app.stopped", "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"exited\",\"Status\":\"Exited (0) 1 hour ago\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" }
+    ] },
+    { "id": "app.failing-redacted", "task": { "command": "cat /run/secrets" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "errorOutput": "token=s3cr3t-value\ncat: /run/secrets: No such file or directory\n", "exitCode": 1 }
+    ] },
+    { "id": "app.success-redacted", "task": { "command": "env" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "FOO=bar\nSECRET_TOKEN=s3cr3t-value\nMULTI=line one\n" }
+    ] },
+    { "id": "app.no-shell", "task": { "command": "printf \"%s\\n\" 'a b' c\\ d", "use_shell": false }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "a b\nc d\n" }
+    ] },
+    { "id": "app.unclosed-quote", "task": { "command": "echo \"oops", "use_shell": false }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" }
+    ] },
+    { "id": "app.timeout", "task": { "timeout": 60 }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "compose.ambiguous", "resource": { "build_pack": "dockercompose" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" }
+    ] },
+    { "id": "compose.named", "resource": { "build_pack": "dockercompose" }, "task": { "container": "worker" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "worked\n" }
+    ] },
+    { "id": "compose.no-match", "resource": { "build_pack": "dockercompose" }, "task": { "container": "nope" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"web-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n{\"ID\":\"c2\",\"Names\":\"worker-a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" }
+    ] },
+    { "id": "service.db", "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "running:healthy" }, { "type": "database", "name": "db", "status": "running:healthy" }] }, "task": { "container": "db", "command": "psql -c 'select 1'" }, "responses": [
+      { "match": "docker exec", "output": " ?column? \n----------\n        1\n(1 row)\n" }
+    ] },
+    { "id": "service.one-running", "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "running:healthy" }, { "type": "database", "name": "db", "status": "exited" }] }, "task": { "container": "db" }, "responses": [
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "service.ambiguous", "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "running:healthy" }, { "type": "database", "name": "db", "status": "running:healthy" }] }, "task": { "container": "" }, "responses": [] },
+    { "id": "service.failing-redacted", "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "running:healthy" }, { "type": "database", "name": "db", "status": "exited" }] }, "task": { "container": "web" }, "responses": [
+      { "match": "docker exec", "errorOutput": "auth failed for dbSecretPass1\n", "exitCode": 2 }
+    ] },
+    { "id": "service.stopped", "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "exited" }, { "type": "database", "name": "db", "status": "exited" }] }, "task": { "container": "web" }, "responses": [] },
+    { "id": "nonroot.success", "server": { "user": "deploy" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "nonroot.service", "server": { "user": "deploy" }, "resource": { "kind": "service", "parts": [{ "type": "application", "name": "web", "status": "running:healthy" }] }, "task": { "container": "web" }, "responses": [
+      { "match": "docker exec", "output": "hi\n" }
+    ] },
+    { "id": "streak.disable", "task": { "consecutive_failures": 9, "failing_since": "2026-11-18 09:00:00" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "errorOutput": "boom\n", "exitCode": 1 }
+    ] },
+    { "id": "streak.young", "task": { "consecutive_failures": 12, "failing_since": "2026-11-20 01:00:00" }, "throttle": { "sent_at": "2026-11-20 01:00:00" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "errorOutput": "boom\n", "exitCode": 1 }
+    ] },
+    { "id": "streak.reminder", "task": { "consecutive_failures": 4, "failing_since": "2026-11-18 09:00:00" }, "throttle": { "sent_at": "2026-11-19 09:00:00" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "errorOutput": "boom\n", "exitCode": 1 }
+    ] },
+    { "id": "recovered", "task": { "consecutive_failures": 3, "failing_since": "2026-11-19 09:00:00" }, "throttle": { "sent_at": "2026-11-19 09:00:00" }, "responses": [
+      { "match": "label=coolify.applicationUuid", "output": "{\"ID\":\"c1\",\"Names\":\"a1parityimageapp00000001-101010101010\",\"State\":\"running\",\"Status\":\"Up 2 hours\",\"CreatedAt\":\"2026-11-20 08:00:00 +0000 UTC\",\"Labels\":\"coolify.applicationId=1\"}\n" },
+      { "match": "docker exec", "output": "hi\n" }
+    ] }
+  ]
+}

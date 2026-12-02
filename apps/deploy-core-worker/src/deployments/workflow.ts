@@ -8,7 +8,9 @@
 // `resource` runs a database's or a service's start, restart, stop or delete (runResourceJob(), resource-jobs.ts); DP-143:
 // one whose `job` is "cleanup-preview" removes a preview from its server (runPreviewJob(), preview-jobs.ts); DP-145: one
 // whose parameters name a `backup` runs a database backup (DatabaseBackupJob; runBackupJob(), databases/backup-job.ts);
-// DP-148: one whose parameters name a `databaseImport` restores a backup into a database (runImportJob(), databases/imports.ts).
+// DP-148: one whose parameters name a `databaseImport` restores a backup into a database (runImportJob(), databases/imports.ts);
+// DP-191: one whose parameters name a `scheduledTask` runs a scheduled task (ScheduledTaskJob; runScheduledTaskJob(),
+// applications/scheduled-task-job.ts), its run step bounded by the task's timeout.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -19,6 +21,7 @@ import { isResourceJob, runResourceJob, type ResourceJobParams, type ResourceJob
 import { isPreviewJob, runPreviewJob, type PreviewJobParams } from "./preview-jobs.js";
 import { isBackupJob, runBackupJob, type BackupJobParams, type BackupJobResult } from "../databases/backup-job.js";
 import { isImportJob, runImportJob, type ImportJobParams, type ImportJobResult } from "../databases/imports.js";
+import { isScheduledTaskJob, runScheduledTaskJob, type ScheduledTaskJobParams, type ScheduledTaskJobResult } from "../applications/scheduled-task-job.js";
 import { isVolumeCloneJob, runVolumeCloneJob, type VolumeCloneJobParams, type VolumeCloneJobResult } from "./volume-clone-job.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
@@ -30,7 +33,7 @@ import { fetchTeamBuildServerFallback } from "../membership-client.js";
 export type { DeploymentWorkflowParams } from "./job.js";
 
 /** What an instance runs: a deployment, an application job (DP-134), or a database's or service's job (DP-140). */
-export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams | VolumeCloneJobParams;
+export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams | VolumeCloneJobParams | ScheduledTaskJobParams;
 
 /** What the Workflow can start: another instance of itself. */
 export interface DeploymentWorkflowBinding {
@@ -41,7 +44,7 @@ export interface DeploymentWorkflowBinding {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as const;
 
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
-  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult> {
+  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult | ScheduledTaskJobResult> {
     const env = this.env;
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
@@ -86,6 +89,20 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
         notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
         enabledChannels: async (orgId, e) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), e),
       }, params);
+    }
+    if (isScheduledTaskJob(params)) {
+      return runScheduledTaskJob(
+        { do: (name, fn, timeoutSeconds) => step.do(name, timeoutSeconds ? { retries: STEP.retries, timeout: `${timeoutSeconds} seconds` } : STEP, fn) },
+        {
+          db: deps.db,
+          executorFetch: deps.executorFetch,
+          secret: deps.secret,
+          ctx: freeployContext(env),
+          notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
+          enabledChannels: async (orgId, e) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), e),
+        },
+        params,
+      );
     }
     if (isImportJob(params)) return runImportJob(steps, { db: deps.db, executorFetch: deps.executorFetch, secret: deps.secret }, params);
     if (isResourceJob(params)) return runResourceJob(steps, deps, params);

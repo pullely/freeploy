@@ -291,10 +291,13 @@ interface Answer {
   error: { code: string; message: string; details: { fields?: Record<string, string[]>; description?: string } };
 }
 
-function setup(opts: { write?: boolean; read?: boolean } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: string; params: unknown }> } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
+  const created = opts.workflow;
   const env: Env = {
+    // DP-191: "Execute now" starts a ScheduledTaskJob where the SSH executor and the deployment Workflow are bound.
+    ...(created ? { SSH_SESSION: {} as never, DEPLOYMENT_WORKFLOW: { create: async (o: { id: string; params: unknown }) => void created.push(o) } } : {}),
     ENVIRONMENT: "test",
     PLATFORM_DB: { connectionString: "postgres://unused" } as Hyperdrive,
     MEMBERSHIP_WORKER: fetcher(() => json({ data: { memberships: [] } })),
@@ -902,7 +905,7 @@ describe("the Scheduled Tasks page (ScheduledTask\\All, Add, Show, Executions)",
     expect((await t.patch("scheduled-tasks/nope", TASK)).status).toBe(404);
   });
 
-  it("enables and disables, deletes with its executions, and cannot execute now yet", async () => {
+  it("enables and disables, deletes with its executions, and cannot execute now without the SSH executor", async () => {
     const t = setup();
     await t.post("scheduled-tasks", TASK);
     const uuid = t.store.taskRows[0]!.uuid;
@@ -921,6 +924,19 @@ describe("the Scheduled Tasks page (ScheduledTask\\All, Add, Show, Executions)",
     const gone = await t.del(`scheduled-tasks/${uuid}`);
     expect([gone.status, gone.data.message, gone.data.tasks, t.store.taskRows, t.store.executionRows]).toEqual([200, "Scheduled task deleted.", [], [], []]);
     expect((await t.del(`scheduled-tasks/${uuid}`)).status).toBe(404);
+  });
+
+  it("DP-191: Execute now starts a ScheduledTaskJob where the SSH executor and the Workflow are bound, a disabled task too", async () => {
+    const created: Array<{ id: string; params: unknown }> = [];
+    const t = setup({ workflow: created });
+    await t.post("scheduled-tasks", TASK);
+    const uuid = t.store.taskRows[0]!.uuid;
+    await t.post(`scheduled-tasks/${uuid}/toggle`);
+    const run = await t.post(`scheduled-tasks/${uuid}/execute`);
+    expect([run.status, run.data.message, (run.data.task as Record<string, unknown>).uuid]).toEqual([200, "Scheduled task executed.", uuid]);
+    expect(created).toEqual([{ id: expect.stringMatching(new RegExp(`^scheduled-task-${uuid}-now-[0-9a-z]+$`)), params: { orgId: ORG_UUID, scheduledTask: uuid, trigger: "manual" } }]);
+    expect((await t.post("scheduled-tasks/nope/execute")).status).toBe(404);
+    expect(created).toHaveLength(1);
   });
 });
 
