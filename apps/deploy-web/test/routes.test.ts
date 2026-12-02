@@ -120,9 +120,9 @@ test("an application's configuration routes map to General, Domains, Advanced, H
   }
   // Every other entry of the configuration menu.
   for (const page of [
-    "terminal", "files", "metrics", "analytics",
+    "files", "metrics", "analytics",
     // (Preview Deployments and Backups are ported by DP-99, Maintenance Mode and Swarm by DP-102, Security by DP-114,
-    // the runtime Logs by DP-172.)
+    // the runtime Logs by DP-172, the Terminal by DP-193.)
   ]) {
     assert.equal(pageFor(`${application}/${page}`), "not-ported", page);
   }
@@ -155,8 +155,8 @@ test("a database's configuration route maps to General, its shared pages to thei
   // routes/web.php's other project.database.* routes (the backups page is ported: see below).
   // (Healthcheck and Servers are ported by DP-97: see below.)
   // (Security is ported by DP-114: see below.)
-  // (The runtime Logs are ported by DP-172.)
-  for (const page of ["import-backup", "metrics", "terminal", "files"]) {
+  // (The runtime Logs are ported by DP-172, the Terminal by DP-193.)
+  for (const page of ["import-backup", "metrics", "files"]) {
     assert.equal(pageFor(`${database}/${page}`), "not-ported", page);
   }
   // A database is not an application, whatever its uuid.
@@ -305,8 +305,8 @@ test("a service's configuration route maps to General, its shared pages to their
   assert.equal(pageFor(`${service}/sub000000000000000000001/`), "project.service.index");
   // (Scheduled Tasks, Webhooks and Resource Operations are ported by DP-97: see below.)
   // (Domains and Maintenance Mode are ported by DP-102, Security by DP-114: see below.)
-  // (The runtime Logs are ported by DP-172.)
-  for (const notPorted of ["analytics", "terminal", "files"]) {
+  // (The runtime Logs are ported by DP-172, the Terminal by DP-193.)
+  for (const notPorted of ["analytics", "files"]) {
     assert.equal(pageFor(`${service}/${notPorted}`), "not-ported", notPorted);
   }
   // (Storage backups, the import links and a database's …/backups are ported by DP-99.)

@@ -14,7 +14,7 @@ small tasks, one PR each; the inventory is generated and every row has a
 parity test; the report is regenerated on every merge and counts only
 `verified` rows; we prefer verified depth over unverified breadth.
 
-## DP-B — SSH from Cloudflare (RESOLVED for deployments, 2026-11-30; open for the terminal)
+## DP-B — SSH from Cloudflare (RESOLVED for deployments, 2026-11-30; decided for the terminal, 2026-12-02, to be measured on stage)
 
 Cloudflare Containers may impose cold starts, outbound TCP limits and session
 lifetimes that hurt long deployments and terminals. Measured early in DP4
@@ -31,8 +31,27 @@ same `SshSession` interface; the decision is recorded here and in
   steps whose commands go to the executor in batches (DP-131, DP-137), and the
   executor keeps one SSH connection per server open between batches, dialling
   again after a failed keepalive or ten idle minutes (DP-137).
-- **Still open:** the terminal is not ported, so the idle-terminal measurement
-  has not been made; revisit when it is.
+- **Terminal (DP-192, decided; to be measured on stage):** an open terminal is
+  one WebSocket from the browser through api-edge and deploy-core-worker to
+  the server's `SshSession`, which relays it to the container
+  (`@cloudflare/containers` 0.3.7 `containerFetch()`: both ends accepted, the
+  frames forwarded). Read from that library, not yet measured live: the relay
+  counts the socket as an inflight request, so the container does not sleep
+  (`sleepAfter = "10m"`) while a terminal is open, and every frame renews the
+  activity timeout; the Durable Object does not hibernate while it relays, so
+  an open terminal costs Durable Object and container time until it closes.
+  Decided: Coolify's limits bound it — the 8-hour maximum, the idle limit
+  as Coolify sets it (`TERMINAL_IDLE_TIMEOUT_SECONDS = 0`, off: a long silent
+  restore keeps running), the executor's 30-second WebSocket ping (a socket
+  that misses a pong is ended) and the browser's 30-second `{ping}`; a closed
+  browser tab ends the shell (Ctrl-C, `kill -TERM -$$`, then the SSH session).
+  A container restart or a deploy of the executor ends every open terminal;
+  the console reconnects with a new token and a new shell (Coolify's
+  reconnect also starts a new shell). If stage shows idle sockets dropped
+  before eight hours, or the cost of idle terminals matters, the idle limit is
+  the knob (`terminalIdleTimeout` in `apps/ssh-executor/terminal.go`). Still
+  to measure after the merge: the time to `pty-ready` from a sleeping
+  container, and an idle terminal kept for an hour.
 
 ## DP-C — Concentrated SSH-key risk (RISK, mitigated)
 

@@ -8,6 +8,8 @@
 //	GET  /health
 //	POST /exec    { conn, commands[], timeout }        NDJSON: hostkey, out, err, exit | error
 //	POST /upload  { conn, path, contentBase64, mode }  JSON:   { exit } | { error }
+//	GET  /terminal  WebSocket; X-Freeploy-Terminal: base64 { conn, command, attach }  (DP-192, terminal.go)
+//	POST /terminal/close                                JSON:   { closed }
 //
 // Semantics kept from Coolify:
 //   - the remote command is Coolify's remoteShellCommand(): `sh -c "if command -v bash
@@ -305,6 +307,12 @@ func handler() http.Handler {
 			out["error"] = err.Error()
 		}
 		_ = json.NewEncoder(w).Encode(out)
+	})
+	// DP-192: the terminal (terminal.go).
+	mux.HandleFunc("GET /terminal", handleTerminal)
+	mux.HandleFunc("POST /terminal/close", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("content-type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int{"closed": closeAllTerminals()})
 	})
 	return mux
 }

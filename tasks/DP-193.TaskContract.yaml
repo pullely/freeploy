@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-193
+  title: "Terminal: the console's Terminal pages with xterm.js"
+spec:
+  goal: >-
+    The console's Terminal pages, as Coolify 91b7e3e's ExecuteContainerCommand and terminal.js show them:
+    /server/{uuid}/terminal (server.command) and the Terminal page of an application, a standalone database and a
+    service (project.{application,database,service}.command) — the running containers to choose from (one connected to
+    at once), Shell or Console for a container that keeps stdin open, the PTY in xterm.js with its size kept in step,
+    a keepalive ping, Coolify's reconnect with backoff (a new one-time token each time) and its close codes; and the
+    status and risk notes brought up to date.
+  affects:
+    - apps/deploy-web/package.json
+    - apps/deploy-web/src/lib/terminal.ts
+    - apps/deploy-web/src/pages/Terminal.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/test/terminal.test.ts
+    - apps/deploy-web/test/routes.test.ts
+    - pnpm-lock.yaml
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - tasks/**
+  doneWhen:
+    - "apps/deploy-web/test/terminal.test.ts holds Coolify's close outcomes, the reconnect delays, the control messages and what the browser sends, the socket URL, and the four routes"
+    - "pnpm typecheck, lint, test and build pass for apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a server's Terminal page and an application's Terminal page open a shell that types, resizes with the window, and reconnects after the socket is dropped"
+  gates: []

@@ -24,6 +24,7 @@ import { isSoloMode, isSoloSuppressed } from "./solo-mode";
 import { isApiV1Route, handleApiV1 } from "./api-v1/index";
 import { isGitWebhookRoute, handleGitWebhookRoute } from "./git-webhooks-facade";
 import { isPlatformRoute, handlePlatformRoute } from "./platform-facade";
+import { isTerminalSocketRoute, handleTerminalSocketRoute } from "./terminal-socket-facade";
 
 // Durable Object class backing the PERF5 Stage B rate-limit counters. Must be
 // exported from the Worker entry so the runtime can instantiate it for the
@@ -37,6 +38,9 @@ export default {
 
     const url = new URL(request.url);
     const requestId = resolveRequestId(request);
+
+    // The terminal's WebSocket (DP-192): its 101 goes back as it is, without the CORS headers.
+    if (isTerminalSocketRoute(url.pathname)) return handleTerminalSocketRoute(request, env, requestId, url.pathname);
 
     let response: Response;
 
