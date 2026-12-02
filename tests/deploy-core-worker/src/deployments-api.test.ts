@@ -116,6 +116,13 @@ class MemoryStore implements DeploymentServiceStore {
     this.application = { ...this.application, is_debug_enabled: enabled };
   }
   runningDeploymentUrl = async () => [...this.rows].reverse().find((r) => r.status === "queued" || r.status === "in_progress")?.deployment_url ?? null;
+  latestUnskippedDeploymentId = async (_id: string | number, pullRequestId: number) => {
+    const ids = this.rows.filter((r) => r.pull_request_id === pullRequestId && r.status !== "skipped").map((r) => Number(r.id));
+    return ids.length ? String(Math.max(...ids)) : null;
+  };
+  /** The servers of the application: its own (1) and an additional one (8, network 22). */
+  deployAnywayTarget = async (_application: unknown, deployment: DeployDeploymentRow) =>
+    deployment.server_id === 8 ? { serverId: "8", serverName: "edge", destinationId: deployment.destination_id === "22" ? "22" : null } : null;
 }
 
 function setup(opts: { write?: boolean; read?: boolean; ssh?: boolean; workflow?: "ok" | "fails" | "none" } = {}) {
@@ -456,6 +463,7 @@ describe("one deployment", () => {
       ],
       isDebugEnabled: false,
       isKeepAliveOn: true,
+      imageScanGate: null,
       canUpdate: true,
       canDeploy: true,
     });
@@ -625,5 +633,74 @@ describe("queue_application_deployment() on one server (DP-225, the Servers page
     // Without a target: the application's own server and network, not only that server.
     await queueDeployment({ ...ctx, newUuid: () => "dep2" }, APP, { forceRebuild: true });
     expect(seen[1]).toMatchObject({ serverId: store.application.server_id, destinationId: store.application.destination_id, onlyThisServer: false });
+  });
+});
+
+describe("Deploy anyway (DP-229, Deployment\\Show::deployAnyway())", () => {
+  const BLOCKED = { blocked: true, headline: "Deploy blocked: 1 critical with a known exploit", repo_digest: "nginx@sha256:" + "a".repeat(64), action: { sentence: "Update the base image to nginx:1.27.3.", button: false } };
+  function blocked(opts: Parameters<typeof setup>[0] = {}, over: Partial<DeployDeploymentWithLogsRow> = {}) {
+    const t = setup({ ssh: true, ...opts });
+    t.store.add({ deployment_uuid: "d1", status: "failed", commit: "abc123", git_type: "github", scan_gate_result: BLOCKED, ...over });
+    const seen: Array<Omit<NewDeployment, "orgId">> = [];
+    const enqueue = t.store.enqueue.bind(t.store);
+    t.store.enqueue = async (input) => (seen.push(input), enqueue(input));
+    return { ...t, seen };
+  }
+
+  it("the page shows the gate of a blocked deployment with its stored action, and of one the scan skipped; none when it passed", async () => {
+    const t = blocked();
+    t.store.add({ deployment_uuid: "d2", status: "finished", scan_gate_result: JSON.stringify({ blocked: false, headline: "Scan skipped: no scanner", error: "no scanner" }) });
+    t.store.add({ deployment_uuid: "d3", status: "finished", scan_gate_result: { blocked: false, headline: "", error: null } });
+    const gate = async (uuid: string) => ((await t.call("GET", `${APP}/deployments/${uuid}`)).body.data as { imageScanGate: unknown }).imageScanGate;
+    expect(await gate("d1")).toEqual({ result: BLOCKED, blocked: true, action: "Update the base image to nginx:1.27.3." });
+    expect(await gate("d2")).toEqual({ result: { blocked: false, headline: "Scan skipped: no scanner", error: "no scanner" }, blocked: false, action: null });
+    expect(await gate("d3")).toBeNull();
+  });
+
+  it("queues the blocked commit again with the gate bypassed, starts it and answers with its page", async () => {
+    const t = blocked();
+    t.store.application = { ...t.store.application, build_pack: "dockerfile" };
+    const r = await t.call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect(r.status).toBe(201);
+    expect(r.body.data).toMatchObject({ status: "queued", message: "Deploy started.", deploymentUuid: "dep000000000000000000001" });
+    expect(t.seen[0]).toMatchObject({ commit: "abc123", pullRequestId: 0, gitType: "github", forceRebuild: false, onlyThisServer: false, scanGateBypassedBy: 0, serverId: t.store.application.server_id });
+    // Not a Docker image application: no pinned image.
+    expect(t.seen[0]!.scanGatePinnedImage).toBeUndefined();
+    expect(t.dispatched).toEqual(["dep000000000000000000001"]);
+  });
+
+  it("a Docker image starts the blocked digest; an additional server keeps its server and network, for that server only", async () => {
+    const t = blocked({}, { server_id: 8, destination_id: "22", only_this_server: true });
+    t.store.application = { ...t.store.application, build_pack: "dockerimage" };
+    await t.call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect(t.seen[0]).toMatchObject({ serverId: "8", serverName: "edge", destinationId: "22", onlyThisServer: true, scanGatePinnedImage: BLOCKED.repo_digest });
+  });
+
+  it("refuses a deployment that was not blocked, and one that a newer deployment follows (a skipped one does not count)", async () => {
+    const t = blocked({}, { scan_gate_result: { blocked: false, error: "no scanner" } });
+    const r = await t.call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect([r.status, r.body.error?.message]).toEqual([422, "This deployment was not blocked."]);
+    const u = blocked();
+    u.store.add({ deployment_uuid: "d2", status: "skipped" });
+    expect((await u.call("POST", `${APP}/deployments/d1/deploy-anyway`)).status).toBe(201);
+    const v = blocked();
+    v.store.add({ deployment_uuid: "d2", status: "finished", commit: "def456" });
+    const newer = await v.call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect([newer.status, newer.body.error?.message]).toEqual([422, "A newer deployment exists."]);
+    expect(t.seen.length + v.seen.length).toBe(0);
+  });
+
+  it("a full queue does not start it, with Coolify's toast title", async () => {
+    const t = blocked();
+    t.store.queueLimit = 0;
+    const r = await t.call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect([r.status, r.body.error?.message, r.body.error?.details]).toEqual([409, "Deployment queue is full. Please wait for existing deployments to complete.", { title: "Deploy did not start." }]);
+  });
+
+  it("needs deploy.resource.write and the SSH executor; another application's deployment is 404", async () => {
+    expect((await blocked({ write: false }).call("POST", `${APP}/deployments/d1/deploy-anyway`)).status).toBe(404);
+    const without = await blocked({ ssh: false }).call("POST", `${APP}/deployments/d1/deploy-anyway`);
+    expect([without.status, without.body.error?.message]).toEqual([501, "Deploying needs the SSH executor, which is not available yet."]);
+    expect((await blocked().call("POST", `${APP}/deployments/nope/deploy-anyway`)).status).toBe(404);
   });
 });

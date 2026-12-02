@@ -102,3 +102,48 @@ export async function findDeploymentScanServer(tx: SqlExecutor, deploymentId: nu
   const row = r.rows[0];
   return row ? { serverId: Number(row.server_id), isImageScanEnabled: row.is_image_scan_enabled } : null;
 }
+
+// ── DP-229: "Deploy anyway" (Deployment\Show::deployAnyway()) ──────────────────────────────────────────────────────────
+
+/**
+ * ApplicationDeploymentQueue::query()->where('application_id', …)->where('pull_request_id', …)->where('status', '!=',
+ * 'skipped')->max('id'): the newest deployment of the application for that pull request that was not skipped.
+ */
+export async function latestUnskippedDeploymentId(tx: SqlExecutor, applicationId: string | number, pullRequestId: number): Promise<string | null> {
+  const r = await tx.execute<{ id: string | null }>(
+    "SELECT max(id)::text AS id FROM deploy.application_deployment_queues WHERE application_id = $1 AND pull_request_id = $2 AND status <> 'skipped'",
+    [String(applicationId), pullRequestId],
+  );
+  return r.rows[0]?.id ?? null;
+}
+
+export interface DeployAnywayTargetRow extends SqlRow {
+  server_id: string;
+  server_name: string;
+  /** StandaloneDocker::query()->whereKey($deployment->destination_id)->where('server_id', $server->id): null when it is not one. */
+  destination_id: string | null;
+}
+
+/**
+ * $application->deploymentServer($deployment): the deployment's server when it is the application's own (its destination's)
+ * or one of its additional servers, with the deployment's standalone network on that server. Null when the server is
+ * neither (or gone): the new deployment then goes to the application's own server.
+ */
+export async function findDeployAnywayTarget(
+  tx: SqlExecutor,
+  applicationId: string | number,
+  applicationServerId: string | number | null,
+  serverId: string | number | null,
+  destinationId: string | null,
+): Promise<DeployAnywayTargetRow | null> {
+  if (serverId === null || !/^\d+$/.test(String(applicationId))) return null;
+  const r = await tx.execute<DeployAnywayTargetRow>(
+    `SELECT s.id::text AS server_id, s.name AS server_name,
+            (SELECT d.id::text FROM deploy.standalone_dockers d WHERE $4::text ~ '^[0-9]+$' AND d.id = (CASE WHEN $4::text ~ '^[0-9]+$' THEN $4::text::bigint END) AND d.server_id = s.id) AS destination_id
+       FROM deploy.servers s
+      WHERE s.id = $1 AND s.deleted_at IS NULL
+        AND (s.id = $2::bigint OR EXISTS (SELECT 1 FROM deploy.additional_destinations a WHERE a.application_id = $3::bigint AND a.server_id = s.id))`,
+    [serverId, applicationServerId === null ? null : String(applicationServerId), String(applicationId), destinationId ?? ""],
+  );
+  return r.rows[0] ?? null;
+}

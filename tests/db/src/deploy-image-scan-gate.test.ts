@@ -18,6 +18,9 @@ import {
   saveDeploymentGateResult,
   linkImageScansToDeployment,
   findDeploymentScanServer,
+  latestUnskippedDeploymentId,
+  findDeployAnywayTarget,
+  enqueueDeployment,
   APPLICATION_WEBHOOK_SECRET_COLUMNS,
   type NewDockerImageApplication,
 } from "@saas/db/deploy";
@@ -60,6 +63,7 @@ beforeAll(async () => {
       webhookSecrets: Object.fromEntries(APPLICATION_WEBHOOK_SECRET_COLUMNS.map((c) => [c, `fp1:${uuid}:${c}`])) as NewDockerImageApplication["webhookSecrets"],
     };
     ids.server = Number(row.id);
+    ids.destination = Number(destination.id);
     ids.app = Number((await insertDockerImageApplication(tx, app)).id);
   });
   ids.finished = await deployment("dep-finished", { status: "finished", commit: "abc123" });
@@ -120,5 +124,44 @@ describe("the image scan gate of a deployment", () => {
     expect(await withOrg(ex, A, (tx) => findDeploymentScanServer(tx, ids.current!, ids.app!))).toEqual({ serverId: ids.server, isImageScanEnabled: true });
     expect(await withOrg(ex, A, (tx) => findDeploymentScanServer(tx, ids.current!, ids.app! + 1))).toBeNull();
     expect(await withOrg(ex, B, (tx) => findDeploymentScanServer(tx, ids.current!, ids.app!))).toBeNull();
+  });
+
+  it("DP-229: knows the newest deployment that was not skipped, by pull request", async () => {
+    const skipped = await deployment("dep-skipped", { status: "skipped" });
+    expect(await withOrg(ex, A, (tx) => latestUnskippedDeploymentId(tx, ids.app!, 0))).toBe(String(ids.current));
+    expect(await withOrg(ex, A, (tx) => latestUnskippedDeploymentId(tx, ids.app!, 7))).toBe(String(ids.preview));
+    expect(await withOrg(ex, A, (tx) => latestUnskippedDeploymentId(tx, ids.app!, 9))).toBeNull();
+    expect(await withOrg(ex, B, (tx) => latestUnskippedDeploymentId(tx, ids.app!, 0))).toBeNull();
+    await admin("DELETE FROM deploy.application_deployment_queues WHERE id = $1", [skipped]);
+  });
+
+  it("DP-229: finds the blocked deployment's server when it is the application's, with its network on it", async () => {
+    const target = (serverId: number | null, destinationId: string | null, appServer: number | null = ids.server!) =>
+      withOrg(ex, A, (tx) => findDeployAnywayTarget(tx, ids.app!, appServer, serverId, destinationId));
+    expect(await target(ids.server!, String(ids.destination))).toEqual({ server_id: String(ids.server), server_name: "server-a", destination_id: String(ids.destination) });
+    expect(await target(ids.server!, "999999")).toEqual({ server_id: String(ids.server), server_name: "server-a", destination_id: null });
+    expect(await target(ids.server!, "x")).toEqual({ server_id: String(ids.server), server_name: "server-a", destination_id: null });
+    // Not the application's own server, and no additional destination there.
+    expect(await target(ids.server!, String(ids.destination), ids.server! + 1)).toBeNull();
+    await admin("INSERT INTO deploy.additional_destinations (application_id, server_id, standalone_docker_id, org_id) VALUES ($1, $2, $3, $4)", [ids.app, ids.server, ids.destination, A]);
+    expect(await target(ids.server!, String(ids.destination), ids.server! + 1)).toMatchObject({ server_id: String(ids.server) });
+    await admin("DELETE FROM deploy.additional_destinations WHERE application_id = $1", [ids.app]);
+    expect(await target(null, null)).toBeNull();
+    expect(await withOrg(ex, B, (tx) => findDeployAnywayTarget(tx, ids.app!, ids.server!, ids.server!, null))).toBeNull();
+  });
+
+  it("DP-229: a deployment queued with Deploy anyway stores who chose it and the blocked image's digest", async () => {
+    const digest = "nginx@sha256:" + "a".repeat(64);
+    const result = await withOrg(ex, A, (tx) =>
+      enqueueDeployment(tx, {
+        orgId: A, applicationId: ids.app!, applicationName: "app-a", serverId: ids.server!, serverName: "server-a", destinationId: ids.destination!,
+        deploymentUuid: "dep-anyway", deploymentUrl: "/d/dep-anyway", commit: "HEAD", noQuestionsAsked: true, scanGateBypassedBy: 0, scanGatePinnedImage: digest,
+      }),
+    );
+    expect(result.status).toBe("queued");
+    const rows = await admin<{ id: string; by: string; result: unknown }>("SELECT id::text AS id, scan_gate_bypassed_by::text AS by, scan_gate_result AS result FROM deploy.application_deployment_queues WHERE deployment_uuid = 'dep-anyway'");
+    expect(rows.map((r) => [r.by, r.result])).toEqual([["0", { repo_digest: digest }]]);
+    const gate = await withOrg(ex, A, (tx) => findDeploymentGate(tx, rows[0]!.id));
+    expect(gate?.scan_gate_bypassed_by).toBe("0");
   });
 });

@@ -14,6 +14,7 @@
 //   POST /{uuid}/deployments/{deployment_uuid}/cancel       DeploymentNavbar::cancel       — needs SSH_SESSION (501 without)
 //   POST /{uuid}/deployments/{deployment_uuid}/force-start  DeploymentNavbar::force_start  — needs SSH_SESSION (501 without)
 //   POST /{uuid}/deployments/{deployment_uuid}/debug        Show::toggleDebug
+//   POST /{uuid}/deployments/{deployment_uuid}/deploy-anyway  Show::deployAnyway (DP-229) — needs SSH_SESSION (501 without)
 //
 // Without the SSH executor (env.SSH_SESSION, WAITING.md W3) nothing is queued: Deploy and Restart keep their
 // "not available yet" answer in handlers/applications.ts, because a queued deployment that can never run
@@ -35,7 +36,9 @@ import {
   findDeploymentBuild,
   findDeploymentApplicationByUuid,
   findDeploymentByUuid,
+  findDeployAnywayTarget,
   findRunningDeploymentUrl,
+  latestUnskippedDeploymentId,
   listDeployments,
   setApplicationDebugEnabled,
   startNextQueuedDeployments,
@@ -50,6 +53,7 @@ import { loadDeploymentVariables, loadServerConnection } from "../deployments/sq
 import {
   cancelDeployment,
   DeploymentError,
+  deployAnyway,
   deploymentLogsText,
   deploymentShow,
   deploymentsIndex,
@@ -67,6 +71,7 @@ const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 export const DEPLOYMENT_HANDLER_MESSAGES = {
   cancelUnavailable: "Cancelling a deployment needs the SSH executor, which is not available yet.",
   forceStartUnavailable: "Starting a deployment needs the SSH executor, which is not available yet.",
+  deployAnywayUnavailable: "Deploying needs the SSH executor, which is not available yet.",
   /** Freeploy's: the Workflow binding is missing although the SSH executor is there. */
   noWorkflow: "the deployment Workflow is not bound to this Worker.",
 } as const;
@@ -102,6 +107,11 @@ function sqlStore(tx: SqlExecutor, orgId: string, secret: string | undefined): D
       await setApplicationDebugEnabled(tx, applicationId, enabled);
     },
     runningDeploymentUrl: (applicationId) => findRunningDeploymentUrl(tx, applicationId),
+    latestUnskippedDeploymentId: (applicationId, pullRequestId) => latestUnskippedDeploymentId(tx, applicationId, pullRequestId),
+    deployAnywayTarget: async (application, deployment) => {
+      const row = await findDeployAnywayTarget(tx, application.id, application.server_id, deployment.server_id, deployment.destination_id);
+      return row === null ? null : { serverId: row.server_id, serverName: row.server_name, destinationId: row.destination_id };
+    },
   };
 }
 
@@ -184,6 +194,7 @@ export async function handleDeployments(env: Env, requestId: string, actor: Acto
   else if (action === "cancel") op = { write: true, method: "POST", run: cancel };
   else if (action === "force-start") op = { write: true, method: "POST", run: forceStart };
   else if (action === "debug") op = { write: true, method: "POST", run: debug };
+  else if (action === "deploy-anyway") op = { write: true, method: "POST", run: anyway };
   else return notFound();
   if (method !== op.method) return methodNotAllowed(requestId);
 
@@ -268,6 +279,20 @@ export async function handleDeployments(env: Env, requestId: string, actor: Acto
       if (reason !== null) return errorResponse("internal_error", `Deployment could not be started: ${reason}`, 503, requestId);
     }
     return successResponse({ started: outcome.started, message: outcome.message }, requestId);
+  }
+
+  /** Show::deployAnyway(): $this->authorize('update', …) is the write permission. */
+  async function anyway(): Promise<Response> {
+    if (!env.SSH_SESSION) return errorResponse("unsupported", DEPLOYMENT_HANDLER_MESSAGES.deployAnywayUnavailable, 501, requestId);
+    const outcome = await deps.run(env, orgId, (c) => deployAnyway(c, uuid!, deploymentUuid!));
+    if (!outcome) return notFound();
+    if (outcome.status !== "queued") return errorResponse("validation_failed", outcome.message, 422, requestId);
+    const { dispatch, ...answer } = outcome;
+    if (dispatch) {
+      const reason = await start(dispatch);
+      if (reason !== null) return errorResponse("internal_error", `Deployment could not be started: ${reason}`, 503, requestId, { deploymentUuid: outcome.deploymentUuid, redirect: outcome.redirect });
+    }
+    return successResponse(answer, requestId, 201);
   }
 
   async function debug(): Promise<Response> {
