@@ -97,3 +97,83 @@ export function validateInvite(body: Record<string, unknown>): { ok: true; email
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, email: email as string, role: role as CoolifyRole };
 }
+
+// ── DP-214: Team\Index's listboxes and uploadAvatar() ───────────────────────
+
+/** Team\Index::rules(): is_mcp_server_enabled, is_build_server_fallback_enabled, is_two_factor_required => 'boolean'. */
+export function validateTeamSettings(
+  body: Record<string, unknown>,
+  current: { isMcpServerEnabled: boolean; isBuildServerFallbackEnabled: boolean; isTwoFactorRequired: boolean },
+): { ok: true; settings: { isMcpServerEnabled: boolean; isBuildServerFallbackEnabled: boolean; isTwoFactorRequired: boolean } } | { ok: false; errors: FieldErrors } {
+  const errors: FieldErrors = {};
+  const settings = { isMcpServerEnabled: current.isMcpServerEnabled, isBuildServerFallbackEnabled: current.isBuildServerFallbackEnabled, isTwoFactorRequired: current.isTwoFactorRequired };
+  const fields = [
+    ["isMcpServerEnabled", "is mcp server enabled"],
+    ["isBuildServerFallbackEnabled", "is build server fallback enabled"],
+    ["isTwoFactorRequired", "is two factor required"],
+  ] as const;
+  for (const [key, attribute] of fields) {
+    if (!(key in body) || body[key] === undefined) continue;
+    const v = body[key];
+    // Laravel's 'boolean': true, false, 1, 0, "1", "0".
+    if (v === true || v === 1 || v === "1") settings[key] = true;
+    else if (v === false || v === 0 || v === "0") settings[key] = false;
+    else add(errors, key, `The ${attribute} field must be true or false.`);
+  }
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, settings };
+}
+
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const AVATAR_MAX_KB = 5120;
+const AVATAR_MAX_SIDE = 6000;
+
+/** Width and height from a JPEG, PNG or WebP header, or null (identity-worker's avatar.ts). */
+export function imageSize(b: Uint8Array): { w: number; h: number } | null {
+  const u16 = (i: number) => (b[i]! << 8) | b[i + 1]!;
+  const le16 = (i: number) => b[i]! | (b[i + 1]! << 8);
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { w: (u16(16) << 16) | u16(18), h: (u16(20) << 16) | u16(22) };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1]!;
+      const len = u16(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { h: u16(i + 5), w: u16(i + 7) };
+      i += 2 + len;
+    }
+    return null;
+  }
+  const tag = String.fromCharCode(...b.slice(8, 12));
+  if (String.fromCharCode(...b.slice(0, 4)) === "RIFF" && tag === "WEBP") {
+    const chunk = String.fromCharCode(...b.slice(12, 16));
+    if (chunk === "VP8 ") return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
+    if (chunk === "VP8L") {
+      const v = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24);
+      return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === "VP8X") return { w: 1 + (b[24]! | (b[25]! << 8) | (b[26]! << 16)), h: 1 + (b[27]! | (b[28]! << 8) | (b[29]! << 16)) };
+  }
+  return null;
+}
+
+/**
+ * uploadAvatar(): 'avatar' => required | image | mimes:jpg,jpeg,png,webp | max:5120 |
+ * dimensions:max_width=6000,max_height=6000, over { contentType, data } (the image base64, as the console sends it).
+ */
+export function validateTeamAvatar(body: Record<string, unknown>): { ok: true; contentType: string; data: string } | { ok: false; errors: string[] } {
+  const data = typeof body.data === "string" ? body.data : "";
+  const contentType = typeof body.contentType === "string" ? body.contentType : "";
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  } catch {
+    bytes = new Uint8Array();
+  }
+  if (!bytes.length) return { ok: false, errors: ["The avatar field is required."] };
+  const size = imageSize(bytes);
+  if (!AVATAR_TYPES.includes(contentType) || !size) return { ok: false, errors: ["The avatar field must be an image.", "The avatar field must be a file of type: jpg, jpeg, png, webp."] };
+  const errors: string[] = [];
+  if (bytes.length > AVATAR_MAX_KB * 1024) errors.push(`The avatar field must not be greater than ${AVATAR_MAX_KB} kilobytes.`);
+  if (size.w > AVATAR_MAX_SIDE || size.h > AVATAR_MAX_SIDE) errors.push("The avatar field has invalid image dimensions.");
+  return errors.length ? { ok: false, errors } : { ok: true, contentType, data };
+}

@@ -38,7 +38,9 @@ let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${(++seq).toString(16).padStart(12, "0")}`;
 
 class World {
-  team: TeamRecord = { id: ORG, name: "Acme", slug: "acme", description: null };
+  team: TeamRecord = { id: ORG, name: "Acme", slug: "acme", description: null, isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false, avatarUpdatedAt: null };
+  /** DP-214: the team avatar. */
+  avatar: { contentType: string; data: string } | null = null;
   /** DP-107: the team's two settings (migration 730's defaults) and when they last changed. */
   settings = { isBuildServerFallbackEnabled: true, scanImagesOnNewServers: false, updatedAt: NOW };
   members: Array<TeamMemberRecord & { status: string }> = [];
@@ -76,9 +78,18 @@ class World {
               (role) => ({ id: "ra", orgId, subjectId, subjectType: "user", role, scopeKind: "organization", scopeRef: null, createdAt: NOW, revokedAt: null }) as RoleAssignment,
             ),
       team: async (orgId) => (orgId === ORG ? { ...w.team } : null),
-      updateTeam: async (_o, name, description) => {
-        w.team = { ...w.team, name, description };
+      updateTeam: async (_o, name, description, _now, settings) => {
+        w.team = { ...w.team, name, description, ...(settings ?? {}) };
         return { ...w.team };
+      },
+      avatar: async () => w.avatar,
+      putAvatar: async (_o, contentType, data) => {
+        w.avatar = { contentType, data };
+      },
+      deleteAvatar: async () => {
+        const had = w.avatar !== null;
+        w.avatar = null;
+        return had;
       },
       updateTeamSettings: async (orgId, changes, now) => {
         if (orgId !== ORG) return null;
@@ -216,7 +227,7 @@ describe("GET and PATCH /team (Team\\Index)", () => {
     for (const [p, canUpdate] of [[OWNER, true], [ADMIN, true], [MEMBER, false], [VIEWER, false]] as const) {
       const r = await call(w, p, "GET", "");
       expect(r.status).toBe(200);
-      expect(r.json.data).toEqual({ team: { id: orgPublicId(ORG), name: "Acme", slug: "acme", description: null }, canUpdate });
+      expect(r.json.data).toEqual({ team: { id: orgPublicId(ORG), name: "Acme", slug: "acme", description: null, isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false, avatar: null }, canUpdate });
     }
     // billing_admin has no part in the deploy console.
     expect((await call(w, BILLING, "GET", "")).status).toBe(404);
@@ -234,7 +245,7 @@ describe("GET and PATCH /team (Team\\Index)", () => {
     });
     const ok = await call(w, OWNER, "PATCH", "", { name: "Acme Platform", description: "Ops & dev" });
     expect(ok.status).toBe(200);
-    expect(ok.json.data).toEqual({ team: { id: orgPublicId(ORG), name: "Acme Platform", slug: "acme", description: "Ops & dev" }, canUpdate: true, message: "Team updated." });
+    expect(ok.json.data).toEqual({ team: { id: orgPublicId(ORG), name: "Acme Platform", slug: "acme", description: "Ops & dev", isMcpServerEnabled: true, isBuildServerFallbackEnabled: true, isTwoFactorRequired: false, avatar: null }, canUpdate: true, message: "Team updated." });
     expect(w.events.map((e) => e.type)).toEqual(["organization.updated"]);
     // A member may not update (TeamPolicy::update), whatever they send.
     expect((await call(w, MEMBER, "PATCH", "", { name: "Mine now" })).status).toBe(404);
@@ -246,6 +257,49 @@ describe("GET and PATCH /team (Team\\Index)", () => {
     const r = await call(w, OWNER, "PATCH", "", { name: "Parity User's Team" });
     expect(r.status).toBe(422);
     expect(r.json.error!.details!.fields!.name).toEqual(goldens.teamValidation.valid!.errors.name);
+  });
+});
+
+describe("Team\\Index's listboxes and avatar (DP-214)", () => {
+  // A 1×1 PNG.
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+  test("the MCP server, build server fallback and two-factor listboxes are saved with the name ('boolean')", async () => {
+    const { w } = world(OWNER, MEMBER);
+    const bad = await call(w, OWNER, "PATCH", "", { name: "Acme", isMcpServerEnabled: "yes" });
+    expect(bad.status).toBe(422);
+    expect(bad.json.error!.details!.fields).toEqual({ isMcpServerEnabled: ["The is mcp server enabled field must be true or false."] });
+    const ok = await call(w, OWNER, "PATCH", "", { name: "Acme", isMcpServerEnabled: false, isBuildServerFallbackEnabled: "0", isTwoFactorRequired: true });
+    expect(ok.status).toBe(200);
+    expect(ok.json.data!.team).toMatchObject({ isMcpServerEnabled: false, isBuildServerFallbackEnabled: false, isTwoFactorRequired: true });
+    // Left out: kept.
+    await call(w, OWNER, "PATCH", "", { name: "Acme" });
+    expect(w.team).toMatchObject({ isMcpServerEnabled: false, isBuildServerFallbackEnabled: false, isTwoFactorRequired: true });
+  });
+
+  test("requiring two-factor authentication needs it on the actor's own profile first", async () => {
+    const { w } = world(OWNER, ADMIN);
+    const r = await call(w, ADMIN, "PATCH", "", { name: "Acme", isTwoFactorRequired: true });
+    expect(r.status).toBe(422);
+    expect(r.json.error!.message).toBe("Enable two-factor authentication on your profile before you require it for the team.");
+    expect(w.team.isTwoFactorRequired).toBe(false);
+  });
+
+  test("uploadAvatar() and removeAvatar(): validated, stored, shown as a data URL; a member may not", async () => {
+    const { w } = world(OWNER, MEMBER);
+    const bad = await call(w, OWNER, "POST", "avatar", { contentType: "image/gif", data: PNG });
+    expect(bad.status).toBe(422);
+    expect(bad.json.error!.details!.fields).toEqual({ avatar: ["The avatar field must be an image.", "The avatar field must be a file of type: jpg, jpeg, png, webp."] });
+    expect((await call(w, OWNER, "POST", "avatar", { contentType: "image/png", data: "" })).json.error!.details!.fields).toEqual({ avatar: ["The avatar field is required."] });
+    const ok = await call(w, OWNER, "POST", "avatar", { contentType: "image/png", data: PNG });
+    expect(ok.status).toBe(200);
+    expect(ok.json.data).toMatchObject({ message: "Team avatar updated.", team: { avatar: `data:image/png;base64,${PNG}` } });
+    expect((await call(w, MEMBER, "GET", "")).json.data!.team).toMatchObject({ avatar: `data:image/png;base64,${PNG}` });
+    expect((await call(w, MEMBER, "DELETE", "avatar")).status).toBe(404);
+    const removed = await call(w, OWNER, "DELETE", "avatar");
+    expect(removed.json.data).toMatchObject({ message: "Team avatar removed.", team: { avatar: null } });
+    expect(w.avatar).toBeNull();
+    expect((await call(w, OWNER, "PATCH", "avatar", {})).status).toBe(405);
   });
 });
 

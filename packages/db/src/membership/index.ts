@@ -20,10 +20,13 @@ export type {
 export { createMembershipRepository } from "./repository.js";
 export { effectiveBillingOrgId } from "./billing-scope.js";
 
-export type { TeamRecord, TeamMemberRecord, TeamInvitationRecord, NewTeamInvitation, TeamSettingsRecord, TeamSettingsChanges } from "./team.js";
+export type { TeamRecord, TeamMemberRecord, TeamInvitationRecord, NewTeamInvitation, TeamSettingsRecord, TeamSettingsChanges, TeamPageChanges } from "./team.js";
 export {
   findTeam,
   updateTeam,
+  findTeamAvatar,
+  putTeamAvatar,
+  deleteTeamAvatar,
   updateTeamSettings,
   listTeamMembers,
   findTeamMember,

@@ -1,0 +1,35 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-214
+  title: "Team page: the avatar, and the MCP server, build server fallback and two-factor listboxes"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Team\Index fields on the console's /team page: the team avatar (uploadAvatar, removeAvatar, the
+    browser's 256 px JPEG), the MCP server, build server fallback and two-factor requirement listboxes with Coolify's
+    rules and messages (migration 840 for the new columns and the avatar), RequireTeamTwoFactor's redirect to
+    /two-factor-required in the console, and the status notes brought up to date. A member's access scopes stay out.
+  affects:
+    - packages/db/src/migrations/840_membership_team_page/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/membership/team.ts
+    - packages/db/src/membership/index.ts
+    - packages/db/src/membership/repository.ts
+    - packages/db/src/membership/types.ts
+    - apps/membership-worker/src/handlers/team.ts
+    - apps/membership-worker/src/handlers/list-organizations.ts
+    - apps/membership-worker/src/team-validation.ts
+    - apps/identity-worker/src/handlers/session.ts
+    - apps/api-edge/src/org-facade.ts
+    - apps/deploy-web/src/pages/Team.tsx
+    - apps/deploy-web/src/layout/Layout.tsx
+    - tests/membership-worker/src/team.test.ts
+    - tests/db/src/membership-team.test.ts
+    - tests/api-edge/src/org-facade.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/membership-worker holds the listboxes' rules, the two-factor refusal and the avatar's rules and toasts; tests/db holds migration 840's queries"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/membership-worker, apps/identity-worker, apps/api-edge and apps/deploy-web and their tests; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, /team shows an uploaded avatar and keeps the three listboxes, and a member without 2FA of a team that requires it lands on /two-factor-required"
+  gates: []

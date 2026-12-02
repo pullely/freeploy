@@ -11,7 +11,11 @@
 // billing_admin) by their own names, ranked as members.
 //
 //   GET    /v1/organizations/{org}/team                     Team\Index::mount: { team, canUpdate }
-//   PATCH  /v1/organizations/{org}/team                     Team\Index::submit { name, description }
+//   PATCH  /v1/organizations/{org}/team                     Team\Index::submit { name, description } and (DP-214) the
+//                                                           listboxes { isMcpServerEnabled, isBuildServerFallbackEnabled,
+//                                                           isTwoFactorRequired }
+//   POST   /v1/organizations/{org}/team/avatar              Team\Index::uploadAvatar { contentType, data (base64) } (DP-214)
+//   DELETE /v1/organizations/{org}/team/avatar              Team\Index::removeAvatar (DP-214)
 //   PATCH  /v1/organizations/{org}/team/settings            TeamController::update_current_team (DP-107): the two
 //                                                           settings of PATCH /api/v1/team, validated by identity-worker
 //   DELETE /v1/organizations/{org}/team                     Team\DangerZone::delete (DP-75, see team-danger.ts)
@@ -41,6 +45,9 @@ import {
   createMembershipRepository,
   findTeam,
   updateTeam,
+  findTeamAvatar,
+  putTeamAvatar,
+  deleteTeamAvatar,
   updateTeamSettings,
   listTeamMembers,
   findTeamMember,
@@ -60,6 +67,7 @@ import {
   type TeamDeployResources,
   type TeamRecord,
   type TeamSettingsChanges,
+  type TeamPageChanges,
   type TeamSettingsRecord,
   type TeamMemberRecord,
   type TeamInvitationRecord,
@@ -70,7 +78,7 @@ import { authorizeViaPolicy } from "../policy-client.js";
 import { checkBillingEntitlement, decideMembersLimit } from "../billing-client.js";
 import { successResponse, errorResponse, validationError, methodNotAllowed } from "../http.js";
 import { parseOrgPublicId, orgPublicId, memberPublicId, parseMemberPublicId, invitationPublicId, parseInvitationPublicId, generateInvitationToken } from "../ids.js";
-import { validateInvite, validateTeam, type CoolifyRole } from "../team-validation.js";
+import { validateInvite, validateTeam, validateTeamAvatar, validateTeamSettings, type CoolifyRole } from "../team-validation.js";
 import { enqueueNotification, buildIdempotencyKey } from "@saas/notifications-client";
 
 /** config('constants.invitation.link.expiration_days'). */
@@ -100,6 +108,10 @@ export const TEAM_TEXT = {
   lastOwnerRemove: "Cannot remove the last active owner",
   // ── The Danger Zone (DP-75): danger-zone.blade.php and DeleteTeam::handle(), word for word ──
   onlyOwnersCanDelete: "Only team owners can delete this team.",
+  /** Team\Index::submit(), uploadAvatar(), removeAvatar() (DP-214) */
+  twoFactorFirst: "Enable two-factor authentication on your profile before you require it for the team.",
+  avatarUpdated: "Team avatar updated.",
+  avatarRemoved: "Team avatar removed.",
   lastOrPersonal: "Your last or personal team cannot be deleted.",
   /** DeleteTeam: the servers first, then every other resource (Team::isEmpty()). */
   deleteServersFirst: "Delete all team servers before deleting this team.",
@@ -162,7 +174,11 @@ export interface TeamEvent {
 export interface TeamStore {
   roleAssignments(orgId: string, subjectId: string): Promise<RoleAssignment[] | null>;
   team(orgId: string): Promise<TeamRecord | null>;
-  updateTeam(orgId: string, name: string, description: string | null, now: Date): Promise<TeamRecord | null>;
+  updateTeam(orgId: string, name: string, description: string | null, now: Date, settings?: TeamPageChanges | null): Promise<TeamRecord | null>;
+  /** DP-214: the team avatar (TeamAvatarStorageService). */
+  avatar(orgId: string): Promise<{ contentType: string; data: string } | null>;
+  putAvatar(orgId: string, contentType: string, data: string, now: Date): Promise<void>;
+  deleteAvatar(orgId: string): Promise<boolean>;
   /** DP-107: PATCH /api/v1/team's two settings. */
   updateTeamSettings(orgId: string, changes: TeamSettingsChanges, now: Date): Promise<TeamSettingsRecord | null>;
   members(orgId: string): Promise<TeamMemberRecord[]>;
@@ -225,7 +241,10 @@ function sqlStore(tx: SqlExecutor, actor: ActorContext, requestId: string): Team
       return r.ok ? r.value : null;
     },
     team: (orgId) => findTeam(tx, orgId),
-    updateTeam: (orgId, name, description, now) => updateTeam(tx, orgId, name, description, now),
+    updateTeam: (orgId, name, description, now, settings) => updateTeam(tx, orgId, name, description, now, settings ?? null),
+    avatar: (orgId) => findTeamAvatar(tx, orgId),
+    putAvatar: (orgId, contentType, data, now) => putTeamAvatar(tx, orgId, contentType, data, now),
+    deleteAvatar: (orgId) => deleteTeamAvatar(tx, orgId),
     updateTeamSettings: (orgId, changes, now) => updateTeamSettings(tx, orgId, changes, now),
     members: (orgId) => listTeamMembers(tx, orgId),
     member: (orgId, memberId) => findTeamMember(tx, orgId, memberId),
@@ -347,6 +366,17 @@ function publicTeam(team: TeamRecord) {
   return { id: orgPublicId(team.id), name: team.name, slug: team.slug, description: team.description };
 }
 
+/** DP-214: Team\Index's page — the team with its listboxes, and the avatar as a data URL (null without one). */
+function teamPage(team: TeamRecord, avatar: { contentType: string; data: string } | null) {
+  return {
+    ...publicTeam(team),
+    isMcpServerEnabled: team.isMcpServerEnabled,
+    isBuildServerFallbackEnabled: team.isBuildServerFallbackEnabled,
+    isTwoFactorRequired: team.isTwoFactorRequired,
+    avatar: avatar ? `data:${avatar.contentType};base64,${avatar.data}` : null,
+  };
+}
+
 function publicInvitation(inv: TeamInvitationRecord, now: Date) {
   const id = invitationPublicId(inv.id);
   return {
@@ -415,7 +445,7 @@ export async function handleTeam(
       if (section === undefined) {
         if (method === "GET") {
           await need("deploy.team.read");
-          return successResponse({ team: publicTeam(team), canUpdate: await can("organization.settings.update") }, requestId);
+          return successResponse({ team: teamPage(team, await store.avatar(orgId)), canUpdate: await can("organization.settings.update") }, requestId);
         }
         if (method === "DELETE") {
           // Team\DangerZone::delete(): authorize('delete'), then DeleteTeam::handle(). Freeploy also refuses the
@@ -440,16 +470,38 @@ export async function handleTeam(
         await need("organization.settings.update");
         const v = validateTeam(body);
         if (!v.ok) return validationError(requestId, v.errors);
-        const updated = await store.updateTeam(orgId, v.name, v.description, now);
+        // DP-214: the three listboxes ('boolean'); each left out keeps its value.
+        const flags = validateTeamSettings(body, team);
+        if (!flags.ok) return validationError(requestId, flags.errors);
+        // submit(): requiring two-factor authentication needs it on the actor's own profile first.
+        if (flags.settings.isTwoFactorRequired && !team.isTwoFactorRequired && !(await store.memberBySubject(orgId, actor.subjectId))?.twoFactorConfirmed) {
+          throw fail(TEAM_TEXT.twoFactorFirst);
+        }
+        const updated = await store.updateTeam(orgId, v.name, v.description, now, flags.settings);
         if (!updated) throw new Answer(notFound());
         await store.event(orgId, {
           type: "organization.updated",
           subjectKind: "organization",
           subjectId: orgId,
-          payload: { name: updated.name, description: updated.description },
+          payload: { name: updated.name, description: updated.description, ...flags.settings },
           description: `Team ${orgPublicId(orgId)} updated`,
         });
-        return successResponse({ team: publicTeam(updated), canUpdate: true, message: TEAM_TEXT.updated }, requestId);
+        return successResponse({ team: teamPage(updated, await store.avatar(orgId)), canUpdate: true, message: TEAM_TEXT.updated }, requestId);
+      }
+
+      // ── Team\Index::uploadAvatar / removeAvatar (DP-214) ─────────────────
+      if (section === "avatar") {
+        if (id !== undefined) throw new Answer(notFound());
+        if (method !== "POST" && method !== "DELETE") return methodNotAllowed(requestId);
+        await need("organization.settings.update");
+        if (method === "DELETE") {
+          await store.deleteAvatar(orgId);
+          return successResponse({ team: teamPage(team, null), message: TEAM_TEXT.avatarRemoved }, requestId);
+        }
+        const image = validateTeamAvatar(body);
+        if (!image.ok) return validationError(requestId, { avatar: image.errors });
+        await store.putAvatar(orgId, image.contentType, image.data, now);
+        return successResponse({ team: teamPage(team, { contentType: image.contentType, data: image.data }), message: TEAM_TEXT.avatarUpdated }, requestId);
       }
 
       // ── PATCH /api/v1/team (DP-107): TeamPolicy::update, then the two settings ──

@@ -29,6 +29,7 @@ function mapOrganization(row: Record<string, unknown>): Organization {
     updatedAt: new Date(row.updated_at as string),
     ...(typeof row.is_build_server_fallback_enabled === "boolean" && { isBuildServerFallbackEnabled: row.is_build_server_fallback_enabled }),
     ...(typeof row.scan_images_on_new_servers === "boolean" && { scanImagesOnNewServers: row.scan_images_on_new_servers }),
+    ...(typeof row.is_two_factor_required === "boolean" && { isTwoFactorRequired: row.is_two_factor_required }),
   };
 }
 

@@ -33,6 +33,8 @@ export interface Organization {
   /** DP-107 (migration 730): Coolify's team settings; absent where the row was read without them. */
   isBuildServerFallbackEnabled?: boolean;
   scanImagesOnNewServers?: boolean;
+  /** DP-214 (migration 840): Coolify's teams.is_two_factor_required. */
+  isTwoFactorRequired?: boolean;
 }
 
 export interface OrganizationMember {
