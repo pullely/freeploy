@@ -63,6 +63,12 @@
       "storages": [{ "uuid": "st0000000000000000000001", "name": "Backups", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766", "use_path_style_endpoint": false, "skip_tls_verification": true }]
     },
     {
+      "id": "postgresql.s3-endpoint-path",
+      "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
+      "backup": { "save_s3": true },
+      "storages": [{ "uuid": "st0000000000000000000001", "name": "Supabase", "region": "eu-central-1", "key": "AKIAEXAMPLEKEY", "secret": "s3cr3tS3cr3tS3cr3t", "bucket": "freeploy-backups", "endpoint": "http://localhost:9766/storage/v1/s3", "skip_tls_verification": true }]
+    },
+    {
       "id": "postgresql.s3-fails",
       "database": { "name": "pg", "postgres_password": "S3cretPass", "image": "postgres:17-alpine" },
       "backup": { "save_s3": true, "disable_local_backup": true },

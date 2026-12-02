@@ -12,7 +12,9 @@
 //   PATCH  /private-keys/{uuid}              Show::changePrivateKey { name, description, newPrivateKey? }
 //   DELETE /private-keys/{uuid}              Show::delete (no body: the edge does not forward one)
 //   POST   /private-keys/{uuid}/reveal       Show::revealPrivateKey — not available yet
-//   POST   /private-keys/{uuid}/rotate       Rotate::rotate — needs the ssh-executor, not available yet
+//   GET    /private-keys/{uuid}/rotate       Rotate::render (DP-170): the servers' rows, the state, the new key
+//   POST   /private-keys/{uuid}/rotate       Rotate::rotate { keyType: ed25519 | rsa } (DP-170); 501 without the
+//                                            SSH executor and the server's Workflow
 //
 // Coolify's policy: view = team member, create/update/delete = team admin.
 // Here: deploy.resource.read and deploy.resource.write, asked of policy-worker
@@ -55,6 +57,7 @@ import {
   type OrgContext,
   type PrivateKeyStore,
 } from "../private-keys/service.js";
+import { canRotate, rotationPage, ROTATE_MESSAGES, startRotation } from "../private-keys/rotate.js";
 
 const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -90,12 +93,12 @@ export function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undef
 export const runInOrgOn =
   (db: TransactionalSqlExecutor): OrgRunner =>
   (env, orgId, fn) =>
-    withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY) }));
+    withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), tx, orgId }));
 
 export const runInOrg: OrgRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY) }));
+    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), tx, orgId }));
   } finally {
     await db.dispose();
   }
@@ -154,6 +157,10 @@ export async function handlePrivateKeys(
     if (method === "GET") op = { write: false, run: async () => show(first!) };
     else if (method === "PATCH") op = { write: true, run: async () => update(first!) };
     else if (method === "DELETE") op = { write: true, run: async () => remove(first!) };
+  } else if (segments.length === 2 && UUID_RE.test(first!) && second === "rotate" && canRotate(env)) {
+    // DP-170: Rotate (its page and rotate()) where the SSH executor and the server's Workflow are bound.
+    if (method === "GET") op = { write: true, run: async () => rotation(first!) };
+    else if (method === "POST") op = { write: true, run: async () => rotate(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && (second === "reveal" || second === "rotate")) {
     if (method === "POST") op = { write: true, run: async () => unavailable(first!, second) };
   } else {
@@ -221,6 +228,21 @@ export async function handlePrivateKeys(
     const deleted = await runner(env, orgId, (c) => deletePrivateKey(c, uuid));
     if (!deleted) return errorResponse("not_found", "Not found", 404, requestId);
     return successResponse({ deleted: true }, requestId);
+  }
+
+  async function rotation(uuid: string): Promise<Response> {
+    const page = await runner(env, orgId, (c) => rotationPage(c, uuid));
+    if (!page) return errorResponse("not_found", "Not found", 404, requestId);
+    return successResponse(page, requestId);
+  }
+
+  async function rotate(uuid: string): Promise<Response> {
+    const body = await readJson(request);
+    const params = await runner(env, orgId, (c) => startRotation(c, uuid, body.keyType ?? "ed25519"));
+    if (!params) return errorResponse("not_found", "Not found", 404, requestId);
+    // RotatePrivateKeyJob::dispatch(), after the new key and the state are committed.
+    await env.SERVER_INSTALL_WORKFLOW!.create({ id: `rotate-key-${uuid}-${Date.now().toString(36)}`, params });
+    return successResponse({ message: ROTATE_MESSAGES.started, newKeyUuid: params.newKeyUuid }, requestId);
   }
 
   async function unavailable(uuid: string, action: "reveal" | "rotate"): Promise<Response> {

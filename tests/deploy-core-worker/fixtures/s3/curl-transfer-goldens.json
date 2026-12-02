@@ -1,0 +1,122 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "usesCurlTransfer": {
+        "https://abc.supabase.co/storage/v1/s3": true,
+        "https://abc.supabase.co/storage/v1/s3/": true,
+        "https://s3.eu-central-1.amazonaws.com": false,
+        "https://s3.eu-central-1.amazonaws.com/": false,
+        "http://203.0.113.10:9000/minio": true,
+        "https://storage.example.com:8443/a/b%20c": true,
+        "": false
+    },
+    "transfers": [
+        {
+            "case": "supabase",
+            "direction": "upload",
+            "endpoint": "https://abc.supabase.co/storage/v1/s3",
+            "usePathStyleEndpoint": true,
+            "skipTlsVerification": false,
+            "nonRoot": false,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "container": "backup-of-ex0000000000000000000001",
+            "command": "docker exec 'backup-of-ex0000000000000000000001' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "docker exec -i 'backup-of-ex0000000000000000000001' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"https://abc.supabase.co/storage/v1/s3/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=3d0198c60b31852a03fa11d0a8fb94f47de85056ca3bcb74d743c8490c4be419\"\nsilent\nshow-error\nupload-file = \"/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp\"\nfail-with-body\noutput = \"/dev/stderr\"\nresolve = \"abc.supabase.co:443:93.184.216.34\"\n"
+                }
+            ]
+        },
+        {
+            "case": "supabase",
+            "direction": "download",
+            "endpoint": "https://abc.supabase.co/storage/v1/s3",
+            "usePathStyleEndpoint": true,
+            "skipTlsVerification": false,
+            "nonRoot": false,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/tmp/restore",
+            "container": "s3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11",
+            "command": "docker exec 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "docker exec -i 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"https://abc.supabase.co/storage/v1/s3/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=e72b0a2a0de0c4ec870dac48121b6e5078cfa31a4f83765680ca3746fc60b4ae\"\nsilent\nshow-error\noutput = \"/tmp/restore\"\nfail\nresolve = \"abc.supabase.co:443:93.184.216.34\"\n"
+                }
+            ]
+        },
+        {
+            "case": "ip-port-virtual-insecure",
+            "direction": "upload",
+            "endpoint": "http://93.184.216.34:9000/minio/",
+            "usePathStyleEndpoint": false,
+            "skipTlsVerification": true,
+            "nonRoot": false,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "container": "backup-of-ex0000000000000000000001",
+            "command": "docker exec 'backup-of-ex0000000000000000000001' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "docker exec -i 'backup-of-ex0000000000000000000001' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"http://93.184.216.34:9000/minio/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=1ff6b127ddfb79b0692c027e504943913b4c8a396018f19937739de63fd4cac5\"\nsilent\nshow-error\nupload-file = \"/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp\"\nfail-with-body\noutput = \"/dev/stderr\"\ninsecure\n"
+                }
+            ]
+        },
+        {
+            "case": "ip-port-virtual-insecure",
+            "direction": "download",
+            "endpoint": "http://93.184.216.34:9000/minio/",
+            "usePathStyleEndpoint": false,
+            "skipTlsVerification": true,
+            "nonRoot": false,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/tmp/restore",
+            "container": "s3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11",
+            "command": "docker exec 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "docker exec -i 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"http://93.184.216.34:9000/minio/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=99cac39a95af9d4a0b18ae4a379ca17a8a2e3ca87e057b9e97e53169402c2f7c\"\nsilent\nshow-error\noutput = \"/tmp/restore\"\nfail\ninsecure\n"
+                }
+            ]
+        },
+        {
+            "case": "encoded-path-non-root",
+            "direction": "upload",
+            "endpoint": "https://storage.example.com:8443/a/b%20c",
+            "usePathStyleEndpoint": true,
+            "skipTlsVerification": false,
+            "nonRoot": true,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "container": "backup-of-ex0000000000000000000001",
+            "command": "docker exec 'backup-of-ex0000000000000000000001' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "sudo docker exec -i 'backup-of-ex0000000000000000000001' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"https://storage.example.com:8443/a/b%20c/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=3fb2e22887d69ee53383265e3f86545b4fd13f1c290ded73dc01ea9d88c2070d\"\nsilent\nshow-error\nupload-file = \"/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp\"\nfail-with-body\noutput = \"/dev/stderr\"\nresolve = \"storage.example.com:8443:93.184.216.34\"\n"
+                }
+            ]
+        },
+        {
+            "case": "encoded-path-non-root",
+            "direction": "download",
+            "endpoint": "https://storage.example.com:8443/a/b%20c",
+            "usePathStyleEndpoint": true,
+            "skipTlsVerification": false,
+            "nonRoot": true,
+            "key": "data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp",
+            "path": "/tmp/restore",
+            "container": "s3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11",
+            "command": "docker exec 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' curl --config /tmp/s3-transfer.curl",
+            "processes": [
+                {
+                    "script": "sudo docker exec -i 's3-restore-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"https://storage.example.com:8443/a/b%20c/freeploy-backups/data/coolify/backups/databases/team-1/pg-db0000000000000000000001/pg-dump-postgres-1763633472.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=041ad457c1b3a30ff98907e12c724333b8f06aad79edb7be435de80f7c2de2ff\"\nsilent\nshow-error\noutput = \"/tmp/restore\"\nfail\nresolve = \"storage.example.com:8443:93.184.216.34\"\n"
+                }
+            ]
+        }
+    ]
+}

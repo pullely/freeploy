@@ -1,0 +1,38 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-168
+  title: "RegenerateSslCertJob: database certificates signed again with the server's CA"
+spec:
+  goal: >-
+    Coolify's RegenerateSslCertJob replaces what DP-150 and DP-62 named as deferred. Every certificate that is not a
+    CA's — of one server with force_regeneration after its CA certificate is created, saved or regenerated, or of every
+    server twice a day when it is valid for at most 14 more days — is signed again with its server's CA certificate,
+    with the names and paths of the old one: its rows and file mounts are replaced (SslHelper::generateSslCertificate)
+    and the new files are written to the server (ServerStorageSaveJob). It runs as an "ssl-regenerate" instance of the
+    server's Workflow (SERVER_INSTALL_WORKFLOW), one step per database; a server without a CA certificate is skipped
+    and logged, a failure is logged and the next certificate tried. The dispatch from a request starts after its
+    transaction commits. No step answers a key or a certificate.
+  affects:
+    - apps/deploy-core-worker/src/ssl/regenerate-job.ts
+    - apps/deploy-core-worker/src/ssl/ca-certificate.ts
+    - apps/deploy-core-worker/src/handlers/ca-certificate.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/databases/operations.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/index.ts
+    - packages/db/src/deploy/ssl-certificates.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/ssl-regenerate-job.test.ts
+    - tests/deploy-core-worker/src/ca-certificate.test.ts
+    - tests/deploy-core-worker/src/database-operations-api.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/ssl-regenerate-job.test.ts passes over the API fixture's database: a forced run for one server replaces the certificate and its file mounts and writes server.crt and server.key; without force only certificates valid for at most 14 more days are regenerated; a server without a CA is skipped with Coolify's log line; the twice-daily cron starts one instance per occurrence"
+    - "ca-certificate.test.ts and database-operations-api.test.ts pass: with the server's Workflow the job is queued and `deferred` is empty, without it `deferred` names it as before"
+    - "listSslCertificatesToRegenerate runs on the local Postgres; tests/db passes"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: regenerating a server's CA certificate re-signs the certificate of an SSL-enabled database on it (its server.crt on the server changes and verifies against the new CA after a restart)"
+  gates: []

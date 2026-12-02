@@ -266,6 +266,16 @@ describe("POST /ca-certificate/regenerate (Show::regenerateCaCertificate)", () =
     expect(t.store.rows[0]!.valid_until).toBe("2036-11-21 21:52:24");
     expect((await t.call("POST", "regenerate", undefined, "srvzzzzzzzzzzzzzzzzzzzzz")).status).toBe(404);
   });
+
+  it("DP-168: queues RegenerateSslCertJob for the server where it can, else names it as left", async () => {
+    const t = setup();
+    const queued: Array<string | number> = [];
+    const withQueue = await regenerateCaCertificate({ store: t.store, cipher, queueRegenerate: (id) => (queued.push(id), true) }, SERVER);
+    expect(withQueue!.deferred).toEqual([]);
+    expect(queued).toEqual([1]);
+    const without = await regenerateCaCertificate({ store: t.store, cipher }, SERVER);
+    expect(without!.deferred).toEqual([CA_CERTIFICATE_MESSAGES.regenerateDeferred]);
+  });
 });
 
 describe("PATCH /ca-certificate (Show::saveCaCertificate)", () => {

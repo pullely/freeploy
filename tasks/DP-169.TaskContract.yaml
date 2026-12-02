@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-169
+  title: "Force-deleting a server with its resources (DeleteServer)"
+spec:
+  goal: >-
+    The API's `DELETE /servers/{uuid}?force=true` of a server that still has resources no longer answers "Deleting the
+    resources on the server needs the SSH executor, which is not available yet." where the Workflows are bound. As
+    Coolify's delete_server() and DeleteServer do, it answers "Server deleted." and queues a "delete-server" instance of
+    the server's Workflow that runs each primary resource's DeleteResourceJob one after the other (dockerCleanup false;
+    with remove_resources_from_server=false only the rows, deleteFromCoolifyOnly), then deletes the server's rows only
+    when every resource went. Each resource's steps are named after it. No secret is in the Workflow's parameters.
+  affects:
+    - apps/deploy-core-worker/src/servers/delete-server-job.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - tests/deploy-core-worker/src/server-delete-job.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/server-delete-job.test.ts passes over the API fixture's database: the forced delete queues DeleteServer with the server's primary resources and answers \"Server deleted.\"; the job deletes every resource (on the server, or from Freeploy only) and then the server; without the Workflows the 501 stays"
+    - "api-v1-continued.test.ts still passes (its departure is the unbound environment)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: DELETE /api/v1/servers/{uuid}?force=true with a root token on a test server with an application and a database removes their containers and, a few minutes later, the server"
+  gates: []

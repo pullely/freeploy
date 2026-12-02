@@ -29,7 +29,7 @@
 // the upload is not scanned for PostgreSQL's PROGRAM directives in the Worker (the scan in the container that every
 // PostgreSQL restore runs first blocks the same patterns); an upload request carries at most 8 MiB, so a larger file
 // is sent in chunks (Dropzone's dzuuid, dzchunkindex and dztotalchunkcount, as Coolify's uploader sends it); only S3
-// storages, and not an S3 endpoint with a path (the curl transfer is not ported).
+// storages. An S3 endpoint with a path is read with curl and a presigned URL (DP-167, s3-storages/curl-transfer.ts).
 import { loadServerConnection } from "../deployments/sql.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { withStdin } from "../deployments/session-executor.js";
@@ -39,7 +39,8 @@ import { redactSensitiveText } from "../helpers/remote-process.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { s3ObjectSize } from "../s3-storages/objects.js";
 import { validS3BucketName } from "../s3-storages/validation.js";
-import { BACKUP_DIR, BACKUP_JOB_MESSAGES, usesCurlTransfer } from "./backup-job.js";
+import { BACKUP_DIR, usesCurlTransfer } from "./backup-job.js";
+import { prepareCurlDownload } from "../s3-storages/curl-transfer.js";
 import type { Remote } from "./backup-files.js";
 import {
   buildPostgresSafetyCommand,
@@ -106,7 +107,6 @@ export const DATABASE_IMPORT_MESSAGES = {
   uploadRequestTooLarge: "An upload request carries at most 8 MiB. Send a larger backup in chunks of at most 8 MiB (dzuuid, dzchunkindex, dztotalchunkcount).",
   uploadChunksMissing: "A chunk of the upload is missing. Upload the file again.",
   notS3: "Restoring from an SFTP, FTPS or WebDAV storage is not available yet.",
-  endpointWithPath: BACKUP_JOB_MESSAGES.endpointWithPath.replace("Uploading to", "Restoring from"),
 } as const;
 
 export class DatabaseImportError extends Error {
@@ -315,7 +315,6 @@ export async function prepareImport(
     if (!validS3Key(key)) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.invalidS3Path);
     if (!allowsSourcePath(teamWide, orgPublicId, target.directorySuffix, key)) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.ownBackupsOnly, 403);
     if (storage.type !== "s3") throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.notS3, 501);
-    if (usesCurlTransfer(storage.endpoint)) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.endpointWithPath, 501);
   }
   const connection = await loadServerConnection(tx, orgId, secret, target.serverId!);
   if (!connection) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.invalidTarget, 400);
@@ -397,9 +396,16 @@ export async function planImport(p: PreparedImport, rt: ImportRuntime): Promise<
     let download: string;
     try {
       await rt.remote(s3HelperStartCommands(helper, target.network, storage.region, storage.skipTlsVerification, helperImageOf(rt)), true);
-      // setMinioClientAlias(): the key and the secret on the command's stdin.
-      await rt.remote([withStdin(s3HelperAliasCommand(helper, storage.usePathStyleEndpoint, storage.endpoint ?? ""), `${storage.key}\n${storage.secret}\n`)], true);
-      download = s3DownloadCommand(helper, storage.bucket ?? "", key);
+      if (usesCurlTransfer(storage.endpoint)) {
+        // prepareCurlDownload(): the presigned URL in a curl config written through the command's stdin.
+        const transfer = await prepareCurlDownload(storage, helper, key, "/tmp/restore", rt.now?.() ?? new Date());
+        await rt.remote([withStdin(transfer.write.command, transfer.write.stdin)], true);
+        download = transfer.command;
+      } else {
+        // setMinioClientAlias(): the key and the secret on the command's stdin.
+        await rt.remote([withStdin(s3HelperAliasCommand(helper, storage.usePathStyleEndpoint, storage.endpoint ?? ""), `${storage.key}\n${storage.secret}\n`)], true);
+        download = s3DownloadCommand(helper, storage.bucket ?? "", key);
+      }
     } catch {
       await rt.remote([`docker rm -f ${escapeshellarg(helper)} 2>/dev/null || true`], false).catch(() => undefined);
       throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.s3Helper);

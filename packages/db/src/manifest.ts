@@ -354,5 +354,14 @@ export const manifest: MigrationManifest = {
       description:
         "Repairs the json and jsonb values written encoded twice (freeploy-coolify-parity DP4, DP-131) — every deploy json or jsonb value that is a JSON string holding an object or array (a server's proxy among them) turned back into that JSON; no schema change",
     },
+    {
+      id: "770_deploy_private_key_rotations",
+      context: "deploy",
+      path: "770_deploy_private_key_rotations/up.sql",
+      checksum:
+        "de29386a0b6efd4cff3067e952525070e80ad7cc26afaa1545871027e5617a8b",
+      description:
+        "A private key's rotation state (freeploy-coolify-parity DP4, DP-170) — deploy.private_key_rotations, Coolify's cache entry private-key-rotation:{uuid} as one row per org and old key with the end of its day, confined to the org by forced row-level security",
+    },
   ],
 };

@@ -4,7 +4,7 @@ What Coolify's own PHP does when it runs a database backup, so that the TypeScri
 `apps/deploy-core-worker/src/databases/backup-job.ts` can be held to it
 (`src/database-backup-job.test.ts`).
 
-- `cases.json` — the cases, written by hand: `defaults` and 24 `runs`, each what differs from the
+- `cases.json` — the cases, written by hand: `defaults` and 25 `runs`, each what differs from the
   defaults — the engine, the database's row (name, image, status, credentials), the server's
   settings, the backup schedule's columns, its S3 storages, earlier executions (with an S3 copy when
   `replica`), and what each SSH process answers (`responses`: the first rule whose `match` is in the
@@ -30,7 +30,10 @@ PostgreSQL: the defaults, two named databases, `dump_all` with 50 % of the CPUs 
 Supabase image, one database of two failing, a dump killed (exit 137), an empty dump file, a
 database that does not run, a database name with a shell metacharacter, the local retention by
 amount and by days, an S3 upload, an S3-only backup (virtual-hosted style, TLS check off), an S3
-upload that keeps failing (two retries), and the S3 retention. MySQL and MariaDB: the defaults
+endpoint with a path (DP-167: curl with a presigned URL; `../s3/aws-clock.php` makes the SDK sign at
+the frozen time, and the test compares the URL's signature as a placeholder, because it covers the
+run's team folder and execution uuid — `../s3/curl-transfer-goldens.json` holds exact signatures), an
+S3 upload that keeps failing (two retries), and the S3 retention. MySQL and MariaDB: the defaults
 (MySQL's root password with a quote) and `dump_all`. MongoDB: all databases, databases with
 excluded collections, and `mongo:4`. ClickHouse and SQLite: the defaults.
 

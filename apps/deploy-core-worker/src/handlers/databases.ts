@@ -58,6 +58,7 @@ import { sessionExecutor, sessionFetch } from "../deployments/session-executor.j
 import { loadServerConnection } from "../deployments/sql.js";
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import { performDatabaseAction, type DatabaseServerAccess } from "../databases/operations.js";
+import { dispatchRegenerateSslCertJob } from "../ssl/regenerate-job.js";
 import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type DatabaseOperationTarget, type OrgRun } from "../databases/start-sql.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
@@ -125,21 +126,27 @@ async function serverExecutor(env: Env, tx: SqlExecutor, orgId: string, target: 
 }
 
 /** One database's rows and server. `run` decides the transactions of the reads after the first and of every write. */
-async function serverAccess(env: Env, orgId: string, uuid: string, tx: SqlExecutor, run: OrgRun): Promise<DatabaseServerAccess | null> {
+async function serverAccess(env: Env, orgId: string, uuid: string, tx: SqlExecutor, run: OrgRun, queueRegenerate: (serverId: string | number) => Promise<boolean>): Promise<DatabaseServerAccess | null> {
   const secret = env.DEPLOY_ENCRYPTION_KEY;
   const loaded = await loadDatabaseOperationContext(tx, orgId, secret, uuid);
   if (!loaded) return null;
+  const serverId = loaded.target.serverId;
   return {
     context: () => run(async (t) => (await loadDatabaseOperationContext(t, orgId, secret, uuid))?.ctx ?? loaded.ctx),
     store: sqlDatabaseOperationStore(run, orgId, secret, loaded.target),
     executor: await serverExecutor(env, tx, orgId, loaded.target),
+    // DP-168: RegenerateSslCertJob for the server whose CA certificate was just created.
+    ...(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW && serverId !== null ? { queueRegenerateServerCertificates: () => queueRegenerate(serverId) } : {}),
   };
 }
 
 export const runDatabasesInOrg: DatabaseRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
+  // DP-168: a RegenerateSslCertJob starts after the request's transaction commits the new CA certificate.
+  const queued = new Set<string>();
+  const queue = async (serverId: string | number) => (queued.add(String(serverId)), true);
   try {
-    return await withOrg(db, orgId, (tx) => {
+    const result = await withOrg(db, orgId, (tx) => {
       // One cipher per encrypted column: the value is bound to "<table>.<column>".
       const ciphers = new Map<string, KeyCipher>();
       const cipher = (column: string): KeyCipher => {
@@ -148,8 +155,10 @@ export const runDatabasesInOrg: DatabaseRunner = async (env, orgId, fn) => {
         return found;
       };
       // What runs on the server within a request (the TCP proxy, a certificate's files) shares the request's transaction.
-      return fn({ store: sqlStore(tx, orgId), cipher, server: (uuid) => serverAccess(env, orgId, uuid, tx, (work) => work(tx)) });
+      return fn({ store: sqlStore(tx, orgId), cipher, server: (uuid) => serverAccess(env, orgId, uuid, tx, (work) => work(tx), queue) });
     });
+    for (const serverId of queued) await dispatchRegenerateSslCertJob(env, orgId, serverId).catch((e) => console.error(`RegenerateSslCertJob not started: ${e instanceof Error ? e.message : String(e)}`));
+    return result;
   } finally {
     await db.dispose();
   }
@@ -166,7 +175,8 @@ export const runDatabaseActionInOrg: DatabaseActionRunner = async (env, orgId, u
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
     const run: OrgRun = (work) => withOrg(db, orgId, work);
-    const access = await run((tx) => serverAccess(env, orgId, uuid, tx, run));
+    // Each write is committed already: the job can start at once.
+    const access = await run((tx) => serverAccess(env, orgId, uuid, tx, run, (serverId) => dispatchRegenerateSslCertJob(env, orgId, serverId)));
     return access ? await fn(access) : null;
   } finally {
     await db.dispose();

@@ -8,6 +8,7 @@
 // (crypto.ts, bound to "ssl_certificates.<column>"); these functions never
 // decrypt, and only the *WithSecret row carries the private key.
 import type { SqlExecutor, SqlRow } from "../hyperdrive/executor.js";
+import { DATABASE_TABLES } from "./databases.js";
 
 export interface DeploySslCertificateRow extends SqlRow {
   id: string | number;
@@ -109,6 +110,40 @@ export async function insertSslCertificate(tx: SqlExecutor, cert: NewSslCertific
     ],
   );
   return r.rows[0]!;
+}
+
+/** One certificate RegenerateSslCertJob signs again: its database (null when the resource is not a database) and org. */
+export interface SslCertificateToRegenerateRow extends SqlRow {
+  id: string;
+  org_id: string;
+  server_id: string;
+  /** The standalone database the certificate belongs to ($certificate->database). */
+  database_uuid: string | null;
+  /** $certificate->server->sslCertificates()->where('is_ca_certificate', true)->exists() */
+  has_ca: boolean;
+}
+
+/**
+ * RegenerateSslCertJob::handle()'s query: the certificates that are not a CA's — of one server, or of every server the
+ * transaction sees (the platform operator's, for the scheduled run) — and, unless `force`, only those valid until
+ * `before` at the latest (now + 14 days). In id order, as cursor() reads them.
+ */
+export async function listSslCertificatesToRegenerate(tx: SqlExecutor, options: { serverId?: string | number | null; force: boolean; before: Date }): Promise<SslCertificateToRegenerateRow[]> {
+  const database = Object.values(DATABASE_TABLES)
+    .map(({ table, morphClass }) => `SELECT d.uuid FROM deploy.${table} d WHERE c.resource_type = E'${morphClass.replace(/\\/g, "\\\\")}' AND d.id = c.resource_id`)
+    .join(" UNION ALL ");
+  const r = await tx.execute<SslCertificateToRegenerateRow>(
+    `SELECT c.id::text AS id, c.org_id::text AS org_id, c.server_id::text AS server_id,
+            (SELECT x.uuid FROM (${database}) x LIMIT 1) AS database_uuid,
+            EXISTS (SELECT 1 FROM deploy.ssl_certificates ca WHERE ca.server_id = c.server_id AND ca.is_ca_certificate = true) AS has_ca
+       FROM deploy.ssl_certificates c
+      WHERE c.is_ca_certificate = false
+        AND ($1::bigint IS NULL OR c.server_id = $1::bigint)
+        AND ($2::boolean OR c.valid_until <= $3::timestamp)
+      ORDER BY c.id`,
+    [options.serverId ?? null, options.force, utcTimestamp(options.before)],
+  );
+  return r.rows;
 }
 
 /**

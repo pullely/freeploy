@@ -672,6 +672,70 @@
             "throttles": [],
             "sleeps": []
         },
+        "postgresql.s3-endpoint-path": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "mkdir -p '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001'\nsh -c 'docker exec '\\''db0000000000000000000001'\\'' pg_dump --format=custom --username '\\''postgres'\\'' '\\''postgres'\\'' > '\\''/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp'\\'''"
+                },
+                {
+                    "script": "du -b '/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp' | cut -f1",
+                    "output": "4096\n"
+                },
+                {
+                    "script": "docker rm -f backup-of-{{execution:1}} >/dev/null 2>&1 || true\ndocker run -d --network 'coolify' --name backup-of-{{execution:1}} --rm -e 'MC_REGION=eu-central-1' -e MC_INSECURE=true --mount 'type=bind,source=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,target=/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp,readonly' docker.io/coollabsio/coolify-helper:1.0.19"
+                },
+                {
+                    "script": "docker exec -i 'backup-of-{{execution:1}}' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'",
+                    "stdin": "url = \"http://localhost:9766/storage/v1/s3/freeploy-backups/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLEKEY%2F20261120%2Feu-central-1%2Fs3%2Faws4_request&X-Amz-Date=20261120T101112Z&X-Amz-SignedHeaders=host&X-Amz-Expires=86400&X-Amz-Signature=64565c249bc797ce8720c8d465d06860dad15a2f20857e14ccc673483f3f4044\"\nsilent\nshow-error\nupload-file = \"/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp\"\nfail-with-body\noutput = \"/dev/stderr\"\nresolve = \"localhost:9766:127.0.0.1\"\ninsecure\n"
+                },
+                {
+                    "script": "docker exec 'backup-of-{{execution:1}}' curl --config /tmp/s3-transfer.curl"
+                },
+                {
+                    "script": "bash -c 'output=$(docker rm -f '\\''backup-of-{{execution:1}}'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+                }
+            ],
+            "executions": [
+                {
+                    "uuid": "{{execution:1}}",
+                    "database_name": "postgres",
+                    "status": "success",
+                    "message": null,
+                    "size": "4096",
+                    "filename": "/data/coolify/backups/databases/{{team}}/pg-db0000000000000000000001/pg-dump-postgres-1795169472-{{execution:1}}.dmp",
+                    "s3_uploaded": true,
+                    "local_storage_deleted": false,
+                    "finished": true
+                }
+            ],
+            "replicas": [
+                {
+                    "execution": "{{execution:1}}",
+                    "s3_uploaded": true,
+                    "s3_storage_deleted": false,
+                    "message": null
+                }
+            ],
+            "backup": {
+                "save_s3": true,
+                "s3_storage": "st0000000000000000000001"
+            },
+            "s3": [
+                {
+                    "method": "GET",
+                    "uri": "/storage/v1/s3/freeploy-backups/?list-type=2&prefix=&delimiter=%2F"
+                }
+            ],
+            "notifications": [
+                {
+                    "class": "BackupSuccess",
+                    "database_name": "postgres"
+                }
+            ],
+            "throttles": [],
+            "sleeps": []
+        },
         "postgresql.s3-fails": {
             "thrown": null,
             "processes": [

@@ -1,0 +1,42 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-170
+  title: "Private key rotation: Rotate, RotatePrivateKeyJob and RemoveRotatedAuthorizedKeyJob"
+spec:
+  goal: >-
+    POST /private-keys/{uuid}/rotate no longer answers "Key rotation needs the SSH executor, which is not available
+    yet." where SSH_SESSION and the server's Workflow are bound. As Coolify's Rotate::rotate() does it refuses an unknown
+    key type, a key no server uses ("No server uses this key.") and a rotation started less than an hour ago ("A
+    rotation of this key is already running."), makes the new key (ed25519 or rsa, "<name> (rotated YYYY-MM-DD)") or
+    reuses the previous run's, stores the rotation's state for a day (deploy.private_key_rotations, migration 770: the
+    cache entry) and queues a "rotate-key" instance of the server's Workflow. The job adds the new key to each server's
+    authorized_keys with the old lines' options (AuthorizedKeys::add, byte for byte Coolify's), checks that it logs in
+    (`ls /`, else undoAdd), moves the server to it, and after the removal delay removes the old key
+    (RemoveRotatedAuthorizedKeyJob's checks). GET …/rotate answers Rotate::render()'s rows and state. No key is in a
+    step's answer, the state or a log.
+  affects:
+    - apps/deploy-core-worker/src/private-keys/rotate.ts
+    - apps/deploy-core-worker/src/private-keys/service.ts
+    - apps/deploy-core-worker/src/handlers/private-keys.ts
+    - apps/deploy-core-worker/src/servers/authorized-keys.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - packages/db/src/migrations/770_deploy_private_key_rotations/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/private-key-rotations.ts
+    - packages/db/src/deploy/index.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - tests/deploy-core-worker/fixtures/server-ssh-actions/**
+    - tests/deploy-core-worker/src/private-key-rotate.test.ts
+    - apps/deploy-web/src/pages/PrivateKeyEditor.tsx
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/private-key-rotate.test.ts passes: authorizedKeysLine(), add() and undoAdd() equal fixtures/server-ssh-actions/rotate-goldens.json (Coolify's AuthorizedKeys over a faked SSH process); over the API fixture's database a rotation moves a server to the new key only after it logs in and removes the old key after the delay, and keeps it on the old key when the old key is not in authorized_keys or the new key cannot log in (undoAdd)"
+    - "the migration and the rotation queries run on the local Postgres; tests/db passes (schema-diff.md regenerated)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage: rotating the key of a test server moves it to the new key (Validate still connects), and about an hour later the old key's line is gone from its authorized_keys"
+  gates: []

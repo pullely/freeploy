@@ -71,3 +71,22 @@ recorded.
   the messages with that host in place of `localhost`.
 - The SDK signs an empty `X-Amz-User-Agent` header. The port does not send that header; the test
   signs the SDK's own header set to show the signatures agree.
+
+## The curl transfer of an endpoint with a path (DP-167)
+
+`curl-transfer-emit.php` emits `curl-transfer-goldens.json` (`src/s3-curl-transfer.test.ts`):
+`S3Storage::usesCurlTransfer()` for a list of endpoints, and `prepareCurlUpload()` /
+`prepareCurlDownload()` for three storages (Supabase's `/storage/v1/s3`, an IP endpoint with a port,
+virtual-hosted style and the TLS check off, an encoded path on a non-root server): the remote command
+and the stdin (the curl config with the presigned URL) of the one SSH process, and the transfer
+command. It boots the application with every migration (as `../database-backups/emit.php` does) and
+fakes the SSH processes. `aws-clock.php` makes the SDK's signer read Carbon's frozen clock, so the
+URLs are the same in every run:
+
+```sh
+php /path/to/freeploy/tests/deploy-core-worker/fixtures/s3/curl-transfer-emit.php "$PWD" \
+  > /path/to/freeploy/tests/deploy-core-worker/fixtures/s3/curl-transfer-goldens.json
+```
+
+The config's `resolve` line (the endpoint pinned to its validated addresses) is left out by the port:
+the test strips it.

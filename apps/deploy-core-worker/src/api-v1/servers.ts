@@ -29,6 +29,7 @@ import { hasDeployAbility, message, rowsOf, throttledAnswer, unavailable, type A
 import { rowValue, toModel } from "./models.js";
 import { addError, descriptionRules, nameRules, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
+import { dispatchDeleteServer, type ServerResource } from "../servers/delete-server-job.js";
 
 export const SERVERS_API_MESSAGES = {
   /** Freeploy's: AuthorizedKeys::remove() edits ~/.ssh/authorized_keys on the server. */
@@ -205,7 +206,11 @@ async function domainsByServer(c: ApiV1Context, uuid: string): Promise<CoolifyAn
 
 // ── deleting a server ───────────────────────────────────────────────────────
 
-/** delete_server(): its checks in Coolify's order; the rows of a server without resources are deleted, anything that runs on a server or a provider answers 501. */
+/**
+ * delete_server(): its checks in Coolify's order; the rows of a server without resources are deleted; a forced delete
+ * of a server with resources queues DeleteServer (DP-169) where the Workflows are bound, else answers 501; what runs at a
+ * cloud provider answers 501.
+ */
 async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAnswer> {
   return c.sql(c.env, c.orgId, async (tx) => {
     const rows = rowsOf(tx);
@@ -254,8 +259,21 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
       }
     }
     if (additional.length && removeResources) return unavailable(SERVERS_API_MESSAGES.stopAdditionalUnavailable);
-    if (resources.length) return unavailable(SERVERS_API_MESSAGES.deleteResourcesUnavailable);
     if (fromProvider) return unavailable(SERVERS_API_MESSAGES.deleteFromProviderUnavailable);
+    if (resources.length) {
+      // DP-169: DeleteServer::dispatch(): each resource's DeleteResourceJob, then the server (servers/delete-server-job.ts).
+      const queued = await dispatchDeleteServer(c.env, {
+        orgId: c.orgId,
+        serverId: String(rowValue(server, "id")),
+        removeFromServer: removeResources,
+        resources: resources.map((r): ServerResource => {
+          const name = String(rowValue(r.row, "name") ?? "");
+          return r.kind === "application" ? { type: "application", id: String(rowValue(r.row, "id")), name } : { type: r.kind, uuid: String(rowValue(r.row, "uuid")), name };
+        }),
+      });
+      if (!queued) return unavailable(SERVERS_API_MESSAGES.deleteResourcesUnavailable);
+      return message("Server deleted.", 200);
+    }
     // detachAdditionalApplications(), then the server and the DeleteServer job's rows (Delete::delete()'s).
     await tx.execute("DELETE FROM deploy.additional_destinations WHERE server_id = $1", [rowValue(server, "id")]);
     await deleteServer(ctx, uuid);

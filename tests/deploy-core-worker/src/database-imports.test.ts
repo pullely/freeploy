@@ -195,6 +195,29 @@ describe("an import through the API (DP-148)", () => {
     });
   });
 
+  it("from S3 with an endpoint path (DP-167): the presigned URL in a curl config on stdin, then curl downloads", async () => {
+    await fixture.inCase(async (db) => {
+      await running(db);
+      await db.execute("UPDATE deploy.s3_storages SET endpoint = 'https://abc.supabase.co/storage/v1/s3', use_path_style_endpoint = true WHERE uuid = 's3paritystorage000000001'");
+      const server = fakeServer([]);
+      const { env, created } = boundEnv(server);
+      const s3: S3Request[] = [];
+      const r = await api(env, db, "POST", `/databases/${DB}/imports`, JSON.stringify({ source: "s3", s3_storage_uuid: "s3paritystorage000000001", path: "backups/dump.sql" }), "application/json", s3);
+      expect(r.status).toBe(202);
+      expect(s3.map((x) => [x.method, new URL(x.url).pathname])).toEqual([["HEAD", expect.stringMatching(/^\/storage\/v1\/s3\/[^/]+\/backups\/dump\.sql$/)]]);
+      const commands = created[0]!.params.databaseImport.commands;
+      const helper = `s3-restore-${operationOf(commands)}`;
+      const write = /^echo '([A-Za-z0-9+/=]*)' \| base64 -d \| (.*)$/.exec(server.scripts[1]!)!;
+      expect(write[2]).toBe(`docker exec -i '${helper}' sh -c 'umask 077 && cat > /tmp/s3-transfer.curl'`);
+      const config = Buffer.from(write[1]!, "base64").toString("utf8").split("\n");
+      expect(config[0]).toMatch(/^url = "https:\/\/abc\.supabase\.co\/storage\/v1\/s3\/[^/]+\/backups\/dump\.sql\?X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Algorithm=AWS4-HMAC-SHA256&.*&X-Amz-Expires=86400&X-Amz-Signature=[0-9a-f]{64}"$/);
+      expect(config.slice(1)).toEqual(["silent", "show-error", 'output = "/tmp/restore"', "fail", ...(config.includes("insecure") ? ["insecure"] : []), ""]);
+      expect(commands[0]).toBe(`docker exec '${helper}' curl --config /tmp/s3-transfer.curl`);
+      // Neither the keys nor the presigned URL in what the Workflow keeps.
+      expect(JSON.stringify(created[0]!.params)).not.toMatch(/X-Amz-Signature|base64 -d \| docker exec -i/);
+    });
+  });
+
   it("from an upload: the chunk on the server, then the import moves it into place", async () => {
     await fixture.inCase(async (db) => {
       await running(db);
