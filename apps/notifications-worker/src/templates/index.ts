@@ -13,6 +13,9 @@
  * return null so the provider can fail the send with a bounded reason
  * instead of delivering an empty message.
  */
+import { renderInvitationLinkMail, TEAM_INVITATION_LINK_TEMPLATE } from "./invitation-link.js";
+
+export { TEAM_INVITATION_LINK_TEMPLATE };
 
 export interface RenderedEmail {
   subject: string;
@@ -249,8 +252,19 @@ const renderDeployTeamNotification: TemplateRenderer = (data) => {
   return { subject, html, text: htmlToText(html) };
 };
 
+/**
+ * DP-200: a team invitation sent by email (membership-worker's InviteLink::viaEmail()). Coolify's
+ * emails.invitation-link view in its layout, byte for byte (./invitation-link.ts), from the team's name and
+ * the invitation link; the plain-text part is that HTML without its tags.
+ */
+const renderTeamInvitationLink: TemplateRenderer = (data, opts) => {
+  const { subject, html } = renderInvitationLinkMail(str(data, "team"), str(data, "invitation_link"), opts.brandName ?? "Freeploy");
+  return { subject, html, text: htmlToText(html) };
+};
+
 const TEMPLATES: Record<string, TemplateRenderer> = {
   [DEPLOY_TEAM_NOTIFICATION_TEMPLATE]: renderDeployTeamNotification,
+  [TEAM_INVITATION_LINK_TEMPLATE]: renderTeamInvitationLink,
   "auth.magic_link": renderMagicLink,
   "auth.password_reset": renderPasswordReset,
   "auth.email_verification": renderEmailVerification,

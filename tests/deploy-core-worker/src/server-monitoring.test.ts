@@ -13,7 +13,7 @@ import { enabledChannels } from "@deploy-core-worker/notifications/delivery";
 import type { Notification } from "@deploy-core-worker/notifications/notification";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
-import { listServerMonitoredResources, updateMonitoredResource, withOrg, type MonitoredResourceRow } from "@saas/db/deploy";
+import { expectResourceStop, listServerMonitoredResources, resourceStopExpected, updateMonitoredResource, withOrg, type MonitoredResourceRow } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
@@ -273,6 +273,44 @@ describe("a server's scheduled check (runServerCheckJob)", () => {
       const result = await runServerCheckJob(stepsOf().steps, deps, PARAMS);
       expect(result.stopped).toHaveLength(1);
       expect(sent).toEqual([]);
+    });
+  });
+
+  it("DP-202: a stop Freeploy started (expectStop) is not reported, at the check or at its confirmation; an expired one is", async () => {
+    await fixture.inCase(async (db) => {
+      const server = await runningServer(db);
+      const { deps, sent } = depsOf(db, server);
+      const [pg] = await rows(db, "SELECT id FROM deploy.standalone_postgresqls WHERE uuid = $1", [POSTGRES]);
+      const [app] = await rows(db, "SELECT id FROM deploy.applications WHERE uuid = $1", [APP]);
+      // StopDatabase: expectStop($database) — 30 seconds plus EXPECTED_STOP_SECONDS.
+      await withOrg(db, ORG, (tx) => expectResourceStop(tx, { type: "App\\Models\\StandalonePostgresql", id: pg!.id as string }));
+      const [row] = await rows(db, "SELECT round(extract(epoch FROM expires_at - now())) AS seconds FROM deploy.resource_stop_expectations");
+      expect(Number(row!.seconds)).toBeGreaterThan(320);
+      expect(Number(row!.seconds)).toBeLessThanOrEqual(330);
+      server.containers.delete(POSTGRES);
+      const s = stepsOf();
+      const result = await runServerCheckJob(s.steps, deps, PARAMS);
+      // dispatchForStopped(): rejected, so no confirmation is queued at all.
+      expect(s.names).toEqual(["check"]);
+      expect(result.stopped).toEqual([]);
+      expect(await statusOf(db, "standalone_postgresqls", POSTGRES)).toBe("exited");
+      // handle(): a stop expected after the check (StopApplication during the confirmation delay) is not reported either.
+      server.containers.delete(APP);
+      const steps: ServerCheckSteps = {
+        do: async (_name, fn) => fn(),
+        sleep: async () => void (await withOrg(db, ORG, (tx) => expectResourceStop(tx, { type: "App\\Models\\Application", id: app!.id as string }, 10))),
+      };
+      const second = await runServerCheckJob(steps, deps, PARAMS);
+      expect(second.stopped).toEqual([{ kind: "application", id: expect.any(String) }]);
+      expect(second.notified).toEqual([]);
+      expect(sent).toEqual([]);
+      // Expired: a crash after it is reported.
+      await rows(db, "UPDATE deploy.resource_stop_expectations SET expires_at = now() - interval '1 second'");
+      expect(await withOrg(db, ORG, (tx) => resourceStopExpected(tx, { type: "App\\Models\\Application", id: app!.id as string }))).toBe(false);
+      server.containers.set(POSTGRES, databaseContainer(POSTGRES));
+      await runServerCheckJob(stepsOf().steps, deps, PARAMS);
+      server.containers.delete(POSTGRES);
+      expect((await runServerCheckJob(stepsOf().steps, deps, PARAMS)).notified).toEqual([`StatusChanged:${POSTGRES}`]);
     });
   });
 

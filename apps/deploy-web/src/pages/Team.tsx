@@ -43,6 +43,8 @@ interface MembersData {
   role: string;
   canManageMembers: boolean;
   canManageInvitations: boolean;
+  /** is_transactional_emails_enabled() (DP-200): "Send email" is shown only then. */
+  emailEnabled?: boolean;
   members: MemberRow[];
   membersWithoutTwoFactorCount: number | null;
 }
@@ -357,16 +359,19 @@ function MemberActions({ member, actorRole, run }: { member: MemberRow; actorRol
   );
 }
 
-/** <livewire:team.invite-link>: generate a link (the only way until email is delivered). */
-function InviteLink({ base, actorRole, onCreated }: { base: string; actorRole: string; onCreated: () => void }) {
+/** <livewire:team.invite-link>: generate a link, or send it by email when email delivery is configured (DP-200). */
+function InviteLink({ base, actorRole, emailEnabled, onCreated }: { base: string; actorRole: string; emailEnabled: boolean; onCreated: () => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   async function viaLink(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    await generate("link");
+  }
+  async function generate(via: "link" | "email") {
     setBusy(true);
-    const r = await postJson<{ message: string }>(`${base}/invitations`, { email, role, via: "link" });
+    const r = await postJson<{ message: string }>(`${base}/invitations`, { email, role, via });
     setBusy(false);
     if (!r.ok) {
       const inline: Record<string, string> = {};
@@ -386,10 +391,18 @@ function InviteLink({ base, actorRole, onCreated }: { base: string; actorRole: s
         title="Invite a member"
         helper="Create a reusable invitation link or deliver it by email."
         actions={
-          <button type="submit" className="button button-highlighted" disabled={busy}>
-            <Reicon name="plus" className="size-3.5" />
-            Generate link
-          </button>
+          <>
+            {emailEnabled ? (
+              <button type="button" className="button" disabled={busy} onClick={() => void generate("email")}>
+                <Reicon name="notifications" className="size-3.5" />
+                Send email
+              </button>
+            ) : null}
+            <button type="submit" className="button button-highlighted" disabled={busy}>
+              <Reicon name="plus" className="size-3.5" />
+              Generate link
+            </button>
+          </>
         }
       >
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -629,7 +642,7 @@ function TeamMembers() {
 
         {data.canManageInvitations ? (
           <>
-            <InviteLink base={base} actorRole={data.role} onCreated={() => void refreshInvitations()} />
+            <InviteLink base={base} actorRole={data.role} emailEnabled={data.emailEnabled === true} onCreated={() => void refreshInvitations()} />
             <Invitations base={base} invitations={invitations} onChange={() => void refreshInvitations()} />
           </>
         ) : null}

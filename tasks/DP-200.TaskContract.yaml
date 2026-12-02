@@ -1,0 +1,37 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-200
+  title: "Team invitations sent by email"
+spec:
+  goal: >-
+    Coolify 91b7e3e's InviteLink::viaEmail(): the team page's "Send email" stores the invitation with via "email"
+    (migration 800, Coolify's team_invitations.via) and sends Coolify's emails.invitation-link mail (its subject, view
+    and layout, byte for byte, "Coolify" reading "Freeploy") to the address through notifications-worker's hosted email
+    service, over membership-worker's existing NOTIFICATIONS_WORKER binding (no new edge in the billing, membership,
+    notifications and events loop). The link is the console's /invitations/{id}.
+  affects:
+    - packages/db/src/migrations/800_membership_invitation_via/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/membership/team.ts
+    - apps/membership-worker/src/handlers/team.ts
+    - apps/membership-worker/src/env.ts
+    - apps/membership-worker/wrangler.template.jsonc
+    - apps/notifications-worker/src/templates/index.ts
+    - apps/notifications-worker/src/templates/invitation-link.ts
+    - apps/notifications-worker/package.json
+    - apps/deploy-web/src/pages/Team.tsx
+    - pnpm-lock.yaml
+    - tests/notifications-worker/src/invitation-link-template.test.ts
+    - tests/notifications-worker/fixtures/invitation-link/**
+    - tests/membership-worker/src/team.test.ts
+    - tests/db/src/membership-team.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/notifications-worker/src/invitation-link-template.test.ts renders every case of goldens.json (Coolify's MailMessage::render() output) byte for byte"
+    - "tests/membership-worker/src/team.test.ts sends an invitation by email (stored as via email, the console's link to the address), refuses before sending, and reports an email the service did not take"
+    - "migration 800 applies to PGlite (tests/db) and to Postgres twice, and refuses another via"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/membership-worker, apps/notifications-worker, apps/deploy-web and their suites; tests/config-worker and tests/platform-limits pass; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Send email on the team page for an @freeploy.io address delivers the invitation email from no-reply@mail.freeploy.io, and its link opens the invitation"
+  gates: []

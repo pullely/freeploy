@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { authorize } from "@saas/policy-engine";
 import type { RoleAssignment, TeamDeployResources, TeamInvitationRecord, TeamMemberRecord, TeamRecord } from "@saas/db/membership";
-import { handleTeam, handleTeamInvitation, invitationExpired, TEAM_TEXT, type TeamDeps, type TeamEvent, type TeamStore } from "@membership-worker/handlers/team";
+import { handleTeam, handleTeamInvitation, hostedInvitationEmail, invitationExpired, TEAM_TEXT, type InvitationEmail, type TeamDeps, type TeamEvent, type TeamStore } from "@membership-worker/handlers/team";
 import { validateInvite, validateTeam } from "@membership-worker/team-validation";
 import { invitationPublicId, memberPublicId, orgPublicId } from "@membership-worker/ids";
 import type { Env } from "@membership-worker/env";
@@ -58,7 +58,7 @@ class World {
 
   invite(email: string, role: string, createdAt = NOW, orgId = ORG): string {
     const id = uuid();
-    this.invitations.push({ id, orgId, email, role, status: "pending", createdAt, expiresAt: new Date(createdAt.getTime() + 3 * 86_400_000) });
+    this.invitations.push({ id, orgId, email, role, status: "pending", via: "link", createdAt, expiresAt: new Date(createdAt.getTime() + 3 * 86_400_000) });
     return id;
   }
 
@@ -113,7 +113,7 @@ class World {
       invitation: async (id) => w.invitations.find((i) => i.id === id && i.status === "pending") ?? null,
       invitationByEmail: async (orgId, e) => w.invitations.find((i) => i.orgId === orgId && i.email === e && i.status === "pending") ?? null,
       createInvitation: async (input) => {
-        const inv = { id: input.id, orgId: input.orgId, email: input.email, role: input.role, status: "pending", createdAt: input.createdAt, expiresAt: input.expiresAt };
+        const inv: TeamInvitationRecord = { id: input.id, orgId: input.orgId, email: input.email, role: input.role, status: "pending", via: input.via ?? "link", createdAt: input.createdAt, expiresAt: input.expiresAt };
         w.invitations.push(inv);
         return inv;
       },
@@ -138,7 +138,7 @@ class World {
     };
   }
 
-  deps(opts: { now?: Date; limit?: { deny: string } | null } = {}): TeamDeps {
+  deps(opts: { now?: Date; limit?: { deny: string } | null; invitationEmail?: InvitationEmail } = {}): TeamDeps {
     return {
       // A transaction: a thrown answer rolls back (here, by working on a copy).
       run: async (fn) => {
@@ -162,6 +162,7 @@ class World {
       membersLimit: async () => opts.limit ?? null,
       now: () => opts.now ?? NOW,
       id: uuid,
+      ...(opts.invitationEmail ? { invitationEmail: opts.invitationEmail } : {}),
     };
   }
 }
@@ -422,10 +423,85 @@ describe("/team/invitations (InviteLink, Invitations)", () => {
     expect(w.invitations.filter((i) => i.status === "pending").map((i) => i.role)).toEqual(["admin"]);
   });
 
-  test("sending by email is not available: no email is sent and none is claimed (WAITING W5)", async () => {
+  test("without email delivery, sending by email is refused: no email is sent and none is claimed", async () => {
     const { w } = world(OWNER);
     const r = await call(w, OWNER, "POST", "/invitations", { email: "new@example.com", role: "member", via: "email" });
     expect([r.status, r.json.error!.message, w.invitations.length]).toEqual([501, "Email delivery is not configured", 0]);
+    const members = await call(w, OWNER, "GET", "/members");
+    expect(members.json.data!.emailEnabled).toBe(false);
+  });
+
+  // DP-200: InviteLink::viaEmail() — the invitation, stored with via "email", then send_user_an_email().
+  function mailbox(ok = true) {
+    const sent: Array<{ orgId: string; invitationId: string; team: string; email: string; link: string }> = [];
+    const mailer: InvitationEmail = {
+      link: (id) => `https://stage.freeploy.io/invitations/${id}`,
+      send: async (input) => {
+        sent.push(input);
+        return ok;
+      },
+    };
+    return { sent, mailer };
+  }
+
+  test("sending by email: the invitation is stored as via email, and its link goes to the address", async () => {
+    const { w } = world(OWNER, ADMIN);
+    const { sent, mailer } = mailbox();
+    const deps = w.deps({ invitationEmail: mailer });
+    expect((await call(w, OWNER, "GET", "/members", undefined, deps)).json.data!.emailEnabled).toBe(true);
+    const r = await call(w, ADMIN, "POST", "/invitations", { email: "New@Freeploy.io", role: "admin", via: "email" }, deps);
+    expect([r.status, r.json.data!.message]).toEqual([201, "Invitation sent via email."]);
+    const inv = w.invitations[0]!;
+    expect(inv).toMatchObject({ email: "new@freeploy.io", role: "admin", via: "email" });
+    const id = invitationPublicId(inv.id);
+    expect(sent).toEqual([{ orgId: ORG, invitationId: id, team: "Acme", email: "new@freeploy.io", link: `https://stage.freeploy.io/invitations/${id}` }]);
+    expect((r.json.data!.invitation as { via: string }).via).toBe("email");
+    expect(w.events.find((e) => e.type === "invite.created")!.payload.via).toBe("email");
+    const list = await call(w, OWNER, "GET", "/invitations", undefined, deps);
+    expect((list.json.data!.invitations as Array<{ via: string }>).map((i) => i.via)).toEqual(["email"]);
+  });
+
+  test("sending by email: Coolify's refusals come first and send nothing", async () => {
+    const { w } = world(OWNER, MEMBER);
+    const { sent, mailer } = mailbox();
+    const deps = w.deps({ invitationEmail: mailer });
+    const r = await call(w, OWNER, "POST", "/invitations", { email: "member@example.com", role: "member", via: "email" }, deps);
+    expect([r.status, r.json.error!.message]).toEqual([422, "member@example.com is already a member of Acme."]);
+    const limited = await call(w, OWNER, "POST", "/invitations", { email: "x@example.com", role: "member", via: "email" }, w.deps({ invitationEmail: mailer, limit: { deny: "Member limit reached for your current plan" } }));
+    expect(limited.status).toBe(412);
+    const bad = await call(w, OWNER, "POST", "/invitations", { email: "x@example.com", role: "member", via: "sms" }, deps);
+    expect(bad.status).toBe(422);
+    expect(sent).toEqual([]);
+  });
+
+  test("an email the hosted service did not take: the invitation stays (as in Coolify), the answer says so", async () => {
+    const { w } = world(OWNER);
+    const { sent, mailer } = mailbox(false);
+    const r = await call(w, OWNER, "POST", "/invitations", { email: "new@example.com", role: "member", via: "email" }, w.deps({ invitationEmail: mailer }));
+    expect([r.status, r.json.error!.message]).toEqual([502, "The invitation email could not be sent."]);
+    expect(sent.length).toBe(1);
+    expect(w.invitations.map((i) => [i.status, i.via])).toEqual([["pending", "email"]]);
+  });
+
+  test("hostedInvitationEmail: notifications-worker's team.invitation_link, the console's link, the token never sent", async () => {
+    const calls: unknown[][] = [];
+    const enqueue = (async (...args: unknown[]) => {
+      calls.push(args);
+      return { ok: true, notificationId: "ntf_1", status: "sent" };
+    }) as unknown as Parameters<typeof hostedInvitationEmail>[4];
+    const mailer = hostedInvitationEmail({}, "https://stage.freeploy.io/", { subjectId: "usr_owner", subjectType: "user" }, "req_1", enqueue);
+    expect(mailer.link("inv_abc")).toBe("https://stage.freeploy.io/invitations/inv_abc");
+    expect(await mailer.send({ orgId: ORG, invitationId: "inv_abc", team: "Acme", email: "a@freeploy.io", link: "https://stage.freeploy.io/invitations/inv_abc" })).toBe(true);
+    expect(calls[0]![1]).toEqual({ internalActor: "membership-worker", actorSubjectType: "user", actorSubjectId: "usr_owner", requestId: "req_1" });
+    expect(calls[0]![2]).toMatchObject({
+      orgId: ORG,
+      category: "invitation",
+      templateKey: "team.invitation_link",
+      templateData: { team: "Acme", invitation_link: "https://stage.freeploy.io/invitations/inv_abc" },
+      recipient: { channel: "email", address: "a@freeploy.io" },
+    });
+    const failed = hostedInvitationEmail({}, "https://x", { subjectId: "u", subjectType: "user" }, "r", (async () => ({ ok: true, notificationId: "n", status: "failed" })) as never);
+    expect(await failed.send({ orgId: ORG, invitationId: "i", team: "t", email: "e@x.io", link: "l" })).toBe(false);
   });
 
   test("the plan's member limit still applies", async () => {

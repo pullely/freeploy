@@ -372,5 +372,23 @@ export const manifest: MigrationManifest = {
       description:
         "The image scanner's cache entries and the per-server scan lock (freeploy-coolify-parity DP4, DP-181) — deploy.image_scan_cache, one row per org and Coolify cache key (the scan lock as a lease, a resource's progress and last error, the scanner's preparation state, the Scan now rate limit) with its expiry, confined to the org by forced row-level security",
     },
+    {
+      id: "800_membership_invitation_via",
+      context: "membership",
+      path: "800_membership_invitation_via/up.sql",
+      checksum:
+        "8d2168081eee1d6264f9b94d1ea52899beaf0aef724a169a72021a348a424771",
+      description:
+        "How a team invitation was delivered (freeploy-coolify-parity DP10, DP-200) — organization_invitations.via, Coolify's team_invitations.via: link (the default, every existing row) or email",
+    },
+    {
+      id: "810_deploy_resource_stop_expectations",
+      context: "deploy",
+      path: "810_deploy_resource_stop_expectations/up.sql",
+      checksum:
+        "c0132e9460331f06cdf8a849d69d9f5b759a9110c7dde53fd0673db6482d64b3",
+      description:
+        "A stop Freeploy starts itself (freeploy-coolify-parity DP9, DP-202) — deploy.resource_stop_expectations, Coolify's cache entry resource-stop-expected:{morph class}:{id} (NotifyResourceStoppedJob::expectStop) as one row per resource with its expiry, confined to the org by forced row-level security",
+    },
   ],
 };

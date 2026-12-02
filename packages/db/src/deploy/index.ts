@@ -795,3 +795,7 @@ export * from "./image-scan-run.js";
 export * from "./sentinel.js";
 // DP-179: StartLogDrain — a server's log drain columns, its services' networks, the enabled flags.
 export * from "./log-drains.js";
+// DP-201: SyncGithubDeploymentJob — the deployment's lock, what a sync reads, the GitHub Deployment's id and state.
+export * from "./github-deployments.js";
+// DP-202: NotifyResourceStoppedJob::expectStop() — a stop Freeploy starts itself, and the status check's read of it.
+export * from "./resource-stop-expectations.js";

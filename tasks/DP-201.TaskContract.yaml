@@ -1,0 +1,36 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-201
+  title: "GitHub Deployments sent from the deployment Workflow"
+spec:
+  goal: >-
+    Coolify 91b7e3e's SyncGithubDeploymentJob, whose requests DP-144 built and goldened, is sent for an application whose
+    GitHub App can write deployments: a "github deployment" step of the deployment Workflow after each status change
+    (and after a deployment failed unattended) creates the GitHub Deployment and sends its status through the lifecycle
+    (in_progress, success with the environment URL, failure, error), and the preview job marks a closed pull request's
+    GitHub Deployments inactive first. The installation token is asked for inside the step and never stored; a failure
+    never fails the deployment.
+  affects:
+    - apps/deploy-core-worker/src/sources/github-deployments.ts
+    - apps/deploy-core-worker/src/sources/github.ts
+    - apps/deploy-core-worker/src/sources/pr-updates.ts
+    - apps/deploy-core-worker/src/deployments/github-sync.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/preview-jobs.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - packages/db/src/deploy/github-deployments.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/sources-functions.test.ts
+    - tests/deploy-core-worker/src/deployments-workflow.test.ts
+    - tests/deploy-core-worker/src/preview-deployments.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/sources-functions.test.ts runs syncGithubDeployment() over a fake GitHub for every goldened SyncGithubDeploymentJob case and sends the same requests and bodies and stores the same id and state"
+    - "tests/deploy-core-worker/src/deployments-workflow.test.ts deploys a GitHub App application and a preview through the Workflow with the GitHub Deployment created and its statuses sent, a failing GitHub failing nothing, no requests without the permission, a closed pull request deactivated, and the token in no step answer, stored row or Workflow parameter"
+    - "the new SQL runs on Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a deployment of a GitHub App repository whose App has Deployments write shows on GitHub as a deployment with its statuses and environment URL"
+  gates: []

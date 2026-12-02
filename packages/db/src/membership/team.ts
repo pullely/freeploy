@@ -36,6 +36,8 @@ export interface TeamInvitationRecord {
   email: string;
   role: string;
   status: string;
+  /** team_invitations.via (migration 800, DP-200): "link" or "email". */
+  via: "link" | "email";
   createdAt: Date;
   expiresAt: Date;
 }
@@ -48,6 +50,8 @@ export interface NewTeamInvitation {
   /** SHA-256 of a random token nobody is given: the team pages' links name the invitation, not a token. */
   tokenHash: string;
   invitedBy: string;
+  /** InviteLink::viaLink writes "link", viaEmail "email"; "link" when absent. */
+  via?: "link" | "email";
   createdAt: Date;
   expiresAt: Date;
 }
@@ -87,12 +91,13 @@ function mapInvitation(row: Record<string, unknown>): TeamInvitationRecord {
     email: String(row.email),
     role: String(row.role),
     status: String(row.status),
+    via: row.via === "email" ? "email" : "link",
     createdAt: new Date(row.created_at as string),
     expiresAt: new Date(row.expires_at as string),
   };
 }
 
-const INVITATION_COLUMNS = "id, org_id, email, role, status, created_at, expires_at";
+const INVITATION_COLUMNS = "id, org_id, email, role, status, via, created_at, expires_at";
 
 export async function findTeam(ex: SqlExecutor, orgId: string): Promise<TeamRecord | null> {
   const r = await ex.execute<Record<string, unknown>>(
@@ -269,9 +274,9 @@ export async function findTeamInvitationByEmail(ex: SqlExecutor, orgId: string, 
 
 export async function createTeamInvitation(ex: SqlExecutor, input: NewTeamInvitation): Promise<TeamInvitationRecord> {
   const r = await ex.execute<Record<string, unknown>>(
-    `INSERT INTO membership.organization_invitations (id, org_id, email, email_lower, role, token_hash, invited_by, expires_at, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${INVITATION_COLUMNS}`,
-    [input.id, input.orgId, input.email, input.email.toLowerCase(), input.role, input.tokenHash, input.invitedBy, input.expiresAt.toISOString(), input.createdAt.toISOString()],
+    `INSERT INTO membership.organization_invitations (id, org_id, email, email_lower, role, token_hash, invited_by, expires_at, created_at, via)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${INVITATION_COLUMNS}`,
+    [input.id, input.orgId, input.email, input.email.toLowerCase(), input.role, input.tokenHash, input.invitedBy, input.expiresAt.toISOString(), input.createdAt.toISOString(), input.via ?? "link"],
   );
   return mapInvitation(r.rows[0]!);
 }

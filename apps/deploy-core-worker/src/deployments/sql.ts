@@ -226,6 +226,7 @@ export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secre
           is_public: false,
           privateKey: key ? await keyCipher.decrypt(key.private_key) : null,
         },
+        canSyncDeployments: row.deployments === "write",
       };
     }
   }

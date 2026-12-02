@@ -265,7 +265,12 @@ export interface DeploymentContext {
    * DP-72: the application's private GitHub App — its source and its credentials (the App's private key
    * decrypted) — when that is its source. The installation token is asked of GitHub at deploy time.
    */
-  githubApp?: { source: ResolvedSource; credentials: GithubAppCredentials } | null;
+  githubApp?: {
+    source: ResolvedSource;
+    credentials: GithubAppCredentials;
+    /** DP-201: GithubApp::canSyncDeployments() — its "Deployments" repository permission is write. */
+    canSyncDeployments?: boolean;
+  } | null;
   /** DP-72: the decrypted private key of the application's deploy key (private_key_id). */
   deployKey?: string | null;
   /** DP-72: the application's repository_project_id, which update_repository_project_id() compares. */

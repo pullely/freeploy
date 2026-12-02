@@ -290,6 +290,10 @@ describe("an application stopped and restarted through the API and the deploymen
       const result = await runApplicationJob(s.steps, jobDeps(db, server), workflow.created[0]!.params as ApplicationJobParams);
       expect(result).toEqual({ error: null });
       expect(s.names).toEqual(["stop"]);
+      // DP-202: expectStop($application, stopGracePeriodSeconds()): 30 + 300 seconds without a "stopped" notification.
+      const expected = await rows(db, "SELECT resource_type, resource_id::text AS id, round(extract(epoch FROM expires_at - now())) AS seconds FROM deploy.resource_stop_expectations");
+      expect(expected).toEqual([{ resource_type: "App\\Models\\Application", id: String(app.id), seconds: expect.anything() }]);
+      expect(Number(expected[0]!.seconds)).toBeGreaterThan(320);
       expect(server.scripts.filter((x) => x.startsWith("docker stop"))).toEqual([`docker stop --time=30 '${app.uuid}-000000000000'\ndocker rm -f '${app.uuid}-000000000000'`]);
       // The preview's container is not the application's.
       expect(server.containers.map((c) => c.name)).toEqual([`${app.uuid}-pr-2`]);

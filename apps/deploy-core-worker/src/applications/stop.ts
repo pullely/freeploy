@@ -14,8 +14,9 @@
 // DP-146: CleanupDocker after a stop is started by the application job (deployments/application-jobs.ts). DP-147: the
 // restart limit's stop keeps the counters and the containers (resetRestartCount, removeContainers: false).
 //
-// Not here yet: additional servers (an application deploys to its own server only), NotifyResourceStoppedJob and the ApplicationStopFailed and ServiceStatusChanged
-// events (no notification or broadcast receiver: DP11), the helper container cleanup of a cancelled deployment
+// DP-202: NotifyResourceStoppedJob::expectStop() is the application job's (deployments/application-jobs.ts).
+// Not here yet: additional servers (an application deploys to its own server only), the ApplicationStopFailed and ServiceStatusChanged
+// broadcasts (no broadcast receiver: the console polls), the helper container cleanup of a cancelled deployment
 // (CleanupCancelledDeployment: the deployment's own Workflow stops at its next cancellation check), the deletion of
 // backup files (delete_backups) and the maintenance page.
 import { dockerPsByOwnerCommands, dockerStopCommand } from "../helpers/docker.js";
