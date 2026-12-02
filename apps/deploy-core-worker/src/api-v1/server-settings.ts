@@ -619,7 +619,10 @@ async function updateImageScanning(c: ApiV1Context, uuid: string): Promise<Cooli
   if (body.incomingError) return body.incomingError;
   const all = body.all;
   const LIMITS = ["image_scan_memory_mb", "image_scan_syft_timeout", "image_scan_grype_timeout", "image_scan_cpus"];
-  return c.sql(c.env, c.orgId, async (tx) => {
+  // PrepareImageScannerJob is dispatched once the transaction is committed: an instance started inside it could read
+  // is_image_scan_enabled before the change and end at once, leaving the state at "pulling" (found on stage).
+  let prepare: { serverUuid: string; serverId: string } | null = null;
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const f = await findServer(tx, uuid);
     if (!f) return notFound();
     const no = await denied(c, true);
@@ -654,10 +657,13 @@ async function updateImageScanning(c: ApiV1Context, uuid: string): Promise<Cooli
     const serverId = String(rowValue(f.server, "id"));
     if (enabling) {
       await markPreparing(tx, c.orgId, serverId);
-      await dispatchPrepareScanner(workflow!, String(rowValue(f.server, "uuid")), { kind: "image-scan-prepare", orgId: c.orgId, serverId });
+      prepare = { serverUuid: String(rowValue(f.server, "uuid")), serverId };
     } else if ("is_image_scan_enabled" in all) await forgetPrepareState(tx, serverId);
     return coolifyJson(await imageScanningPayload(tx, await fresh(tx, f)));
   });
+  const queued = prepare as { serverUuid: string; serverId: string } | null;
+  if (queued) await dispatchPrepareScanner(c.env.SERVER_INSTALL_WORKFLOW!, queued.serverUuid, { kind: "image-scan-prepare", orgId: c.orgId, serverId: queued.serverId });
+  return answer;
 }
 
 // ── Cloudflare Tunnel ───────────────────────────────────────────────────────
