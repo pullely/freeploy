@@ -64,6 +64,7 @@ import { metadataOf, transferStartError } from "../api-v1/server-registries-tran
 import { checkProxy, prepareStartProxy } from "../servers/proxy.js";
 import { sqlProxyDeps } from "../servers/proxy-sql.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
+import { closeServerTerminals } from "../terminal/tokens.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -334,13 +335,14 @@ export async function handleServerPages(
 
   /** toggleTerminal(): the setting flipped and saved (the password confirmation is not ported). */
   async function toggleTerminal(): Promise<Response> {
-    return ok(
-      await page(async (l, tx) => {
-        const enabled = setting(l.f, "is_terminal_enabled") !== true;
-        await saveSettings(tx, l.f, { is_terminal_enabled: enabled });
-        return { terminal: { isTerminalEnabled: enabled }, message: SERVER_PAGE_MESSAGES.terminal(enabled) };
-      }),
-    );
+    const result = await page(async (l, tx) => {
+      const enabled = setting(l.f, "is_terminal_enabled") !== true;
+      await saveSettings(tx, l.f, { is_terminal_enabled: enabled });
+      return { terminal: { isTerminalEnabled: enabled }, message: SERVER_PAGE_MESSAGES.terminal(enabled) };
+    });
+    // DP-192: turned off, the server's open terminals end (the terminal server's session check revokes them).
+    if (result && !result.terminal.isTerminalEnabled) await closeServerTerminals(env.SSH_SESSION, uuid);
+    return ok(result);
   }
 
   /**

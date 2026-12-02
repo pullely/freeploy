@@ -29,6 +29,7 @@ import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.j
 import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
+import { TERMINAL_WS_RE, handleTerminalSocket } from "./handlers/terminal.js";
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 
@@ -101,6 +102,10 @@ export async function route(request: Request, env: Env): Promise<Response> {
 
     // Sentinel's push (DP-178), from api-edge's public /api/v1/sentinel/push: no actor, the Sentinel token is the authentication.
     if (url.pathname === SENTINEL_PUSH_INTERNAL_PATH) return await handleSentinelPush(request, env);
+
+    // The terminal's WebSocket (DP-192), from api-edge: no actor, the one-time token is the authentication.
+    const terminalSocket = url.pathname.match(TERMINAL_WS_RE);
+    if (terminalSocket) return await handleTerminalSocket(env, requestId, request, terminalSocket[1]!);
 
     // The platform operator's pages (DP-79): no org; policy-worker's platform actions decide, a denial is a 404.
     const platform = url.pathname.match(PLATFORM_RE);

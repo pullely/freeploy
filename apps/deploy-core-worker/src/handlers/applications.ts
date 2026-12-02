@@ -102,6 +102,7 @@ import { handleApplicationPreviews, isApplicationPreviewRoute } from "./applicat
 import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js";
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
+import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
 import { serviceListResources } from "../services/resources.js";
 import { destroyCanvasLink, environmentCanvas, storeCanvasLink, updateCanvasLink, updateCanvasPositions, type CanvasAnswer } from "../applications/canvas.js";
 import { readApiBody } from "../api-v1/request.js";
@@ -230,6 +231,8 @@ export async function handleApplications(
   if (segments[1] === "environment-variables") return handleEnvironmentVariables(env, requestId, actor, orgId, { type: "application", uuid: segments[0]! }, segments.slice(2), request);
   // The runtime Logs page (…/logs, DP-172: runtime-logs.ts).
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "application", segments, request);
+  // The Terminal page (…/terminal, DP-192: terminal.ts).
+  if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "application", segments, request);
   const method = request.method;
   const [first, second] = segments;
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
