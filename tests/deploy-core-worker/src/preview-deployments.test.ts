@@ -270,8 +270,8 @@ describe("a preview removed from its server (DP-143)", () => {
       const s = stepsOf();
       const result = await runPreviewJob(s.steps, deps, { orgId: ORG, job: "cleanup-preview", applicationId: String(app!.id), pullRequestId: 17, previewId: String(preview!.id), closed: true });
       expect(result).toEqual({ error: null });
-      expect(s.names).toEqual(["cancel deployments", "cleanup on server", "delete rows"]);
-      expect(server.scripts).toContain("docker ps -a --filter name='dep-running' --format '{{.Names}}'");
+      // DP-201: deactivatePullRequest() first (the fixture's source is no GitHub App that writes deployments: nothing sent).
+      expect(s.names).toEqual(["github deployments inactive", "cancel deployments", "cleanup on server", "delete rows"]);      expect(server.scripts).toContain("docker ps -a --filter name='dep-running' --format '{{.Names}}'");
       expect(server.scripts).toContain("docker rm -f 'dep-running'");
       expect(server.scripts).toContain(`docker rm -f '${GIT}-pr-17'`);
       expect(server.scripts).toContain(`rm -rf '/data/coolify/applications/${GIT}-pr-17'\nrm -f '/data/coolify/applications/${GIT}/docker-compose-pr-17.yaml'`);

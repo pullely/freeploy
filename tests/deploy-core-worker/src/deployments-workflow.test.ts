@@ -12,6 +12,7 @@ import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handl
 import { deploymentServiceContext, handleDeployments, type DeploymentDeps } from "@deploy-core-worker/handlers/deployments";
 import { runDeploymentJob, UNATTENDED_FAILURE_LINES, type DeploymentSteps, type DeploymentWorkflowParams } from "@deploy-core-worker/deployments/job";
 import { runApplicationJob, type ApplicationJobParams } from "@deploy-core-worker/deployments/application-jobs";
+import { runPreviewJob } from "@deploy-core-worker/deployments/preview-jobs";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import { aggregateFromStrings, applicationContainersScript, applicationStatusChanges, applicationStatusFrom, containerStatus } from "@deploy-core-worker/deployments/containers-status";
@@ -208,6 +209,9 @@ function consoleOf(db: TransactionalSqlExecutor, env: Env) {
   };
 }
 
+/** base_url(): the console the deployments' links open. */
+const CONSOLE = "https://console.example.test";
+
 /** The Workflow's steps run at once; their names and sleeps recorded. */
 function stepsOf() {
   const names: string[] = [];
@@ -247,6 +251,7 @@ async function runWorkflow(db: TransactionalSqlExecutor, server: FakeServer, par
       secret: TEST_KEK,
       dispatch: async (p) => void dispatched.push(p),
       github: github ? { http: github, tokens: new InstallationTokens(github) } : { http: { fetch: async () => new Response("{}", { status: 404 }) }, tokens: undefined as never },
+      consoleUrl: CONSOLE,
     },
     params,
   );
@@ -686,6 +691,149 @@ describe("an application from a private repository, through the API and the Work
       expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), null);
       expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), null);
       for (const answer of run.answers) expectNoSecret("a step's answer", answer, null);
+    });
+  });
+
+  /** DP-201: GitHub's Deployments API besides github(): every request to it recorded with its body. */
+  function githubWithDeployments(sent: Array<{ method: string; url: string; body?: unknown }>, failStatuses = false): SourceHttp & { fetch: typeof globalThis.fetch } {
+    const base = github();
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (/\/repos\/acme\/private\/(deployments|pulls\/)/.test(url)) {
+        expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+        sent.push({ method, url, ...(init?.body ? { body: JSON.parse(String(init.body)) as unknown } : {}) });
+        if (method === "GET" && url.endsWith("/pulls/7")) return json({ head: { ref: "feature", sha: COMMIT, repo: { full_name: "acme/private" } }, base: { repo: { full_name: "acme/private" } } });
+        if (method === "POST" && url.endsWith("/deployments")) return json({ id: 9001 }, 201);
+        if (method === "POST" && url.endsWith("/statuses")) return failStatuses ? json({ message: "Server Error" }, 500) : json({ id: 1 }, 201);
+      }
+      return base.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    return { fetch, sleep: async () => undefined };
+  }
+  /** The status's log_url: the deployment's page on the console. */
+  async function logUrl(db: TransactionalSqlExecutor, uuid: string, deploymentUuid: string): Promise<string> {
+    const env0 = (await rows(db, "SELECT e.uuid FROM deploy.environments e JOIN deploy.applications a ON a.environment_id = e.id WHERE a.uuid = $1", [uuid]))[0]!.uuid as string;
+    return `${CONSOLE}/project/${PROJECT}/environment/${env0}/application/${uuid}/deployment/${deploymentUuid}`;
+  }
+  const WRITE_DEPLOYMENTS = "UPDATE deploy.github_apps SET deployments = 'write' WHERE id = 3";
+  const githubState = (db: TransactionalSqlExecutor, deploymentUuid: string) =>
+    rows(db, "SELECT status, github_deployment_id::text AS id, github_deployment_state FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [deploymentUuid]);
+
+  it("DP-201: an App with Deployments write — the GitHub Deployment created, in progress, then success with its URL; the token never stored", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      await rows(db, WRITE_DEPLOYMENTS);
+      const { env, workflow } = envOf(true);
+      const sent: Array<{ method: string; url: string; body?: unknown }> = [];
+      const http = githubWithDeployments(sent);
+      const created = await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, domains: "https://app.example.com", instant_deploy: true });
+      expect(created.status).toBe(201);
+      const uuid = created.body.uuid as string;
+      const deploymentUuid = workflow.created[0]!.id;
+      const run = await runWorkflow(db, newServer(), workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      const log = await logUrl(db, uuid, deploymentUuid);
+      // SyncGithubDeploymentJob's requests, in order: the builders' (held to Coolify's goldens), Coolify reading Freeploy.
+      expect(sent).toEqual([
+        {
+          method: "POST",
+          url: "https://api.github.com/repos/acme/private/deployments",
+          // ref(): the deployment's commit is still HEAD when it starts, so the branch.
+          body: { ref: "main", environment: "private-app", description: "Freeploy deployment", auto_merge: false, required_contexts: [], transient_environment: false, production_environment: true },
+        },
+        { method: "POST", url: "https://api.github.com/repos/acme/private/deployments/9001/statuses", body: { state: "in_progress", description: "Deploying with Freeploy.", log_url: log } },
+        { method: "POST", url: "https://api.github.com/repos/acme/private/deployments/9001/statuses", body: { state: "success", description: "Deployed with Freeploy.", log_url: log, environment_url: "https://app.example.com" } },
+      ]);
+      expect(run.names.filter((n) => n.startsWith("github deployment"))).toHaveLength(2);
+      expect(await githubState(db, deploymentUuid)).toEqual([{ status: "finished", id: "9001", github_deployment_state: "success" }]);
+      expectNoSecret("the stored deployment", await storedDeployment(db, deploymentUuid), null);
+      expectNoSecret("the Workflow's parameters", JSON.stringify(workflow.created), null);
+      for (const answer of run.answers) expectNoSecret("a step's answer", answer, null);
+    });
+  });
+
+  it("DP-201: GitHub failing a status fails nothing: the deployment finishes, and the GitHub Deployment's id is kept", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      await rows(db, WRITE_DEPLOYMENTS);
+      const { env, workflow } = envOf(true);
+      const sent: Array<{ method: string; url: string; body?: unknown }> = [];
+      const http = githubWithDeployments(sent, true);
+      await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, instant_deploy: true });
+      const deploymentUuid = workflow.created[0]!.id;
+      const run = await runWorkflow(db, newServer(), workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      expect(run.answers.filter((_a, i) => run.names[i]!.startsWith("github deployment"))).toEqual(['"failed"', '"failed"']);
+      // The next sync does not create another GitHub Deployment.
+      expect(await githubState(db, deploymentUuid)).toEqual([{ status: "finished", id: "9001", github_deployment_state: null }]);
+      expect(sent.filter((r) => r.url.endsWith("/deployments"))).toHaveLength(1);
+    });
+  });
+
+  it("DP-201: without the Deployments permission nothing is sent, and no step is added", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      const { env, workflow } = envOf(true);
+      const sent: Array<{ method: string; url: string; body?: unknown }> = [];
+      const http = githubWithDeployments(sent);
+      await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, instant_deploy: true });
+      const run = await runWorkflow(db, newServer(), workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      expect(sent).toEqual([]);
+      expect(run.names.some((n) => n.startsWith("github deployment"))).toBe(false);
+    });
+  });
+
+  it("DP-201: a preview's GitHub Deployment is transient, on the pull request's head branch, and goes inactive when the pull request closes", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, APP_SQL);
+      await rows(db, WRITE_DEPLOYMENTS);
+      const { env, workflow } = envOf(true);
+      const sent: Array<{ method: string; url: string; body?: unknown }> = [];
+      const http = githubWithDeployments(sent);
+      const uuid = (await apiOf(db, env, http.fetch)("POST", "/applications/private-github-app", { ...GITHUB_APP_APP, domains: "https://app.example.com" })).body.uuid as string;
+      const opened = await apiOf(db, env, http.fetch)("POST", `/applications/${uuid}/previews`, { pull_request_id: 7, pull_request_html_url: "https://github.com/acme/private/pull/7", git_type: "github" });
+      const deploymentUuid = opened.body.deployment_uuid as string;
+      const run = await runWorkflow(db, newServer(), workflow.created[0]!.params, [], undefined, http);
+      expect(run.result).toEqual({ thrown: null });
+      expect(sent.map((r) => `${r.method} ${r.url.replace("https://api.github.com", "")}`)).toEqual([
+        "GET /repos/acme/private/pulls/7",
+        "POST /repos/acme/private/deployments",
+        "POST /repos/acme/private/deployments/9001/statuses",
+        "POST /repos/acme/private/deployments/9001/statuses",
+      ]);
+      expect(sent[1]!.body).toEqual({ ref: "feature", environment: "private-app (preview)", description: "Freeploy preview for PR #7", auto_merge: false, required_contexts: [], transient_environment: true, production_environment: false });
+      expect((sent[3]!.body as { environment_url?: string }).environment_url).toBe("https://7.app.example.com");
+      // CleanupPreviewDeployment: deactivatePullRequest() first.
+      sent.length = 0;
+      const app = (await rows(db, "SELECT id FROM deploy.applications WHERE uuid = $1", [uuid]))[0]!;
+      const preview = (await rows(db, "SELECT id FROM deploy.application_previews WHERE application_id = $1 AND pull_request_id = 7", [app.id]))[0]!;
+      const s = stepsOf();
+      await runPreviewJob(
+        s.steps,
+        {
+          db: () => ({ execute: (text: string, values?: unknown[]) => db.execute(text, values), transaction: db.transaction.bind(db), dispose: async () => undefined }) as TransactionalSqlExecutor & { dispose(): Promise<void> },
+          executorFetch: () => fakeExecutor(newServer()),
+          secret: TEST_KEK,
+          dispatch: async () => undefined,
+          github: { http, tokens: new InstallationTokens(http) },
+          consoleUrl: CONSOLE,
+        },
+        { orgId: ORG, job: "cleanup-preview", applicationId: String(app.id), pullRequestId: 7, previewId: String(preview.id), closed: true },
+      );
+      expect(s.names[0]).toBe("github deployments inactive");
+      expect(JSON.parse(s.answers[0]!)).toEqual(["status"]);
+      expect(sent).toEqual([
+        { method: "POST", url: "https://api.github.com/repos/acme/private/deployments/9001/statuses", body: { state: "inactive", description: "The pull request was closed.", log_url: await logUrl(db, uuid, deploymentUuid) } },
+      ]);
+      expect((await githubState(db, deploymentUuid))[0]!.github_deployment_state).toBe("inactive");
+      for (const answer of [...run.answers, ...s.answers]) expectNoSecret("a step's answer", answer, null);
     });
   });
 

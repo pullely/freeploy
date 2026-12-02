@@ -9,6 +9,8 @@
 // as application-jobs.ts's are): the pull request's active deployments cancelled (their helper containers removed, and
 // what they blocked started), its containers stopped and removed, its folder on the server and its volumes removed, then
 // its rows. Stop (Previews::stop) runs at once, as Coolify's does: its containers stopped and removed.
+import { deactivateGithubPullRequest } from "./github-sync.js";
+import { githubSyncDeps } from "./job.js";
 import {
   appendDeploymentLog,
   cancelActivePullRequestDeployments,
@@ -243,6 +245,10 @@ export async function previewRemote(deps: Pick<DeploymentJobDeps, "db" | "execut
 export async function runPreviewJob(steps: DeploymentSteps, deps: DeploymentJobDeps, params: PreviewJobParams): Promise<{ error: string | null }> {
   const { orgId, pullRequestId } = params;
   const now = () => deps.now?.() ?? new Date();
+  // DP-201: CleanupPreviewDeployment — GitHub must not show a closed pull request as deployed, also when the server is down.
+  if (params.closed) {
+    await steps.do("github deployments inactive", async () => JSON.stringify(await deactivateGithubPullRequest(githubSyncDeps(deps), orgId, params.applicationId, pullRequestId)));
+  }
   const cancelled = JSON.parse(
     await steps.do("cancel deployments", async () => {
       const application = await inOrg(deps, orgId, (tx) => findDeploymentApplicationById(tx, params.applicationId, true));

@@ -7,7 +7,7 @@
 // — as pure request builders: the endpoint, the method and the JSON each sends. They are held to Coolify's own
 // requests by the goldens of tests/deploy-core-worker/fixtures/sources. DP-144: the pull request comment is sent
 // (pr-comments.ts) when a preview deployment starts, finishes or fails, and deleted when its pull request is closed;
-// the GitHub Deployments (SyncGithubDeploymentJob) are not sent yet.
+// DP-201: the GitHub Deployments (SyncGithubDeploymentJob) are sent by github-deployments.ts.
 import { sshGitUrlToHttps } from "../applications/git.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 

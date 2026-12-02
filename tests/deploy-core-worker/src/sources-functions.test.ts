@@ -15,7 +15,10 @@ import {
   githubAppSettingsUrl,
   normalizeGithubOrganization,
   sortBranchesByPriority,
+  InstallationTokens,
+  type SourceHttp,
 } from "@deploy-core-worker/sources/github";
+import { syncGithubDeployment } from "@deploy-core-worker/sources/github-deployments";
 import * as payload from "@deploy-core-worker/sources/webhook-payload";
 import { hashEquals, hmacSha256Hex } from "@deploy-core-worker/sources/signatures";
 import {
@@ -255,5 +258,75 @@ describe("SyncGithubDeploymentJob: the GitHub Deployment and its statuses", () =
     const result = run();
     expect(sent).toEqual(brand(builtRequests(g.requests)));
     expect(result).toEqual({ id: g.github_deployment_id, state: g.github_deployment_state });
+  });
+
+  // DP-201: the sync Freeploy sends (sources/github-deployments.ts), over a fake GitHub that answers as the case's.
+  it.each(sourceCases.deploymentSyncs.map((c) => [c.id, c] as const))("%s: syncGithubDeployment() sends the same requests and stores the same state", async (id, c) => {
+    const g = sourceGoldens.deploymentSyncs[id]!;
+    const app = c.setup.applications[0]!;
+    const d = c.deployment as Json & { status: string; commit: string; pull_request_id: number; github_deployment_id?: number; github_deployment_state?: string; horizon_job_worker?: string };
+    const gh = (c.setup.githubApp ?? {}) as Json & { app_id?: number; installation_id?: number; privateKey?: string; deployments?: string | null };
+    const sent: Array<{ method: string; url: string; body?: unknown }> = [];
+    const http: SourceHttp = {
+      fetch: async (url, init) => {
+        const line = `${init.method} ${url}`;
+        if (!url.endsWith("/access_tokens")) sent.push({ method: init.method.toLowerCase(), url, ...(init.body === undefined ? {} : { body: JSON.parse(init.body) as unknown }) });
+        const answer = c.github.find((a) => new RegExp(a.match).test(line));
+        return new Response(JSON.stringify(answer?.body ?? { message: "Not Found" }), { status: answer ? ((answer as { status?: number }).status ?? 200) : 404 });
+      },
+      sleep: async () => undefined,
+    };
+    const stored = { id: d.github_deployment_id ?? null, state: d.github_deployment_state ?? null } as { id: number | null; state: string | null };
+    const preview = (c.previews ?? [])[0] as Json | undefined;
+    const result = await syncGithubDeployment(
+      {
+        github: { http, tokens: new InstallationTokens(http) },
+        baseUrl: BASE,
+        save: async (changes) => {
+          if (changes.github_deployment_id !== undefined) stored.id = changes.github_deployment_id;
+          if (changes.github_deployment_state !== undefined) stored.state = changes.github_deployment_state;
+        },
+      },
+      {
+        deployment: {
+          deployment_uuid: "dep0000000000000000000001",
+          status: d.status,
+          pull_request_id: d.pull_request_id,
+          commit: d.commit,
+          horizon_job_worker: d.horizon_job_worker ?? null,
+          github_deployment_id: d.github_deployment_id ?? null,
+          github_deployment_state: d.github_deployment_state ?? null,
+          parent_deployment_uuid: null,
+        },
+        application: {
+          uuid: "app0000000000000000000001",
+          name: String(app.name),
+          git_repository: String(app.git_repository),
+          git_branch: String(app.git_branch),
+          build_pack: "nixpacks",
+          fqdn: (app.fqdn as string | undefined) ?? null,
+          docker_compose_domains: null,
+          project_uuid: "prj0000000000000000000001",
+          environment_uuid: "env0000000000000000000001",
+        },
+        preview: preview ? { fqdn: (preview.fqdn as string | undefined) ?? null, docker_compose_domains: null } : null,
+        app: {
+          name: "freeploy-test",
+          organization: null,
+          api_url: API,
+          html_url: "https://github.com",
+          app_id: gh.app_id ?? null,
+          installation_id: gh.installation_id ?? null,
+          is_public: app.source === "public",
+          privateKey: gh.privateKey ?? null,
+          deployments: gh.deployments ?? null,
+        },
+      },
+      c.deactivate === true,
+    );
+    expect(sent).toEqual(brand(builtRequests(g.requests)));
+    expect(stored).toEqual({ id: g.github_deployment_id, state: g.github_deployment_state });
+    expect(result).not.toBe("failed");
+    expect(g.thrown).toBeNull();
   });
 });

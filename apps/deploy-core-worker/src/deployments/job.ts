@@ -9,7 +9,7 @@
 // costs nothing. deployments/workflow.ts is the Workflow (DEPLOYMENT_WORKFLOW) around it. DP-142: a deployment that
 // finishes or fails tells the org's channels (DeploymentSuccess, DeploymentFailed) through `notify`.
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
-import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, startNextQueuedDeployments, withOrg } from "@saas/db/deploy";
+import { appendDeploymentLog, failUnattendedDeployment, findDeploymentForJob, githubDeploymentSyncState, startNextQueuedDeployments, withOrg } from "@saas/db/deploy";
 import type { ExecutorFetch } from "../executor.js";
 import { InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { buildSecretsHashKey } from "./build.js";
@@ -23,6 +23,7 @@ import { escapeshellarg } from "./php.js";
 import { loadDeploymentContext, loadServerConnection, oauthCloneToken, sqlDeploymentStore } from "./sql.js";
 import type { NotificationInput } from "../notifications/payloads.js";
 import { sendPullRequestComment } from "../sources/pr-comments.js";
+import { githubSyncDue, githubSyncDueFor, runGithubDeploymentSync, type GithubSyncDeps } from "./github-sync.js";
 
 export interface DeploymentWorkflowParams {
   /** The org's uuid. */
@@ -63,6 +64,14 @@ export interface DeploymentJobDeps {
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
 
+/** DP-201: what a GitHub Deployment sync of this deployment reaches. */
+export function githubSyncDeps(deps: DeploymentJobDeps): GithubSyncDeps {
+  return { db: deps.db, secret: deps.secret, github: deps.github ?? { http: GITHUB_FETCH, tokens: new InstallationTokens(GITHUB_FETCH) }, consoleUrl: deps.consoleUrl ?? "" };
+}
+
+/** A step's answer: the engine's state, and the status it left when that is due on GitHub (DP-201). */
+type StepAnswer = EngineState & { githubSync?: string };
+
 /** fail_unattended_deployment()'s lines. */
 export const UNATTENDED_FAILURE_LINES = ["========================================", "Deployment failed: the worker that ran it stopped. Deploy again.", "========================================"] as const;
 
@@ -70,29 +79,40 @@ export const UNATTENDED_FAILURE_LINES = ["======================================
 export async function runDeploymentJob(steps: DeploymentSteps, deps: DeploymentJobDeps, params: DeploymentWorkflowParams): Promise<{ thrown: string | null }> {
   const { orgId, deploymentUuid } = params;
   let state: EngineState | null = null;
+  // DP-201: the status last handed to a GitHub Deployment sync — one sync per status change, as Coolify's `updated` hook.
+  let githubSynced: string | null = null;
   try {
     // A deployment has at most a few dozen steps: its retries decide how many healthcheck attempts there are.
     for (let n = 0; state === null || state.next !== "done"; n++) {
       const before: EngineState | null = state;
       const after = await steps.do(`${before?.next ?? "start"} ${n}`, async () => JSON.stringify(await deploymentStep(deps, orgId, deploymentUuid, before)));
-      const next = JSON.parse(after) as EngineState | null;
+      const answer = JSON.parse(after) as StepAnswer | null;
       // The deployment row is gone: nothing to run.
-      if (next === null) return { thrown: null };
+      if (answer === null) return { thrown: null };
+      const { githubSync, ...next } = answer;
       state = next;
+      // DP-201: SyncGithubDeploymentJob::dispatchFor() on the status change — its own step, which never fails.
+      if (githubSync !== undefined && githubSync !== githubSynced) {
+        githubSynced = githubSync;
+        await steps.do(`github deployment ${n}`, async () => JSON.stringify(await runGithubDeploymentSync(githubSyncDeps(deps), orgId, deploymentUuid)));
+      }
       if (state.wait) await steps.sleep(`wait ${n}`, state.wait.seconds);
     }
   } catch (e) {
     // A step that could not run at all (the database, the executor's container): left in progress, the
     // deployment would block every later one of its application, so it fails as Coolify fails the
     // deployment of a worker that stopped (fail_unattended_deployment).
-    await steps.do("fail unattended", async () => JSON.stringify(await failUnattended(deps, orgId, deploymentUuid)));
+    const failed = JSON.parse(await steps.do("fail unattended", async () => JSON.stringify(await failUnattended(deps, orgId, deploymentUuid)))) as { githubSync?: true } | null;
+    // ApplicationDeploymentJob::failed(): the failed status stored by a query update still reaches GitHub (DP-201).
+    if (failed?.githubSync) await steps.do("github deployment failed", async () => JSON.stringify(await runGithubDeploymentSync(githubSyncDeps(deps), orgId, deploymentUuid)));
     throw e;
   }
   return { thrown: state.thrown ? `${state.thrown.phpClass}: ${state.thrown.message}` : null };
 }
 
-async function failUnattended(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string): Promise<null> {
+async function failUnattended(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string): Promise<{ githubSync: true } | null> {
   const db = deps.db();
+  let githubSync = false;
   try {
     const started = await withOrg(db, orgId, async (tx) => {
       const deployment = await findDeploymentForJob(tx, deploymentUuid);
@@ -100,17 +120,18 @@ async function failUnattended(deps: DeploymentJobDeps, orgId: string, deployment
       for (const message of UNATTENDED_FAILURE_LINES) {
         await appendDeploymentLog(tx, deployment.id, buildLogEntry({ message, type: "stderr" }, { known: [], locked: [] }, new Date(), true).entry);
       }
+      githubSync = await githubSyncDueFor(tx, deploymentUuid);
       return /^[0-9]+$/.test(String(deployment.application_id)) ? startNextQueuedDeployments(tx, deployment.application_id, deployment.server_id) : [];
     });
     for (const next of started) await effect(deps, orgId, { type: "dispatch", deploymentUuid: next.deployment_uuid });
   } finally {
     await db.dispose();
   }
-  return null;
+  return githubSync ? { githubSync: true } : null;
 }
 
 /** One engine step, with the rows read now. Null when the deployment or its application is gone. */
-export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string, state: EngineState | null): Promise<EngineState | null> {
+export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, deploymentUuid: string, state: EngineState | null): Promise<StepAnswer | null> {
   const db = deps.db();
   try {
     const loaded = await withOrg(db, orgId, async (tx) => {
@@ -195,11 +216,18 @@ export async function deploymentStep(deps: DeploymentJobDeps, orgId: string, dep
       // DP-176: a connected GitLab or Gitea App's clone token, refreshed and stored under the row's lock.
       oauthCloneToken: (app) => oauthCloneToken(db, orgId, deps.secret, deps.github?.http ?? GITHUB_FETCH, app),
     };
+    let next: EngineState;
     try {
-      return await runStep(engine, ctx, state ?? initialState(ctx, now()));
+      next = await runStep(engine, ctx, state ?? initialState(ctx, now()));
     } finally {
       await store.flush();
     }
+    // DP-201: the status this step left, when it is not what GitHub was last told (a GitHub App that can write deployments).
+    if (ctx.githubApp?.canSyncDeployments && !ctx.deployment.parent_deployment_uuid) {
+      const row = await withOrg(db, orgId, (tx) => githubDeploymentSyncState(tx, deploymentUuid));
+      if (row && githubSyncDue(row)) return { ...next, githubSync: row.status };
+    }
+    return next;
   } finally {
     await db.dispose();
   }

@@ -17,7 +17,7 @@ import { rawurlencode } from "../deployments/php.js";
 import { kebab } from "../helpers/names.js";
 
 /** The part of fetch() the GitHub calls need. */
-export type SourceFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Response>;
+export type SourceFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
 export interface SourceHttp {
   fetch: SourceFetch;
@@ -283,14 +283,16 @@ export async function githubApi(
   tokens: InstallationTokens,
   app: GithubAppCredentials,
   endpoint: string,
-  options: { method?: "get" | "post" | "patch" | "put" | "delete"; data?: Record<string, unknown> | null; throwError?: boolean } = {},
+  options: { method?: "get" | "post" | "patch" | "put" | "delete"; data?: Record<string, unknown> | null; throwError?: boolean; timeoutSeconds?: number } = {},
 ): Promise<GithubApiAnswer> {
   const method = options.method ?? "get";
   const headers: Record<string, string> = app.is_public
     ? { Accept: "application/vnd.github.v3+json", "User-Agent": USER_AGENT }
     : { "X-GitHub-Api-Version": "2022-11-28", Accept: "application/vnd.github.v3+json", Authorization: `Bearer ${await tokens.token(app)}`, "User-Agent": USER_AGENT };
   const url = joinUrl(app.api_url, endpoint);
-  const init: { method: string; headers: Record<string, string>; body?: string } = { method: method.toUpperCase(), headers };
+  const init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal } = { method: method.toUpperCase(), headers };
+  // githubApi(..., timeout:): how long one request waits for GitHub (DP-201: SyncGithubDeploymentJob's 10 seconds).
+  if (options.timeoutSeconds !== undefined) init.signal = AbortSignal.timeout(options.timeoutSeconds * 1000);
   if (options.data && (method === "post" || method === "patch" || method === "put")) {
     init.body = JSON.stringify(options.data);
     init.headers = { ...headers, "Content-Type": "application/json" };
