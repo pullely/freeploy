@@ -7,6 +7,8 @@ export interface Env {
    * (use_instance_email_settings: Cloudflare Email from Freeploy's sending domain). Bound on stage and prod.
    */
   NOTIFICATIONS_WORKER?: Fetcher;
+  /** DP-235: identity-worker, for the terminal's session check (GET /v1/internal/sessions/{ses_…}). Stage and prod. */
+  IDENTITY_WORKER?: Fetcher;
   /** Platform KEK (base64, 32 bytes) wrapping each org's data key. A Worker secret. */
   DEPLOY_ENCRYPTION_KEY?: string;
   /** One SshSession (Container-backed Durable Object) per server; stage and prod (DP4, DP-133). */

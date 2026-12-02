@@ -11,6 +11,12 @@ const ORG_DEPLOY_RE = /^\/v1\/organizations\/[^/]+\/deploy(\/.*)?$/;
 const METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
 const FORWARDED_HEADERS = ["content-type", "traceparent", "idempotency-key"];
 
+/** `ses_<hex>` of a session bearer (`sps_ses_<hex>.<secret>`): the part before the secret; null for anything else. */
+export function sessionPublicIdOf(authorization: string | null): string | null {
+  const m = /^Bearer\s+sps_ses_([0-9a-f]{32})\./i.exec(authorization ?? "");
+  return m ? `ses_${m[1]!.toLowerCase()}` : null;
+}
+
 export function isDeployRoute(pathname: string): boolean {
   return ORG_DEPLOY_RE.test(pathname);
 }
@@ -29,6 +35,9 @@ export async function handleDeployRoute(request: Request, env: Env, requestId: s
     headers.set("x-actor-subject-id", session.subjectId);
     headers.set("x-actor-subject-type", session.subjectType);
     headers.set("x-actor-email", session.email);
+    // DP-235: the sign-in session's public id (never its secret), so a terminal opened from it ends when it is revoked.
+    const sessionId = sessionPublicIdOf(request.headers.get("authorization"));
+    if (session.subjectType === "user" && sessionId) headers.set("x-actor-session", sessionId);
     for (const name of FORWARDED_HEADERS) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);

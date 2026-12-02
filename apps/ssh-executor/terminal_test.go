@@ -348,6 +348,96 @@ func TestTerminalLimits(t *testing.T) {
 	})
 }
 
+// sessionHeader is terminalHeader with redeem()'s session id (DP-235).
+func sessionHeader(t *testing.T, c Conn, command, session string) string {
+	t.Helper()
+	raw, err := json.Marshal(terminalRequest{Conn: c, Command: command, Session: session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
+func liveIDs(t *testing.T, srv *httptest.Server) []string {
+	t.Helper()
+	res, err := http.Get(srv.URL + "/terminal/sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var body struct{ Sessions []string }
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Sessions
+}
+
+func closeSession(t *testing.T, srv *httptest.Server, body string) int {
+	t.Helper()
+	res, err := http.Post(srv.URL+"/terminal/close", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return -res.StatusCode
+	}
+	var out struct{ Closed int }
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return out.Closed
+}
+
+// DP-235: the SshSession lists the live sessions and ends one of them by its id, with Coolify's notices.
+func TestTerminalEndsOneSessionByItsID(t *testing.T) {
+	defer func(w time.Duration) { terminalKillWait = w }(terminalKillWait)
+	terminalKillWait = 20 * time.Millisecond
+	signer, key := newKey(t)
+	s := startPtyServer(t, signer.PublicKey())
+	srv := httptest.NewServer(handler())
+	defer srv.Close()
+	a := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sleep 30", "session-a"))
+	b := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sleep 30", "session-b"))
+	for _, ws := range []*websocket.Conn{a, b} {
+		if got := next(t, ws, ""); got != PtyReady {
+			t.Fatalf("got %q", got)
+		}
+	}
+	ids := liveIDs(t, srv)
+	if len(ids) != 2 || !(ids[0] == "session-a" || ids[1] == "session-a") {
+		t.Fatalf("live %v, want session-a and session-b", ids)
+	}
+	if n := closeSession(t, srv, `{`); n != -http.StatusBadRequest {
+		t.Fatalf("a body that is not JSON: %d, want 400", n)
+	}
+	if n := closeSession(t, srv, `{"session":"unknown","reason":"revoked"}`); n != 0 {
+		t.Fatalf("closed %d for an unknown session", n)
+	}
+	if n := closeSession(t, srv, `{"session":"session-a","reason":"revoked"}`); n != 1 {
+		t.Fatalf("closed %d, want 1", n)
+	}
+	if got := next(t, a, ""); got != sessionEndRevoked {
+		t.Fatalf("got %q", got)
+	}
+	if got := next(t, a, ""); got != PtyExited {
+		t.Fatalf("got %q", got)
+	}
+	if n := closeSession(t, srv, `{"session":"session-b","reason":"unverified"}`); n != 1 {
+		t.Fatalf("closed %d, want 1", n)
+	}
+	if got := next(t, b, ""); got != sessionEndUnverified {
+		t.Fatalf("got %q", got)
+	}
+	if got := next(t, b, ""); got != PtyExited {
+		t.Fatalf("got %q", got)
+	}
+	for i := 0; i < 100 && len(liveIDs(t, srv)) > 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ids := liveIDs(t, srv); len(ids) != 0 {
+		t.Fatalf("live %v after both ended", ids)
+	}
+}
+
 func TestTerminalReportsAConnectionError(t *testing.T) {
 	_, key := newKey(t)
 	srv := httptest.NewServer(handler())

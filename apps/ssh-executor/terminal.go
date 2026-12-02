@@ -21,6 +21,13 @@
 // WebSocket heartbeat, and how a session ends: Ctrl-C and `kill -TERM -$$ && exit` written to the shell up to five
 // times (a docker exec does not end with its SSH session, moby/moby#9098), or for `docker attach` the detach keys
 // Ctrl-P Ctrl-Q up to three times, then the SSH session is closed.
+//
+// DP-235: Coolify's terminal server asks Coolify every 60 seconds whether the user may keep each PTY
+// (watchTerminalSession(), POST /terminal/session/check) and ends it on a refusal. This service holds no session or
+// secret to ask with, so the server's SshSession Durable Object asks deploy-core-worker's check on its behalf
+// (terminal/live.ts) and ends a session here by its id: the header's `session`, GET /terminal/sessions (the live ids)
+// and POST /terminal/close { session, reason } — "revoked" (access to this terminal was revoked) or "unverified"
+// (TERMINAL_SESSION_CHECK_MAX_FAILURES checks in a row could not be answered).
 package main
 
 import (
@@ -72,6 +79,8 @@ const (
 	sessionEndedIdle  = "Terminal session ended: no input or output for %d minutes."
 	sessionEndedMax   = "Terminal session ended: it reached the maximum duration of 8 hours."
 	sessionEndRevoked = "Terminal session ended: access to this terminal was revoked."
+	// sessionEndUnverified is watchTerminalSession()'s notice after TERMINAL_SESSION_CHECK_MAX_FAILURES failed checks.
+	sessionEndUnverified = "Terminal session ended: Coolify could not verify access to this terminal."
 	// killScript is what killPtyProcess() writes after Ctrl-C.
 	killScript = "set +o history\nkill -TERM -$$ && exit\nset -o history\n"
 	// detachKeys is constants.terminal.detach_keys (ctrl-p,ctrl-q) as bytes.
@@ -83,6 +92,8 @@ type terminalRequest struct {
 	Command string `json:"command"`
 	// Attach: a `docker attach` session, which is detached, not killed (isAttachCommand()).
 	Attach bool `json:"attach"`
+	// Session: redeem()'s session_id, by which the SshSession Durable Object checks and ends this session (DP-235).
+	Session string `json:"session,omitempty"`
 }
 
 // ParseTerminalHeader reads the X-Freeploy-Terminal header.
@@ -112,6 +123,7 @@ func TerminalDimension(v any, fallback int) int {
 
 // terminal is one live session: its socket, its SSH session and its state.
 type terminal struct {
+	id      string // the header's session; "" without one
 	ws      *websocket.Conn
 	sess    *ssh.Session
 	stdin   io.Writer
@@ -291,7 +303,7 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 	}
 	defer release()
 	lim := currentLimits()
-	t := &terminal{ws: ws, sess: sess, attach: req.Attach, lim: lim, last: time.Now(), ended: make(chan struct{})}
+	t := &terminal{id: req.Session, ws: ws, sess: sess, attach: req.Attach, lim: lim, last: time.Now(), ended: make(chan struct{})}
 	t.resumed = sync.NewCond(&t.mu)
 	stdin, err1 := sess.StdinPipe()
 	stdout, err2 := sess.StdoutPipe()
@@ -403,15 +415,63 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 }
 
 // closeAllTerminals ends every live session with Coolify's "revoked" notice (the server's terminal was turned off).
-func closeAllTerminals() int {
+func closeAllTerminals() int { return closeTerminals("", sessionEndRevoked) }
+
+// closeTerminals ends the live sessions with the id (every one for "") with the notice, and answers how many.
+func closeTerminals(id, notice string) int {
 	terminals.Lock()
 	all := make([]*terminal, 0, len(terminals.all))
 	for t := range terminals.all {
-		all = append(all, t)
+		if id == "" || t.id == id {
+			all = append(all, t)
+		}
 	}
 	terminals.Unlock()
 	for _, t := range all {
-		t.end(sessionEndRevoked)
+		t.end(notice)
 	}
 	return len(all)
+}
+
+// liveTerminals is GET /terminal/sessions: the ids of the live sessions that have one.
+func liveTerminals() []string {
+	terminals.Lock()
+	defer terminals.Unlock()
+	ids := []string{}
+	for t := range terminals.all {
+		if t.id != "" {
+			ids = append(ids, t.id)
+		}
+	}
+	return ids
+}
+
+// closeRequest is POST /terminal/close's optional body (DP-235): one session and why. No body ends them all.
+type closeRequest struct {
+	Session string `json:"session"`
+	Reason  string `json:"reason"`
+}
+
+// closeNotice is the notice of a close request's reason: "unverified", else "revoked".
+func closeNotice(reason string) string {
+	if reason == "unverified" {
+		return sessionEndUnverified
+	}
+	return sessionEndRevoked
+}
+
+func handleTerminalClose(w http.ResponseWriter, r *http.Request) {
+	var req closeRequest
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+	if strings.TrimSpace(string(raw)) != "" && json.Unmarshal(raw, &req) != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"closed": closeTerminals(req.Session, closeNotice(req.Reason))})
+}
+
+func handleTerminalSessions(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string][]string{"sessions": liveTerminals()})
 }

@@ -36,7 +36,11 @@ const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 export interface ActorContext {
   subjectId: string;
   subjectType: string;
+  /** DP-235: the sign-in session's public id (`ses_<hex>`, api-edge's x-actor-session), when the actor used one. */
+  sessionId?: string;
 }
+
+const SESSION_ID_RE = /^ses_[0-9a-f]{32}$/;
 
 function resolveRequestId(request: Request): string {
   const header = request.headers.get("x-request-id");
@@ -46,7 +50,9 @@ function resolveRequestId(request: Request): string {
 function resolveActor(request: Request): ActorContext | null {
   const subjectId = request.headers.get("x-actor-subject-id");
   const subjectType = request.headers.get("x-actor-subject-type");
-  return subjectId && subjectType ? { subjectId, subjectType } : null;
+  if (!subjectId || !subjectType) return null;
+  const sessionId = request.headers.get("x-actor-session");
+  return sessionId && SESSION_ID_RE.test(sessionId) ? { subjectId, subjectType, sessionId } : { subjectId, subjectType };
 }
 
 /** Projects: the collection and up to four segments below it (a page of a project's environment), six for the environment canvas's save actions (DP-92). */

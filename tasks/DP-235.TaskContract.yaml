@@ -1,0 +1,45 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-235
+  title: "The terminal's 60-second session check"
+spec:
+  goal: >-
+    The check DP-192 left out of Coolify 91b7e3e's terminal server (watchTerminalSession(), POST
+    /terminal/session/check, TerminalSessionService::check()): every 60 seconds while a terminal is open, the server's
+    SshSession Durable Object asks again whether the sign-in session is live (identity), whether the actor may still
+    open a terminal in the org (canAccessTerminal over membership and policy) and whether the server's terminal may be
+    used, and ends a refused session in apps/ssh-executor with Coolify's "access to this terminal was revoked", or
+    after three failed checks in a row with "Coolify could not verify access to this terminal". No token, key or
+    command is kept for it: the Durable Object holds the actor, the org, the server and the sign-in session's public id.
+  affects:
+    - apps/ssh-executor/terminal.go
+    - apps/ssh-executor/terminal_test.go
+    - apps/ssh-executor/main.go
+    - apps/deploy-core-worker/src/ssh-session.ts
+    - apps/deploy-core-worker/src/terminal/live.ts
+    - apps/deploy-core-worker/src/terminal/session-check.ts
+    - apps/deploy-core-worker/src/terminal/page.ts
+    - apps/deploy-core-worker/src/terminal/tokens.ts
+    - apps/deploy-core-worker/src/handlers/terminal.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/deploy-core-worker/component.yaml
+    - apps/identity-worker/src/handlers/session-status.ts
+    - apps/identity-worker/src/router.ts
+    - apps/api-edge/src/deploy-facade.ts
+    - tests/deploy-core-worker/src/terminal.test.ts
+    - tests/deploy-core-worker/src/terminal-session-check.test.ts
+    - tests/identity-worker/src/session-status.test.ts
+    - tests/api-edge/src/deploy-facade-session.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the executor lists its live sessions and ends one by its id with the revoked or the unverified notice (go test)"
+    - "a revoked sign-in session, a lost role or the server's terminal turned off revoke; an outage is a failed check, three of them end the session; a session the executor no longer lists is forgotten (terminal-session-check.test.ts)"
+    - "the WebSocket's redeem hands the Durable Object the live record and the executor the same id, never the key in the record (terminal.test.ts)"
+    - "identity answers whether a session is live by its public id; api-edge forwards that id, never the bearer's secret (session-status.test.ts, deploy-facade-session.test.ts)"
+    - "go vet and go test pass in apps/ssh-executor; pnpm typecheck, lint and test pass for the touched workers and their suites; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a terminal open while its user signs out in another tab ends within about a minute with the revoked notice"
+  gates: []

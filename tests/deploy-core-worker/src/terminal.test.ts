@@ -32,6 +32,7 @@ import {
 } from "@deploy-core-worker/terminal/page";
 import { handleResourceTerminal, handleServerTerminal, handleTerminalSocket, TERMINAL_CLOSE_CODES, type TerminalRunner, type TerminalSocketDeps } from "@deploy-core-worker/handlers/terminal";
 import { orgPublicId } from "@deploy-core-worker/ids";
+import type { LiveTerminal } from "@deploy-core-worker/terminal/session-check";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -100,7 +101,7 @@ describe("TerminalSessionService's commands", () => {
 });
 
 describe("the one-time grants in the server's SshSession", () => {
-  const grant: TerminalGrant = { orgId: "o", subjectId: "u", subjectType: "user", serverUuid: "s", container: null, mode: "shell", expiresAt: 2_000 };
+  const grant: TerminalGrant = { orgId: "o", subjectId: "u", subjectType: "user", sessionId: null, serverUuid: "s", container: null, mode: "shell", expiresAt: 2_000 };
   const key = "a".repeat(64);
   it("Cache::pull(): once, and only before it expires; expired grants are dropped", async () => {
     const s = mapStorage();
@@ -186,7 +187,11 @@ describe("the Terminal pages over the fixture's database", () => {
     issued.length = 0;
     const r = await withCtx({}, (ctx) => issueServerTerminal(ctx, issuer, actor, SERVER, 1_000));
     expect(r).toMatchObject({ server: SERVER, container: null, mode: "shell", expiresIn: 60 });
-    expect(issued).toEqual([{ server: SERVER, key: await terminalTokenKey(r!.token), grant: { orgId: ORG, subjectId: "usr_1", subjectType: "user", serverUuid: SERVER, container: null, mode: "shell", expiresAt: 61_000 } }]);
+    expect(issued).toEqual([{ server: SERVER, key: await terminalTokenKey(r!.token), grant: { orgId: ORG, subjectId: "usr_1", subjectType: "user", sessionId: null, serverUuid: SERVER, container: null, mode: "shell", expiresAt: 61_000 } }]);
+    // DP-235: the sign-in session the page was opened with is bound to the grant.
+    issued.length = 0;
+    await withCtx({}, (ctx) => issueServerTerminal(ctx, issuer, { ...actor, sessionId: `ses_${"a".repeat(32)}` }, SERVER, 1_000));
+    expect(issued[0]!.grant.sessionId).toBe(`ses_${"a".repeat(32)}`);
     await expect(withCtx({}, (ctx) => issueServerTerminal(ctx, issuer, actor, SERVER), "UPDATE deploy.server_settings SET is_terminal_enabled = false WHERE server_id = 1")).rejects.toThrow(TERMINAL_MESSAGES.disabled);
     await expect(withCtx({}, (ctx) => issueServerTerminal(ctx, issuer, actor, SERVER), "UPDATE deploy.server_settings SET force_disabled = true WHERE server_id = 1")).rejects.toThrow(TERMINAL_PAGE_MESSAGES.serverDisabled);
   });
@@ -228,7 +233,7 @@ describe("the Terminal pages over the fixture's database", () => {
   });
 
   it("redeem(): the connection with the decrypted key and the remote command", async () => {
-    const grant: TerminalGrant = { orgId: ORG, subjectId: "usr_1", subjectType: "user", serverUuid: SERVER, container: CONTAINER, mode: "shell", expiresAt: 0 };
+    const grant: TerminalGrant = { orgId: ORG, subjectId: "usr_1", subjectType: "user", sessionId: null, serverUuid: SERVER, container: CONTAINER, mode: "shell", expiresAt: 0 };
     const r = await withCtx({ inspect: running }, (ctx) => redeemTerminal(ctx, grant));
     expect(r.conn.privateKey).toContain("PRIVATE KEY");
     expect(r.command).toBe(terminalContainerCommand(r.conn.user, CONTAINER, "shell"));
@@ -261,16 +266,17 @@ describe("the Terminal pages over the fixture's database", () => {
     const PUBLIC_ORG = orgPublicId(ORG);
     const upgrade = (q: string) => new Request(`https://deploy-core.internal/v1/organizations/${ORG}/deploy/terminal/ws?${q}`, { headers: { upgrade: "websocket" } });
     function deps(grant: TerminalGrant | null) {
-      const calls: { pulled: Array<[string, string]>; connected: Array<[string, string]>; rejected: Array<[number, string]> } = { pulled: [], connected: [], rejected: [] };
+      const calls: { pulled: Array<[string, string]>; tracked: Array<[string, string, LiveTerminal]>; connected: Array<[string, string]>; rejected: Array<[number, string]> } = { pulled: [], tracked: [], connected: [], rejected: [] };
       const d: TerminalSocketDeps = {
         pull: async (s, k) => (calls.pulled.push([s, k]), grant),
+        track: async (s, id, live) => void calls.tracked.push([s, id, live]),
         connect: async (s, h) => (calls.connected.push([s, h]), new Response("upgraded", { status: 200 })),
         reject: (code, reason) => (calls.rejected.push([code, reason]), new Response(reason, { status: 403 })),
         runner: (_e, _o, fn) => fixture.inCase((db) => withOrg(db, ORG, (tx) => fn({ tx, orgId: ORG, env: { DEPLOY_ENCRYPTION_KEY: TEST_KEK }, remote: remote({ inspect: running }, []) }))),
       };
       return { d, calls };
     }
-    const grant: TerminalGrant = { orgId: ORG, subjectId: "usr_1", subjectType: "user", serverUuid: SERVER, container: null, mode: "shell", expiresAt: Date.now() + 60_000 };
+    const grant: TerminalGrant = { orgId: ORG, subjectId: "usr_1", subjectType: "user", sessionId: `ses_${"b".repeat(32)}`, serverUuid: SERVER, container: null, mode: "shell", expiresAt: Date.now() + 60_000 };
 
     it("redeems the token once, asks again for canAccessTerminal, and hands the executor the session", async () => {
       const { d, calls } = deps(grant);
@@ -279,10 +285,18 @@ describe("the Terminal pages over the fixture's database", () => {
       expect(calls.pulled).toEqual([[SERVER, await terminalTokenKey(token)]]);
       const [server, header] = calls.connected[0]!;
       expect(server).toBe(SERVER);
-      const session = JSON.parse(Buffer.from(header, "base64").toString("utf8")) as { conn: { privateKey: string }; command: string; attach: boolean };
+      const session = JSON.parse(Buffer.from(header, "base64").toString("utf8")) as { conn: { privateKey: string }; command: string; attach: boolean; session: string };
       expect(session.command).toBe(terminalShellCommand());
       expect(session.conn.privateKey).toContain("PRIVATE KEY");
       expect(session.attach).toBe(false);
+      // DP-235: the live session the server's SshSession watches, under the id the executor got; no key or command.
+      expect(calls.tracked).toHaveLength(1);
+      const [trackedServer, id, live] = calls.tracked[0]!;
+      expect(trackedServer).toBe(SERVER);
+      expect(id).toMatch(/^[A-Za-z0-9]{64}$/);
+      expect(session.session).toBe(id);
+      expect(live).toMatchObject({ orgId: ORG, subjectId: "usr_1", subjectType: "user", sessionId: grant.sessionId, serverUuid: SERVER, container: null, mode: "host", failures: 0 });
+      expect(JSON.stringify(live)).not.toContain("PRIVATE KEY");
     });
 
     it("closes with 4403 for a bad, unknown, foreign or no-longer-allowed token", async () => {

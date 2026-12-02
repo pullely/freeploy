@@ -25,6 +25,8 @@ spec:
     - component: membership-worker
     # DP-152: the hosted email service of a team's email notifications (NOTIFICATIONS_WORKER binding).
     - component: notifications-worker
+    # DP-235: the terminal's session check (IDENTITY_WORKER binding).
+    - component: identity-worker
     - component: policy-worker
       mode: enforced
       modeRules:

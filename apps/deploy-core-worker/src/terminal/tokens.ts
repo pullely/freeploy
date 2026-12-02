@@ -12,6 +12,8 @@ export interface TerminalGrant {
   orgId: string;
   subjectId: string;
   subjectType: string;
+  /** DP-235: the sign-in session (`ses_<hex>`) the token was asked with; null for none (an API key). */
+  sessionId: string | null;
   serverUuid: string;
   /** null: the server's own shell. */
   container: string | null;
@@ -87,5 +89,6 @@ export function grantOf(v: unknown): TerminalGrant | null {
   if (container !== null && typeof container !== "string") return null;
   if (mode !== "shell" && mode !== "attach") return null;
   if (typeof expiresAt !== "number") return null;
-  return { orgId, subjectId, subjectType, serverUuid, container, mode, expiresAt };
+  const sessionId = typeof v.sessionId === "string" ? v.sessionId : null;
+  return { orgId, subjectId, subjectType, sessionId, serverUuid, container, mode, expiresAt };
 }

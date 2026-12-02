@@ -60,6 +60,8 @@ export interface TerminalContext {
 export interface TerminalActor {
   subjectId: string;
   subjectType: string;
+  /** DP-235: the sign-in session the page was opened with; the session check ends the terminal when it is revoked. */
+  sessionId?: string;
 }
 
 /** Keeps a grant in the server's SshSession (POST /__terminal/issue); replaceable for tests. */
@@ -207,6 +209,7 @@ async function issue(issuer: GrantIssuer, ctx: TerminalContext, actor: TerminalA
     orgId: ctx.orgId,
     subjectId: actor.subjectId,
     subjectType: actor.subjectType,
+    sessionId: actor.sessionId ?? null,
     serverUuid,
     container,
     mode,
@@ -265,6 +268,8 @@ export interface RedeemedTerminal {
   conn: ExecutorConn;
   command: string;
   attach: boolean;
+  /** The server's name, for the live session's record (DP-235). */
+  serverName: string;
 }
 
 /**
@@ -283,5 +288,10 @@ export async function redeemTerminal(ctx: TerminalContext, grant: TerminalGrant)
       throw new TerminalRefusal("Terminal container is not authorized.");
     }
   }
-  return { conn: loaded.conn, command: terminalCommand(sshUser(f), grant.container, grant.mode), attach: grant.container !== null && grant.mode === "attach" };
+  return {
+    conn: loaded.conn,
+    command: terminalCommand(sshUser(f), grant.container, grant.mode),
+    attach: grant.container !== null && grant.mode === "attach",
+    serverName: String(rowValue(f.server, "name") ?? ""),
+  };
 }
