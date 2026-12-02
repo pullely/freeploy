@@ -14,6 +14,8 @@ the case's plain data and calls Coolify's code.
 | `goldens.json` | `emit.php`'s output. Never edited by hand. |
 | `smtp-servers-emit.php` | DP-239: runs HasSmtpServers' methods (keep, switch, delete, the name) on an `EmailNotificationSettings` model in memory, step by step, and prints `smtp-servers-goldens.json` with SmtpPresets' templates: `php smtp-servers-emit.php "$PWD" > smtp-servers-goldens.json` (`src/smtp-servers.test.ts`) |
 | `smtp-servers-goldens.json` | `smtp-servers-emit.php`'s output. Never edited by hand. |
+| `channel-disabled-emit.php` | DP-240: builds the MailMessage of TracksDeliveryFailures::sendChannelDisabledEmail() for each channel (and a reason with markup, one outside ASCII) and renders it; prints `channel-disabled-goldens.json`: `php channel-disabled-emit.php "$PWD" > channel-disabled-goldens.json` (`src/channel-disabled-email.test.ts`) |
+| `channel-disabled-goldens.json` | `channel-disabled-emit.php`'s output. Never edited by hand. |
 
 ## What a golden holds
 

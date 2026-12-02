@@ -16,8 +16,8 @@
 // Not ported here: the throttles of ThrottledNotification (DP-142: the status check claims StatusChanged's and
 // Unreachable's NotificationThrottle rows itself, servers/status-check.ts) and the hourly rate limit of
 // Reachable/Unreachable (isEmailRateLimited: the status check sends Unreachable once until the server is back);
-// the email to the team admins and the root team's internal notification when a channel is turned off (no
-// root team); the audit log line.
+// the root team's internal notification when a channel is turned off (no root team); the audit log line.
+// DP-240: the email to the team's admins when a channel is turned off (channel-disabled.ts).
 import type { PayloadContext } from "./messages.js";
 import { buildNotification } from "./payloads.js";
 import type { Channel, Notification } from "./notification.js";
@@ -36,6 +36,7 @@ import {
 import { safeWebhookUrlMessage } from "./safe-webhook-url.js";
 import { sendEmail, validRecipients, type EmailTransport } from "./email.js";
 import { renderMailView } from "./mail-views.js";
+import { sendChannelDisabledEmail, type ChannelDisabledEmailDeps } from "./channel-disabled.js";
 
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<Response>;
 export type Sleep = (ms: number) => Promise<void>;
@@ -304,6 +305,8 @@ export interface NotifyDeps extends DeliveryDeps {
   loadSettings(): Promise<OrgChannelSettings>;
   /** Without it, email is skipped. */
   email?: EmailDeps;
+  /** DP-240: the email to the team's admins when a channel is turned off; without it, none is sent. */
+  channelDisabled?: ChannelDisabledEmailDeps;
 }
 
 /** EmailChannel's job: CustomEmailNotification's $backoff (seconds) between its tries. */
@@ -368,6 +371,8 @@ export async function notify(deps: NotifyDeps, n: Notification): Promise<Deliver
   if (notices.length > 0) {
     const fresh = await deps.loadSettings();
     for (const { channel, reason } of notices) {
+      // sendChannelDisabledEmail() before notifyOtherChannels(), as recordDeliveryFailure() calls them.
+      if (deps.channelDisabled) await sendChannelDisabledEmail(deps.ctx, deps.channelDisabled, channel, reason);
       const general = channelDisabledNotification(deps.ctx, channel, reason);
       for (const other of enabledChannels(fresh, "general")) {
         if (other !== "email" && other !== channel) await deliverToChannel(deps, other, general, fresh[other]);

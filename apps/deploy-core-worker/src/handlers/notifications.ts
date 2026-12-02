@@ -44,6 +44,7 @@ import { notificationsWorkerSender, type EmailTransport } from "../notifications
 import { cloudflareConnect } from "../notifications/smtp.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
 import type { Notification } from "../notifications/notification.js";
+import type { ChannelDisabledEmailDeps } from "../notifications/channel-disabled.js";
 import {
   activeEmailProvider,
   channelView,
@@ -166,12 +167,13 @@ export function emailTransportFor(env: Env, requestId: string, fetcher: Fetch = 
  * The members' addresses (Team::getRecipients()), from membership-worker. A failure to read them throws: the
  * email channel's job fails and is retried, as Coolify's does when its database does not answer.
  */
-export async function membershipRecipients(env: Env, orgId: string, requestId: string): Promise<string[]> {
+export async function membershipRecipients(env: Env, orgId: string, requestId: string, roles?: string[]): Promise<string[]> {
   if (!env.MEMBERSHIP_WORKER) throw new Error("The email channel needs MEMBERSHIP_WORKER for the team's members.");
   const res = await env.MEMBERSHIP_WORKER.fetch("http://membership-worker/v1/internal/membership/notification-recipients", {
     method: "POST",
     headers: { "content-type": "application/json", "x-request-id": requestId },
-    body: JSON.stringify({ orgId }),
+    // DP-240: `roles` keeps the admins and owners (TracksDeliveryFailures' wherePivotIn('role', ['admin', 'owner'])).
+    body: JSON.stringify(roles ? { orgId, roles } : { orgId }),
   });
   if (!res.ok) throw new Error(`membership-worker answered ${res.status} for the team's members.`);
   const body = (await res.json()) as { data?: { emails?: unknown } };
@@ -195,6 +197,7 @@ export async function notifyOrg(
   fetcher: Fetch = defaultFetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   email: Partial<EmailDeps> = {},
+  channelDisabled: Partial<ChannelDisabledEmailDeps> = {},
 ): Promise<DeliveryOutcome[]> {
   const recorder: DeliveryRecorder = {
     recordFailure: (channel, reason) => runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason)),
@@ -208,7 +211,18 @@ export async function notifyOrg(
     recipients: email.recipients ?? (() => membershipRecipients(env, orgId, requestId)),
     deliveryId: email.deliveryId ?? randomHex(),
   };
-  return notify({ ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)), email: emailDeps }, notification);
+  // DP-240: the admins' email when a channel is turned off goes through the hosted email service only (Coolify's
+  // instance email settings), never through the team's own provider.
+  const disabledDeps: ChannelDisabledEmailDeps = {
+    orgId,
+    hosted: channelDisabled.hosted !== undefined ? channelDisabled.hosted : env.NOTIFICATIONS_WORKER ? notificationsWorkerSender(env, requestId) : null,
+    admins: channelDisabled.admins ?? (() => membershipRecipients(env, orgId, requestId, ["admin", "owner"])),
+    deliveryId: channelDisabled.deliveryId ?? emailDeps.deliveryId,
+  };
+  return notify(
+    { ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)), email: emailDeps, channelDisabled: disabledDeps },
+    notification,
+  );
 }
 
 function failure(e: unknown, requestId: string): Response {
