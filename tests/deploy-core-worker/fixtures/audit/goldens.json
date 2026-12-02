@@ -1,0 +1,554 @@
+{
+    "cases": [
+        {
+            "event": "ui.application.created",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Created",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            }
+        },
+        {
+            "event": "ui.application.updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            }
+        },
+        {
+            "event": "ui.application.deleted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Deleted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            }
+        },
+        {
+            "event": "ui.application.stopped",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "stopped",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Stopped",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app"
+            }
+        },
+        {
+            "event": "ui.standalone_postgresql.created",
+            "context": {
+                "standalone_postgresql_uuid": "db00000000000000000000001",
+                "standalone_postgresql_name": "pg"
+            },
+            "source": "ui",
+            "resource_type": "standalone_postgresql",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Created",
+            "metadata": {
+                "standalone_postgresql_uuid": "db00000000000000000000001",
+                "standalone_postgresql_name": "pg"
+            }
+        },
+        {
+            "event": "ui.standalone_redis.deleted",
+            "context": {
+                "standalone_redis_uuid": "db00000000000000000000002",
+                "standalone_redis_name": null
+            },
+            "source": "ui",
+            "resource_type": "standalone_redis",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000002",
+            "resource_name": null,
+            "description": "Standalone Redis Deleted",
+            "metadata": {
+                "standalone_redis_uuid": "db00000000000000000000002",
+                "standalone_redis_name": null
+            }
+        },
+        {
+            "event": "ui.service.updated",
+            "context": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible"
+            },
+            "source": "ui",
+            "resource_type": "service",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": "plausible",
+            "description": "plausible Updated",
+            "metadata": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible"
+            }
+        },
+        {
+            "event": "ui.server.created",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Created",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.private_key.rotation_started",
+            "context": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key"
+            },
+            "source": "ui",
+            "resource_type": "private_key",
+            "action": "rotation_started",
+            "level": "info",
+            "resource_uuid": "key000000000000000000001",
+            "resource_name": "deploy key",
+            "description": "deploy key Rotation Started",
+            "metadata": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key"
+            }
+        },
+        {
+            "event": "ui.project.deleted",
+            "context": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": "Fixture Project"
+            },
+            "source": "ui",
+            "resource_type": "project",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "prj000000000000000000001",
+            "resource_name": "Fixture Project",
+            "description": "Fixture Project Deleted",
+            "metadata": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": "Fixture Project"
+            }
+        },
+        {
+            "event": "ui.environment.created",
+            "context": {
+                "environment_uuid": "env000000000000000000001",
+                "environment_name": "staging"
+            },
+            "source": "ui",
+            "resource_type": "environment",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "env000000000000000000001",
+            "resource_name": "staging",
+            "description": "staging Created",
+            "metadata": {
+                "environment_uuid": "env000000000000000000001",
+                "environment_name": "staging"
+            }
+        },
+        {
+            "event": "ui.cloud_token.validated",
+            "context": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner",
+                "valid": true
+            },
+            "source": "ui",
+            "resource_type": "cloud_token",
+            "action": "validated",
+            "level": "info",
+            "resource_uuid": "tok000000000000000000001",
+            "resource_name": "Hetzner",
+            "description": "Hetzner Validated",
+            "metadata": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner",
+                "valid": true
+            }
+        },
+        {
+            "event": "api.application.deployed",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "deployment_uuid": "dpl0000000000000000000001",
+                "force_rebuild": false,
+                "instant_deploy": true
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "deployed",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Deployed",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "deployment_uuid": "dpl0000000000000000000001",
+                "force_rebuild": false,
+                "instant_deploy": true
+            }
+        },
+        {
+            "event": "api.application.restarted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "deployment_uuid": "dpl0000000000000000000002"
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "restarted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Restarted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "deployment_uuid": "dpl0000000000000000000002"
+            }
+        },
+        {
+            "event": "api.database.started",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "database_type": "standalone-postgresql"
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "started",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Started",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "database_type": "standalone-postgresql"
+            }
+        },
+        {
+            "event": "api.service.deployed",
+            "context": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible"
+            },
+            "source": "api",
+            "resource_type": "service",
+            "action": "deployed",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": "plausible",
+            "description": "plausible Deployed",
+            "metadata": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible"
+            }
+        },
+        {
+            "event": "api.server.validated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "validated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Validated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "api.private_key.deleted",
+            "context": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key"
+            },
+            "source": "api",
+            "resource_type": "private_key",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "key000000000000000000001",
+            "resource_name": "deploy key",
+            "description": "deploy key Deleted",
+            "metadata": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key"
+            }
+        },
+        {
+            "event": "api.project.environment_created",
+            "context": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": "Fixture Project",
+                "environment_uuid": "env000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "project",
+            "action": "environment_created",
+            "level": "info",
+            "resource_uuid": "prj000000000000000000001",
+            "resource_name": "Fixture Project",
+            "description": "Fixture Project Environment Created",
+            "metadata": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": "Fixture Project",
+                "environment_uuid": "env000000000000000000001"
+            }
+        },
+        {
+            "event": "api.project.environment_deleted",
+            "context": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": null,
+                "environment": "staging"
+            },
+            "source": "api",
+            "resource_type": "project",
+            "action": "environment_deleted",
+            "level": "info",
+            "resource_uuid": "prj000000000000000000001",
+            "resource_name": null,
+            "description": "Project Environment Deleted",
+            "metadata": {
+                "project_uuid": "prj000000000000000000001",
+                "project_name": null,
+                "environment": "staging"
+            }
+        },
+        {
+            "event": "api.deployment.cancelled",
+            "context": {
+                "deployment_uuid": "dpl0000000000000000000003"
+            },
+            "source": "api",
+            "resource_type": "deployment",
+            "action": "cancelled",
+            "level": "info",
+            "resource_uuid": "dpl0000000000000000000003",
+            "resource_name": null,
+            "description": "Deployment Cancelled",
+            "metadata": {
+                "deployment_uuid": "dpl0000000000000000000003"
+            }
+        },
+        {
+            "event": "api.cloud_token.created",
+            "context": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner"
+            },
+            "source": "api",
+            "resource_type": "cloud_token",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tok000000000000000000001",
+            "resource_name": "Hetzner",
+            "description": "Hetzner Created",
+            "metadata": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner"
+            }
+        },
+        {
+            "event": "ui.notifications.email.updated",
+            "context": {
+                "changed_fields": [
+                    "smtp_host",
+                    "smtp_servers"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "notifications",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Notifications Updated",
+            "metadata": {
+                "changed_fields": [
+                    "smtp_host",
+                    "smtp_servers"
+                ]
+            }
+        },
+        {
+            "event": "notifications.discord.auto_disabled",
+            "context": {
+                "reason": "Discord returned HTTP 404 (Not Found)."
+            },
+            "source": "notifications",
+            "resource_type": "discord",
+            "action": "auto_disabled",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Discord Auto Disabled",
+            "metadata": {
+                "reason": "Discord returned HTTP 404 (Not Found)."
+            }
+        },
+        {
+            "event": "api.server.updated",
+            "context": {
+                "server_uuid": "srv1",
+                "server_name": "n",
+                "password": "hunter2",
+                "api_token": "x",
+                "git_full_url": "https://u:p@example.com/r.git",
+                "url": "https://user:secret@example.com/path?q=1",
+                "nested": {
+                    "smtp_password": "p",
+                    "token_name": "kept",
+                    "list": [
+                        "a",
+                        "b"
+                    ]
+                }
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv1",
+            "resource_name": "n",
+            "description": "n Updated",
+            "metadata": {
+                "server_uuid": "srv1",
+                "server_name": "n",
+                "password": "[REDACTED]",
+                "api_token": "[REDACTED]",
+                "git_full_url": "[REDACTED]",
+                "url": "https://example.com/path?q=1",
+                "nested": {
+                    "smtp_password": "[REDACTED]",
+                    "token_name": "kept",
+                    "list": [
+                        "a",
+                        "b"
+                    ]
+                }
+            }
+        },
+        {
+            "event": "ui.dns_record.created",
+            "context": {
+                "resource": "application",
+                "application_uuid": "app1",
+                "application_name": "web",
+                "hostname": "app.example.com"
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "app1",
+            "resource_name": "web",
+            "description": "web Created",
+            "metadata": {
+                "resource": "application",
+                "application_uuid": "app1",
+                "application_name": "web",
+                "hostname": "app.example.com"
+            }
+        },
+        {
+            "event": "api.thing.done",
+            "context": {
+                "action": "custom_action",
+                "audit_description": "Something happened",
+                "other_uuid": "o1",
+                "other_name": "Other"
+            },
+            "source": "api",
+            "resource_type": "thing",
+            "action": "custom_action",
+            "level": "info",
+            "resource_uuid": "o1",
+            "resource_name": "Other",
+            "description": "Something happened",
+            "metadata": {
+                "action": "custom_action",
+                "audit_description": "Something happened",
+                "other_uuid": "o1",
+                "other_name": "Other"
+            }
+        },
+        {
+            "event": "system",
+            "context": [],
+            "source": "system",
+            "resource_type": null,
+            "action": "system",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "System",
+            "metadata": []
+        }
+    ]
+}

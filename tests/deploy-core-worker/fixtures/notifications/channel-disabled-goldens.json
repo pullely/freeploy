@@ -1,0 +1,119 @@
+{
+    "discord": {
+        "channel": "Discord",
+        "reason": "Discord returned HTTP 404 (Not Found).",
+        "subject": "Coolify: Discord notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Discord",
+            "failures": 3,
+            "reason": "Discord returned HTTP 404 (Not Found).",
+            "url": "https://coolify.example.com/notifications/discord"
+        },
+        "html": "Hello,\n<p>Coolify could not send Discord notifications for your team 3 times in a row, so we disabled Discord notifications.</p>\n<p>Reason: Discord returned HTTP 404 (Not Found).</p>\n<p>Please fix the settings and enable Discord notifications again <a href=\"https://coolify.example.com/notifications/discord\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "email-resend": {
+        "channel": "Email",
+        "reason": "Invalid Resend API key. Please verify your API key in the Resend dashboard and update it in settings.",
+        "subject": "Coolify: Email notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Email",
+            "failures": 3,
+            "reason": "Invalid Resend API key. Please verify your API key in the Resend dashboard and update it in settings.",
+            "url": "https://coolify.example.com/notifications/email"
+        },
+        "html": "Hello,\n<p>Coolify could not send Email notifications for your team 3 times in a row, so we disabled Email notifications.</p>\n<p>Reason: Invalid Resend API key. Please verify your API key in the Resend dashboard and update it in settings.</p>\n<p>Please fix the settings and enable Email notifications again <a href=\"https://coolify.example.com/notifications/email\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "email-smtp": {
+        "channel": "Email",
+        "reason": "SMTP authentication failed. Please verify the SMTP username and password.",
+        "subject": "Coolify: Email notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Email",
+            "failures": 3,
+            "reason": "SMTP authentication failed. Please verify the SMTP username and password.",
+            "url": "https://coolify.example.com/notifications/email"
+        },
+        "html": "Hello,\n<p>Coolify could not send Email notifications for your team 3 times in a row, so we disabled Email notifications.</p>\n<p>Reason: SMTP authentication failed. Please verify the SMTP username and password.</p>\n<p>Please fix the settings and enable Email notifications again <a href=\"https://coolify.example.com/notifications/email\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "telegram": {
+        "channel": "Telegram",
+        "reason": "Telegram returned HTTP 401 (Unauthorized).",
+        "subject": "Coolify: Telegram notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Telegram",
+            "failures": 3,
+            "reason": "Telegram returned HTTP 401 (Unauthorized).",
+            "url": "https://coolify.example.com/notifications/telegram"
+        },
+        "html": "Hello,\n<p>Coolify could not send Telegram notifications for your team 3 times in a row, so we disabled Telegram notifications.</p>\n<p>Reason: Telegram returned HTTP 401 (Unauthorized).</p>\n<p>Please fix the settings and enable Telegram notifications again <a href=\"https://coolify.example.com/notifications/telegram\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "slack": {
+        "channel": "Slack",
+        "reason": "Slack returned HTTP 403 (Forbidden).",
+        "subject": "Coolify: Slack notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Slack",
+            "failures": 3,
+            "reason": "Slack returned HTTP 403 (Forbidden).",
+            "url": "https://coolify.example.com/notifications/slack"
+        },
+        "html": "Hello,\n<p>Coolify could not send Slack notifications for your team 3 times in a row, so we disabled Slack notifications.</p>\n<p>Reason: Slack returned HTTP 403 (Forbidden).</p>\n<p>Please fix the settings and enable Slack notifications again <a href=\"https://coolify.example.com/notifications/slack\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "pushover": {
+        "channel": "Pushover",
+        "reason": "Pushover returned HTTP 400 (Bad Request).",
+        "subject": "Coolify: Pushover notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Pushover",
+            "failures": 3,
+            "reason": "Pushover returned HTTP 400 (Bad Request).",
+            "url": "https://coolify.example.com/notifications/pushover"
+        },
+        "html": "Hello,\n<p>Coolify could not send Pushover notifications for your team 3 times in a row, so we disabled Pushover notifications.</p>\n<p>Reason: Pushover returned HTTP 400 (Bad Request).</p>\n<p>Please fix the settings and enable Pushover notifications again <a href=\"https://coolify.example.com/notifications/pushover\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "webhook": {
+        "channel": "Webhook",
+        "reason": "Webhook returned HTTP 410 (Gone).",
+        "subject": "Coolify: Webhook notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Webhook",
+            "failures": 3,
+            "reason": "Webhook returned HTTP 410 (Gone).",
+            "url": "https://coolify.example.com/notifications/webhook"
+        },
+        "html": "Hello,\n<p>Coolify could not send Webhook notifications for your team 3 times in a row, so we disabled Webhook notifications.</p>\n<p>Reason: Webhook returned HTTP 410 (Gone).</p>\n<p>Please fix the settings and enable Webhook notifications again <a href=\"https://coolify.example.com/notifications/webhook\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "markup": {
+        "channel": "Webhook",
+        "reason": "Bad <b>key</b> & \"quotes\" *stars* [link](https://evil.example) `code`",
+        "subject": "Coolify: Webhook notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Webhook",
+            "failures": 3,
+            "reason": "Bad <b>key</b> & \"quotes\" *stars* [link](https://evil.example) `code`",
+            "url": "https://coolify.example.com/notifications/webhook"
+        },
+        "html": "Hello,\n<p>Coolify could not send Webhook notifications for your team 3 times in a row, so we disabled Webhook notifications.</p>\n<p>Reason: Bad &lt;b&gt;key&lt;/b&gt; &amp; &quot;quotes&quot; <em>stars</em> <a href=\"https://evil.example\">link</a> <code>code</code></p>\n<p>Please fix the settings and enable Webhook notifications again <a href=\"https://coolify.example.com/notifications/webhook\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "non-ascii": {
+        "channel": "Slack",
+        "reason": "Échec — ключ недействителен",
+        "subject": "Coolify: Slack notifications were disabled",
+        "view": "emails.notification-channel-disabled",
+        "data": {
+            "channel": "Slack",
+            "failures": 3,
+            "reason": "Échec — ключ недействителен",
+            "url": "https://coolify.example.com/notifications/slack"
+        },
+        "html": "Hello,\n<p>Coolify could not send Slack notifications for your team 3 times in a row, so we disabled Slack notifications.</p>\n<p>Reason: Échec — ключ недействителен</p>\n<p>Please fix the settings and enable Slack notifications again <a href=\"https://coolify.example.com/notifications/slack\">here</a>.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    }
+}

@@ -21,6 +21,18 @@
 // WebSocket heartbeat, and how a session ends: Ctrl-C and `kill -TERM -$$ && exit` written to the shell up to five
 // times (a docker exec does not end with its SSH session, moby/moby#9098), or for `docker attach` the detach keys
 // Ctrl-P Ctrl-Q up to three times, then the SSH session is closed.
+//
+// DP-235: Coolify's terminal server asks Coolify every 60 seconds whether the user may keep each PTY
+// (watchTerminalSession(), POST /terminal/session/check) and ends it on a refusal. This service holds no session or
+// secret to ask with, so the server's SshSession Durable Object asks deploy-core-worker's check on its behalf
+// (terminal/live.ts) and ends a session here by its id: the header's `session`, GET /terminal/sessions (the live ids)
+// and POST /terminal/close { session, reason } — "revoked" (access to this terminal was revoked) or "unverified"
+// (TERMINAL_SESSION_CHECK_MAX_FAILURES checks in a row could not be answered).
+//
+// DP-236: the terminal server reports each PTY's end to Coolify with its reason (reportTerminalSessionEnd(): exited,
+// disconnected, idle, max_duration, revoked), which writes terminal.session.ended to the audit log. Here GET
+// /terminal/sessions also lists the ends of the last ten minutes ({ session, reason, endedAt }), which the SshSession
+// reads on its next check and writes to the audit log.
 package main
 
 import (
@@ -72,6 +84,8 @@ const (
 	sessionEndedIdle  = "Terminal session ended: no input or output for %d minutes."
 	sessionEndedMax   = "Terminal session ended: it reached the maximum duration of 8 hours."
 	sessionEndRevoked = "Terminal session ended: access to this terminal was revoked."
+	// sessionEndUnverified is watchTerminalSession()'s notice after TERMINAL_SESSION_CHECK_MAX_FAILURES failed checks.
+	sessionEndUnverified = "Terminal session ended: Coolify could not verify access to this terminal."
 	// killScript is what killPtyProcess() writes after Ctrl-C.
 	killScript = "set +o history\nkill -TERM -$$ && exit\nset -o history\n"
 	// detachKeys is constants.terminal.detach_keys (ctrl-p,ctrl-q) as bytes.
@@ -83,6 +97,8 @@ type terminalRequest struct {
 	Command string `json:"command"`
 	// Attach: a `docker attach` session, which is detached, not killed (isAttachCommand()).
 	Attach bool `json:"attach"`
+	// Session: redeem()'s session_id, by which the SshSession Durable Object checks and ends this session (DP-235).
+	Session string `json:"session,omitempty"`
 }
 
 // ParseTerminalHeader reads the X-Freeploy-Terminal header.
@@ -112,6 +128,7 @@ func TerminalDimension(v any, fallback int) int {
 
 // terminal is one live session: its socket, its SSH session and its state.
 type terminal struct {
+	id      string // the header's session; "" without one
 	ws      *websocket.Conn
 	sess    *ssh.Session
 	stdin   io.Writer
@@ -121,7 +138,8 @@ type terminal struct {
 	mu      sync.Mutex
 	last    time.Time // the last input or output
 	active  bool
-	ending  bool // a reason to end it was given
+	ending  bool   // a reason to end it was given
+	reason  string // why it ended (DP-236): idle, max_duration, revoked; else exited or disconnected
 	ended   chan struct{}
 	endOnce sync.Once
 	paused  bool
@@ -184,11 +202,14 @@ func (t *terminal) kill() {
 	})
 }
 
-// end is endTerminalSession(): the notice, then kill.
-func (t *terminal) end(notice string) {
+// end is endTerminalSession(): the reason (userSession.endReason), the notice, then kill.
+func (t *terminal) end(reason, notice string) {
 	t.mu.Lock()
 	first := t.active && !t.ending
 	t.ending = true
+	if first {
+		t.reason = reason
+	}
 	t.mu.Unlock()
 	if !first {
 		return // one reason only (endReason)
@@ -291,7 +312,7 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 	}
 	defer release()
 	lim := currentLimits()
-	t := &terminal{ws: ws, sess: sess, attach: req.Attach, lim: lim, last: time.Now(), ended: make(chan struct{})}
+	t := &terminal{id: req.Session, ws: ws, sess: sess, attach: req.Attach, lim: lim, last: time.Now(), ended: make(chan struct{})}
 	t.resumed = sync.NewCond(&t.mu)
 	stdin, err1 := sess.StdinPipe()
 	stdout, err2 := sess.StdoutPipe()
@@ -366,10 +387,10 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 				idle := time.Since(t.last)
 				t.mu.Unlock()
 				if lim.idle > 0 && idle >= lim.idle {
-					t.end(fmt.Sprintf(sessionEndedIdle, int(lim.idle/time.Minute)))
+					t.end("idle", fmt.Sprintf(sessionEndedIdle, int(lim.idle/time.Minute)))
 				}
 			case <-max.C:
-				t.end(sessionEndedMax)
+				t.end("max_duration", sessionEndedMax)
 			}
 		}
 	}()
@@ -391,6 +412,7 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 	case <-exited:
 		t.text(PtyExited)
 		closeSocket(ws, websocket.CloseNormalClosure, "")
+		t.recordEnd("exited")
 	case <-reads:
 		// The browser went away (handleClose): the shell is ended, not left running.
 		t.kill()
@@ -399,19 +421,120 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 		case <-time.After(10 * lim.killWait):
 			_ = sess.Close()
 		}
+		t.recordEnd("disconnected")
 	}
 }
 
+// endedTerminal is one session's end, kept for the SshSession's audit log (DP-236, reportTerminalSessionEnd()).
+type endedTerminal struct {
+	Session string `json:"session"`
+	Reason  string `json:"reason"`
+	// EndedAt is epoch milliseconds.
+	EndedAt int64 `json:"endedAt"`
+}
+
+// endedKeep is how long an end is listed: the SshSession asks every minute while a session is live.
+const endedKeep = 10 * time.Minute
+
+var ended = struct {
+	sync.Mutex
+	all []endedTerminal
+}{}
+
+// recordEnd keeps the session's end with its reason: the one end() was given, else the fallback.
+func (t *terminal) recordEnd(fallback string) {
+	if t.id == "" {
+		return
+	}
+	t.mu.Lock()
+	reason := t.reason
+	t.mu.Unlock()
+	if reason == "" {
+		reason = fallback
+	}
+	now := time.Now()
+	ended.Lock()
+	defer ended.Unlock()
+	kept := ended.all[:0]
+	for _, e := range ended.all {
+		if now.Sub(time.UnixMilli(e.EndedAt)) < endedKeep {
+			kept = append(kept, e)
+		}
+	}
+	ended.all = append(kept, endedTerminal{Session: t.id, Reason: reason, EndedAt: now.UnixMilli()})
+}
+
+// endedTerminals is GET /terminal/sessions' `ended`: the ends of the last ten minutes.
+func endedTerminals() []endedTerminal {
+	ended.Lock()
+	defer ended.Unlock()
+	out := []endedTerminal{}
+	for _, e := range ended.all {
+		if time.Since(time.UnixMilli(e.EndedAt)) < endedKeep {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // closeAllTerminals ends every live session with Coolify's "revoked" notice (the server's terminal was turned off).
-func closeAllTerminals() int {
+func closeAllTerminals() int { return closeTerminals("", sessionEndRevoked) }
+
+// closeTerminals ends the live sessions with the id (every one for "") with the notice, and answers how many.
+func closeTerminals(id, notice string) int {
 	terminals.Lock()
 	all := make([]*terminal, 0, len(terminals.all))
 	for t := range terminals.all {
-		all = append(all, t)
+		if id == "" || t.id == id {
+			all = append(all, t)
+		}
 	}
 	terminals.Unlock()
 	for _, t := range all {
-		t.end(sessionEndRevoked)
+		t.end("revoked", notice)
 	}
 	return len(all)
+}
+
+// liveTerminals is GET /terminal/sessions: the ids of the live sessions that have one.
+func liveTerminals() []string {
+	terminals.Lock()
+	defer terminals.Unlock()
+	ids := []string{}
+	for t := range terminals.all {
+		if t.id != "" {
+			ids = append(ids, t.id)
+		}
+	}
+	return ids
+}
+
+// closeRequest is POST /terminal/close's optional body (DP-235): one session and why. No body ends them all.
+type closeRequest struct {
+	Session string `json:"session"`
+	Reason  string `json:"reason"`
+}
+
+// closeNotice is the notice of a close request's reason: "unverified", else "revoked".
+func closeNotice(reason string) string {
+	if reason == "unverified" {
+		return sessionEndUnverified
+	}
+	return sessionEndRevoked
+}
+
+func handleTerminalClose(w http.ResponseWriter, r *http.Request) {
+	var req closeRequest
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+	if strings.TrimSpace(string(raw)) != "" && json.Unmarshal(raw, &req) != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"closed": closeTerminals(req.Session, closeNotice(req.Reason))})
+}
+
+func handleTerminalSessions(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("content-type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"sessions": liveTerminals(), "ended": endedTerminals()})
 }

@@ -18,7 +18,7 @@ export type RuntimeLogsPageKey = "project.application.logs" | "project.database.
 export type MetricsPageKey = "server.metrics" | "project.application.metrics" | "project.database.metrics";
 
 /** DP-193: the Terminal pages of a server and of an application, a standalone database and a service (ExecuteContainerCommand). */
-export type TerminalPageKey = "server.command" | "project.application.command" | "project.database.command" | "project.service.command";
+export type TerminalPageKey = "server.command" | "project.application.command" | "project.database.command" | "project.service.command" | "terminal";
 
 export type ImageScanPageKey =
   | "project.application.vulnerabilities"
@@ -397,6 +397,8 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/server\/[^/]+\/github-runners\/?$/, "server.github-runners"],
   // DP-193: the server's Terminal page.
   [/^\/server\/[^/]+\/terminal\/?$/, "server.command"],
+  // DP-236: the global Terminal page (Terminal\Index).
+  [/^\/terminal\/?$/, "terminal"],
   // DP-212: the server's Metrics page.
   [/^\/server\/[^/]+\/metrics\/?$/, "server.metrics"],
   [/^\/registries\/?$/, "registries.index"],

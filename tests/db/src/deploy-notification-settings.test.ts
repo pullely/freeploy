@@ -134,6 +134,21 @@ describe("deploy.*_notification_settings", () => {
     });
   });
 
+  test("DP-239: the saved SMTP servers are stored as one ciphertext of their JSON list, with the server in use's name", async () => {
+    const servers = [{ id: "00000000-0000-4000-8000-000000000001", name: "Default", smtp_host: "smtp.one.example", smtp_port: 587, smtp_password: "secret-one" }];
+    await withOrg(ex, A, async (tx) => {
+      await ensureNotificationSettings(tx, "email", A);
+      const dek = await orgDek(tx, A, await loadKek(KEK));
+      const stored = await encryptField(dek, "email_notification_settings.smtp_servers", JSON.stringify(servers));
+      const row = await updateNotificationSettings(tx, "email", { smtp_servers: stored, smtp_server_name: "Two" });
+      expect(row!.smtp_server_name).toBe("Two");
+      expect(isEncrypted(row!.smtp_servers)).toBe(true);
+      expect(String(row!.smtp_servers)).not.toContain("secret-one");
+      expect(JSON.parse(await decryptField(dek, "email_notification_settings.smtp_servers", row!.smtp_servers as string))).toEqual(servers);
+      await updateNotificationSettings(tx, "email", { smtp_servers: null, smtp_server_name: null });
+    });
+  });
+
   test("row-level security: another org neither sees nor changes the row", async () => {
     await withOrg(ex, B, async (tx) => {
       expect(await findNotificationSettings(tx, "discord")).toBeNull();

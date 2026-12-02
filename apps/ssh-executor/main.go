@@ -9,7 +9,8 @@
 //	POST /exec    { conn, commands[], timeout }        NDJSON: hostkey, out, err, exit | error
 //	POST /upload  { conn, path, contentBase64, mode }  JSON:   { exit } | { error }
 //	GET  /terminal  WebSocket; X-Freeploy-Terminal: base64 { conn, command, attach }  (DP-192, terminal.go)
-//	POST /terminal/close                                JSON:   { closed }
+//	POST /terminal/close  [{ session, reason }]          JSON:   { closed }  (DP-235: one session, revoked|unverified)
+//	GET  /terminal/sessions                             JSON:   { sessions, ended }  the live ids (DP-235), the ends (DP-236)
 //	POST /download { conn, path }                      the file's bytes (octet-stream, its length) | 404/502 { error }
 //
 // Semantics kept from Coolify:
@@ -388,10 +389,8 @@ func handler() http.Handler {
 	})
 	// DP-192: the terminal (terminal.go).
 	mux.HandleFunc("GET /terminal", handleTerminal)
-	mux.HandleFunc("POST /terminal/close", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("content-type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]int{"closed": closeAllTerminals()})
-	})
+	mux.HandleFunc("POST /terminal/close", handleTerminalClose)
+	mux.HandleFunc("GET /terminal/sessions", handleTerminalSessions)
 	mux.HandleFunc("POST /download", func(w http.ResponseWriter, r *http.Request) {
 		var req downloadRequest
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Path == "" {

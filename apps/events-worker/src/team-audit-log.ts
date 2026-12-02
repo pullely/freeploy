@@ -129,7 +129,21 @@ export function toTeamAuditEvent(row: TeamAuditRow): TeamAuditEvent {
     };
   }
   const parts = row.eventType.split(".");
+  // DP-241: a line deploy-core-worker writes under Coolify's own event name (`<source>.<resource>.<action>`, its
+  // description already Coolify's): its source is the name's first part, as AuditEvent::attributesFor() takes it.
+  if (isCoolifyEvent(row.eventType)) return { ...base, event: row.eventType, source: parts[0]!, action: parts[parts.length - 1] || "event", description: row.description, coolify: true };
   return { ...base, event: row.eventType, action: parts[parts.length - 1] || "event", description: row.description, coolify: false };
+}
+
+/**
+ * DP-241: the sources of Coolify's event names that Freeploy writes (deploy-core-worker's audit/audit-log.ts).
+ * Not `webhook`: webhooks-worker's own `webhook.delivery_*` events keep Freeploy's wording.
+ */
+export const COOLIFY_EVENT_SOURCES = ["ui", "api", "notifications"] as const;
+
+export function isCoolifyEvent(eventType: string): boolean {
+  const [source, ...rest] = eventType.split(".");
+  return rest.length >= 1 && (COOLIFY_EVENT_SOURCES as readonly string[]).includes(source ?? "");
 }
 
 export interface TeamAuditQuery {

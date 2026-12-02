@@ -135,7 +135,7 @@ async function settingsRow(tx: SqlExecutor, c: ApiV1Context, channel: Notificati
 /** A column of the `encrypted` (and smtp_servers' `encrypted:array`) cast, decrypted. */
 async function plainValue(tx: SqlExecutor, c: ApiV1Context, channel: NotificationChannel, column: string, stored: unknown): Promise<unknown> {
   if (column === "smtp_servers") {
-    // Never written by Freeploy (the named SMTP servers are not ported); a saved list would be JSON once decrypted.
+    // DP-239: the saved SMTP servers, JSON once decrypted (handlers/notifications.ts writes them).
     const text = await decryptColumn(tx, c, tableOf(channel), column, stored);
     return text === null ? null : (JSON.parse(text) as unknown);
   }

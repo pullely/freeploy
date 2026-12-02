@@ -1,4 +1,6 @@
 import type { Env } from "./env.js";
+import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveRowReader, withRequestAudit, type AuditRowReader } from "./audit/request-audit.js";
 import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
 import { handleDatabases } from "./handlers/databases.js";
 import { handleDestinations } from "./handlers/destinations.js";
@@ -29,14 +31,18 @@ import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.j
 import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
-import { TERMINAL_WS_RE, handleTerminalSocket } from "./handlers/terminal.js";
+import { TERMINAL_PAGE_RE, TERMINAL_WS_RE, handleGlobalTerminal, handleTerminalSocket } from "./handlers/terminal.js";
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 
 export interface ActorContext {
   subjectId: string;
   subjectType: string;
+  /** DP-235: the sign-in session's public id (`ses_<hex>`, api-edge's x-actor-session), when the actor used one. */
+  sessionId?: string;
 }
+
+const SESSION_ID_RE = /^ses_[0-9a-f]{32}$/;
 
 function resolveRequestId(request: Request): string {
   const header = request.headers.get("x-request-id");
@@ -46,7 +52,9 @@ function resolveRequestId(request: Request): string {
 function resolveActor(request: Request): ActorContext | null {
   const subjectId = request.headers.get("x-actor-subject-id");
   const subjectType = request.headers.get("x-actor-subject-type");
-  return subjectId && subjectType ? { subjectId, subjectType } : null;
+  if (!subjectId || !subjectType) return null;
+  const sessionId = request.headers.get("x-actor-session");
+  return sessionId && SESSION_ID_RE.test(sessionId) ? { subjectId, subjectType, sessionId } : { subjectId, subjectType };
 }
 
 /** Projects: the collection and up to four segments below it (a page of a project's environment), six for the environment canvas's save actions (DP-92). */
@@ -81,7 +89,40 @@ export const ORG_DEPLOY_NOTIFICATIONS_RE = /^\/v1\/organizations\/([^/]+)\/deplo
 /** Integrations → Git sources (DP-72): the list, a GitHub App and its actions, GitHub's two redirects, repositories and branches. */
 export const ORG_DEPLOY_SOURCES_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/sources((?:\/[^/]+){0,6})\/?$/;
 
+/** The console's deploy routes below the org, for their audit lines (DP-241). */
+const ORG_DEPLOY_AUDIT_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/(.+?)\/?$/;
+
+/** Replaceable for tests: where the audit lines go and how a resource's row is read (DP-241). */
+export interface AuditDeps {
+  sink: (env: Env) => AuditSink;
+  rows: (env: Env, orgId: string) => AuditRowReader;
+}
+export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader };
+
+/**
+ * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
+ * the console's /deploy/… (`ui.*`) and Coolify's /api/v1 (`api.*`). Requests with no listed action pass straight through.
+ */
 export async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" && !url.pathname.startsWith("/v1/internal/api-v1/")) return dispatch(request, env);
+  const actor = resolveActor(request);
+  const apiV1 = url.pathname.match(API_V1_INTERNAL_RE);
+  const console_ = apiV1 ? null : url.pathname.match(ORG_DEPLOY_AUDIT_RE);
+  const match = apiV1 ?? console_;
+  const orgId = match ? parseOrgPublicId(match[1]!) : null;
+  if (!match || !actor || !orgId) return dispatch(request, env);
+  const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
+  return withRequestAudit(
+    request,
+    { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId: resolveRequestId(request) },
+    auditDeps.sink(env),
+    auditDeps.rows(env, orgId),
+    () => dispatch(request, env),
+  );
+}
+
+async function dispatch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const requestId = resolveRequestId(request);
   try {
@@ -106,6 +147,15 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // The terminal's WebSocket (DP-192), from api-edge: no actor, the one-time token is the authentication.
     const terminalSocket = url.pathname.match(TERMINAL_WS_RE);
     if (terminalSocket) return await handleTerminalSocket(env, requestId, request, terminalSocket[1]!);
+    // The global Terminal page (DP-236).
+    const terminalPage = url.pathname.match(TERMINAL_PAGE_RE);
+    if (terminalPage) {
+      const orgId = parseOrgPublicId(terminalPage[1]!);
+      if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
+      const actor = resolveActor(request);
+      if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
+      return await handleGlobalTerminal(env, requestId, actor, orgId, request);
+    }
 
     // The platform operator's pages (DP-79): no org; policy-worker's platform actions decide, a denial is a 404.
     const platform = url.pathname.match(PLATFORM_RE);

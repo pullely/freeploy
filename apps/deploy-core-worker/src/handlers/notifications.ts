@@ -9,7 +9,10 @@
 //                                            chat channels: submit, instantSave, instantSaveEnabled, toggleEnabled,
 //                                            instantSavePingEnabled (Discord), toggleEvent { property };
 //                                            email: submit, selectEmailProvider, instantSave { type },
-//                                            instantSaveDeploymentCommitDetails, toggleEvent { property }
+//                                            instantSaveDeploymentCommitDetails, toggleEvent { property };
+//                                            DP-239's named SMTP servers: addSmtpServer { newSmtpServerName,
+//                                            newSmtpServerTemplate } (answers `draft`), switchSmtpServer { id },
+//                                            renameSmtpServer { renamedSmtpServerName }, deleteSmtpServer
 //   POST   /notifications/{channel}/test     sendTestNotification; email: sendTestEmail { testEmailAddress }
 //
 // {channel} is email, discord, telegram, slack, pushover or webhook. Coolify's policy: view is a team member,
@@ -41,6 +44,8 @@ import { notificationsWorkerSender, type EmailTransport } from "../notifications
 import { cloudflareConnect } from "../notifications/smtp.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
 import type { Notification } from "../notifications/notification.js";
+import type { ChannelDisabledEmailDeps } from "../notifications/channel-disabled.js";
+import { hyperdriveAuditSink, type AuditSink } from "../audit/audit-log.js";
 import {
   activeEmailProvider,
   channelView,
@@ -78,6 +83,12 @@ export type NotificationRunner = <T>(env: Env, orgId: string, fn: (ctx: Notifica
 
 const table = (channel: NotificationChannel) => `${channel}_notification_settings`;
 
+/**
+ * DP-239: HasSmtpServers' `encrypted:array` cast, which the generated list of `encrypted` columns does not hold
+ * (the trait adds it with mergeCasts()): the saved SMTP servers, their passwords among them.
+ */
+const encrypted = (channel: NotificationChannel, column: string): boolean => isEncryptedColumn(table(channel), column) || (channel === "email" && column === "smtp_servers");
+
 /** The store over deploy.*_notification_settings: encrypted columns encrypted with the org's data key. */
 export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: string | undefined): NotificationContext {
   let dek: Promise<OrgDek> | null = null;
@@ -85,7 +96,7 @@ export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: str
   const decrypt = async (channel: NotificationChannel, row: Record<string, unknown>): Promise<SettingsRow> => {
     const out: SettingsRow = {};
     for (const [k, v] of Object.entries(row)) {
-      out[k] = isEncryptedColumn(table(channel), k) && typeof v === "string" && v !== "" ? await decryptField(await key(), `${table(channel)}.${k}`, v) : v;
+      out[k] = encrypted(channel, k) && typeof v === "string" && v !== "" ? await decryptField(await key(), `${table(channel)}.${k}`, v) : v;
     }
     return out;
   };
@@ -94,8 +105,10 @@ export function sqlNotificationStore(tx: SqlExecutor, orgId: string, secret: str
       load: async (channel) => decrypt(channel, await ensureNotificationSettings(tx, channel, orgId)),
       save: async (channel, changes) => {
         const stored: SettingsRow = {};
-        for (const [k, v] of Object.entries(changes)) {
-          stored[k] = isEncryptedColumn(table(channel), k) && typeof v === "string" && v !== "" ? await encryptField(await key(), `${table(channel)}.${k}`, v) : v;
+        for (const [k, raw] of Object.entries(changes)) {
+          // The saved SMTP servers are a list: json_encode() before the encryption.
+          const v = channel === "email" && k === "smtp_servers" && raw !== null && typeof raw !== "string" ? JSON.stringify(raw) : raw;
+          stored[k] = encrypted(channel, k) && typeof v === "string" && v !== "" ? await encryptField(await key(), `${table(channel)}.${k}`, v) : v;
         }
         await ensureNotificationSettings(tx, channel, orgId);
         const row = await updateNotificationSettings(tx, channel, stored);
@@ -155,12 +168,13 @@ export function emailTransportFor(env: Env, requestId: string, fetcher: Fetch = 
  * The members' addresses (Team::getRecipients()), from membership-worker. A failure to read them throws: the
  * email channel's job fails and is retried, as Coolify's does when its database does not answer.
  */
-export async function membershipRecipients(env: Env, orgId: string, requestId: string): Promise<string[]> {
+export async function membershipRecipients(env: Env, orgId: string, requestId: string, roles?: string[]): Promise<string[]> {
   if (!env.MEMBERSHIP_WORKER) throw new Error("The email channel needs MEMBERSHIP_WORKER for the team's members.");
   const res = await env.MEMBERSHIP_WORKER.fetch("http://membership-worker/v1/internal/membership/notification-recipients", {
     method: "POST",
     headers: { "content-type": "application/json", "x-request-id": requestId },
-    body: JSON.stringify({ orgId }),
+    // DP-240: `roles` keeps the admins and owners (TracksDeliveryFailures' wherePivotIn('role', ['admin', 'owner'])).
+    body: JSON.stringify(roles ? { orgId, roles } : { orgId }),
   });
   if (!res.ok) throw new Error(`membership-worker answered ${res.status} for the team's members.`);
   const body = (await res.json()) as { data?: { emails?: unknown } };
@@ -184,20 +198,38 @@ export async function notifyOrg(
   fetcher: Fetch = defaultFetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   email: Partial<EmailDeps> = {},
+  channelDisabled: Partial<ChannelDisabledEmailDeps> = {},
+  audit: AuditSink = hyperdriveAuditSink(env),
 ): Promise<DeliveryOutcome[]> {
+  const requestId = `notify-${randomHex().slice(0, 12)}`;
+  const reasons = new Map<string, string>();
   const recorder: DeliveryRecorder = {
-    recordFailure: (channel, reason) => runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason)),
-    disable: (channel) => runner(env, orgId, (c) => c.recorder.disable(channel)),
+    recordFailure: (channel, reason) => (reasons.set(channel, reason), runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason))),
+    disable: async (channel) => {
+      await runner(env, orgId, (c) => c.recorder.disable(channel));
+      // DP-241: TracksDeliveryFailures' auditLog('notifications.{channel}.auto_disabled', [team_id, reason], 'warning').
+      await audit({ orgId, subjectId: "deploy-core-worker", subjectType: "system", requestId }, `notifications.${channel}.auto_disabled`, { reason: reasons.get(channel) ?? null }, "warning");
+    },
     recordSuccess: (channel) => runner(env, orgId, (c) => c.recorder.recordSuccess(channel)),
   };
-  const requestId = `notify-${randomHex().slice(0, 12)}`;
   const emailDeps: EmailDeps = {
     orgId,
     transport: email.transport ?? emailTransportFor(env, requestId, fetcher),
     recipients: email.recipients ?? (() => membershipRecipients(env, orgId, requestId)),
     deliveryId: email.deliveryId ?? randomHex(),
   };
-  return notify({ ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)), email: emailDeps }, notification);
+  // DP-240: the admins' email when a channel is turned off goes through the hosted email service only (Coolify's
+  // instance email settings), never through the team's own provider.
+  const disabledDeps: ChannelDisabledEmailDeps = {
+    orgId,
+    hosted: channelDisabled.hosted !== undefined ? channelDisabled.hosted : env.NOTIFICATIONS_WORKER ? notificationsWorkerSender(env, requestId) : null,
+    admins: channelDisabled.admins ?? (() => membershipRecipients(env, orgId, requestId, ["admin", "owner"])),
+    deliveryId: channelDisabled.deliveryId ?? emailDeps.deliveryId,
+  };
+  return notify(
+    { ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)), email: emailDeps, channelDisabled: disabledDeps },
+    notification,
+  );
 }
 
 function failure(e: unknown, requestId: string): Response {
@@ -226,6 +258,7 @@ export async function handleNotifications(
   ctxFor: (env: Env) => PayloadContext = freeployContext,
   testLimiter: TestEmailLimiter = limiter,
   transportFor: (env: Env, requestId: string, fetcher: Fetch) => EmailTransport = emailTransportFor,
+  audit: AuditSink = hyperdriveAuditSink(env),
 ): Promise<Response> {
   const method = request.method;
   const [first, second] = segments;
@@ -284,8 +317,14 @@ export async function handleNotifications(
       if (channel === "email") {
         if (!isEmailAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });
         const action = body.action;
-        const result = await runner(env, orgId, ({ store }) => runEmailAction(store, action, body));
-        return successResponse({ ...view(result.row), message: result.message, saved: result.saved }, requestId);
+        const changed = new Set<string>();
+        const result = await runner(env, orgId, ({ store }) =>
+          runEmailAction({ load: (c) => store.load(c), save: (c, changes) => (Object.keys(changes).forEach((k) => changed.add(k)), store.save(c, changes)) }, action, body),
+        );
+        // DP-241: saveEmailSettings()'s auditLog('ui.notifications.email.updated'): the changed field names, never the secrets.
+        const fields = [...changed].filter((f) => f !== "smtp_password" && f !== "resend_api_key");
+        if (changed.size > 0) await audit({ orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId }, "ui.notifications.email.updated", { changed_fields: fields });
+        return successResponse({ ...view(result.row), message: result.message, saved: result.saved, ...(result.draft ? { draft: result.draft } : {}) }, requestId);
       }
       if (!isChannelAction(body.action)) return validationError(requestId, { action: ["The selected action is invalid."] });
       const action = body.action;

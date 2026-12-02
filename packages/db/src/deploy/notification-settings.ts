@@ -34,7 +34,11 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 const toggles = (channel: NotificationChannel) => NOTIFICATION_EVENTS.map((e) => `${e}_${channel}_notifications`);
 
-/** The columns a settings page writes ($fillable without team_id; smtp_servers, the saved SMTP servers, is not ported). */
+/**
+ * The columns a settings page writes ($fillable without team_id). DP-239: smtp_servers, the saved SMTP servers
+ * (HasSmtpServers' `encrypted:array`: an fp1 ciphertext of the JSON list, bound to
+ * "email_notification_settings.smtp_servers").
+ */
 export const NOTIFICATION_SETTINGS_COLUMNS: Readonly<Record<NotificationChannel, readonly string[]>> = {
   email: [
     "smtp_enabled",
@@ -49,6 +53,7 @@ export const NOTIFICATION_SETTINGS_COLUMNS: Readonly<Record<NotificationChannel,
     "smtp_timeout",
     "smtp_ehlo_domain",
     "smtp_server_name",
+    "smtp_servers",
     "resend_enabled",
     "resend_api_key",
     "resend_from_address",

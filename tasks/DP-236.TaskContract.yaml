@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-236
+  title: "The global Terminal page, the console's command box, themes and fullscreen, and the terminal audit log"
+spec:
+  goal: >-
+    The rest of Coolify 91b7e3e's terminal that DP-192 and DP-193 left out: the global /terminal page (Terminal\Index:
+    the team's reachable servers with the terminal enabled and the running containers of the functional ones, a
+    filter, then the session with a target switcher), the console's colour themes, fullscreen and the console (attach)
+    mode's command box in deploy-web, and the audit log lines terminal.session.started and terminal.session.ended
+    (TerminalSessionService::redeem() and end()) in the organization's audit entries, with the end's reason from
+    apps/ssh-executor and the session's duration.
+  affects:
+    - apps/deploy-web/src/pages/Terminal.tsx
+    - apps/deploy-web/src/lib/terminal.ts
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/test/terminal-console.test.ts
+    - apps/deploy-core-worker/src/terminal/global.ts
+    - apps/deploy-core-worker/src/terminal/audit.ts
+    - apps/deploy-core-worker/src/terminal/live.ts
+    - apps/deploy-core-worker/src/terminal/page.ts
+    - apps/deploy-core-worker/src/handlers/terminal.ts
+    - apps/deploy-core-worker/src/ssh-session.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/ssh-executor/terminal.go
+    - apps/ssh-executor/terminal_test.go
+    - apps/ssh-executor/main.go
+    - tests/deploy-core-worker/src/terminal-global.test.ts
+    - tests/deploy-core-worker/src/terminal-session-check.test.ts
+    - tests/deploy-core-worker/src/terminal.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "GET /v1/organizations/{org}/deploy/terminal lists the reachable servers with the terminal enabled and the running containers of the functional ones; its POST issues a server's or a container's token with sendTerminalCommand()'s checks; both ask for canAccessTerminal (terminal-global.test.ts)"
+    - "a redeemed session writes terminal.session.started, and its end terminal.session.ended with the executor's reason and the duration, to the organization's audit entries (terminal-global.test.ts, go test)"
+    - "deploy-web routes /terminal to the page; the themes, the command box's history, paste and line rules and the targets' groups and filter are held to Coolify's (terminal-console.test.ts)"
+    - "go vet and go test pass in apps/ssh-executor; pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, /terminal opens a session on a server or a container, the theme and fullscreen apply, a Console session takes lines from the command box, and the team's Audit Log shows the session's start and end"
+  gates: []

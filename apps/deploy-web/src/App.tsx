@@ -93,6 +93,7 @@ const ServerCloudflareTunnelPage = lazy(() => import("./pages/ServerCloudflareTu
 const RuntimeLogsPage = lazy(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
 const ServerTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
 const ResourceTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
+const GlobalTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.GlobalTerminalPage })));
 const ServerMetricsPage = lazy(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
 const ResourceMetricsPage = lazy(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
 const ServerSentinelLogsPage = lazy(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
@@ -1107,6 +1108,13 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <ResourceTerminalPage kind="service" />
+        </Suspense>
+      );
+    // DP-236: the global Terminal page.
+    case "terminal":
+      return (
+        <Suspense fallback={null}>
+          <GlobalTerminalPage />
         </Suspense>
       );
     // DP-114: the Security pages.

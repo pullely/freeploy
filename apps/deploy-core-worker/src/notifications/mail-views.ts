@@ -1,7 +1,8 @@
 // Derived from coollabsio/coolify@91b7e3e:resources/views/emails/{test,application-deployment-success,
 // application-deployment-failed,application-status-changes,application-restart-limit-reached,
 // server-lost-connection,server-revived,backup-failed,backup-success,backup-success-with-s3-warning,
-// scheduled-job-recovered,docker-cleanup-failed,docker-cleanup-success,image-vulnerabilities}.blade.php,
+// scheduled-job-recovered,docker-cleanup-failed,docker-cleanup-success,image-vulnerabilities,
+// notification-channel-disabled}.blade.php,
 // resources/views/components/emails/{layout,header,footer,deployment-commit}.blade.php,
 // app/Traits/IncludesDeploymentCommitDetails.php and vendor/laravel/framework Illuminate\Mail\Markdown::parse()
 // (Apache-2.0 / MIT), modified.
@@ -182,6 +183,12 @@ const VIEWS: Record<string, (ctx: PayloadContext, data: Data) => string> = {
     }
     return out + `---\n\nSee all results on the [Security page](${t(d, "url")}).\n`;
   },
+
+  // DP-240: TracksDeliveryFailures::sendChannelDisabledEmail() (channel-disabled.ts).
+  "emails.notification-channel-disabled": (ctx, d) =>
+    `\n${e(ctx.brand)} could not send ${t(d, "channel")} notifications for your team ${t(d, "failures")} times in a row, so we disabled ${t(d, "channel")} notifications.\n\n` +
+    `Reason: ${t(d, "reason")}\n\n` +
+    `Please fix the settings and enable ${t(d, "channel")} notifications again [here](${t(d, "url")}).\n`,
 
   "emails.docker-cleanup-success": (_ctx, d) =>
     `\nDocker Cleanup on ${t(d, "name")} succeeded with the following message:\n\n\n<pre>\n${t(d, "text")}\n</pre>\n\n`,

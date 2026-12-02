@@ -18,6 +18,11 @@
 // actor it was issued to is asked again for canAccessTerminal, the server and the container are checked again, and only
 // then are the private key and the remote command put in the header of the upgrade the Durable Object forwards to
 // apps/ssh-executor. A refusal is the terminal server's: the socket is accepted and closed with 4403 and its reason.
+//
+// DP-235: redeem()'s live session. Before the upgrade, the session gets a random 64-character id and its record (the
+// actor, the sign-in session's public id, the org, the server, the container, the mode) goes to the server's SshSession
+// (POST /__terminal/live), whose 60-second check (terminal/live.ts, terminal/session-check.ts) ends it by that id when
+// the sign-in session was revoked, the actor lost canAccessTerminal, or the server's terminal was turned off.
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -29,8 +34,12 @@ import { frameOf } from "./image-scan-pages.js";
 import { bytesToBase64 } from "../executor.js";
 import { parseOrgPublicId } from "../ids.js";
 import type { LogResourceKind } from "../runtime-logs/page.js";
-import { TERMINAL_MESSAGES, TERMINAL_TOKEN_RE, terminalTokenKey } from "../terminal/commands.js";
+import { TERMINAL_MESSAGES, TERMINAL_TOKEN_RE, randomTerminalToken, terminalTokenKey } from "../terminal/commands.js";
 import { grantOf, type TerminalGrant } from "../terminal/tokens.js";
+import { LIVE_PATH } from "../terminal/live.js";
+import { terminalAuditOf, type TerminalAudit } from "../terminal/audit.js";
+import { issueGlobalTerminal, showGlobalTerminal } from "../terminal/global.js";
+import type { LiveTerminal } from "../terminal/session-check.js";
 import {
   issueContainerTerminal,
   issueServerTerminal,
@@ -152,11 +161,37 @@ export async function handleResourceTerminal(
   }
 }
 
+// ── DP-236: the global Terminal page ────────────────────────────────────────
+
+/** GET|POST /v1/organizations/{org}/deploy/terminal (the WebSocket is …/terminal/ws). */
+export const TERMINAL_PAGE_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/terminal\/?$/;
+
+/** /terminal: Terminal\Index's servers and containers, and a target's token. */
+export async function handleGlobalTerminal(env: Env, requestId: string, actor: ActorContext, orgId: string, request: Request, runner: TerminalRunner = runTerminalInOrg, issuer?: GrantIssuer): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "POST") return methodNotAllowed(requestId);
+  const auth = await authorizeDeploy(env, requestId, actor, orgId, true);
+  if (!auth.ok) return auth.response;
+  try {
+    if (request.method === "GET") return successResponse(await runner(env, orgId, (ctx) => showGlobalTerminal(ctx)), requestId);
+    const body = (await readJson(request)) as { target?: unknown; mode?: unknown };
+    const issue = issuer ?? (env.SSH_SESSION ? sessionIssuer(env.SSH_SESSION) : null);
+    if (!issue) return errorResponse("unsupported", TERMINAL_MESSAGES.unavailable, 501, requestId);
+    const issued = await runner(env, orgId, (ctx) => issueGlobalTerminal(ctx, issue, actor, body ?? {}));
+    return issued ? successResponse(issued, requestId) : errorResponse("not_found", "Not found", 404, requestId);
+  } catch (e) {
+    return refusal(e, requestId);
+  }
+}
+
 // ── the WebSocket ───────────────────────────────────────────────────────────
 
 export interface TerminalSocketDeps {
   /** POST /__terminal/redeem of the server's SshSession: the grant once, or null. */
   pull(serverUuid: string, key: string): Promise<TerminalGrant | null>;
+  /** DP-235: POST /__terminal/live of the server's SshSession: the live session its 60-second check watches. */
+  track(serverUuid: string, id: string, live: LiveTerminal): Promise<void>;
+  /** DP-236: terminal.session.started in the org's audit log (best effort). */
+  audit: TerminalAudit;
   /** The upgrade to apps/ssh-executor's /terminal through the server's SshSession. */
   connect(serverUuid: string, header: string): Promise<Response>;
   /** rejectTerminalSocket(): a socket accepted only to be closed with the code and reason. */
@@ -181,15 +216,36 @@ export function sessionSocketDeps(env: Env): TerminalSocketDeps | null {
       const res = await stubOf(ns, serverUuid).fetch(new Request("http://ssh-executor/__terminal/redeem", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) }));
       return res.ok ? grantOf(await res.json()) : null;
     },
+    async track(serverUuid, id, live) {
+      const res = await stubOf(ns, serverUuid).fetch(new Request(`http://ssh-executor${LIVE_PATH}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, live }) }));
+      if (res.status !== 204) throw new Error(`the live terminal session was not kept (${res.status})`);
+    },
+    audit: terminalAuditOf(env),
     connect: (serverUuid, header) => stubOf(ns, serverUuid).fetch(new Request("http://ssh-executor/terminal", { headers: { Upgrade: "websocket", [TERMINAL_HEADER]: header } })),
     reject: rejectedSocket,
     runner: runTerminalInOrg,
   };
 }
 
-/** The X-Freeploy-Terminal header: base64 of { conn, command, attach }. */
-export function terminalHeader(r: RedeemedTerminal): string {
-  return bytesToBase64(new TextEncoder().encode(JSON.stringify({ conn: r.conn, command: r.command, attach: r.attach })));
+/** The X-Freeploy-Terminal header: base64 of { conn, command, attach, session }. */
+export function terminalHeader(r: RedeemedTerminal, session?: string): string {
+  return bytesToBase64(new TextEncoder().encode(JSON.stringify({ conn: r.conn, command: r.command, attach: r.attach, ...(session ? { session } : {}) })));
+}
+
+/** redeem()'s live session record (Cache::put($this->liveSessionKey($sessionId), $session, …)). */
+export function liveTerminalOf(grant: TerminalGrant, r: RedeemedTerminal, now = Date.now()): LiveTerminal {
+  return {
+    orgId: grant.orgId,
+    subjectId: grant.subjectId,
+    subjectType: grant.subjectType,
+    sessionId: grant.sessionId,
+    serverUuid: grant.serverUuid,
+    serverName: r.serverName,
+    container: grant.container,
+    mode: grant.container === null ? "host" : grant.mode,
+    startedAt: now,
+    failures: 0,
+  };
 }
 
 /** GET /v1/organizations/{org}/deploy/terminal/ws?server=&token= (handleTerminalToken() and redeem()). */
@@ -209,7 +265,13 @@ export async function handleTerminalSocket(env: Env, requestId: string, request:
     const auth = await authorizeDeploy(env, requestId, { subjectId: grant.subjectId, subjectType: grant.subjectType }, orgId, true);
     if (!auth.ok) return deps.reject(TERMINAL_CLOSE_CODES.TOKEN_REJECTED, TERMINAL_MESSAGES.tokenRejected);
     const redeemed = await deps.runner(env, orgId, (ctx) => redeemTerminal(ctx, grant));
-    return await deps.connect(serverUuid, terminalHeader(redeemed));
+    // DP-235: Str::random(64) as the session id, watched by the server's SshSession every 60 seconds.
+    const session = randomTerminalToken();
+    const live = liveTerminalOf(grant, redeemed);
+    await deps.track(serverUuid, session, live);
+    // DP-236: auditLog('terminal.session.started'); a line that cannot be written does not refuse the terminal.
+    await deps.audit([{ action: "started", live, at: live.startedAt }], requestId).catch(() => undefined);
+    return await deps.connect(serverUuid, terminalHeader(redeemed, session));
   } catch (e) {
     if (e instanceof TerminalRefusal) return deps.reject(TERMINAL_CLOSE_CODES.TOKEN_REJECTED, TERMINAL_MESSAGES.tokenRejected);
     return deps.reject(TERMINAL_CLOSE_CODES.AUTH_UNAVAILABLE, "Internal Server Error");

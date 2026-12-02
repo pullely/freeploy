@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-240
+  title: "The email to a team's admins when a notification channel is turned off"
+spec:
+  goal: >-
+    TracksDeliveryFailures::sendChannelDisabledEmail() of Coolify 91b7e3e: when 3 delivery failures in a row turn a
+    team's notification channel off, the team's admins and owners get the notification-channel-disabled email
+    through the hosted email service (notifications-worker, the path DP-152 uses), before the other channels get
+    the GeneralNotification. The email is held to Coolify's own rendered view.
+  affects:
+    - apps/deploy-core-worker/src/notifications/delivery.ts
+    - apps/deploy-core-worker/src/notifications/mail-views.ts
+    - apps/deploy-core-worker/src/handlers/notifications.ts
+    - apps/membership-worker/src/handlers/notification-recipients.ts
+    - tests/deploy-core-worker/src/channel-disabled-email.test.ts
+    - tests/deploy-core-worker/fixtures/notifications/**
+    - tests/membership-worker/src/notification-recipients.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the subject and the rendered HTML of every case of channel-disabled-goldens.json (Coolify's MailMessage::render() run by channel-disabled-emit.php) are equal (channel-disabled-email.test.ts)"
+    - "a third counted failure sends one email per admin or owner through the hosted service, then the GeneralNotification; a failing send or member read does not stop it; nothing is sent without the hosted service (channel-disabled-email.test.ts)"
+    - "membership-worker's notification-recipients keeps the members holding the given roles (notification-recipients.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/membership-worker and their tests; the config-worker binding loop test passes unchanged; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a test org whose Discord webhook is deleted gets, on the third failed notification, the email at its admin's @freeploy.io address"
+  gates: []

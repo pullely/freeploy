@@ -85,6 +85,12 @@
         {
           "binding": "NOTIFICATIONS_WORKER",
           "service": "freeploy-notifications-worker-stage"
+        },
+        // DP-235: the terminal's 60-second session check asks identity whether the sign-in session is still live.
+        // A one-way edge: identity binds only membership and policy, so no loop forms.
+        {
+          "binding": "IDENTITY_WORKER",
+          "service": "freeploy-identity-worker-stage"
         }
       ]
     },
@@ -143,6 +149,11 @@
         {
           "binding": "NOTIFICATIONS_WORKER",
           "service": "freeploy-notifications-worker-prod"
+        },
+        // DP-235: the terminal's session check, as on stage.
+        {
+          "binding": "IDENTITY_WORKER",
+          "service": "freeploy-identity-worker-prod"
         }
       ]
     }

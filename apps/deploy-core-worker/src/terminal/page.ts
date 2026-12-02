@@ -60,6 +60,8 @@ export interface TerminalContext {
 export interface TerminalActor {
   subjectId: string;
   subjectType: string;
+  /** DP-235: the sign-in session the page was opened with; the session check ends the terminal when it is revoked. */
+  sessionId?: string;
 }
 
 /** Keeps a grant in the server's SshSession (POST /__terminal/issue); replaceable for tests. */
@@ -207,6 +209,7 @@ async function issue(issuer: GrantIssuer, ctx: TerminalContext, actor: TerminalA
     orgId: ctx.orgId,
     subjectId: actor.subjectId,
     subjectType: actor.subjectType,
+    sessionId: actor.sessionId ?? null,
     serverUuid,
     container,
     mode,
@@ -236,27 +239,36 @@ export async function issueContainerTerminal(ctx: TerminalContext, issuer: Grant
   if (!listed) return null;
   const chosen = listed.options.find((o) => o.value === target);
   if (!chosen) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.containerNotFound);
-  const f = await findServer(ctx.tx, chosen.server);
+  return issueContainerOnServer(ctx, issuer, actor, chosen.server, chosen.container, body.mode, now);
+}
+
+/**
+ * sendTerminalCommand(true, …) for a container on one of the org's servers: the server's checks, the name, running,
+ * the shell and stdin, resolveMode(), then the token (the resource pages and, DP-236, the global page).
+ */
+export async function issueContainerOnServer(ctx: TerminalContext, issuer: GrantIssuer, actor: TerminalActor, serverUuid: string, container: string, requestedMode: unknown, now = Date.now()): Promise<IssuedTerminal> {
+  const f = await findServer(ctx.tx, serverUuid);
   if (!f) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.notAllowed);
   if (forceDisabled(f)) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.serverDisabled);
   const refusal = terminalServerRefusal(f);
   if (refusal) throw new TerminalRefusal(refusal);
+  if (!isValidContainerName(container)) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.invalidContainer);
   const remote = ctx.remote ? await ctx.remote(String(rowValue(f.server, "id"))) : null;
   if (!remote) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.unavailable);
-  if ((await containerStatus(remote, f, chosen.container)) !== "running") throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.notRunning);
+  if ((await containerStatus(remote, f, container)) !== "running") throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.notRunning);
   const user = sshUser(f);
   let hasShell = true;
   try {
-    await remote.run([shellAvailabilityCommand(user, chosen.container)], true, undefined, true);
+    await remote.run([shellAvailabilityCommand(user, container)], true, undefined, true);
   } catch {
     hasShell = false;
   }
-  const stdin = await remote.run([keepsStdinOpenCommand(user, chosen.container)], false, undefined, true).catch(() => null);
+  const stdin = await remote.run([keepsStdinOpenCommand(user, container)], false, undefined, true).catch(() => null);
   const attachAvailable = typeof stdin === "string" && stdin.trim().startsWith("true");
-  const mode = resolveTerminalMode(body.mode, attachAvailable);
+  const mode = resolveTerminalMode(requestedMode, attachAvailable);
   if (mode === "shell" && !hasShell) throw new TerminalRefusal(TERMINAL_PAGE_MESSAGES.noShell);
-  const token = await issue(issuer, ctx, actor, chosen.server, chosen.container, mode, now);
-  return { token, server: chosen.server, container: chosen.container, mode, hasShell, attachAvailable, expiresIn: TERMINAL_TOKEN_TTL_SECONDS };
+  const token = await issue(issuer, ctx, actor, serverUuid, container, mode, now);
+  return { token, server: serverUuid, container, mode, hasShell, attachAvailable, expiresIn: TERMINAL_TOKEN_TTL_SECONDS };
 }
 
 // ── redeem() ────────────────────────────────────────────────────────────────
@@ -265,6 +277,8 @@ export interface RedeemedTerminal {
   conn: ExecutorConn;
   command: string;
   attach: boolean;
+  /** The server's name, for the live session's record (DP-235). */
+  serverName: string;
 }
 
 /**
@@ -283,5 +297,10 @@ export async function redeemTerminal(ctx: TerminalContext, grant: TerminalGrant)
       throw new TerminalRefusal("Terminal container is not authorized.");
     }
   }
-  return { conn: loaded.conn, command: terminalCommand(sshUser(f), grant.container, grant.mode), attach: grant.container !== null && grant.mode === "attach" };
+  return {
+    conn: loaded.conn,
+    command: terminalCommand(sshUser(f), grant.container, grant.mode),
+    attach: grant.container !== null && grant.mode === "attach",
+    serverName: String(rowValue(f.server, "name") ?? ""),
+  };
 }
