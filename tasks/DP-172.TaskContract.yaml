@@ -1,0 +1,37 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-172
+  title: "The runtime Logs pages of an application, a database and a service"
+spec:
+  goal: >-
+    Coolify's Project\Shared\Logs and GetLogs over the SSH executor: the resource's functional servers and the
+    containers docker ps lists by the owner labels, RuntimeLogTargets::select() (deployments of an application,
+    services, the chosen service's sources), and the viewer's reads — docker logs (docker service logs on Swarm) under
+    a 30 s timeout, bounded on the server, the tail from the line count, --since for a stream tick, a service's
+    containers merged by timestamp, copy and download redacted with the resource's secrets — and the timestamps
+    switch. The console pages project.{application,database,service}.logs with the Deployment and Service choices,
+    stream by polling, follow, search, level filters, copy, download and download all.
+  affects:
+    - apps/deploy-core-worker/src/runtime-logs/**
+    - apps/deploy-core-worker/src/handlers/runtime-logs.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/handlers/services.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-pages.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-web/src/pages/RuntimeLogs.tsx
+    - apps/deploy-web/src/lib/runtime-logs.ts
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/test/**
+    - tests/deploy-core-worker/src/runtime-logs.test.ts
+    - tests/deploy-core-worker/fixtures/runtime-logs/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/parity/routes.web.json
+    - tasks/**
+  doneWhen:
+    - "runtime-logs.test.ts passes: select(), the merge, the timestamp strip and the sort byte-equal to Coolify's PHP (fixtures/runtime-logs/goldens.json); the commands, line counts, --since, Swarm, bounds and refusals; the page, the redaction of copy and download and the timestamps switch over the API fixture's database with a fake SSH session; the handler's permissions and its 501 without the SSH executor"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and apps/deploy-web"
+    - "after the merge deploys stage, an application, a database and a service on a validated server show their containers' logs at …/logs; streaming adds new lines; Download saves them with a locked variable's value redacted; a member who may only read sees Hidden"
+  gates: []

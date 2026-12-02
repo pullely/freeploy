@@ -36,6 +36,7 @@ import { handleServiceConfiguration, isServiceConfigurationRoute } from "./servi
 import { handleVolumeBackupPages, isVolumeBackupRoute } from "./volume-backup-pages.js";
 import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js";
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
+import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
 import { ServiceError, createOneClickService, listServiceTemplates, showService, validateCreateService, type ServiceContext, type ServiceCreateDependencies, type ServiceStore } from "../services/service.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -88,6 +89,8 @@ export async function handleServices(
   runner: ServiceRunner = runServicesInOrg,
   deps: ServiceCreateDependencies = {},
 ): Promise<Response> {
+  // The runtime Logs page (…/logs, DP-172: runtime-logs.ts).
+  if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "service", segments, request);
   // The configuration pages of a service (DP-66).
   if (isServiceConfigurationRoute(segments)) return handleServiceConfiguration(env, requestId, actor, orgId, segments, request, undefined, undefined, deps);
   // The storage backups (…/storage-backups[/…], …/database-backups/{stack_service_uuid}, DP-99: volume-backup-pages.ts).

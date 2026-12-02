@@ -1,0 +1,136 @@
+{
+  "select": [
+    {
+      "id": "empty",
+      "servers": [],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "one-application-container",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c1", "Names": "app1uuid-221133445566", "State": "running", "Labels": "coolify.applicationId=1,coolify.pullRequestId=0,coolify.type=application" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "production-and-previews",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c1", "Names": "app1uuid-221133445566", "State": "running", "Labels": "coolify.applicationId=1,coolify.pullRequestId=0" },
+          { "ID": "c2", "Names": "app1uuid-pr-7-221133445566", "State": "exited", "Labels": "coolify.applicationId=1,coolify.pullRequestId=7" },
+          { "ID": "c3", "Names": "app1uuid-pr-12-221133445566", "State": "running", "Labels": "coolify.applicationId=1,coolify.pullRequestId=12" },
+          { "ID": "c4", "Names": "app1uuid-pr-3", "State": "restarting", "Labels": "coolify.applicationId=1,coolify.pullRequestId=003" }
+        ] }
+      ],
+      "deployment": "12",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "unknown-deployment-falls-back",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c2", "Names": "app1uuid-pr-7-221133445566", "State": "exited", "Labels": "coolify.pullRequestId=7" },
+          { "ID": "c3", "Names": "app1uuid-pr-12-221133445566", "State": "running", "Labels": "coolify.pullRequestId=12" }
+        ] }
+      ],
+      "deployment": "99",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "compose-services",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c1", "Names": "web-svcuuid", "State": "exited", "Labels": "com.docker.compose.service=web,coolify.name=web" },
+          { "ID": "c2", "Names": "db-svcuuid", "State": "running", "Labels": "com.docker.compose.service=db" },
+          { "ID": "c3", "Names": "Worker-svcuuid", "State": "starting", "Labels": "coolify.name=Worker" },
+          { "ID": "c4", "Names": "cache_redis-svcuuid", "State": "", "Labels": "" },
+          { "ID": "c5", "Names": "-bad name", "State": "running", "Labels": "com.docker.compose.service=bad" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": false
+    },
+    {
+      "id": "chosen-service-and-unhealthy-states",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c1", "Names": "web-svcuuid", "State": "running", "Labels": "com.docker.compose.service=web" },
+          { "ID": "c2", "Names": "web-svcuuid-2", "State": "degraded", "Labels": "com.docker.compose.service=web" },
+          { "ID": "c3", "Names": "api-svcuuid", "State": "exited", "Labels": "com.docker.compose.service=api" },
+          { "ID": "c4", "Names": "api-svcuuid-2", "State": "restarting", "Labels": "com.docker.compose.service=api" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "api",
+      "groupDeployments": false
+    },
+    {
+      "id": "several-servers",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "main", "containers": [
+          { "ID": "c1", "Names": "app1uuid-111", "State": "running", "Labels": "coolify.pullRequestId=0" },
+          { "ID": "c2", "Names": "app1uuid-222", "State": "running", "Labels": "coolify.pullRequestId=0" }
+        ] },
+        { "uuid": "srv2bbbbbbbbbbbbbbbbbbbb", "name": "edge", "containers": [
+          { "ID": "c3", "Names": "app1uuid-111", "State": "running", "Labels": "coolify.pullRequestId=0" }
+        ] },
+        { "uuid": "srv3cccccccccccccccccccc", "name": "edge", "containers": [
+          { "ID": "c4", "Names": "app1uuid-333", "State": "running", "Labels": "coolify.pullRequestId=0" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "same-labels-need-the-server",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "", "containers": [
+          { "ID": "c1", "Names": "app1uuid-111", "State": "running", "Labels": "" }
+        ] },
+        { "uuid": "srv2bbbbbbbbbbbbbbbbbbbb", "name": "", "containers": [
+          { "ID": "c2", "Names": "app1uuid-111", "State": "running", "Labels": "" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": true
+    },
+    {
+      "id": "swarm-task",
+      "servers": [
+        { "uuid": "srv1aaaaaaaaaaaaaaaaaaaa", "name": "swarm", "containers": [
+          { "ID": "dbuuid", "Names": "dbuuid_dbuuid" }
+        ] }
+      ],
+      "deployment": "0",
+      "service": "",
+      "groupDeployments": false
+    }
+  ],
+  "merge": [
+    {
+      "id": "two-sources",
+      "groups": [
+        { "label": "web", "logs": "2026-11-20T10:00:02.000000002Z second web\n2026-11-20T10:00:00.5Z first web\n\n   \nno timestamp here" },
+        { "label": "db", "logs": "2026-11-20T10:00:02.000000002Z same time db\n2026-11-20T10:00:01Z db line" },
+        { "label": "empty", "logs": "" }
+      ]
+    }
+  ],
+  "sort": [
+    {
+      "id": "stdout-and-stderr",
+      "logs": "2026-11-20T10:00:03Z c\n2026-11-20T10:00:01Z a\nError: no timestamp\n2026-11-20T10:00:02Z b\n10 numeric\n9 numeric"
+    }
+  ]
+}

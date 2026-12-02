@@ -1,0 +1,323 @@
+{
+    "select": {
+        "empty": {
+            "deployments": [],
+            "services": [],
+            "deployment": "0",
+            "service": "",
+            "sources": [],
+            "streamKey": ""
+        },
+        "one-application-container": {
+            "deployments": [
+                {
+                    "value": "0",
+                    "label": "Production",
+                    "dot": "success"
+                }
+            ],
+            "services": [
+                {
+                    "value": "App1Uuid",
+                    "label": "App1Uuid",
+                    "dot": "success"
+                }
+            ],
+            "deployment": "0",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-221133445566",
+                    "label": "app1uuid-221133445566"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-221133445566"
+        },
+        "production-and-previews": {
+            "deployments": [
+                {
+                    "value": "0",
+                    "label": "Production",
+                    "dot": "success"
+                },
+                {
+                    "value": "12",
+                    "label": "PR #12",
+                    "dot": "success"
+                },
+                {
+                    "value": "7",
+                    "label": "PR #7",
+                    "dot": "error",
+                    "state": "Stopped"
+                },
+                {
+                    "value": "3",
+                    "label": "PR #3",
+                    "dot": "warning",
+                    "state": "Restarting"
+                }
+            ],
+            "services": [
+                {
+                    "value": "App1Uuid Pr 12",
+                    "label": "App1Uuid Pr 12",
+                    "dot": "success"
+                }
+            ],
+            "deployment": "12",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-pr-12-221133445566",
+                    "label": "app1uuid-pr-12-221133445566"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-pr-12-221133445566"
+        },
+        "unknown-deployment-falls-back": {
+            "deployments": [
+                {
+                    "value": "12",
+                    "label": "PR #12",
+                    "dot": "success"
+                },
+                {
+                    "value": "7",
+                    "label": "PR #7",
+                    "dot": "error",
+                    "state": "Stopped"
+                }
+            ],
+            "services": [
+                {
+                    "value": "App1Uuid Pr 12",
+                    "label": "App1Uuid Pr 12",
+                    "dot": "success"
+                }
+            ],
+            "deployment": "12",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-pr-12-221133445566",
+                    "label": "app1uuid-pr-12-221133445566"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-pr-12-221133445566"
+        },
+        "compose-services": {
+            "deployments": [],
+            "services": [
+                {
+                    "value": "Cache Redis",
+                    "label": "Cache Redis",
+                    "dot": "success"
+                },
+                {
+                    "value": "db",
+                    "label": "db",
+                    "dot": "success"
+                },
+                {
+                    "value": "web",
+                    "label": "web",
+                    "dot": "error",
+                    "state": "Stopped"
+                },
+                {
+                    "value": "Worker",
+                    "label": "Worker",
+                    "dot": "warning",
+                    "state": "Starting"
+                }
+            ],
+            "deployment": "0",
+            "service": "Cache Redis",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "cache_redis-svcuuid",
+                    "label": "cache_redis-svcuuid"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:cache_redis-svcuuid"
+        },
+        "chosen-service-and-unhealthy-states": {
+            "deployments": [],
+            "services": [
+                {
+                    "value": "api",
+                    "label": "api",
+                    "dot": "warning",
+                    "state": "Degraded",
+                    "description": "2 containers"
+                },
+                {
+                    "value": "web",
+                    "label": "web",
+                    "dot": "warning",
+                    "state": "Degraded",
+                    "description": "2 containers"
+                }
+            ],
+            "deployment": "0",
+            "service": "api",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "api-svcuuid",
+                    "label": "api-svcuuid"
+                },
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "api-svcuuid-2",
+                    "label": "api-svcuuid-2"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:api-svcuuid|srv1aaaaaaaaaaaaaaaaaaaa:api-svcuuid-2"
+        },
+        "several-servers": {
+            "deployments": [
+                {
+                    "value": "0",
+                    "label": "Production",
+                    "dot": "success"
+                }
+            ],
+            "services": [
+                {
+                    "value": "App1Uuid",
+                    "label": "App1Uuid",
+                    "dot": "success",
+                    "description": "4 containers"
+                }
+            ],
+            "deployment": "0",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-111",
+                    "label": "main app1uuid-111"
+                },
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-222",
+                    "label": "main app1uuid-222"
+                },
+                {
+                    "server": "srv2bbbbbbbbbbbbbbbbbbbb",
+                    "container": "app1uuid-111",
+                    "label": "edge app1uuid-111"
+                },
+                {
+                    "server": "srv3cccccccccccccccccccc",
+                    "container": "app1uuid-333",
+                    "label": "edge app1uuid-333"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-111|srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-222|srv2bbbbbbbbbbbbbbbbbbbb:app1uuid-111|srv3cccccccccccccccccccc:app1uuid-333"
+        },
+        "same-labels-need-the-server": {
+            "deployments": [
+                {
+                    "value": "0",
+                    "label": "Production",
+                    "dot": "success"
+                }
+            ],
+            "services": [
+                {
+                    "value": "App1Uuid",
+                    "label": "App1Uuid",
+                    "dot": "success",
+                    "description": "2 containers"
+                }
+            ],
+            "deployment": "0",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "app1uuid-111",
+                    "label": "srv1aaaaaaaaaaaaaaaaaaaa"
+                },
+                {
+                    "server": "srv2bbbbbbbbbbbbbbbbbbbb",
+                    "container": "app1uuid-111",
+                    "label": "srv2bbbbbbbbbbbbbbbbbbbb"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:app1uuid-111|srv2bbbbbbbbbbbbbbbbbbbb:app1uuid-111"
+        },
+        "swarm-task": {
+            "deployments": [],
+            "services": [
+                {
+                    "value": "Dbuuid Dbuuid",
+                    "label": "Dbuuid Dbuuid",
+                    "dot": "success"
+                }
+            ],
+            "deployment": "0",
+            "service": "",
+            "sources": [
+                {
+                    "server": "srv1aaaaaaaaaaaaaaaaaaaa",
+                    "container": "dbuuid_dbuuid",
+                    "label": "dbuuid_dbuuid"
+                }
+            ],
+            "streamKey": "srv1aaaaaaaaaaaaaaaaaaaa:dbuuid_dbuuid"
+        }
+    },
+    "merge": {
+        "two-sources": {
+            "keep-show": "web\t2026-11-20T10:00:00.5Z first web\ndb\t2026-11-20T10:00:01Z db line\ndb\t2026-11-20T10:00:02.000000002Z same time db\nweb\t2026-11-20T10:00:02.000000002Z second web\nweb\tno timestamp here",
+            "strip-show": "web\tfirst web\ndb\tdb line\ndb\tsame time db\nweb\tsecond web\nweb\tno timestamp here",
+            "keep-export": "web | 2026-11-20T10:00:00.5Z first web\ndb | 2026-11-20T10:00:01Z db line\ndb | 2026-11-20T10:00:02.000000002Z same time db\nweb | 2026-11-20T10:00:02.000000002Z second web\nweb | no timestamp here",
+            "strip-export": "web | first web\ndb | db line\ndb | same time db\nweb | second web\nweb | no timestamp here"
+        }
+    },
+    "strip": [
+        {
+            "line": "2026-11-20T10:00:02.000000002Z second web",
+            "stripped": "second web"
+        },
+        {
+            "line": "2026-11-20T10:00:00.5Z first web",
+            "stripped": "first web"
+        },
+        {
+            "line": "",
+            "stripped": ""
+        },
+        {
+            "line": "   ",
+            "stripped": "   "
+        },
+        {
+            "line": "no timestamp here",
+            "stripped": "no timestamp here"
+        },
+        {
+            "line": "2026-11-20T10:00:02.000000002Z same time db",
+            "stripped": "same time db"
+        },
+        {
+            "line": "2026-11-20T10:00:01Z db line",
+            "stripped": "db line"
+        },
+        {
+            "line": "",
+            "stripped": ""
+        }
+    ],
+    "sort": {
+        "stdout-and-stderr": "10 numeric\n2026-11-20T10:00:01Z a\n2026-11-20T10:00:02Z b\n2026-11-20T10:00:03Z c\n9 numeric\nError: no timestamp"
+    }
+}
