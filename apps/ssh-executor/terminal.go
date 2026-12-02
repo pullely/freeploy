@@ -28,6 +28,11 @@
 // (terminal/live.ts) and ends a session here by its id: the header's `session`, GET /terminal/sessions (the live ids)
 // and POST /terminal/close { session, reason } — "revoked" (access to this terminal was revoked) or "unverified"
 // (TERMINAL_SESSION_CHECK_MAX_FAILURES checks in a row could not be answered).
+//
+// DP-236: the terminal server reports each PTY's end to Coolify with its reason (reportTerminalSessionEnd(): exited,
+// disconnected, idle, max_duration, revoked), which writes terminal.session.ended to the audit log. Here GET
+// /terminal/sessions also lists the ends of the last ten minutes ({ session, reason, endedAt }), which the SshSession
+// reads on its next check and writes to the audit log.
 package main
 
 import (
@@ -133,7 +138,8 @@ type terminal struct {
 	mu      sync.Mutex
 	last    time.Time // the last input or output
 	active  bool
-	ending  bool // a reason to end it was given
+	ending  bool   // a reason to end it was given
+	reason  string // why it ended (DP-236): idle, max_duration, revoked; else exited or disconnected
 	ended   chan struct{}
 	endOnce sync.Once
 	paused  bool
@@ -196,11 +202,14 @@ func (t *terminal) kill() {
 	})
 }
 
-// end is endTerminalSession(): the notice, then kill.
-func (t *terminal) end(notice string) {
+// end is endTerminalSession(): the reason (userSession.endReason), the notice, then kill.
+func (t *terminal) end(reason, notice string) {
 	t.mu.Lock()
 	first := t.active && !t.ending
 	t.ending = true
+	if first {
+		t.reason = reason
+	}
 	t.mu.Unlock()
 	if !first {
 		return // one reason only (endReason)
@@ -378,10 +387,10 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 				idle := time.Since(t.last)
 				t.mu.Unlock()
 				if lim.idle > 0 && idle >= lim.idle {
-					t.end(fmt.Sprintf(sessionEndedIdle, int(lim.idle/time.Minute)))
+					t.end("idle", fmt.Sprintf(sessionEndedIdle, int(lim.idle/time.Minute)))
 				}
 			case <-max.C:
-				t.end(sessionEndedMax)
+				t.end("max_duration", sessionEndedMax)
 			}
 		}
 	}()
@@ -403,6 +412,7 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 	case <-exited:
 		t.text(PtyExited)
 		closeSocket(ws, websocket.CloseNormalClosure, "")
+		t.recordEnd("exited")
 	case <-reads:
 		// The browser went away (handleClose): the shell is ended, not left running.
 		t.kill()
@@ -411,7 +421,60 @@ func runTerminal(ws *websocket.Conn, req terminalRequest) {
 		case <-time.After(10 * lim.killWait):
 			_ = sess.Close()
 		}
+		t.recordEnd("disconnected")
 	}
+}
+
+// endedTerminal is one session's end, kept for the SshSession's audit log (DP-236, reportTerminalSessionEnd()).
+type endedTerminal struct {
+	Session string `json:"session"`
+	Reason  string `json:"reason"`
+	// EndedAt is epoch milliseconds.
+	EndedAt int64 `json:"endedAt"`
+}
+
+// endedKeep is how long an end is listed: the SshSession asks every minute while a session is live.
+const endedKeep = 10 * time.Minute
+
+var ended = struct {
+	sync.Mutex
+	all []endedTerminal
+}{}
+
+// recordEnd keeps the session's end with its reason: the one end() was given, else the fallback.
+func (t *terminal) recordEnd(fallback string) {
+	if t.id == "" {
+		return
+	}
+	t.mu.Lock()
+	reason := t.reason
+	t.mu.Unlock()
+	if reason == "" {
+		reason = fallback
+	}
+	now := time.Now()
+	ended.Lock()
+	defer ended.Unlock()
+	kept := ended.all[:0]
+	for _, e := range ended.all {
+		if now.Sub(time.UnixMilli(e.EndedAt)) < endedKeep {
+			kept = append(kept, e)
+		}
+	}
+	ended.all = append(kept, endedTerminal{Session: t.id, Reason: reason, EndedAt: now.UnixMilli()})
+}
+
+// endedTerminals is GET /terminal/sessions' `ended`: the ends of the last ten minutes.
+func endedTerminals() []endedTerminal {
+	ended.Lock()
+	defer ended.Unlock()
+	out := []endedTerminal{}
+	for _, e := range ended.all {
+		if time.Since(time.UnixMilli(e.EndedAt)) < endedKeep {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // closeAllTerminals ends every live session with Coolify's "revoked" notice (the server's terminal was turned off).
@@ -428,7 +491,7 @@ func closeTerminals(id, notice string) int {
 	}
 	terminals.Unlock()
 	for _, t := range all {
-		t.end(notice)
+		t.end("revoked", notice)
 	}
 	return len(all)
 }
@@ -473,5 +536,5 @@ func handleTerminalClose(w http.ResponseWriter, r *http.Request) {
 
 func handleTerminalSessions(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("content-type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string][]string{"sessions": liveTerminals()})
+	_ = json.NewEncoder(w).Encode(map[string]any{"sessions": liveTerminals(), "ended": endedTerminals()})
 }

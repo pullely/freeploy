@@ -438,6 +438,76 @@ func TestTerminalEndsOneSessionByItsID(t *testing.T) {
 	}
 }
 
+func endedReason(t *testing.T, srv *httptest.Server, id string) string {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		res, err := http.Get(srv.URL + "/terminal/sessions")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Ended []endedTerminal }
+		_ = json.NewDecoder(res.Body).Decode(&body)
+		res.Body.Close()
+		for _, e := range body.Ended {
+			if e.Session == id {
+				if e.EndedAt <= 0 {
+					t.Fatalf("no end time for %s", id)
+				}
+				return e.Reason
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("%s is not listed as ended", id)
+	return ""
+}
+
+// DP-236: each end is listed with its reason for the SshSession's audit log.
+func TestTerminalListsEachEndWithItsReason(t *testing.T) {
+	defer func(w, m time.Duration) { terminalKillWait, maxTerminalSession = w, m }(terminalKillWait, maxTerminalSession)
+	terminalKillWait = 20 * time.Millisecond
+	signer, key := newKey(t)
+	s := startPtyServer(t, signer.PublicKey())
+	srv := httptest.NewServer(handler())
+	defer srv.Close()
+
+	exited := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sh", "end-exited"))
+	if got := next(t, exited, ""); got != PtyReady {
+		t.Fatalf("got %q", got)
+	}
+	send(t, exited, map[string]any{"message": "exit\n"})
+	if got := endedReason(t, srv, "end-exited"); got != "exited" {
+		t.Fatalf("reason %q, want exited", got)
+	}
+
+	left := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sleep 30", "end-left"))
+	if got := next(t, left, ""); got != PtyReady {
+		t.Fatalf("got %q", got)
+	}
+	left.Close()
+	if got := endedReason(t, srv, "end-left"); got != "disconnected" {
+		t.Fatalf("reason %q, want disconnected", got)
+	}
+
+	revoked := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sleep 30", "end-revoked"))
+	if got := next(t, revoked, ""); got != PtyReady {
+		t.Fatalf("got %q", got)
+	}
+	closeSession(t, srv, `{"session":"end-revoked","reason":"unverified"}`)
+	if got := endedReason(t, srv, "end-revoked"); got != "revoked" {
+		t.Fatalf("reason %q, want revoked", got)
+	}
+
+	maxTerminalSession = 150 * time.Millisecond
+	long := dialTerminal(t, srv, sessionHeader(t, ptyConn(s, key), "sleep 30", "end-max"))
+	if got := next(t, long, ""); got != PtyReady {
+		t.Fatalf("got %q", got)
+	}
+	if got := endedReason(t, srv, "end-max"); got != "max_duration" {
+		t.Fatalf("reason %q, want max_duration", got)
+	}
+}
+
 func TestTerminalReportsAConnectionError(t *testing.T) {
 	_, key := newKey(t)
 	srv := httptest.NewServer(handler())

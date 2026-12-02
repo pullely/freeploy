@@ -11,8 +11,12 @@
 // /terminal/sessions) and forgets the others, checks each (terminal/session-check.ts), and ends a refused one
 // (POST /terminal/close { session, reason: "revoked" }), or one whose check failed three times in a row
 // ({ reason: "unverified" }). Nothing here holds a token, a key or a command.
+//
+// DP-236: each round also gives back the sessions that ended — reported by the executor with Coolify's reason, ended
+// by the check ("revoked"), or gone without a report ("disconnected") — for terminal.session.ended (terminal/audit.ts).
 import type { TokenStorage } from "./tokens.js";
 import type { LiveTerminal, TerminalCheckResult } from "./session-check.js";
+import { terminalEndReasonOf, type TerminalEndReason } from "./audit.js";
 
 /** TERMINAL_SESSION_CHECK_INTERVAL_MS, in seconds (the Container's schedule()). */
 export const TERMINAL_SESSION_CHECK_INTERVAL_SECONDS = 60;
@@ -27,10 +31,16 @@ export const LIVE_ID_RE = /^[A-Za-z0-9]{64}$/;
 
 export type CloseReason = "revoked" | "unverified";
 
+/** GET /terminal/sessions: the live ids and (DP-236) the ends of the last minutes with their reasons. */
+export interface ExecutorSessions {
+  live: string[];
+  ended: Array<{ session: string; reason: string; endedAt: number }>;
+}
+
 /** The executor as the check sees it. */
 export interface LiveExecutor {
-  /** GET /terminal/sessions: the live ids; null when the container is not running (no session is live). */
-  sessions(): Promise<string[] | null>;
+  /** GET /terminal/sessions; null when the container is not running (no session is live). */
+  sessions(): Promise<ExecutorSessions | null>;
   /** POST /terminal/close { session, reason }. */
   close(id: string, reason: CloseReason): Promise<void>;
 }
@@ -69,12 +79,14 @@ export async function liveTerminalRequest(storage: TokenStorage, request: Reques
   return new Response(null, { status: 204 });
 }
 
-/** One session the check ended or forgot. */
+/** One session that ended: the executor reported it, the check ended it, or it was gone with the container. */
 export interface EndedLive {
   id: string;
   live: LiveTerminal;
-  /** Why: the check's revocation, three failed checks, or the session was no longer live in the executor. */
-  reason: CloseReason | "gone";
+  /** Coolify's reason (the check's own ends are "revoked"; a session gone without a report is "disconnected"). */
+  reason: TerminalEndReason;
+  /** When it ended (epoch milliseconds). */
+  at: number;
 }
 
 export interface LiveCheckOutcome {
@@ -93,17 +105,23 @@ export async function runLiveChecks(storage: TokenStorage, executor: LiveExecuto
   const ended: EndedLive[] = [];
   if (records.size === 0) return { remaining: 0, ended };
   let listed: Set<string> | null;
+  const reported = new Map<string, { reason: TerminalEndReason; at: number }>();
   try {
-    const ids = await executor.sessions();
-    listed = ids === null ? new Set() : new Set(ids);
+    const s = await executor.sessions();
+    listed = new Set(s?.live ?? []);
+    for (const e of s?.ended ?? []) reported.set(e.session, { reason: terminalEndReasonOf(e.reason) ?? "disconnected", at: typeof e.endedAt === "number" ? e.endedAt : now });
   } catch {
     listed = null; // the executor did not answer: check every record, forget none
   }
   const keep = new Map<string, LiveTerminal>();
   for (const [id, live] of records) {
-    if (listed && !listed.has(id) && now - live.startedAt >= LIVE_UNLISTED_GRACE_MS) {
+    const end = reported.get(id);
+    if (end) {
       await storage.delete(PREFIX + id);
-      ended.push({ id, live, reason: "gone" });
+      ended.push({ id, live, reason: end.reason, at: end.at });
+    } else if (listed && !listed.has(id) && now - live.startedAt >= LIVE_UNLISTED_GRACE_MS) {
+      await storage.delete(PREFIX + id);
+      ended.push({ id, live, reason: "disconnected", at: now });
     } else keep.set(id, live);
   }
   await Promise.all(
@@ -127,7 +145,8 @@ export async function runLiveChecks(storage: TokenStorage, executor: LiveExecuto
         return;
       }
       await storage.delete(PREFIX + id);
-      ended.push({ id, live, reason });
+      // Coolify reports both of the check's ends as "revoked".
+      ended.push({ id, live, reason: "revoked", at: now });
     }),
   );
   return { remaining: (await listLive(storage)).size, ended };

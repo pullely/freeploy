@@ -29,7 +29,7 @@ import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.j
 import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
-import { TERMINAL_WS_RE, handleTerminalSocket } from "./handlers/terminal.js";
+import { TERMINAL_PAGE_RE, TERMINAL_WS_RE, handleGlobalTerminal, handleTerminalSocket } from "./handlers/terminal.js";
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 
@@ -112,6 +112,15 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // The terminal's WebSocket (DP-192), from api-edge: no actor, the one-time token is the authentication.
     const terminalSocket = url.pathname.match(TERMINAL_WS_RE);
     if (terminalSocket) return await handleTerminalSocket(env, requestId, request, terminalSocket[1]!);
+    // The global Terminal page (DP-236).
+    const terminalPage = url.pathname.match(TERMINAL_PAGE_RE);
+    if (terminalPage) {
+      const orgId = parseOrgPublicId(terminalPage[1]!);
+      if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
+      const actor = resolveActor(request);
+      if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
+      return await handleGlobalTerminal(env, requestId, actor, orgId, request);
+    }
 
     // The platform operator's pages (DP-79): no org; policy-worker's platform actions decide, a denial is a 404.
     const platform = url.pathname.match(PLATFORM_RE);

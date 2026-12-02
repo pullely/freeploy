@@ -122,12 +122,12 @@ describe("the check's questions over the bindings", () => {
 });
 
 describe("the live sessions in the server's SshSession", () => {
-  function executor(ids: string[] | null | "down") {
+  function executor(ids: string[] | null | "down", ended: Array<{ session: string; reason: string; endedAt: number }> = []) {
     const closed: Array<[string, CloseReason]> = [];
     const x: LiveExecutor = {
       sessions: async () => {
         if (ids === "down") throw new Error("no answer");
-        return ids;
+        return ids === null ? null : { live: ids, ended };
       },
       close: async (sid, reason) => void closed.push([sid, reason]),
     };
@@ -152,8 +152,30 @@ describe("the live sessions in the server's SshSession", () => {
     const out = await runLiveChecks(s, x, async (l) => (l.subjectId === "usr_2" ? "revoked" : "active"), 1_000_000);
     expect(closed).toEqual([[id("b"), "revoked"]]);
     expect(out.remaining).toBe(1);
-    expect(out.ended.map((e) => [e.id, e.reason])).toEqual([[id("b"), "revoked"]]);
+    expect(out.ended.map((e) => [e.id, e.reason, e.at])).toEqual([[id("b"), "revoked", 1_000_000]]);
     expect([...(await listLive(s)).keys()]).toEqual([id("a")]);
+  });
+
+  it("DP-236: an end the executor reports gives its reason and time; an unknown reason reads as disconnected", async () => {
+    const s = mapStorage();
+    await putLive(s, id("a"), live());
+    await putLive(s, id("b"), live());
+    await putLive(s, id("c"), live());
+    const { x } = executor([id("a")], [
+      { session: id("a"), reason: "exited", endedAt: 900_000 },
+      { session: id("b"), reason: "max_duration", endedAt: 950_000 },
+      { session: id("c"), reason: "nonsense", endedAt: 960_000 },
+      { session: id("z"), reason: "idle", endedAt: 970_000 },
+    ]);
+    const checked: string[] = [];
+    const out = await runLiveChecks(s, x, async (l) => (checked.push(l.subjectId), "active"), 1_000_000);
+    expect(out.ended.map((e) => [e.id, e.reason, e.at])).toEqual([
+      [id("a"), "exited", 900_000],
+      [id("b"), "max_duration", 950_000],
+      [id("c"), "disconnected", 960_000],
+    ]);
+    expect(checked).toEqual([]);
+    expect(out.remaining).toBe(0);
   });
 
   it("three failed checks in a row end it with 'unverified'; an active check resets the count", async () => {
@@ -178,7 +200,7 @@ describe("the live sessions in the server's SshSession", () => {
     const checked: string[] = [];
     const { x, closed } = executor([]);
     const out = await runLiveChecks(s, x, async (l) => (checked.push(String(l.startedAt)), "active"), 1_000_000);
-    expect(out.ended.map((e) => [e.id, e.reason])).toEqual([[id("a"), "gone"]]);
+    expect(out.ended.map((e) => [e.id, e.reason])).toEqual([[id("a"), "disconnected"]]);
     expect(checked).toEqual([String(1_000_000 - 1_000)]);
     expect(closed).toEqual([]);
     expect(out.remaining).toBe(1);
@@ -193,7 +215,7 @@ describe("the live sessions in the server's SshSession", () => {
     const out = await runLiveChecks(s, executor("down").x, async () => "active", 1_000_000);
     expect(out.remaining).toBe(1);
     const failing: LiveExecutor = {
-      sessions: async () => [id("a")],
+      sessions: async () => ({ live: [id("a")], ended: [] }),
       close: async () => {
         throw new Error("no answer");
       },
@@ -206,7 +228,7 @@ describe("the live sessions in the server's SshSession", () => {
 
   it("nothing to do without records", async () => {
     let asked = false;
-    const x: LiveExecutor = { sessions: async () => ((asked = true), []), close: async () => undefined };
+    const x: LiveExecutor = { sessions: async () => ((asked = true), { live: [], ended: [] }), close: async () => undefined };
     expect(await runLiveChecks(mapStorage(), x, async () => "active")).toEqual({ remaining: 0, ended: [] });
     expect(asked).toBe(false);
   });

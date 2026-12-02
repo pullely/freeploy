@@ -17,11 +17,13 @@
 // DP-235: the 60-second session check. POST /__terminal/live { id, live } → 204 keeps a redeemed session's record
 // (terminal/live.ts) and schedules checkTerminals() in a minute; each round checks every live session
 // (terminal/session-check.ts), ends the refused ones in the executor, and schedules the next while any is left.
+// DP-236: and writes terminal.session.ended for the sessions that ended (terminal/audit.ts).
 import { Container } from "@cloudflare/containers";
 import type { Env } from "./env.js";
 import { terminalTokenRequest, type TokenStorage } from "./terminal/tokens.js";
 import { LIVE_PATH, TERMINAL_SESSION_CHECK_INTERVAL_SECONDS, liveTerminalRequest, runLiveChecks, type LiveExecutor } from "./terminal/live.js";
 import { checkLiveTerminal, sessionCheckDeps } from "./terminal/session-check.js";
+import { terminalAuditOf } from "./terminal/audit.js";
 
 /** When the next checkTerminals() is due (epoch ms); absent when none is scheduled. */
 const CHECK_AT = "terminal-check-at";
@@ -67,8 +69,12 @@ export class SshSession extends Container {
         if (!this.running) return null;
         const res = await this.containerFetch(new Request("http://ssh-executor/terminal/sessions"));
         if (!res.ok) throw new Error(`the executor answered ${res.status}`);
-        const body = (await res.json()) as { sessions?: unknown };
-        return Array.isArray(body.sessions) ? body.sessions.filter((s): s is string => typeof s === "string") : [];
+        const body = (await res.json()) as { sessions?: unknown; ended?: unknown };
+        const live = Array.isArray(body.sessions) ? body.sessions.filter((s): s is string => typeof s === "string") : [];
+        const ended = Array.isArray(body.ended)
+          ? body.ended.filter((e): e is { session: string; reason: string; endedAt: number } => typeof e?.session === "string" && typeof e?.reason === "string" && typeof e?.endedAt === "number")
+          : [];
+        return { live, ended };
       },
       close: async (id, reason) => {
         if (!this.running) return;
@@ -80,6 +86,11 @@ export class SshSession extends Container {
     };
     const deps = sessionCheckDeps(env);
     const outcome = await runLiveChecks(this.storage, executor, (live) => checkLiveTerminal(live, deps));
+    // DP-236: terminal.session.ended for each session that ended since the last round.
+    await terminalAuditOf(env)(
+      outcome.ended.map((e) => ({ action: "ended" as const, live: e.live, at: e.at, reason: e.reason })),
+      "terminal-session-check",
+    );
     if (outcome.remaining > 0) await this.scheduleTerminalCheck();
   }
 }

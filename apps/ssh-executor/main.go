@@ -10,7 +10,7 @@
 //	POST /upload  { conn, path, contentBase64, mode }  JSON:   { exit } | { error }
 //	GET  /terminal  WebSocket; X-Freeploy-Terminal: base64 { conn, command, attach }  (DP-192, terminal.go)
 //	POST /terminal/close  [{ session, reason }]          JSON:   { closed }  (DP-235: one session, revoked|unverified)
-//	GET  /terminal/sessions                             JSON:   { sessions }  the live sessions' ids (DP-235)
+//	GET  /terminal/sessions                             JSON:   { sessions, ended }  the live ids (DP-235), the ends (DP-236)
 //	POST /download { conn, path }                      the file's bytes (octet-stream, its length) | 404/502 { error }
 //
 // Semantics kept from Coolify:

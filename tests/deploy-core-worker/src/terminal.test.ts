@@ -33,6 +33,7 @@ import {
 import { handleResourceTerminal, handleServerTerminal, handleTerminalSocket, TERMINAL_CLOSE_CODES, type TerminalRunner, type TerminalSocketDeps } from "@deploy-core-worker/handlers/terminal";
 import { orgPublicId } from "@deploy-core-worker/ids";
 import type { LiveTerminal } from "@deploy-core-worker/terminal/session-check";
+import type { TerminalAuditEntry } from "@deploy-core-worker/terminal/audit";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -266,10 +267,11 @@ describe("the Terminal pages over the fixture's database", () => {
     const PUBLIC_ORG = orgPublicId(ORG);
     const upgrade = (q: string) => new Request(`https://deploy-core.internal/v1/organizations/${ORG}/deploy/terminal/ws?${q}`, { headers: { upgrade: "websocket" } });
     function deps(grant: TerminalGrant | null) {
-      const calls: { pulled: Array<[string, string]>; tracked: Array<[string, string, LiveTerminal]>; connected: Array<[string, string]>; rejected: Array<[number, string]> } = { pulled: [], tracked: [], connected: [], rejected: [] };
+      const calls: { pulled: Array<[string, string]>; tracked: Array<[string, string, LiveTerminal]>; audited: TerminalAuditEntry[]; connected: Array<[string, string]>; rejected: Array<[number, string]> } = { pulled: [], tracked: [], audited: [], connected: [], rejected: [] };
       const d: TerminalSocketDeps = {
         pull: async (s, k) => (calls.pulled.push([s, k]), grant),
         track: async (s, id, live) => void calls.tracked.push([s, id, live]),
+        audit: async (entries) => void calls.audited.push(...entries),
         connect: async (s, h) => (calls.connected.push([s, h]), new Response("upgraded", { status: 200 })),
         reject: (code, reason) => (calls.rejected.push([code, reason]), new Response(reason, { status: 403 })),
         runner: (_e, _o, fn) => fixture.inCase((db) => withOrg(db, ORG, (tx) => fn({ tx, orgId: ORG, env: { DEPLOY_ENCRYPTION_KEY: TEST_KEK }, remote: remote({ inspect: running }, []) }))),
@@ -297,6 +299,8 @@ describe("the Terminal pages over the fixture's database", () => {
       expect(session.session).toBe(id);
       expect(live).toMatchObject({ orgId: ORG, subjectId: "usr_1", subjectType: "user", sessionId: grant.sessionId, serverUuid: SERVER, container: null, mode: "host", failures: 0 });
       expect(JSON.stringify(live)).not.toContain("PRIVATE KEY");
+      // DP-236: terminal.session.started for the same session.
+      expect(calls.audited).toEqual([{ action: "started", live, at: live.startedAt }]);
     });
 
     it("closes with 4403 for a bad, unknown, foreign or no-longer-allowed token", async () => {
