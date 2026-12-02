@@ -660,6 +660,9 @@ export interface DeployDeploymentApplicationRow extends SqlRow {
   docker_compose_raw?: string | null;
   restart_count?: number | null;
   last_restart_at?: string | Date | null;
+  /** DP-182: a Swarm server's stack file — the replicas and the placement constraints (base64 of YAML). */
+  swarm_replicas?: number | null;
+  swarm_placement_constraints?: string | null;
   // application_settings (null when the row is missing)
   is_static: boolean | null;
   is_force_https_enabled: boolean | null;
@@ -686,6 +689,8 @@ export interface DeployDeploymentApplicationRow extends SqlRow {
   use_build_secrets: boolean | null;
   include_network_hosts_in_build: boolean | null;
   is_debug_enabled: boolean | null;
+  /** DP-182: "only worker nodes" of a Swarm application (the column's default: true). */
+  is_swarm_only_worker_nodes?: boolean | null;
   // environment and project
   environment_id: string | number;
   environment_uuid: string;
@@ -737,7 +742,7 @@ const DEPLOYMENT_APPLICATION_COLUMNS = [
   "compose_parsing_version", "git_ssh_known_hosts", "redirect", "is_http_basic_auth_enabled", "http_basic_auth_username",
   "http_basic_auth_password", "http_basic_auth_hash_algorithm", "http_basic_auth_bcrypt_cost", "http_basic_auth_argon2id_memory_cost",
   "http_basic_auth_argon2id_time_cost", "noindex_domains", "domain_port_overrides", "environment_id", "destination_id", "destination_type",
-  "docker_compose_raw", "restart_count", "last_restart_at",
+  "docker_compose_raw", "restart_count", "last_restart_at", "swarm_replicas", "swarm_placement_constraints",
 ].map((c) => `a."${c}"`);
 
 const DEPLOYMENT_SETTINGS_COLUMNS = [
@@ -745,7 +750,7 @@ const DEPLOYMENT_SETTINGS_COLUMNS = [
   "is_container_label_readonly_enabled", "is_container_label_escape_enabled", "is_consistent_container_name_enabled", "custom_internal_name",
   "custom_container_name_prefix", "stop_grace_period", "rolling_update_drain_seconds", "is_log_drain_enabled", "is_gpu_enabled", "gpu_driver",
   "gpu_count", "gpu_device_ids", "gpu_options", "is_env_sorting_enabled", "include_coolify_default_variables",
-  "redact_all_env_values_in_logs", "use_build_secrets", "include_network_hosts_in_build", "is_debug_enabled",
+  "redact_all_env_values_in_logs", "use_build_secrets", "include_network_hosts_in_build", "is_debug_enabled", "is_swarm_only_worker_nodes",
 ].map((c) => `st."${c}"`);
 
 const SERVER_SETTINGS_COLUMNS = [

@@ -7,13 +7,16 @@
 // (generate_log_drain_configuration, generate_fluentd_configuration, formatHostForUrl, generateApplicationContainerName)
 // (Apache-2.0), modified.
 //
-// The docker-compose file of one container of an application — not on Swarm —
-// as a pure function of plain row data. Byte-equal to what Coolify's own PHP wrote for every run of
-// tests/deploy-core-worker/fixtures/deployments (Symfony's Yaml::dump($compose, 10), ported in yaml.ts).
+// The docker-compose file of one container of an application as a pure function of plain row data. Byte-equal to
+// what Coolify's own PHP wrote for every run of tests/deploy-core-worker/fixtures/deployments (Symfony's
+// Yaml::dump($compose, 10), ported in yaml.ts).
 //
 // Not here, because a Docker image deployment never reaches it: the Dockerfile HEALTHCHECK lookup
-// (parseHealthcheckFromDockerfile), the Swarm `deploy` block. DP-143: a preview's file (its labels, its volumes'
-// `-pr-<id>` suffixes, no host ports and no custom Docker options).
+// (parseHealthcheckFromDockerfile). DP-143: a preview's file (its labels, its volumes' `-pr-<id>` suffixes, no host
+// ports and no custom Docker options). DP-182: a Swarm server's stack file (the `deploy` block, swarmDeploy()).
+import { PhpArray, PhpFloat as ComposePhpFloat, type PhpValue } from "../compose/php.js";
+import { base64Decode } from "../applications/build.js";
+import { SymfonyYamlParseException, symfonyYamlParse } from "../yaml/symfony/index.js";
 import { isValidHealthCheckHost, parseGpuOptions, DEFAULT_STOP_GRACE_PERIOD_SECONDS, MAX_STOP_GRACE_PERIOD_SECONDS, MIN_STOP_GRACE_PERIOD_SECONDS } from "../applications/settings-validation.js";
 import { decodeBase64EncodedLabels, parseContainerLabels, encodeLabels } from "../labels/custom-labels.js";
 import { defaultLabels, escapeDollarSign, traefikHostRulesWithoutIpv6Brackets } from "../labels/labels.js";
@@ -123,6 +126,21 @@ export interface ComposeInput {
    * with Application::previewCustomLabels().
    */
   preview?: { pullRequestId: number; labels: (customLabels: string | null) => string[] } | null;
+  /**
+   * DP-182: the deployment's server is a Swarm manager or worker ($this->mainServer->isSwarm()): the service gets a
+   * `deploy` block instead of its container name, restart policy and resource keys. Null or absent: not a Swarm one.
+   */
+  swarm?: ComposeSwarm | null;
+}
+
+/** DP-182: the Swarm columns of deploy.applications and deploy.application_settings. */
+export interface ComposeSwarm {
+  /** applications.swarm_replicas */
+  replicas: number;
+  /** applications.swarm_placement_constraints: base64 of YAML merged into the deploy block. */
+  placementConstraints: string | null;
+  /** application_settings.is_swarm_only_worker_nodes */
+  onlyWorkerNodes: boolean;
 }
 
 export interface ComposeLogEntry {
@@ -425,6 +443,121 @@ export function arrayMergeRecursive(base: YamlValue[] | Map<string, YamlValue>, 
 const firstOf = (value: YamlValue | undefined): string | null => (Array.isArray(value) && typeof value[0] === "string" && truthy(value[0]) ? value[0] : null);
 
 /**
+ * PHP's `$array['a']['b'][…] = $value`: each missing level made an array, a list read as the array it is, the last key
+ * set in place (or added at the end). A level that holds a string or a number is PHP's Error, as here.
+ */
+function setPath(root: Map<string, YamlValue>, path: readonly string[], value: YamlValue): void {
+  let node = root;
+  for (const key of path.slice(0, -1)) {
+    const current = node.get(key);
+    let next: Map<string, YamlValue>;
+    if (current === undefined || current === null) next = new Map();
+    else if (isMap(current)) next = current;
+    else if (Array.isArray(current)) next = asMap(current);
+    else throw new ComposeError(`Cannot use a scalar value as an array (${path.join(".")}).`);
+    node.set(key, next);
+    node = next;
+  }
+  node.set(path[path.length - 1]!, value);
+}
+
+/** $array[…][] = $value: appended to the list at the path, made when missing. */
+function appendPath(root: Map<string, YamlValue>, path: readonly string[], value: YamlValue): void {
+  const parentPath = path.slice(0, -1);
+  const last = path[path.length - 1]!;
+  let parent = root;
+  for (const key of parentPath) {
+    const current = parent.get(key);
+    let next: Map<string, YamlValue>;
+    if (current === undefined || current === null) next = new Map();
+    else if (isMap(current)) next = current;
+    else if (Array.isArray(current)) next = asMap(current);
+    else throw new ComposeError(`Cannot use a scalar value as an array (${path.join(".")}).`);
+    parent.set(key, next);
+    parent = next;
+  }
+  const current = parent.get(last);
+  if (current === undefined || current === null) parent.set(last, [value]);
+  else if (Array.isArray(current)) parent.set(last, [...current, value]);
+  else if (isMap(current)) {
+    // The next integer key: one more than the largest, or 0.
+    const ints = [...current.keys()].filter(isIntKey).map(Number);
+    current.set(String(ints.length === 0 ? 0 : Math.max(...ints) + 1), value);
+    parent.set(last, normalized(current));
+  } else throw new ComposeError("[] operator not supported for strings");
+}
+
+/** A value Symfony's Yaml::parse() gave, in the compose file's value model. */
+function fromPhpValue(value: PhpValue): YamlValue {
+  if (value instanceof PhpArray) {
+    if (value.isList()) return value.values().map(fromPhpValue);
+    return new Map(value.entries().map(([key, item]) => [String(key), fromPhpValue(item)]));
+  }
+  if (value instanceof ComposePhpFloat) return new PhpFloat(value.value);
+  if (typeof value === "bigint") return Number(value);
+  return value;
+}
+
+/** array_merge($deploy, $constraints): string keys replaced in place or added, integer keys appended and renumbered. */
+function arrayMerge(base: Map<string, YamlValue>, over: YamlValue[] | Map<string, YamlValue>): Map<string, YamlValue> {
+  const out = new Map<string, YamlValue>();
+  let next = 0;
+  for (const [key, value] of [...base, ...asMap(over)]) {
+    if (isIntKey(key)) out.set(String(next++), value);
+    else out.set(key, value);
+  }
+  return out;
+}
+
+/**
+ * DP-182: generate_compose_file()'s Swarm branch — the service loses its container name, expose, restart policy and the
+ * memory and CPU keys, and gets a `deploy` block: replicated with the application's replicas (one for a preview), a
+ * start-first update and rollback, the labels, the CPU and memory limits as limits and reservations, the custom
+ * placement constraints (base64 of YAML, merged in with array_merge()) and `node.role == worker` for "only worker
+ * nodes".
+ */
+function swarmDeploy(service: Map<string, YamlValue>, application: ComposeApplication, swarm: ComposeSwarm, labels: string[], pullRequestId: number): Map<string, YamlValue> {
+  for (const key of ["container_name", "expose", "restart", "mem_limit", "memswap_limit", "mem_swappiness", "mem_reservation", "cpus", "cpuset", "cpu_shares"]) service.delete(key);
+  const resources = (): Map<string, YamlValue> =>
+    new Map<string, YamlValue>([
+      ["cpus", application.limits_cpus],
+      ["memory", application.limits_memory],
+    ]);
+  let deploy = new Map<string, YamlValue>([
+    ["mode", "replicated"],
+    ["replicas", swarm.replicas],
+    ["update_config", new Map<string, YamlValue>([["order", "start-first"]])],
+    ["rollback_config", new Map<string, YamlValue>([["order", "start-first"]])],
+    ["labels", labels],
+    [
+      "resources",
+      new Map<string, YamlValue>([
+        ["limits", resources()],
+        ["reservations", resources()],
+      ]),
+    ],
+  ]);
+  if (truthy(swarm.placementConstraints)) {
+    let parsed: YamlValue;
+    try {
+      parsed = fromPhpValue(symfonyYamlParse(base64Decode(swarm.placementConstraints!)) as PhpValue);
+    } catch (e) {
+      if (e instanceof SymfonyYamlParseException) throw new ComposeError(e.message);
+      throw e;
+    }
+    // array_merge() of an array and anything else is PHP's TypeError.
+    if (!Array.isArray(parsed) && !isMap(parsed)) throw new ComposeError(`array_merge(): Argument #2 must be of type array, ${phpTypeName(parsed)} given`);
+    deploy = arrayMerge(deploy, parsed);
+  }
+  if (swarm.onlyWorkerNodes) appendPath(deploy, ["placement", "constraints"], "node.role == worker");
+  if (pullRequestId !== 0) deploy.set("replicas", 1);
+  return deploy;
+}
+
+/** get_debug_type() of a scalar Yaml::parse() can give. */
+const phpTypeName = (value: YamlValue): string => (value === null ? "null" : typeof value === "boolean" ? "bool" : typeof value === "string" ? "string" : value instanceof PhpFloat ? "float" : Number.isInteger(value) ? "int" : "float");
+
+/**
  * generate_compose_file(): the compose file of the container, what it logs on the way, and the labels it
  * saves back to the application.
  */
@@ -496,10 +629,12 @@ export function generateComposeFile(input: ComposeInput): ComposeResult {
     }
   }
   if (application.limits_cpuset !== null) service.set("cpuset", application.limits_cpuset);
-  service.set("labels", labels);
+  if (input.swarm) service.set("deploy", swarmDeploy(service, application, input.swarm, labels, pullRequestId));
+  else service.set("labels", labels);
   if (serverDrainsLogs(input.logDrain) && settings.is_log_drain_enabled) service.set("logging", logDrainConfiguration(input.logDrain));
   if (settings.is_gpu_enabled) {
-    service.set("deploy", new Map<string, YamlValue>([["resources", new Map<string, YamlValue>([["reservations", new Map<string, YamlValue>([["devices", [gpuDeviceReservation(settings)]]])]])]]));
+    // $docker_compose[…]['deploy']['resources']['reservations']['devices'] = […]: into a Swarm deploy block, or a new one.
+    setPath(service, ["deploy", "resources", "reservations", "devices"], [gpuDeviceReservation(settings)]);
     if (parseGpuOptions(settings.gpu_options) === null) logs.push({ message: "GPU options are not a valid key=value list or YAML mapping. They are ignored.", type: "stdout" });
   }
   // A preview maps no ports to the host.

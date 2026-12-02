@@ -147,7 +147,7 @@ function run(array $case): array
     // The batch number of a log entry counts execute_remote_command() calls of the worker process: from zero here.
     ApplicationDeploymentJob::$batch_counter = 0;
     // DP-136: a Compose run reads its file in a folder named by new_public_id() (Str::random): counted, so the file is the same every time.
-    if (str_starts_with($case['id'], 'dockercompose.')) {
+    if (str_starts_with($case['id'], 'dockercompose.') || str_starts_with($case['id'], 'swarm.dockercompose.')) {
         $randomCount = 0;
         Illuminate\Support\Str::createRandomStringsUsing(function (int $length) use (&$randomCount): string {
             $randomCount++;
@@ -168,8 +168,16 @@ function run(array $case): array
     $key = make(PrivateKey::class, ['uuid' => 'key0000000000000000000001', 'name' => 'key', 'team_id' => $team->id, 'private_key' => PRIVATE_KEY]);
     $server = make(Server::class, ['uuid' => 'srv0000000000000000000001', 'team_id' => $team->id, 'private_key_id' => $key->id] + $case['server']);
     $server->settings->forceFill($case['serverSettings'])->save();
-    $destination = StandaloneDocker::where('server_id', $server->id)->firstOrFail();
-    $destination->forceFill(['uuid' => 'dst0000000000000000000001'] + $case['destination'])->save();
+    if (($case['serverSettings']['is_swarm_manager'] ?? false) || ($case['serverSettings']['is_swarm_worker'] ?? false)) {
+        // DP-182: a Swarm server's destination is a SwarmDocker (New/Docker::submit()). The server's created hook ran
+        // before its settings said Swarm and made a StandaloneDocker; it goes, since the job looks its destination up
+        // by id among the standalone ones first (Server::destinations()) and both would have id 1.
+        StandaloneDocker::where('server_id', $server->id)->delete();
+        $destination = make(App\Models\SwarmDocker::class, ['uuid' => 'dst0000000000000000000001', 'server_id' => $server->id] + $case['destination']);
+    } else {
+        $destination = StandaloneDocker::where('server_id', $server->id)->firstOrFail();
+        $destination->forceFill(['uuid' => 'dst0000000000000000000001'] + $case['destination'])->save();
+    }
     // DP-156: the team's build servers (Server::buildServers()), each an SSH host of its own. A process that ran on one
     // records its name (`server`), and a response with a `server` answers only that server's processes.
     $buildServerByIp = [];
