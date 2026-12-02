@@ -15,9 +15,11 @@
 //   GET   …/vulnerabilities/sbom/{scan_uuid}/{cyclonedx|spdx}?environment=  ImageScanSbomController: a current scan's stored
 //                                                                            package list as CycloneDX 1.6 or SPDX 2.3 JSON
 //   PATCH …/vulnerabilities  { action, … }                                  the page's actions:
-//            scanNow, updateImage { candidateRef, ownerUuid }, updateImages { actionKey }, rebuild
-//                                   Coolify's checks, then 501: they scan, pull, update or rebuild on the server, which
-//                                   needs the SSH executor; nothing is stored
+//            scanNow                DP-181: Coolify's checks and rate limit, then ScanResourceImagesJob as an "image-scan"
+//                                   instance of the server's Workflow (501 without SSH_SESSION and SERVER_INSTALL_WORKFLOW)
+//            updateImage { candidateRef, ownerUuid }, updateImages { actionKey }, rebuild
+//                                   Coolify's checks, then 501: they pull, update or rebuild on the server, which is not
+//                                   ported yet; nothing is stored
 //            removeImageOverride { service }        the compose file's image again
 //            ignore { target, kind, scope, expires, reason, ownerUuid }   an ignore stored, the summaries written again
 //            saveRule { column, value }, appScanEnabled { value }, buildsByTeam { value }, removeIgnore { uuid }
@@ -61,11 +63,14 @@ import { findResource, listResources, loadScanData, refreshScanSummaries, type D
 import { MORPH, isTransferredAway, type IgnoreRow, type ScanData, type ScanResource } from "../image-scan/model.js";
 import { isRecord, parseTime, phpTrim, str } from "../image-scan/php.js";
 import { mainServerOf } from "../image-scan/policy.js";
-import { current, key } from "../image-scan/resource-scans.js";
+import { current, key, owners } from "../image-scan/resource-scans.js";
+import { checkpoints, errorMessages, progressOf, SCAN_NOW_MESSAGES, scanNowAttempt } from "../image-scan/scan-state.js";
+import { dispatchResourceScan, markedOwners, markQueued } from "../image-scan/scan-jobs.js";
 import { forResource } from "../image-scan/security-status.js";
 import { actionKey, knowsRunningCommit } from "../image-scan/security-card.js";
 import {
   addDays,
+  applicationImageRefs,
   exportRows,
   findingsCount,
   FIX_STATES,
@@ -282,10 +287,19 @@ async function runAction(c: ActionCtx, body: Body): Promise<object> {
   const { resource, data } = c;
   switch (body.action) {
     case "scanNow": {
+      // DP-181: progress($owners) first, then Coolify's checks, the minute's rate limit, markQueued() and
+      // ScanResourceImagesJob as an "image-scan" instance of the server's Workflow (pullWhenMissing).
+      if ((await progressOf(c.tx, owners(resource))) !== null) return toast("error", MESSAGES.scanRunning);
       const refusal = scanNowRefusal(resource, data);
       if (refusal !== null) return toast("error", refusal);
-      // ScanResourceImagesJob runs Syft and Grype on the server.
-      throw new PageRefusal(SSH_UNAVAILABLE.scan, 501);
+      const workflow = c.env.SSH_SESSION ? c.env.SERVER_INSTALL_WORKFLOW : undefined;
+      if (!workflow) throw new PageRefusal(SSH_UNAVAILABLE.scan, 501);
+      const imageRefs = resource.kind === "application" ? applicationImageRefs(resource, data) : [];
+      if (!(await scanNowAttempt(c.tx, c.orgId, resource))) return toast("error", SCAN_NOW_MESSAGES.tooSoon);
+      await markQueued(c.tx, c.orgId, markedOwners(resource, imageRefs, data), c.now);
+      const kind: ImageScanResourceKind = resource.kind;
+      await dispatchResourceScan(workflow, { kind: "image-scan", orgId: c.orgId, resourceType: kind, resourceUuid: resource.uuid, imageRefs, afterStart: false, pullWhenMissing: true }, c.now);
+      return toast("success", MESSAGES.scanStarted);
     }
     case "removeImageOverride": {
       if (resource.kind !== "application" || resource.buildPack !== "dockercompose") throw new PageRefusal("Not found", 404);
@@ -497,9 +511,16 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
         const frame = await frameOf(tx, env, orgId, kind, uuid, canWrite);
         if (frame === null) return null;
         const settings = resource.kind === "application" ? await findApplicationScanSettings(tx, resource.id) : null;
+        const vulnerabilities: Record<string, unknown> = renderVulnerabilities(c, pageState(query), viewer(canWrite));
+        if ("progress" in vulnerabilities) {
+          // DP-181: the running scan and the last errors, from the scans' cache entries.
+          const ownerList = owners(resource);
+          const progress = await progressOf(tx, ownerList);
+          Object.assign(vulnerabilities, { progress, checkpoints: checkpoints(progress), errorMessages: await errorMessages(tx, ownerList, canWrite) });
+        }
         return {
           ...frame,
-          vulnerabilities: renderVulnerabilities(c, pageState(query), viewer(canWrite)),
+          vulnerabilities,
           packages: await renderPackages(tx, resource, scanData, packagesState(query)),
           settings: renderScanSettings(resource, scanData, await resourceIgnores(tx, resource), resource.kind === "application" ? (settings?.image_builds_by_team ?? null) : null, canWrite),
           resourceType: kind,

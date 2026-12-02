@@ -11,9 +11,9 @@
 // server, the listbox entries, the rules and messages) and the section's text, and HostVulnerabilities over the stored
 // host scan (server_host_scans) and the stored patch check (server_settings.patch_check_result): the findings in the
 // running kernel and in other installed kernels, the search, the sort, the pages, the kernel notes, the fixing updates
-// and the exports. Freeploy keeps no scanner cache (PrepareImageScannerJob's state, built-at, failed step, disk used), so
-// the scanner reads as never prepared and the delete action shows. Whatever runs on the server (the scanner, a host scan,
-// a package update, a reboot) answers that the SSH executor is not available yet, after Coolify's checks.
+// and the exports. DP-181: PrepareImageScannerJob's state, built-at, failed step and disk use are read from
+// deploy.image_scan_cache, and preparing and deleting the scanner run (image-scan/scan-jobs.ts); a host scan, a package
+// update and a reboot still answer that they are not available yet, after Coolify's checks.
 import { findingFromArray, type Finding } from "./finding.js";
 import { ImageRef } from "./image-ref.js";
 import { blank, dataGet, filled, int, isRecord, list, parseTime, phpTrim, str, versionCompare } from "./php.js";
@@ -32,6 +32,10 @@ export const SERVER_SCANNING_MESSAGES = {
   turnOnFirst: "Turn on image scanning first.",
   managedElsewhere: "This server is managed by another Coolify instance.",
   deleteFailed: "Could not delete the scanner data.",
+  /** deleteScannerData() while the server lock is taken. */
+  scanRunning: "A scan or a scanner update is running on this server. Try again when it is complete.",
+  /** handleError($e, $this, 'Could not delete the scanner data.') of a failed batch: the custom message and the error's. */
+  deleteCommandFailed: "Could not delete the scanner data. The command failed on the server.",
   limitInvalid: "Choose one of the listed values. Values that are more than this server has are not allowed.",
   hostTurnOnFirst: "Turn on image scanning for this server first.",
   noPackageUpdate: 'This package has no update in the last check. Run "Check for updates" on the Patching page.',
@@ -137,8 +141,18 @@ export const limitValue = (property: ScannerLimit, value: string): number => (pr
 
 const cpuLabel = (cpus: number): string => `${phpNumber(cpus)} ${cpus > 1 ? "CPUs" : "CPU"}`;
 
+/** What render() reads of PrepareImageScannerJob's cache entries (DP-181). */
+export interface ScannerCacheView {
+  state: string | null;
+  builtAt: string | null;
+  failedStep: string | null;
+  diskUsed: number | null;
+}
+
+const NO_CACHE: ScannerCacheView = { state: null, builtAt: null, failedStep: null, diskUsed: null };
+
 /** render() of ServerImageScanning. */
-export function renderServerImageScanning(server: ScanningServer) {
+export function renderServerImageScanning(server: ScanningServer, cache: ScannerCacheView = NO_CACHE) {
   const s = server.settings;
   const memoryMb = int(s.image_scan_memory_mb);
   return {
@@ -154,14 +168,15 @@ export function renderServerImageScanning(server: ScanningServer) {
     memoryOptions: listboxOptions(memoryOptionsMb(server), memoryMb, (mb) => formatBytes(mb * 1024 * 1024, 0)),
     timeoutOptions: TIMEOUT_OPTIONS_SECONDS.map((seconds) => ({ value: phpNumber(seconds), label: `${phpNumber(seconds / 60)} minutes` })),
     cpuOptions: listboxOptions(cpuOptions(server), Number(s.image_scan_cpus ?? 0), cpuLabel),
-    // Freeploy keeps no scanner cache: never prepared, nothing known about the disk.
-    prepareState: null as string | null,
-    failedStep: null as string | null,
+    // DP-181: PrepareImageScannerJob's cache entries (deploy.image_scan_cache).
+    prepareState: cache.state,
+    failedStep: cache.failedStep,
     registries: [...new Set(Object.values(SCANNER_IMAGES).map((i) => ImageRef.parse(i.repo).registry))].join(", "),
-    diskUsed: null as string | null,
-    hasScannerData: true,
+    diskUsed: cache.diskUsed !== null ? formatBytes(cache.diskUsed, 1) : null,
+    // Hide the delete action only when the server is known to be empty.
+    hasScannerData: cache.state !== null || cache.diskUsed !== 0,
     toolVersions: (["syft", "grype", "regctl"] as const).map((tool) => `${{ syft: "Syft", grype: "Grype", regctl: "regctl" }[tool]} ${SCANNER_IMAGES[tool]!.version}`).join(", "),
-    builtAt: null as string | null,
+    builtAt: cache.builtAt,
     cpuLimit: scannerCpus(server),
   };
 }

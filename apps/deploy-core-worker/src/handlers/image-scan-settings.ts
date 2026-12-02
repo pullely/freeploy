@@ -66,6 +66,8 @@ import { current } from "../image-scan/resource-scans.js";
 import { FIX_STATES, findingsCount, PageRefusal } from "../image-scan/vulnerabilities-page.js";
 import { optionToBool, renderLevelSettings, SETTINGS_MESSAGES, validateLevelRule, validateScanNewServers, type LevelScope } from "../image-scan/scan-settings.js";
 import { findingsCsv, findingsIds, findingsJson, findingsMarkdown } from "../image-scan/exports.js";
+import { deleteScannerData, dispatchPrepareScanner, forgetPrepareState, markPreparing, readPrepareCache, type DeleteScannerDataResult, type ImageScanDeps } from "../image-scan/scan-jobs.js";
+import { sessionFetch } from "../deployments/session-executor.js";
 import {
   findingSets,
   fixingUpdates,
@@ -116,6 +118,8 @@ export interface ImageScanSettingsDeps {
   platformRunner?: ImageScanPlatformRunner;
   now?: () => Date;
   uuid?: () => string;
+  /** DP-181: deleteScannerData() over SSH; replaceable for tests. */
+  deleteScannerData?: (serverId: string) => Promise<DeleteScannerDataResult>;
 }
 
 const COLUMNS = ["gate_mode", "on_scan_error", "count_medium"] as const;
@@ -369,6 +373,7 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
   const uuidOf = deps.uuid ?? (() => newPublicId());
   const query = new URL(request.url).searchParams;
   const body = method === "PATCH" ? await readJson(request) : {};
+  let after: AfterCommit | null = null;
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
       const row = await findServerByUuid(tx, uuid);
@@ -397,7 +402,7 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
         return {
           server: serverShow(row),
           canUpdate: auth.canWrite,
-          scanning: renderServerImageScanning(scanningServer(f)),
+          scanning: renderServerImageScanning(scanningServer(f), await readPrepareCache(tx, serverId)),
           settings: renderLevelSettings({ scope: "server", row: own === null ? null : policyRowOf(own), data: levels, canEdit: auth.canWrite }),
           host: renderHostVulnerabilities(scan, patchResult, hostState(query), { serverName: name, hostScanAvailable: hostScanAvailable(f), canUpdate: auth.canWrite, now, ago: (d) => diffForHumans(d, now) }),
         };
@@ -406,20 +411,39 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
       switch (body.action) {
         // ServerImageScanning::enable(): SetServerImageScanning::run($server, true) — ensureManagedHere(), then the
         // switch and PrepareImageScannerJob, which pulls the scanner on the server.
-        case "enable":
-          return managedElsewhere(f) ?? refuse(SERVER_SCANNING_MESSAGES.scannerUnavailable);
+        case "enable": {
+          // DP-181: SetServerImageScanning::run($server, true) — the switch, the "pulling" state, PrepareImageScannerJob.
+          const elsewhere = managedElsewhere(f);
+          if (elsewhere) return elsewhere;
+          if (!canRunScanner(env)) return refuse(SERVER_SCANNING_MESSAGES.scannerUnavailable);
+          await saveSettings(tx, f, { is_image_scan_enabled: true });
+          await markPreparing(tx, orgId, serverId);
+          after = { prepare: { serverId: String(serverId), serverUuid: String(rowValue(f.server, "uuid") ?? uuid) }, reply: toast("success", SERVER_SCANNING_MESSAGES.enabled) };
+          return after.reply;
+        }
         case "disable":
           await saveSettings(tx, f, { is_image_scan_enabled: false });
+          // PrepareImageScannerJob::forget($server)
+          await forgetPrepareState(tx, serverId);
           return toast("success", SERVER_SCANNING_MESSAGES.disabled);
         case "prepareScanner": {
           const elsewhere = managedElsewhere(f);
           if (elsewhere) return elsewhere;
           if (rowValue(f.settings, "is_image_scan_enabled") !== true) return toast("error", SERVER_SCANNING_MESSAGES.turnOnFirst);
-          return refuse(SERVER_SCANNING_MESSAGES.scannerUnavailable);
+          if (!canRunScanner(env)) return refuse(SERVER_SCANNING_MESSAGES.scannerUnavailable);
+          await markPreparing(tx, orgId, serverId);
+          after = { prepare: { serverId: String(serverId), serverUuid: String(rowValue(f.server, "uuid") ?? uuid) }, reply: toast("success", SERVER_SCANNING_MESSAGES.preparing) };
+          return after.reply;
         }
-        case "deleteScannerData":
+        case "deleteScannerData": {
           // handleError($e, $this, 'Could not delete the scanner data.'): the custom message, a space, the error's.
-          return managedElsewhere(f, `${SERVER_SCANNING_MESSAGES.deleteFailed} `) ?? refuse(SERVER_SCANNING_MESSAGES.deleteUnavailable);
+          const elsewhere = managedElsewhere(f, `${SERVER_SCANNING_MESSAGES.deleteFailed} `);
+          if (elsewhere) return elsewhere;
+          if (!canRunScanner(env)) return refuse(SERVER_SCANNING_MESSAGES.deleteUnavailable);
+          // DP-181: under the server lock, after this transaction (the batch runs on the server, up to 120 seconds).
+          after = { deleteScannerData: { serverId: String(serverId) }, reply: toast("success", SERVER_SCANNING_MESSAGES.deleted) };
+          return after.reply;
+        }
         case "limit": {
           const property = body.property;
           if (!isScannerLimit(property)) throw new PageRefusal("Not found", 404);
@@ -464,11 +488,44 @@ export async function handleServerImageScanning(env: Env, requestId: string, act
       }
     });
     if (data === null) return notFound();
+    // DP-181: what runs once the transaction is committed — PrepareImageScannerJob's instance, or the scanner data's
+    // deletion over SSH under the server lock.
+    const pending = after as AfterCommit | null;
+    if (pending?.prepare) {
+      const workflow = env.SERVER_INSTALL_WORKFLOW!;
+      await dispatchPrepareScanner(workflow, pending.prepare.serverUuid, { kind: "image-scan-prepare", orgId, serverId: pending.prepare.serverId }, now);
+    }
+    if (pending?.deleteScannerData) {
+      let result: DeleteScannerDataResult;
+      try {
+        result = await (deps.deleteScannerData ?? ((serverId: string) => deleteScannerData(requestScanDeps(env), orgId, serverId)))(pending.deleteScannerData.serverId);
+      } catch {
+        result = "failed";
+      }
+      if (result === "busy") return successResponse(toast("error", SERVER_SCANNING_MESSAGES.scanRunning), requestId);
+      if (result === "failed") return successResponse(toast("error", SERVER_SCANNING_MESSAGES.deleteCommandFailed), requestId);
+    }
     return successResponse(data, requestId);
   } catch (e) {
     if (e instanceof PageRefusal) return errorOf(e, requestId);
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
+}
+
+/** DP-181: what a scanner action leaves for after the transaction, and the toast it answers then. */
+interface AfterCommit {
+  prepare?: { serverId: string; serverUuid: string };
+  deleteScannerData?: { serverId: string };
+  reply: object;
+}
+
+/** Whether the worker can run the scanner on a server: the SSH executor and the server's Workflow are bound. */
+const canRunScanner = (env: Env): boolean => Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW && env.PLATFORM_DB);
+
+/** The image scanner's deps in a request (each statement its own transaction in the org). */
+function requestScanDeps(env: Env): ImageScanDeps {
+  const sessions = env.SSH_SESSION!;
+  return { db: () => createSqlExecutor(env.PLATFORM_DB!), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY };
 }
 
 /** What needs the SSH executor: a 501 that has stored nothing (thrown, so the transaction stores nothing either). */

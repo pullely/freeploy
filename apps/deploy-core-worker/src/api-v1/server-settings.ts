@@ -33,6 +33,7 @@ import { validateRules, type Rule, type Rules } from "./rules.js";
 import { normalizeSshHostKeys } from "./servers.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { SERVER_PROXY_MESSAGES } from "../servers/proxy.js";
+import { dispatchPrepareScanner, forgetPrepareState, markPreparing } from "../image-scan/scan-jobs.js";
 
 export const SERVER_SETTINGS_API_MESSAGES = {
   /** Freeploy's: what Coolify then runs on the server. */
@@ -611,11 +612,18 @@ async function updateImageScanning(c: ApiV1Context, uuid: string): Promise<Cooli
     const enabling = "is_image_scan_enabled" in all && toBool(all.is_image_scan_enabled);
     // SetServerImageScanning::ensureManagedHere()
     if ((Object.keys(limits).length || enabling) && transferredAway(f)) return message(SERVER_SETTINGS_API_MESSAGES.managedElsewhere, 409);
-    // Turning it on prepares the scanner on the server (PrepareImageScannerJob).
-    if (enabling) return unavailable(SERVER_SETTINGS_API_MESSAGES.imageScannerUnavailable);
+    // Turning it on prepares the scanner on the server (PrepareImageScannerJob): DP-181, an "image-scan-prepare" instance
+    // of the server's Workflow where SSH_SESSION and SERVER_INSTALL_WORKFLOW are bound; else the 501.
+    const workflow = c.env.SSH_SESSION ? c.env.SERVER_INSTALL_WORKFLOW : undefined;
+    if (enabling && !workflow) return unavailable(SERVER_SETTINGS_API_MESSAGES.imageScannerUnavailable);
     const changes: Record<string, unknown> = { ...limits };
-    if ("is_image_scan_enabled" in all) changes.is_image_scan_enabled = false;
+    if ("is_image_scan_enabled" in all) changes.is_image_scan_enabled = enabling;
     await saveSettings(tx, f, changes);
+    const serverId = String(rowValue(f.server, "id"));
+    if (enabling) {
+      await markPreparing(tx, c.orgId, serverId);
+      await dispatchPrepareScanner(workflow!, String(rowValue(f.server, "uuid")), { kind: "image-scan-prepare", orgId: c.orgId, serverId });
+    } else if ("is_image_scan_enabled" in all) await forgetPrepareState(tx, serverId);
     return coolifyJson(imageScanningPayload(await fresh(tx, f)));
   });
 }

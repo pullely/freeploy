@@ -14,7 +14,8 @@
 // attempt a step and the 30 seconds between them a sleep (runCloudValidateJob(), servers/cloud-validate.ts). DP-168: an
 // "ssl-regenerate" instance is RegenerateSslCertJob (ssl/regenerate-job.ts); DP-169: a "delete-server" instance is
 // DeleteServer (servers/delete-server-job.ts); DP-170: a "rotate-key" instance is RotatePrivateKeyJob and
-// RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// RemoveRotatedAuthorizedKeyJob (private-keys/rotate.ts); DP-181: an "image-scan" instance is ScanResourceImagesJob and
+// an "image-scan-prepare" one PrepareImageScannerJob (image-scan/scan-jobs.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
 // stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -31,6 +32,15 @@ import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js
 import { regenerateSslCertDeps, runRegenerateSslCertJob } from "../ssl/regenerate-job.js";
 import { deleteServerDeps, runDeleteServerJob } from "./delete-server-job.js";
 import { rotateKeyDeps, runRotateKeyJob } from "../private-keys/rotate.js";
+import { IMAGE_SCAN_STEP_MINUTES, runPrepareScannerJob, runResourceScanJob, type ImageScanDeps } from "../image-scan/scan-jobs.js";
+
+/** DP-181: what an image scan reaches — the database and the server's SshSession. */
+export function imageScanDeps(env: Env): ImageScanDeps {
+  const hyperdrive = env.PLATFORM_DB!;
+  const sessions = env.SSH_SESSION;
+  if (!sessions) throw new Error("The image scan needs SSH_SESSION.");
+  return { db: () => createSqlExecutor(hyperdrive), executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid), secret: env.DEPLOY_ENCRYPTION_KEY };
+}
 
 /** DP-146: what a Docker cleanup reaches — the database, the server's SshSession, the org's notification channels. */
 export function dockerCleanupDeps(env: Env): DockerCleanupDeps {
@@ -69,10 +79,21 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       } else if (params.kind === "ssl-regenerate") await runRegenerateSslCertJob(steps, regenerateSslCertDeps(this.env), params);
       else if (params.kind === "delete-server") await runDeleteServerJob(steps, deleteServerDeps(this.env), params);
       else if (params.kind === "rotate-key") await runRotateKeyJob(steps, rotateKeyDeps(this.env), params);
+      else if (params.kind === "image-scan") await runResourceScanJob(this.scanSteps(step), imageScanDeps(this.env), params);
+      else if (params.kind === "image-scan-prepare") await runPrepareScannerJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {
       await db.dispose();
     }
+  }
+
+  /** DP-181: a scan's step may run as long as the server lock lasts (MAX_LOCK_TTL), never twice. */
+  private scanSteps(step: WorkflowStep) {
+    const config = { retries: { limit: 0, delay: 1000 }, timeout: `${IMAGE_SCAN_STEP_MINUTES} minutes` } as const;
+    return {
+      do: <T>(name: string, fn: () => Promise<T>) => step.do(name, config, fn as () => Promise<never>) as Promise<T>,
+      sleep: (name: string, seconds: number) => step.sleep(name, seconds * 1000),
+    };
   }
 
   /** DP-142: what a status check reaches — the database, the server's SshSession, the org's notification channels. */
