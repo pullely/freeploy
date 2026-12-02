@@ -89,6 +89,7 @@ import { applicationResources, rowId, type ApplicationResourcesContext, type App
 import { addStorage, deleteFile, deleteVolume, showStorages, updateFile, updateVolume } from "../applications/storages.js";
 import { addTag, addTags, removeTag, showTags } from "../applications/tags.js";
 import { cloneApplicationTo, moveApplicationTo, showResourceOperations } from "../applications/resource-operations.js";
+import { canCloneVolumes, dispatchVolumeCloneJob, type VolumeClonePlan } from "../deployments/volume-clone-plan.js";
 import { deleteApplicationNow, deleteOptions, showDanger, type DeleteOptions } from "../applications/danger.js";
 import { canRunApplicationJobs, dispatchApplicationJob } from "../deployments/application-jobs.js";
 import { serverRemoteOf } from "../servers/remote.js";
@@ -187,6 +188,8 @@ export function applicationResourcesContext(tx: SqlExecutor, orgId: string, secr
     remote: jobs?.SSH_SESSION ? serverRemoteOf(tx, orgId, { SSH_SESSION: jobs.SSH_SESSION, ...(secret !== undefined ? { DEPLOY_ENCRYPTION_KEY: secret } : {}) }) : null,
     // DP-154: the storage page's writes on the server.
     ...(jobs?.SSH_SESSION ? { serverExecutor: serverExecutorOf(tx, orgId, secret, jobs)! } : {}),
+    // DP-173: the clone's volume copy, where the SSH executor and the Workflow are bound.
+    ...(jobs && canCloneVolumes(jobs) ? { queueVolumeClone: (plan: VolumeClonePlan) => dispatchVolumeCloneJob(jobs, orgId, plan) } : {}),
     // DP-134: Danger::delete()'s soft delete and DeleteResourceJob, where the SSH executor and the Workflow are bound.
     ...(jobs && canRunApplicationJobs(jobs)
       ? {

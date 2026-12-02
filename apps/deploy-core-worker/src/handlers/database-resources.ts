@@ -40,6 +40,7 @@
 // answers 404 (never leaks).
 import type { Env } from "../env.js";
 import { serverRemoteOf } from "../servers/remote.js";
+import { canCloneVolumes, dispatchVolumeCloneJob, type VolumeClonePlan } from "../deployments/volume-clone-plan.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
@@ -175,7 +176,7 @@ export const runDatabaseResourcesInOrg: DatabaseResourcesRunner = async (env, or
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
     return await withOrg(db, orgId, async (tx) => {
-      const ctx = await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid, env.SSH_SESSION);
+      const ctx = await databaseResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, uuid, env.SSH_SESSION, env);
       // DP-154: the storage page's writes on the server.
       const serverExecutor = serverExecutorOf(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env);
       return fn(serverExecutor ? { ...ctx, serverExecutor } : ctx);
@@ -186,7 +187,14 @@ export const runDatabaseResourcesInOrg: DatabaseResourcesRunner = async (env, or
 };
 
 /** The context of one org's database inside the caller's org transaction (the API's clone, DP-86). */
-export async function databaseResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined, uuid: string, sshSession?: Env["SSH_SESSION"]): Promise<DatabaseResourcesContext> {
+export async function databaseResourcesContext(
+  tx: SqlExecutor,
+  orgId: string,
+  secret: string | undefined,
+  uuid: string,
+  sshSession?: Env["SSH_SESSION"],
+  jobs?: Pick<Env, "SSH_SESSION" | "DEPLOYMENT_WORKFLOW">,
+): Promise<DatabaseResourcesContext> {
   const ciphers = new Map<string, KeyCipher>();
   const cipher = (column: string): KeyCipher => {
     let found = ciphers.get(column);
@@ -203,6 +211,8 @@ export async function databaseResourcesContext(tx: SqlExecutor, orgId: string, s
     health: { find: (engine, id) => findDatabaseHealth(tx, engine, id), update: (engine, id, changes) => updateDatabaseHealth(tx, engine, id, changes) },
     // DP-161: All::delete()'s `docker volume rm`, where the SSH executor is bound.
     remote: sshSession ? serverRemoteOf(tx, orgId, { SSH_SESSION: sshSession, ...(secret !== undefined ? { DEPLOY_ENCRYPTION_KEY: secret } : {}) }) : null,
+    // DP-173: the clone's volume copy, where the SSH executor and the Workflow are bound.
+    ...(jobs && canCloneVolumes(jobs) ? { queueVolumeClone: (plan: VolumeClonePlan) => dispatchVolumeCloneJob(jobs, orgId, plan) } : {}),
   };
 }
 

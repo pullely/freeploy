@@ -39,6 +39,8 @@ export interface ServiceResourcesContext {
   pages?: ServicePagesStore;
   /** Clone: the destination lookups (DP-97) and clone_service()'s rows (DP-108, clone.ts). */
   clone?: ServiceCloneStore;
+  /** DP-173: the clone's volume copy as a Workflow instance; only where the SSH executor and the Workflow are bound. */
+  queueVolumeClone?: (plan: import("../deployments/volume-clone-plan.js").VolumeClonePlan) => Promise<void>;
 }
 
 export const SERVICE_RESOURCE_MESSAGES = {

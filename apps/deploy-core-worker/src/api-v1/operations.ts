@@ -189,7 +189,8 @@ async function cloneIn(c: ApiV1Context, tx: SqlExecutor, kind: OperationKind, uu
   const name = typeof all.name === "string" && all.name.trim() !== "" ? all.name : undefined;
   if (kind === "service") {
     // clone_service($service, $destination, ['uuid' => $uuid, 'name' => $name], $cloneVolumeData)
-    const resources = serviceResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY);
+    // DP-173: with the SSH executor and the Workflow, the volume data is copied (CloneVolumeDataWithSourceStopped).
+    const resources = serviceResourcesContext(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, c.env);
     const source = await resources.configuration.store.find(uuid);
     if (!source) return message(NOT_FOUND.service, 404);
     // The destination checked above, with its type and server.

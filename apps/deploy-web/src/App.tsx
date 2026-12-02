@@ -89,6 +89,7 @@ const ServerRegistriesPage = lazy(() => import("./pages/ServerRegistries").then(
 const ServerProxyPage = lazy(() => import("./pages/ServerProxy").then((m) => ({ default: m.ServerProxyPage })));
 const ServerSecurityPage = lazy(() => import("./pages/ServerSecurity").then((m) => ({ default: m.ServerSecurityPage })));
 const ServerCloudflareTunnelPage = lazy(() => import("./pages/ServerCloudflareTunnel").then((m) => ({ default: m.ServerCloudflareTunnelPage })));
+const RuntimeLogsPage = lazy(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
 const ServerSentinelLogsPage = lazy(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
 const ServerTransferPage = lazy(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
 const ServerResourcesPage = lazy(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
@@ -1032,6 +1033,25 @@ export function App() {
       return (
         <Suspense fallback={null}>
           <OauthCallbackPage kind="gitea" />
+        </Suspense>
+      );
+    // DP-172: the runtime Logs pages.
+    case "project.application.logs":
+      return (
+        <Suspense fallback={null}>
+          <RuntimeLogsPage kind="application" />
+        </Suspense>
+      );
+    case "project.database.logs":
+      return (
+        <Suspense fallback={null}>
+          <RuntimeLogsPage kind="database" />
+        </Suspense>
+      );
+    case "project.service.logs":
+      return (
+        <Suspense fallback={null}>
+          <RuntimeLogsPage kind="service" />
         </Suspense>
       );
     // DP-114: the Security pages.

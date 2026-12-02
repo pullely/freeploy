@@ -130,8 +130,8 @@ const viewer = (canWrite: boolean): PageViewer => ({
   serverUrl: (uuid) => `/server/${uuid}/security/vulnerabilities`,
 });
 
-/** The resource for the frame (the Configuration component), or null when it is not the org's. */
-async function frameOf(tx: SqlExecutor, env: Env, orgId: string, kind: ImageScanResourceKind, uuid: string, canWrite: boolean): Promise<Record<string, unknown> | null> {
+/** The resource for the frame (the Configuration component), or null when it is not the org's. DP-172: the Logs page's too. */
+export async function frameOf(tx: SqlExecutor, env: Env, orgId: string, kind: ImageScanResourceKind, uuid: string, canWrite: boolean): Promise<Record<string, unknown> | null> {
   if (kind === "application") {
     const row = await findApplicationByUuid(tx, uuid);
     return row ? { application: applicationShow(row, canWrite), canUpdate: canWrite, canDeploy: canWrite } : null;

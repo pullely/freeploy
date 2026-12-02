@@ -90,6 +90,7 @@ import { addHostTask, deleteHostTask, executeHostTask, showHostTask, showHostTas
 import { showResourceOperations } from "../applications/resource-operations.js";
 import { moveServiceTo, serviceTaskHost, showServiceWebhooks, type ServicePagesStore } from "../services/resource-pages.js";
 import { cloneServiceTo, type ServiceCloneStore } from "../services/clone.js";
+import { canCloneVolumes, dispatchVolumeCloneJob, type VolumeClonePlan } from "../deployments/volume-clone-plan.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
@@ -151,7 +152,7 @@ function sqlStore(tx: SqlExecutor, orgId: string): ServiceConfigurationStore {
 }
 
 /** A service's configuration stores and ciphers over one org's transaction (also /api/v1's, DP-74). */
-export function serviceResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined): ServiceResourcesContext {
+export function serviceResourcesContext(tx: SqlExecutor, orgId: string, secret: string | undefined, jobs?: Pick<Env, "SSH_SESSION" | "DEPLOYMENT_WORKFLOW">): ServiceResourcesContext {
   const ciphers = new Map<string, KeyCipher>();
   const cipher = (column: string): KeyCipher => {
     let found = ciphers.get(column);
@@ -165,6 +166,8 @@ export function serviceResourcesContext(tx: SqlExecutor, orgId: string, secret: 
     deleteService: (serviceId) => deleteService(tx, serviceId),
     pages: servicePagesSqlStore(tx, orgId),
     clone: serviceCloneSqlStore(tx),
+    // DP-173: clone_service()'s volume copy, where the SSH executor and the Workflow are bound.
+    ...(jobs && canCloneVolumes(jobs) ? { queueVolumeClone: (plan: VolumeClonePlan) => dispatchVolumeCloneJob(jobs, orgId, plan) } : {}),
   };
 }
 
@@ -205,7 +208,7 @@ function servicePagesSqlStore(tx: SqlExecutor, orgId: string): ServicePagesStore
 export const runServiceConfigurationInOrg: ServiceConfigurationRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    return await withOrg(db, orgId, (tx) => fn(serviceResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY)));
+    return await withOrg(db, orgId, (tx) => fn(serviceResourcesContext(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, env)));
   } finally {
     await db.dispose();
   }

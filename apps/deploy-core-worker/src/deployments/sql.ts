@@ -49,6 +49,7 @@ import {
   type DeployDeploymentApplicationRow,
   type DeployDeploymentBuildRow,
   type SharedVariableRefScope,
+  type EnvironmentVariableResourceType,
 } from "@saas/db/deploy";
 import { labelApplication } from "../applications/labels-service.js";
 import { withoutEdgeLineBreaks } from "../environment-variables/env-format.js";
@@ -68,9 +69,17 @@ import type { DeploymentLogSink } from "./log-buffer.js";
 /**
  * The application's production variables as a deployment reads them: decrypted, with their shared variable
  * references filled in — locked ones too, as only a deployment may — in the order of the Environment
- * Variables page (by key when the application sorts them).
+ * Variables page (by key when the application sorts them). DP-172: another resource's (`type`) too, for the
+ * redaction of its runtime logs.
  */
-export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, secret: string | undefined, application: DeployDeploymentApplicationRow, isPreview = false): Promise<RuntimeVariable[]> {
+export async function loadDeploymentVariables(
+  tx: SqlExecutor,
+  orgId: string,
+  secret: string | undefined,
+  application: Pick<DeployDeploymentApplicationRow, "id" | "project_id" | "environment_id" | "server_id" | "is_env_sorting_enabled">,
+  isPreview = false,
+  type: EnvironmentVariableResourceType = "application",
+): Promise<RuntimeVariable[]> {
   const cipher = columnCipher(tx, orgId, secret, "environment_variables.value");
   const sharedCipher = columnCipher(tx, orgId, secret, "shared_environment_variables.value");
   const scopes: Record<SharedVariableType, SharedVariableRefScope | null> = {
@@ -89,7 +98,7 @@ export async function loadDeploymentVariables(tx: SqlExecutor, orgId: string, se
     }
     return found.get(name) ?? null;
   };
-  const rows = await listEnvironmentVariables(tx, "application", application.id, isPreview, application.is_env_sorting_enabled ? "key" : "order");
+  const rows = await listEnvironmentVariables(tx, type, application.id, isPreview, application.is_env_sorting_enabled ? "key" : "order");
   const variables: RuntimeVariable[] = [];
   for (const row of rows) {
     // The value accessor: null for a stored null or '', else the decrypted value without its edge line breaks.

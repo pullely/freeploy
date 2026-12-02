@@ -19,6 +19,7 @@ import { isResourceJob, runResourceJob, type ResourceJobParams, type ResourceJob
 import { isPreviewJob, runPreviewJob, type PreviewJobParams } from "./preview-jobs.js";
 import { isBackupJob, runBackupJob, type BackupJobParams, type BackupJobResult } from "../databases/backup-job.js";
 import { isImportJob, runImportJob, type ImportJobParams, type ImportJobResult } from "../databases/imports.js";
+import { isVolumeCloneJob, runVolumeCloneJob, type VolumeCloneJobParams, type VolumeCloneJobResult } from "./volume-clone-job.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
@@ -27,7 +28,7 @@ import { buildNotification } from "../notifications/payloads.js";
 export type { DeploymentWorkflowParams } from "./job.js";
 
 /** What an instance runs: a deployment, an application job (DP-134), or a database's or service's job (DP-140). */
-export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams;
+export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams | VolumeCloneJobParams;
 
 /** What the Workflow can start: another instance of itself. */
 export interface DeploymentWorkflowBinding {
@@ -38,7 +39,7 @@ export interface DeploymentWorkflowBinding {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as const;
 
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
-  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult> {
+  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult> {
     const env = this.env;
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
@@ -63,6 +64,8 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
         void (await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, `id${serverId}`, { kind: "cleanup", orgId, serverId, trigger: "after-stop", deleteUnusedVolumes: false, deleteUnusedNetworks: false })),
     };
     const params = event.payload;
+    // DP-173: a clone's volume data (CloneVolumeDataWithSourceStopped).
+    if (isVolumeCloneJob(params)) return runVolumeCloneJob(steps, deps, params);
     if (isBackupJob(params)) {
       return runBackupJob(steps, {
         db: deps.db,

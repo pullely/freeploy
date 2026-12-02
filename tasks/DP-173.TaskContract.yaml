@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-173
+  title: "Cloning with the volume data, in the deployment Workflow"
+spec:
+  goal: >-
+    Coolify's CloneVolumeDataWithSourceStopped and VolumeCloneJob as a job kind of the deployment Workflow: a clone
+    with "Clone volume data" (an application's, a database's or a service's Resource Operations, the environment's
+    Clone page, the API's service clone) queues the copy where the SSH executor and the Workflow are bound. A running
+    source is stopped with its stop job and checked, each volume is copied — on one server with docker volume create
+    and cp -a, across servers through the Workflow in checksummed pieces — and the source is started again; a failure
+    is the team's GeneralNotification with Coolify's sentences. No step answers a secret.
+  affects:
+    - apps/deploy-core-worker/src/deployments/volume-clone-job.ts
+    - apps/deploy-core-worker/src/deployments/volume-clone-plan.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/applications/resource-operations.ts
+    - apps/deploy-core-worker/src/applications/resources.ts
+    - apps/deploy-core-worker/src/databases/resources.ts
+    - apps/deploy-core-worker/src/services/clone.ts
+    - apps/deploy-core-worker/src/services/resources.ts
+    - apps/deploy-core-worker/src/projects/clone-me.ts
+    - apps/deploy-core-worker/src/handlers/application-resources.ts
+    - apps/deploy-core-worker/src/handlers/database-resources.ts
+    - apps/deploy-core-worker/src/handlers/service-configuration.ts
+    - apps/deploy-core-worker/src/handlers/environment-clone.ts
+    - apps/deploy-core-worker/src/api-v1/operations.ts
+    - tests/deploy-core-worker/src/volume-clone-job.test.ts
+    - tests/deploy-core-worker/src/application-resources.test.ts
+    - tests/deploy-core-worker/fixtures/volume-clone/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/parity/jobs.json
+    - specs/epics/freeploy-coolify-parity/parity/actions.json
+    - tasks/**
+  doneWhen:
+    - "volume-clone-job.test.ts passes: createTargetVolumeCommand() and isBindVolume() byte-equal to Coolify's PHP (fixtures/volume-clone/goldens.json); the copy on one server, the copy across two servers in pieces with the checksum and both clone directories removed, a mismatch notified, the wait for the clone's rows"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; without the Workflow every clone with volume data still answers its 501"
+    - "after the merge deploys stage, cloning a running PostgreSQL database with Clone volume data to the same server and to another server stops it, copies its data (the clone starts with the source's tables) and starts it again"
+  gates: []
