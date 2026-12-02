@@ -778,3 +778,5 @@ export * from "./server-validation-limits.js";
 export * from "./monitoring.js";
 // DP-145: a database backup's runs — the schedules the cron finds due, the executions, their S3 replicas, the retention.
 export * from "./database-backup-runs.js";
+// DP-146: a server's Docker cleanup — the servers the cron finds due, the applications and deployments it reads, the executions.
+export * from "./docker-cleanup.js";

@@ -1,11 +1,12 @@
 // Derived from coollabsio/coolify@91b7e3e:resources/views/livewire/server/docker-cleanup.blade.php,
-// resources/views/livewire/server/docker-cleanup-executions.blade.php (its empty state) and
+// resources/views/livewire/server/docker-cleanup-executions.blade.php and
 // app/Livewire/Server/DockerCleanup.php (Apache-2.0), modified.
 //
 // /server/{uuid}/docker-cleanup: the cleanup schedule, threshold and what it
-// may delete. Saving works; "Run cleanup" dispatches a job that runs over SSH,
-// so the API answers that it is not available yet. No cleanup has run, so the
-// executions list is its empty state.
+// may delete. "Run cleanup" starts DockerCleanupJob on the server (DP-146; 501
+// where the SSH executor is not bound), and the executions list shows the
+// latest cleanups with their messages and logs (a plain list, not Coolify's
+// detail dialog).
 import { useEffect, useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
@@ -23,12 +24,22 @@ interface DockerCleanup {
   lastExecutionTime: string | null;
 }
 
-type Toggle = "forceDockerCleanup" | "deleteUnusedVolumes" | "deleteUnusedNetworks" | "disableApplicationImageRetention";
+/** DP-146: DockerCleanupExecutions, newest first. */
+interface CleanupExecution {
+  uuid: string;
+  status: string;
+  message: string | null;
+  cleanupLog: Array<{ command: string; output: string }>;
+  createdAt: string | null;
+  finishedAt: string | null;
+}
+
+type Toggle ="forceDockerCleanup" | "deleteUnusedVolumes" | "deleteUnusedNetworks" | "disableApplicationImageRetention";
 
 const title = (name: string) => `${limit(name, 10)} > Docker Cleanup | Freeploy`;
 
 function ServerDockerCleanupContent() {
-  const { me, data, errors, saving, save, post } = useServerSection<DockerCleanup>("docker-cleanup", title);
+  const { me, data, errors, saving, save, post } = useServerSection<DockerCleanup, { executions?: CleanupExecution[] }>("docker-cleanup", title);
   const [frequency, setFrequency] = useState("");
   const [threshold, setThreshold] = useState("");
   const [toggles, setToggles] = useState<Record<Toggle, boolean> | null>(null);
@@ -194,7 +205,31 @@ function ServerDockerCleanupContent() {
         </form>
 
         <SettingsSection id="docker-cleanup-executions-section" title="Recent executions" helper="Review cleanup status, duration, and command output." flush>
-          <Empty title="No cleanup executions" description="Run a manual cleanup or wait for the next scheduled execution." iconName="storages" />
+          {(data.executions ?? []).length === 0 ? (
+            <Empty title="No cleanup executions" description="Run a manual cleanup or wait for the next scheduled execution." iconName="storages" />
+          ) : (
+            <ul className="flex flex-col divide-y divide-neutral-200 dark:divide-white/[0.06]">
+              {(data.executions ?? []).map((x) => (
+                <li key={x.uuid} className="flex flex-col gap-1 px-4 py-3 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className={x.status === "success" ? "text-emerald-600" : x.status === "failed" ? "text-red-600" : "text-amber-600"}>{x.status}</span>
+                    <span className="text-xs text-neutral-500 dark:text-fg-dim">{x.createdAt ? new Date(x.createdAt).toLocaleString() : ""}</span>
+                  </div>
+                  {x.message ? <p className="text-neutral-700 dark:text-fg">{x.message}</p> : null}
+                  {x.cleanupLog.length ? (
+                    <details>
+                      <summary className="cursor-pointer text-xs text-neutral-500 dark:text-fg-dim">Cleanup log</summary>
+                      {x.cleanupLog.map((entry, i) => (
+                        <pre key={i} className="mt-1 overflow-x-auto whitespace-pre-wrap text-xs">
+                          {`$ ${entry.command}\n${entry.output}`}
+                        </pre>
+                      ))}
+                    </details>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </SettingsSection>
       </div>
     </ServerWorkspace>

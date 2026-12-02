@@ -1,0 +1,700 @@
+{
+    "now": "2026-11-20T10:11:12.000000Z",
+    "runs": {
+        "job.manual": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "85\n"
+                },
+                {
+                    "script": "docker ps -a --format '{{.Names}}#{{.Image}}' 2>/dev/null || true",
+                    "output": "app0000000000000000000001-1#app0000000000000000000001:c3\nweb#ghcr.io/acme/web:v9\nlonely\n"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}#{{.Tag}}#{{.CreatedAt}}' 2>/dev/null || true",
+                    "output": "app0000000000000000000001#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001#c3#2026-11-03 10:00:00 +0000 UTC\napp0000000000000000000001#c4#2026-11-04 10:00:00 +0000 UTC\napp0000000000000000000001#c5#2026-11-05 10:00:00 +0000 UTC\napp0000000000000000000001#pr-12#2026-11-06 10:00:00 +0000 UTC\napp0000000000000000000001#c1-build#2026-11-01 09:00:00 +0000 UTC\napp0000000000000000000001#c5-build#2026-11-05 09:00:00 +0000 UTC\napp0000000000000000000001_worker#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c3#2026-11-03 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c4#2026-11-04 10:00:00 +0000 UTC\nghcr.io/acme/web#v7#2026-10-01 10:00:00 +0000 UTC\nghcr.io/acme/web#v8#2026-10-02 10:00:00 +0000 UTC\nghcr.io/acme/web#v9#2026-10-03 10:00:00 +0000 UTC\nghcr.io/acme/web#<none>#2026-10-04 10:00:00 +0000 UTC\nghcr.io/acme/web/other#v1#2026-10-05 10:00:00 +0000 UTC\npostgres#16#2026-09-01 10:00:00 +0000 UTC\n"
+                },
+                {
+                    "script": "docker rmi 'app0000000000000000000001:pr-12' 'app0000000000000000000001:c2' 'app0000000000000000000001:c1' 'app0000000000000000000001:c1-build' 'app0000000000000000000001_worker:c2' 'app0000000000000000000001_worker:c1' 'ghcr.io/acme/web:v7' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '^(app0000000000000000000001|ghcr\\.io/acme/web)[_:@].+' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                    "output": "Total reclaimed space: 0B\n"
+                },
+                {
+                    "script": "docker builder prune -af",
+                    "output": "Total:\t1.2GB\n"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "docker volume prune -af",
+                    "output": "Deleted Volumes:\nold_data\n"
+                },
+                {
+                    "script": "docker network prune -f"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "61\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Manual Docker cleanup job executed successfully. Disk usage before: 85%, Disk usage after: 61%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker rmi 'app0000000000000000000001:pr-12' 'app0000000000000000000001:c2' 'app0000000000000000000001:c1' 'app0000000000000000000001:c1-build' 'app0000000000000000000001_worker:c2' 'app0000000000000000000001_worker:c1' 'ghcr.io/acme/web:v7' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '^(app0000000000000000000001|ghcr\\.io/acme/web)[_:@].+' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": "Total reclaimed space: 0B"
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": "Total:\t1.2GB"
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker volume prune -af",
+                            "output": "Deleted Volumes:\nold_data"
+                        },
+                        {
+                            "command": "docker network prune -f",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.forced": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "50\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "48\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Forced Docker cleanup job executed successfully. Disk usage before: 50%, Disk usage after: 48%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.below-threshold": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "50\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "No cleanup needed for srv",
+                    "cleanup_log": null,
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.above-threshold": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "92\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "docker network prune -f",
+                    "output": "Deleted Networks:\nold\n"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "70\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Saved 22% disk space. Disk usage before: 92%, Disk usage after: 70%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker network prune -f",
+                            "output": "Deleted Networks:\nold"
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.nothing-saved": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "92\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "92\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Docker cleanup job executed successfully, but no disk space was saved. Disk usage before: 92%, Disk usage after: 92%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.no-disk-usage": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Docker cleanup job executed successfully, but no disk usage could be determined.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.deployment-running": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "92\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "80\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Saved 12% disk space. Disk usage before: 92%, Disk usage after: 80%. Skipped: the build cache was not pruned because deployment dep0000000000000000000001 is queued or running on this server.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker builder prune, docker buildx prune",
+                            "output": "Skipped: the build cache was not pruned because deployment dep0000000000000000000001 is queued or running on this server."
+                        },
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.manual-during-deployment": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "30\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "29\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Manual Docker cleanup job executed successfully. Disk usage before: 30%, Disk usage after: 29%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.not-functional": {
+            "thrown": null,
+            "processes": [],
+            "log": null,
+            "executions": [
+                {
+                    "status": "failed",
+                    "message": "Server is not functional (unreachable, unusable, or disabled)",
+                    "cleanup_log": null,
+                    "finished": true
+                }
+            ],
+            "notifications": [],
+            "throttles": []
+        },
+        "job.failing-commands": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "70\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af",
+                    "errorOutput": "ERROR: Cannot connect to the Docker daemon\n",
+                    "exitCode": 1
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "70\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Manual Docker cleanup job executed successfully. Disk usage before: 70%, Disk usage after: 70%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "job.no-retention": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "40\n"
+                },
+                {
+                    "script": "docker ps -a --format '{{.Names}}#{{.Image}}' 2>/dev/null || true",
+                    "output": "app0000000000000000000001-1#app0000000000000000000001:c2\n"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}#{{.Tag}}#{{.CreatedAt}}' 2>/dev/null || true",
+                    "output": "app0000000000000000000001#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001#c2-build#2026-11-02 09:00:00 +0000 UTC\napp0000000000000000000001#c3#2026-11-03 10:00:00 +0000 UTC\n"
+                },
+                {
+                    "script": "docker rmi 'app0000000000000000000001:c3' 'app0000000000000000000001:c1' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '^(app0000000000000000000001)[_:@].+' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                },
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "40\n"
+                }
+            ],
+            "log": null,
+            "executions": [
+                {
+                    "status": "success",
+                    "message": "Forced Docker cleanup job executed successfully. Disk usage before: 40%, Disk usage after: 40%.",
+                    "cleanup_log": [
+                        {
+                            "command": "docker rmi 'app0000000000000000000001:c3' 'app0000000000000000000001:c1' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '^(app0000000000000000000001)[_:@].+' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker builder prune -af",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                            "output": ""
+                        },
+                        {
+                            "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                            "output": ""
+                        }
+                    ],
+                    "finished": true
+                }
+            ],
+            "notifications": [
+                "DockerCleanupSuccess"
+            ],
+            "throttles": []
+        },
+        "after-stop.below-threshold": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "50\n"
+                }
+            ],
+            "log": [],
+            "executions": [],
+            "notifications": [],
+            "throttles": []
+        },
+        "after-stop.above-threshold": {
+            "thrown": null,
+            "processes": [
+                {
+                    "script": "df / --output=pcent | tr -cd 0-9",
+                    "output": "85\n"
+                },
+                {
+                    "script": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm"
+                },
+                {
+                    "script": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true"
+                },
+                {
+                    "script": "docker builder prune -af"
+                },
+                {
+                    "script": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true"
+                },
+                {
+                    "script": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true"
+                }
+            ],
+            "log": [
+                {
+                    "command": "docker ps -a --filter status=created --filter status=exited --filter status=dead --filter label=coolify.managed=true --format '{{.ID}} coolify.proxy={{.Label \"coolify.proxy\"}} coolify.type={{.Label \"coolify.type\"}}' | grep -v -E 'coolify\\.proxy=true |coolify\\.type=(database|application|service)$' | awk '{print $1}' | xargs -r docker rm",
+                    "output": ""
+                },
+                {
+                    "command": "docker image prune -f && docker images --digests --format '{{if eq .Tag \"<none>\"}}{{.Repository}}@{{.Digest}}{{else}}{{.Repository}}:{{.Tag}}{{end}}' | grep -v '<none>' | grep -v -E '(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r -I {} sh -c 'docker inspect --format \"{{index .Config.Labels \\\"coolify.managed\\\"}}\" \"{}\" 2>/dev/null | grep -q true || docker rmi \"{}\" 2>/dev/null' || true",
+                    "output": ""
+                },
+                {
+                    "command": "docker builder prune -af",
+                    "output": ""
+                },
+                {
+                    "command": "docker run --rm -v $HOME/.docker/buildx:/root/.docker/buildx -v /var/run/docker.sock:/var/run/docker.sock docker.io/coollabsio/coolify-helper:1.0.19 bash -c 'exec 9>/root/.docker/buildx/coolify-railpack.lock; if flock -s 9; then :; else exit $?; fi; exec 8>/root/.docker/buildx/coolify-railpack-bootstrap.lock; flock -x 8; DOCKER_CONFIG=/root/.docker docker buildx inspect --bootstrap coolify-railpack >/dev/null 2>&1; flock -u 8; docker buildx prune --builder coolify-railpack -af; status=$?; if flock -n -x 9; then DOCKER_CONFIG=/root/.docker docker buildx stop coolify-railpack >/dev/null 2>&1; fi; exit $status' 2>/dev/null || true",
+                    "output": ""
+                },
+                {
+                    "command": "docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)coollabsio/(coolify-helper|coolify-realtime|sentinel):' | grep -v -E ':<none>$|(^|/)coollabsio/coolify-helper:1\\.0\\.19$' | xargs -r docker rmi 2>/dev/null || true",
+                    "output": ""
+                }
+            ],
+            "executions": [],
+            "notifications": [],
+            "throttles": []
+        }
+    }
+}

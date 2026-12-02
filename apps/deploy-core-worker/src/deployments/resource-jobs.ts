@@ -144,7 +144,7 @@ async function inOrg<T>(deps: ResourceJobDeps, orgId: string, fn: (tx: SqlExecut
 // ── databases ───────────────────────────────────────────────────────────────
 
 /** One database's rows and server over one connection to the database, each read and write its own transaction; null when it is gone. */
-async function withDatabaseAccess<T>(deps: ResourceJobDeps, orgId: string, uuid: string, fn: (access: DatabaseServerAccess) => Promise<T>): Promise<T | null> {
+async function withDatabaseAccess<T>(deps: ResourceJobDeps, orgId: string, uuid: string, fn: (access: DatabaseServerAccess, serverId: string | number | null) => Promise<T>): Promise<T | null> {
   const db = deps.db();
   try {
     const run: OrgRun = (work) => withOrg(db, orgId, work);
@@ -159,7 +159,7 @@ async function withDatabaseAccess<T>(deps: ResourceJobDeps, orgId: string, uuid:
       ...(deps.now ? { now: deps.now } : {}),
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
     };
-    return await fn(access);
+    return await fn(access, serverId);
   } finally {
     await db.dispose();
   }
@@ -190,7 +190,12 @@ async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, par
   if (params.job === "stop") {
     return JSON.parse(
       await steps.do("database stop", async () => {
-        const answer = await withDatabaseAccess(deps, orgId, uuid, (access) => performDatabaseAction(access, "stop", params.dockerCleanup));
+        const answer = await withDatabaseAccess(deps, orgId, uuid, async (access, serverId) => {
+          const stopped = await performDatabaseAction(access, "stop", params.dockerCleanup);
+          // DP-146: StopDatabase's CleanupDocker::dispatchAfterStop($server), once the database is stopped.
+          if (params.dockerCleanup && stopped.status === "exited" && serverId !== null) await deps.cleanupAfterStop?.(orgId, String(serverId)).catch(() => undefined);
+          return stopped;
+        });
         return JSON.stringify({ error: answer?.refused ?? null, status: answer?.status ?? null });
       }),
     ) as ResourceJobResult;
@@ -450,7 +455,17 @@ async function runServiceJob(steps: DeploymentSteps, deps: ResourceJobDeps, para
     }
     return { error: started.error, status };
   }
-  if (params.job === "stop") return json("service stop", () => stopService(deps, params, false));
+  if (params.job === "stop") {
+    return json("service stop", async () => {
+      const stopped = await stopService(deps, params, false);
+      // DP-146: StopService's CleanupDocker::dispatchAfterStop($server).
+      if (params.dockerCleanup && stopped.error === null && stopped.status === "exited") {
+        const serverId = await inOrg(deps, params.orgId, async (tx) => (await serviceResourcesContext(tx, params.orgId, deps.secret).configuration.store.find(params.uuid))?.server_id ?? null);
+        if (serverId !== null) await deps.cleanupAfterStop?.(params.orgId, String(serverId)).catch(() => undefined);
+      }
+      return stopped;
+    });
+  }
   // DeleteResourceJob: StopService, DeleteService::cleanupRemote(), then deleteLocal() whatever happened on the server.
   const options = params.delete ?? { deleteVolumes: true, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: params.dockerCleanup };
   const stopped = await json("service stop", () => stopService(deps, params, options.deleteConnectedNetworks));

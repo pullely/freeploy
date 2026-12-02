@@ -156,6 +156,8 @@ async function stop(deps: DeploymentJobDeps, params: ApplicationJobParams): Prom
   const outcome = await stopApplication(await remoteOf(deps, orgId, application), application, { dockerCleanup: params.dockerCleanup });
   // An error leaves the status to the containers ("Failed to stop application"; ApplicationStopFailed has no receiver yet).
   if (outcome.state) await inOrg(deps, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, outcome.state));
+  // DP-146: CleanupDocker::dispatchAfterStop($server).
+  if (params.dockerCleanup && application.server_id !== null) await deps.cleanupAfterStop?.(orgId, String(application.server_id)).catch(() => undefined);
   return { error: outcome.error };
 }
 

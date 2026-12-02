@@ -10,7 +10,8 @@
 //   PATCH /advanced                         Advanced::submit, or instantSave with { instantSave: true }
 //   GET   /docker-cleanup                   DockerCleanup
 //   PATCH /docker-cleanup                   DockerCleanup::submit / instantSave
-//   POST  /docker-cleanup/run               DockerCleanup::manualCleanup — needs SSH, not available yet (501)
+//   POST  /docker-cleanup/run               DockerCleanup::manualCleanup — DP-146: a "cleanup" instance of the
+//                                           server's Workflow where SSH_SESSION and it are bound; else 501
 //   GET   /log-drains                       LogDrains (keys and Fluent Bit config only for writers)
 //   PATCH /log-drains                       LogDrains::submit, or instantSave (the Status listboxes): the fields
 //                                           saved, the enabled flags rolled back, 501 (starting/stopping needs SSH)
@@ -24,8 +25,9 @@
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, type OrgDek } from "@saas/db/deploy";
+import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
+import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import {
   logDrainFlags,
   regenerateSentinelToken,
@@ -57,6 +59,7 @@ function sqlStore(tx: SqlExecutor): ServerSettingsStore {
     settings: (id) => findServerSettings(tx, id),
     update: (id, changes) => updateServerSettings(tx, id, changes),
     usesSwarm: () => orgUsesSwarm(tx),
+    cleanupExecutions: (id) => listDockerCleanupExecutions(tx, id),
   };
 }
 
@@ -113,7 +116,14 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
   const ok = <T>(data: T | null | false, extra: Record<string, unknown> = {}) => (data ? successResponse({ ...(data as object), ...extra }, requestId) : c.notFound());
   const instant = body.instantSave === true;
 
-  if (c.action === "run") return ok(await run((ctx) => runDockerCleanup(ctx, uuid)));
+  if (c.action === "run") {
+    // DP-146: DockerCleanupJob::dispatch() once the transaction is done.
+    const queued = await run((ctx) => runDockerCleanup(ctx, uuid, Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW)));
+    if (!queued) return c.notFound();
+    const q = queued.queue;
+    await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, q.serverUuid, { kind: "cleanup", orgId, serverId: q.serverId, trigger: "manual", deleteUnusedVolumes: q.deleteUnusedVolumes, deleteUnusedNetworks: q.deleteUnusedNetworks });
+    return ok({ message: queued.message });
+  }
   if (c.action === "restart") return ok(await run((ctx) => restartSentinel(ctx, uuid)));
   if (c.action === "regenerate-token") return ok(await run((ctx) => regenerateSentinelToken(ctx, uuid)));
   if (c.action === "restore-defaults") return ok(await run((ctx) => restoreSentinelDefaults(ctx, uuid)));
