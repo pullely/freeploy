@@ -13,22 +13,25 @@
 //   GET    /applications/{uuid}/backups/{backup}               Backup\Show + VolumeBackups::mount() (?page=&perPage= for its executions)
 //   PATCH  /applications/{uuid}/backups/{backup}               VolumeBackups: save / instantSave / updatedS3StorageIds / toggleS3 /
 //                                                              toggleEnabled, named by `action`
-//   POST   /applications/{uuid}/backups/{backup}/run           backupNow: VolumeBackupJob runs on the server — 501
+//   POST   /applications/{uuid}/backups/{backup}/run           backupNow: VolumeBackupJob queued (DP-220)
 //   DELETE /applications/{uuid}/backups/{backup}?delete_associated_backups_locally=&delete_associated_backups_s3=
 //                                                              delete (DeleteScheduledVolumeBackup)
 //   POST   …/{backup}/executions/cleanup-failed | cleanup-deleted       cleanupFailed / cleanupDeleted
-//   POST   …/{backup}/executions/{id}/retry | download         retryRecovery / downloadBackup — 501 after their checks
+//   POST   …/{backup}/executions/{id}/retry                    retryRecovery: VolumeBackupRecoveryJob queued (DP-220)
+//   GET    …/{backup}/executions/{id}/download                 download.volume-backup: the archive streamed, or an S3 link (DP-220)
 //   DELETE …/{backup}/executions/{id}?delete_backup_s3=        deleteBackup
 //   GET    /services/{uuid}/storage-backups                    VolumeBackup\Index (+ Create's targets, the databases' schedules)
 //   POST   /services/{uuid}/storage-backups                    VolumeBackup\Create::submit
 //   GET|PATCH|DELETE /services/{uuid}/storage-backups/{backup}[/…]   as an application's (openSchedule() takes update)
-//   POST   /services/{uuid}/storage-backups/now/{type}/{backup}       Index::backupNow('database' | 'storage', …) — 501
+//   POST   /services/{uuid}/storage-backups/now/{type}/{backup}       Index::backupNow('database' | 'storage', …)
 //   GET    /services/{uuid}/database-backups/{stack_service_uuid}    DatabaseBackups::mount(): where Coolify redirects
 //
 // Coolify's policies: view to read; update for the schedule's changes; delete for deleting a schedule or an execution;
 // manageBackups for a database's Back up now. Here: deploy.resource.read and deploy.resource.write, inside withOrg; a
-// denial answers 404. Nothing runs a volume backup yet, so what Coolify runs on the server (the backup, its recovery,
-// downloading or deleting an archive) answers 501 before anything is stored.
+// denial answers 404. DP-220: where the SSH executor and the deployment Workflow are bound, Back up now and a recovery's
+// Retry queue their Workflow instance (volume-backups/job.ts) once the transaction is done, a download streams the
+// archive from the server or links to an S3 copy, and the deletes remove the archives (volume-backups/files.ts) outside
+// any transaction; without them, what runs on the server answers 501 before anything is stored.
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
@@ -77,6 +80,10 @@ import { validateBackupFields, type BackupFieldRules } from "../databases/backup
 import { serviceResourcesContext } from "./service-configuration.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob, serviceDatabaseType } from "../databases/backup-job.js";
+import { dispatchVolumeBackupJob, dispatchVolumeBackupRecovery } from "../volume-backups/job.js";
+import { deleteVolumeBackupExecutionWithArchives, deleteVolumeBackupScheduleWithArchives, downloadVolumeBackup, volumeBackupFileDeps, type VolumeBackupFileDeps } from "../volume-backups/files.js";
+import { liveVolumeBackupCopies, updateVolumeBackupExecution } from "@saas/db/deploy";
+import { contentDisposition } from "../s3-storages/curl-transfer.js";
 
 /**
  * Freeploy's convention (needsExecutor() of applications/resources.ts), written out: this module loads inside the
@@ -116,6 +123,11 @@ export const VOLUME_BACKUP_PAGE_MESSAGES = {
   executionNotFound: "Backup execution not found.",
   executionBusy: "Wait for the backup and recovery operations to finish before deleting it.",
   backupDeleted: "Backup deleted.",
+  /** DP-220: VolumeBackups::backupNow() and retryRecovery() */
+  storageBackupQueued: "Storage backup queued.",
+  recoveryQueued: "Backup recovery queued.",
+  /** deleteBackup()'s catch */
+  executionDeleteFailed: (reason: string) => `Failed to delete backup: ${reason}`,
   /** VolumeBackup\Index::backupNow() for a database schedule */
   databaseMustRun: "The database must be running to start a backup.",
 };
@@ -407,7 +419,7 @@ function executionOf(e: DeployVolumeBackupExecutionRow) {
     recoveryPending: e.stop_recovery_pending || e.s3_cleanup_pending,
     recoveryError: e.recovery_error,
     recoveryNeedsAttention: e.recovery_needs_attention,
-    /** isDownloadable(): a local archive that is still there, or an S3 copy. Freeploy has no S3 replicas. */
+    /** isDownloadable(): a local archive that is still there, or an S3 copy (the replicas' summary on the execution). */
     isDownloadable: (!e.local_storage_deleted && Boolean(e.filename)) || (e.s3_uploaded === true && !e.s3_storage_deleted),
   };
 }
@@ -518,22 +530,26 @@ async function saveSchedule(tx: SqlExecutor, orgId: string, r: Resource, backupU
   return shown ? { ...shown, message } : null;
 }
 
-/** backupNow(): the schedule exists, then VolumeBackupJob would run on the server. */
-async function backupNow(tx: SqlExecutor, r: Resource, backupUuid: string): Promise<null> {
+/** backupNow(): the schedule exists, then VolumeBackupJob::dispatch() once the transaction is done (DP-220). */
+async function backupNow(tx: SqlExecutor, r: Resource, backupUuid: string, canRun: boolean, message: string = VOLUME_BACKUP_PAGE_MESSAGES.storageBackupQueued): Promise<{ message: string; queueVolumeBackup: string } | null> {
   if (!(await findVolumeBackupSchedule(tx, r.owners, backupUuid))) return null;
-  throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.runUnavailable, 501);
+  if (!canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.runUnavailable, 501);
+  return { message, queueVolumeBackup: backupUuid };
 }
 
 /** delete(): DeleteScheduledVolumeBackup with the archives the dialog's checkboxes chose. */
-async function deleteSchedule(tx: SqlExecutor, r: Resource, backupUuid: string, query: URLSearchParams) {
+async function deleteSchedule(tx: SqlExecutor, r: Resource, backupUuid: string, query: URLSearchParams, canRun: boolean) {
   const backup = await findVolumeBackupSchedule(tx, r.owners, backupUuid);
   if (!backup) return null;
   const flag = (name: string) => ["1", "true", "on", "yes"].includes((query.get(name) ?? "").trim().toLowerCase());
   if (await volumeBackupBusy(tx, backup.id)) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteFailed(VOLUME_BACKUP_PAGE_MESSAGES.busy), 409);
   const archives = await volumeBackupArchives(tx, backup.id);
+  const local = flag("delete_associated_backups_locally") && archives.local > 0;
+  const s3 = flag("delete_associated_backups_s3") && (await liveVolumeBackupCopies(tx, backup.id)).length > 0;
   // deleteBackupsLocally() runs rm on the server.
-  if (flag("delete_associated_backups_locally") && archives.local > 0) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteLocalUnavailable, 501);
-  // deleteS3Copies() of the executions whose S3 replicas are uploaded: Freeploy keeps no replica rows, so there are none.
+  if (local && !canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteLocalUnavailable, 501);
+  // DP-220: DeleteScheduledVolumeBackup with the archives, after this transaction.
+  if (local || s3) return { deleteScheduleArchives: { id: String(backup.id), timeout: backup.timeout, local, s3, backupUuid } };
   await deleteVolumeBackupSchedule(tx, backup.id);
   return { message: VOLUME_BACKUP_PAGE_MESSAGES.deleted, deleted: true };
 }
@@ -546,28 +562,36 @@ async function cleanup(tx: SqlExecutor, r: Resource, backupUuid: string, kind: "
   return { message, level: n > 0 ? "success" : "info", deletedCount: n };
 }
 
-async function onExecution(tx: SqlExecutor, r: Resource, backupUuid: string, id: string, action: "retry" | "download" | "delete", query: URLSearchParams) {
+async function onExecution(tx: SqlExecutor, r: Resource, backupUuid: string, id: string, action: "retry" | "download" | "delete", query: URLSearchParams, canRun: boolean) {
   const backup = await findVolumeBackupSchedule(tx, r.owners, backupUuid);
   if (!backup) return null;
   const execution = await findVolumeBackupExecution(tx, backup.id, id);
   if (action === "retry") {
     if (!execution || !(execution.stop_recovery_pending || execution.s3_cleanup_pending)) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.noRecovery);
-    // recovery_needs_attention cleared, then VolumeBackupRecoveryJob on the server.
-    throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.recoveryUnavailable, 501);
+    if (!canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.recoveryUnavailable, 501);
+    // recovery_needs_attention cleared, then VolumeBackupRecoveryJob::dispatch() once the transaction is done (DP-220).
+    await updateVolumeBackupExecution(tx, execution.id, { recovery_needs_attention: false });
+    return { message: VOLUME_BACKUP_PAGE_MESSAGES.recoveryQueued, queueRecovery: execution.uuid };
   }
   if (!execution) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.executionNotFound);
-  // prepareBackupDownload(): the archive is read from the server or from S3.
-  if (action === "download") throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.downloadUnavailable, 501);
+  // download.volume-backup: the archive is read from the server or from S3 (DP-220: downloadResponse()).
+  if (action === "download") {
+    if (!canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.downloadUnavailable, 501);
+    return { downloadExecution: { id: String(execution.id), filename: execution.filename, local_storage_deleted: execution.local_storage_deleted, s3_storage_id: execution.s3_storage_id === null ? null : String(execution.s3_storage_id) }, backupUuid };
+  }
   if (execution.status === "running" || execution.stop_recovery_pending || execution.s3_cleanup_pending) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.executionBusy);
-  if (!execution.local_storage_deleted && execution.filename) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteLocalUnavailable, 501);
+  const local = !execution.local_storage_deleted && Boolean(execution.filename);
+  if (local && !canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteLocalUnavailable, 501);
   const deleteS3 = ["1", "true", "on", "yes"].includes((query.get("delete_backup_s3") ?? "").trim().toLowerCase());
-  if (deleteS3 && execution.s3_uploaded === true && !execution.s3_storage_deleted) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.deleteS3Unavailable, 501);
+  const s3 = deleteS3 && (await liveVolumeBackupCopies(tx, backup.id, execution.id)).length > 0;
+  // DP-220: deleteBackup() with the archives, after this transaction.
+  if (local || s3) return { deleteExecutionArchives: { backupId: String(backup.id), execution: { id: String(execution.id), filename: execution.filename, local_storage_deleted: execution.local_storage_deleted }, deleteS3: s3, backupUuid } };
   await deleteVolumeBackupExecution(tx, backup.id, execution.id);
   return { message: VOLUME_BACKUP_PAGE_MESSAGES.backupDeleted, deleted: true };
 }
 
 /** VolumeBackup\Index::backupNow($type, $uuid) of a service. */
-async function serviceBackupNow(tx: SqlExecutor, r: Resource, type: string, backupUuid: string, canRun: boolean): Promise<{ message: string; queueDatabaseBackup: string } | null> {
+async function serviceBackupNow(tx: SqlExecutor, r: Resource, type: string, backupUuid: string, canRun: boolean): Promise<{ message: string; queueDatabaseBackup: string } | { message: string; queueVolumeBackup: string } | null> {
   if (type === "database") {
     const found = (await listServiceDatabaseBackups(tx, r.id, SERVICE_PART_MORPH_CLASS.database)).find((b) => b.uuid === backupUuid);
     if (!found) return null;
@@ -577,7 +601,7 @@ async function serviceBackupNow(tx: SqlExecutor, r: Resource, type: string, back
     return { message: VOLUME_BACKUP_PAGE_MESSAGES.backupQueued, queueDatabaseBackup: found.uuid };
   }
   if (type !== "storage") return null;
-  return backupNow(tx, r, backupUuid);
+  return backupNow(tx, r, backupUuid, canRun, VOLUME_BACKUP_PAGE_MESSAGES.backupQueued);
 }
 
 /** ServiceDatabase::isBackupSolutionAvailable() over databaseType(). */
@@ -634,15 +658,18 @@ export async function handleVolumeBackupPages(
     op = on("POST", true, (tx, r) => serviceBackupNow(tx, r, fourth, fifth, canRunResourceJobs(env)));
   } else if (backup && depth === 3) {
     // A service's schedule opens in Index's modal: openSchedule() authorizes update.
-    op = on("GET", kind === "service", (tx, r) => showSchedule(tx, r, backup, query)) ?? on("PATCH", true, (tx, r, body) => saveSchedule(tx, orgId, r, backup, body, query)) ?? on("DELETE", true, (tx, r) => deleteSchedule(tx, r, backup, query));
+    op = on("GET", kind === "service", (tx, r) => showSchedule(tx, r, backup, query)) ?? on("PATCH", true, (tx, r, body) => saveSchedule(tx, orgId, r, backup, body, query)) ?? on("DELETE", true, (tx, r) => deleteSchedule(tx, r, backup, query, canRunResourceJobs(env)));
   } else if (backup && depth === 4 && fourth === "run") {
-    op = on("POST", true, (tx, r) => backupNow(tx, r, backup));
+    op = on("POST", true, (tx, r) => backupNow(tx, r, backup, canRunResourceJobs(env)));
   } else if (backup && depth === 5 && fourth === "executions" && (fifth === "cleanup-failed" || fifth === "cleanup-deleted")) {
     op = on("POST", true, (tx, r) => cleanup(tx, r, backup, fifth === "cleanup-failed" ? "failed" : "deleted"));
   } else if (backup && depth === 5 && fourth === "executions" && fifth && /^[1-9]\d{0,17}$/.test(fifth)) {
-    op = on("DELETE", true, (tx, r) => onExecution(tx, r, backup, fifth, "delete", query));
-  } else if (backup && depth === 6 && fourth === "executions" && fifth && /^[1-9]\d{0,17}$/.test(fifth) && (sixth === "retry" || sixth === "download")) {
-    op = on("POST", true, (tx, r) => onExecution(tx, r, backup, fifth, sixth, query));
+    op = on("DELETE", true, (tx, r) => onExecution(tx, r, backup, fifth, "delete", query, canRunResourceJobs(env)));
+  } else if (backup && depth === 6 && fourth === "executions" && fifth && /^[1-9]\d{0,17}$/.test(fifth) && sixth === "retry") {
+    op = on("POST", true, (tx, r) => onExecution(tx, r, backup, fifth, "retry", query, canRunResourceJobs(env)));
+  } else if (backup && depth === 6 && fourth === "executions" && fifth && /^[1-9]\d{0,17}$/.test(fifth) && sixth === "download") {
+    // downloadBackup() authorizes update, as the download route does.
+    op = on("GET", true, (tx, r) => onExecution(tx, r, backup, fifth, "download", query, canRunResourceJobs(env)));
   }
   if (op === undefined) return notFound();
   if (op === null) return methodNotAllowed(requestId);
@@ -661,6 +688,34 @@ export async function handleVolumeBackupPages(
       await dispatchBackupJob(env, { orgId, backup: queued, trigger: "manual" });
       return successResponse({ message: (data as { message: string }).message }, requestId);
     }
+    const marker = data as AfterCommit;
+    if (marker.queueVolumeBackup) {
+      await dispatchVolumeBackupJob(env, { orgId, volumeBackup: marker.queueVolumeBackup, trigger: "manual" });
+      return successResponse({ message: marker.message }, requestId);
+    }
+    if (marker.queueRecovery) {
+      await dispatchVolumeBackupRecovery(env, orgId, marker.queueRecovery, true);
+      return successResponse({ message: marker.message }, requestId);
+    }
+    if (marker.downloadExecution) return downloadResponse(requestId, fileDeps(env, orgId, marker.backupUuid!, runner), marker.downloadExecution);
+    if (marker.deleteScheduleArchives) {
+      const d = marker.deleteScheduleArchives;
+      try {
+        await deleteVolumeBackupScheduleWithArchives(fileDeps(env, orgId, d.backupUuid, runner), { id: d.id, timeout: d.timeout }, { local: d.local, s3: d.s3 });
+      } catch (e) {
+        return errorResponse("validation_failed", VOLUME_BACKUP_PAGE_MESSAGES.deleteFailed(e instanceof Error ? e.message : String(e)), 422, requestId);
+      }
+      return successResponse({ message: VOLUME_BACKUP_PAGE_MESSAGES.deleted, deleted: true }, requestId);
+    }
+    if (marker.deleteExecutionArchives) {
+      const d = marker.deleteExecutionArchives;
+      try {
+        await deleteVolumeBackupExecutionWithArchives(fileDeps(env, orgId, d.backupUuid, runner), d.backupId, d.execution, d.deleteS3);
+      } catch (e) {
+        return errorResponse("validation_failed", VOLUME_BACKUP_PAGE_MESSAGES.executionDeleteFailed(e instanceof Error ? e.message : String(e)), 422, requestId);
+      }
+      return successResponse({ message: VOLUME_BACKUP_PAGE_MESSAGES.backupDeleted, deleted: true }, requestId);
+    }
     // Create::submit() of a target that already has a schedule updates it.
     const status = (data as { created?: unknown }).created === false ? 200 : (op.status ?? 200);
     return successResponse(op.write ? data : { ...data, canUpdate: auth.canWrite, canDelete: auth.canWrite }, requestId, status);
@@ -671,4 +726,38 @@ export async function handleVolumeBackupPages(
     }
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
+}
+
+// ---------------------------------------------------------------- DP-220: what runs after the transaction
+
+interface AfterCommit {
+  message: string;
+  backupUuid?: string;
+  queueVolumeBackup?: string;
+  queueRecovery?: string;
+  downloadExecution?: { id: string; filename: string | null; local_storage_deleted: boolean; s3_storage_id: string | null };
+  deleteScheduleArchives?: { id: string; timeout: number | null; local: boolean; s3: boolean; backupUuid: string };
+  deleteExecutionArchives?: { backupId: string; execution: { id: string; filename: string | null; local_storage_deleted: boolean }; deleteS3: boolean; backupUuid: string };
+}
+
+/** The archives' deps: short transactions of the runner, and the schedule's server over the SSH executor. */
+function fileDeps(env: Env, orgId: string, backupUuid: string, runner: VolumeBackupPagesRunner): VolumeBackupFileDeps {
+  return volumeBackupFileDeps(env, orgId, backupUuid, (fn) => runner(env, orgId, fn));
+}
+
+/** download.volume-backup's answer: the archive (application/gzip, as an attachment), an S3 copy's link as `{ redirect }`, or Coolify's message. */
+async function downloadResponse(requestId: string, deps: VolumeBackupFileDeps, execution: NonNullable<AfterCommit["downloadExecution"]>): Promise<Response> {
+  const result = await downloadVolumeBackup(deps, execution);
+  if (result.kind === "file") {
+    const plain = /^[\x20-\x7e]*$/.test(result.filename) && !result.filename.includes('"');
+    const headers: Record<string, string> = {
+      "content-type": "application/gzip",
+      "content-disposition": plain ? `attachment; filename="${result.filename}"` : contentDisposition(result.filename),
+      "x-request-id": requestId,
+    };
+    if (result.size > 0) headers["content-length"] = String(result.size);
+    return new Response(result.body, { status: 200, headers });
+  }
+  if (result.kind === "redirect") return successResponse({ redirect: result.url }, requestId);
+  return errorResponse(result.status === 404 ? "not_found" : "internal_error", result.message, result.status, requestId);
 }

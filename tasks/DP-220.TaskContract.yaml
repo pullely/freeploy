@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-220
+  title: "Databases: volume backups — VolumeBackupJob, its recovery, downloads and the missed-backup check"
+spec:
+  goal: >-
+    Coolify 91b7e3e's VolumeBackupJob (Back up now, the schedule, the stopped containers, S3 uploads with the keys on
+    stdin, the S3-only stream, retention, executions and their replicas), VolumeBackupRecoveryJob (the console's Retry
+    and the cron), the volume backup download (DP-195's streaming /download in the SSH executor, else a presigned S3
+    link), DeleteScheduledVolumeBackup and an execution's delete with their archives, and CheckMissingVolumeBackupsJob
+    hourly — as deployment Workflow job kinds, with WithoutOverlapping's lock in DP-196's operation cache.
+  affects:
+    - packages/db/src/deploy/volume-backup-runs.ts
+    - packages/db/src/deploy/database-operation-cache.ts
+    - packages/db/src/deploy/volume-backup-pages.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/volume-backups/**
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/handlers/volume-backup-pages.ts
+    - apps/deploy-core-worker/src/api-v1/volume-backups.ts
+    - apps/deploy-web/src/pages/VolumeBackups.tsx
+    - apps/deploy-web/src/lib/api.ts
+    - tests/deploy-core-worker/fixtures/volume-backups/**
+    - tests/deploy-core-worker/fixtures/missing-volume-backups/**
+    - tests/deploy-core-worker/src/volume-backup-job.test.ts
+    - tests/deploy-core-worker/src/volume-backup-actions.test.ts
+    - tests/deploy-core-worker/src/volume-backup-pages.test.ts
+    - tests/deploy-core-worker/src/api-v1-logs-backups-servers.test.ts
+    - tests/db/src/deploy-volume-backup-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/volume-backup-job.test.ts replays the 25 runs of fixtures/volume-backups (Coolify's own VolumeBackupJob and VolumeBackupRecoveryJob): every SSH process, execution, replica, notification, throttle, sleep, queued recovery and S3 delete"
+    - "tests/deploy-core-worker/src/volume-backup-actions.test.ts replays fixtures/missing-volume-backups and holds Back up now, Retry, the download, the deletes with their archives and the cron's dispatch"
+    - "/api/v1's storage backup run answers Coolify's goldens with the Workflow bound and queues the run"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Back up now of an application's volume writes its archive on the server and Download saves it"
+  gates: []

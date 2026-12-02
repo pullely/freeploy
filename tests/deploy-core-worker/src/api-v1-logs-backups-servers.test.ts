@@ -251,6 +251,23 @@ describe("authorization and the secrets (DP-88)", () => {
   });
 });
 
+describe("DP-220: a storage backup's run queues VolumeBackupJob where the SSH executor and the deployment Workflow are bound", () => {
+  const RUN = DP88_CASES.filter((c) => c.name.startsWith("volume backups: run"));
+  it.each(RUN.map((c) => [c.name, c] as const))("%s answers Coolify's golden", async (name, c) => {
+    const created: Array<{ id: string; params: unknown }> = [];
+    const jobs = { ...env, SSH_SESSION: {} as never, DEPLOYMENT_WORKFLOW: { create: async (o: { id: string; params: unknown }) => void created.push(o) } } as Env;
+    const g = golden(name);
+    const got = await fixture.inCase(async (db) => {
+      const res = await send(c, db, allowOf(c), jobs);
+      return { status: res.status, body: await res.text() };
+    });
+    expect(got.status).toBe(g.status);
+    if (g.body.json !== undefined) expect(maskedJson(got.body)).toBe(maskedJson(g.body.json));
+    else expect(got.body).toBe(g.body.text);
+    expect(created).toEqual(g.status === 200 ? [{ id: expect.stringMatching(/^volume-backup-[0-9a-z]+-now-[0-9a-z]+$/), params: { orgId: ORG_UUID[T1], volumeBackup: expect.any(String), trigger: "manual" } }] : []);
+  });
+});
+
 describe("DP-191: execute starts a ScheduledTaskJob where the SSH executor and the deployment Workflow are bound", () => {
   const EXECUTE = DP88_CASES.filter((c) => c.name.startsWith("execute "));
   it.each(EXECUTE.map((c) => [c.name, c] as const))("%s answers Coolify's golden", async (name, c) => {

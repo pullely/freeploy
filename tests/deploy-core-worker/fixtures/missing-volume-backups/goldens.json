@@ -1,0 +1,146 @@
+{
+    "now": "2026-11-20 10:11:12",
+    "steps": [
+        {
+            "at": "2026-11-20 10:11:12",
+            "notifications": [
+                {
+                    "backup": "edge",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "success": false,
+                        "message": "Scheduled storage backup missing",
+                        "event": "volume_backup_missing",
+                        "resource_name": "app-A",
+                        "storage": "Volume data-edge",
+                        "backup_uuid": "edge",
+                        "days": 2,
+                        "last_execution_at": "2026-11-18 10:11:12",
+                        "url": "http://localhost/project/prjA/environment/xtvoweyhtcakgthwrjkpsyt6/application/a1parityimageapp00000001"
+                    },
+                    "discord": "The enabled storage backup schedule for Volume data-edge (app-A) has produced no executions in the last 2 day(s)."
+                },
+                {
+                    "backup": "never-ran",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "success": false,
+                        "message": "Scheduled storage backup missing",
+                        "event": "volume_backup_missing",
+                        "resource_name": "app-A",
+                        "storage": "Volume data-never-ran",
+                        "backup_uuid": "never-ran",
+                        "days": 1,
+                        "last_execution_at": null,
+                        "url": "http://localhost/project/prjA/environment/xtvoweyhtcakgthwrjkpsyt6/application/a1parityimageapp00000001"
+                    },
+                    "discord": "The enabled storage backup schedule for Volume data-never-ran (app-A) has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "old",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "success": false,
+                        "message": "Scheduled storage backup missing",
+                        "event": "volume_backup_missing",
+                        "resource_name": "app-A",
+                        "storage": "Volume data-old",
+                        "backup_uuid": "old",
+                        "days": 2,
+                        "last_execution_at": "2026-11-15 10:11:12",
+                        "url": "http://localhost/project/prjA/environment/xtvoweyhtcakgthwrjkpsyt6/application/a1parityimageapp00000001"
+                    },
+                    "discord": "The enabled storage backup schedule for Volume data-old (app-A) has produced no executions in the last 2 day(s)."
+                }
+            ],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "old",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        },
+        {
+            "at": "2026-11-20 11:11:12",
+            "notifications": [],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "old",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        },
+        {
+            "at": "2026-11-23 10:11:12",
+            "before": "an execution of never-ran at 2026-11-20 12:11:12",
+            "notifications": [
+                {
+                    "backup": "never-ran",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "success": false,
+                        "message": "Scheduled storage backup missing",
+                        "event": "volume_backup_missing",
+                        "resource_name": "app-A",
+                        "storage": "Volume data-never-ran",
+                        "backup_uuid": "never-ran",
+                        "days": 1,
+                        "last_execution_at": "2026-11-20 12:11:12",
+                        "url": "http://localhost/project/prjA/environment/xtvoweyhtcakgthwrjkpsyt6/application/a1parityimageapp00000001"
+                    },
+                    "discord": "The enabled storage backup schedule for Volume data-never-ran (app-A) has produced no executions in the last 1 day(s)."
+                },
+                {
+                    "backup": "recent",
+                    "class": "BackupMissing",
+                    "webhook": {
+                        "success": false,
+                        "message": "Scheduled storage backup missing",
+                        "event": "volume_backup_missing",
+                        "resource_name": "app-A",
+                        "storage": "Volume data-recent",
+                        "backup_uuid": "recent",
+                        "days": 2,
+                        "last_execution_at": "2026-11-19 10:11:12",
+                        "url": "http://localhost/project/prjA/environment/xtvoweyhtcakgthwrjkpsyt6/application/a1parityimageapp00000001"
+                    },
+                    "discord": "The enabled storage backup schedule for Volume data-recent (app-A) has produced no executions in the last 2 day(s)."
+                }
+            ],
+            "throttles": [
+                {
+                    "backup": "never-ran",
+                    "sent_at": "2026-11-23 10:11:12"
+                },
+                {
+                    "backup": "recent",
+                    "sent_at": "2026-11-23 10:11:12"
+                },
+                {
+                    "backup": "old",
+                    "sent_at": "2026-11-20 10:11:12"
+                },
+                {
+                    "backup": "edge",
+                    "sent_at": "2026-11-20 10:11:12"
+                }
+            ]
+        }
+    ]
+}

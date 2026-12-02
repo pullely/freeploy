@@ -184,7 +184,7 @@ describe("one schedule (VolumeBackups)", () => {
     });
   });
 
-  it("answers Back up now, a recovery and a download as needing the SSH executor, storing nothing", async () => {
+  it("answers Back up now, a recovery and a download as needing the SSH executor where it is not bound, storing nothing", async () => {
     await fixture.inCase(async (db) => {
       const c = client(db);
       const uuid = await createVolumeSchedule(c);
@@ -194,10 +194,11 @@ describe("one schedule (VolumeBackups)", () => {
       const id = await execution(db, uuid, { status: "failed", stop_recovery_pending: true });
       const retry = await c.app("POST", `backups/${uuid}/executions/${id}/retry`);
       expect([retry.status, retry.body.error!.message]).toEqual([501, UNAVAILABLE("Recovering the storage backup")]);
-      const download = await c.app("POST", `backups/${uuid}/executions/${id}/download`);
+      // DP-220: the download is a GET, as Coolify's download.volume-backup route.
+      const download = await c.app("GET", `backups/${uuid}/executions/${id}/download`);
       expect([download.status, download.body.error!.message]).toEqual([501, UNAVAILABLE("Downloading the backup archive")]);
       expect((await c.app("POST", `backups/${uuid}/executions/999/retry`)).body.error!.message).toBe("No pending recovery found for this backup execution.");
-      expect((await c.app("POST", `backups/${uuid}/executions/999/download`)).body.error!.message).toBe("Backup execution not found.");
+      expect((await c.app("GET", `backups/${uuid}/executions/999/download`)).body.error!.message).toBe("Backup execution not found.");
       expect(await schedules(db)).toEqual(before);
       expect(await executionCount(db)).toBe(1);
     });

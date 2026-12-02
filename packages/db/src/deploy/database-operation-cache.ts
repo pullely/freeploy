@@ -58,6 +58,27 @@ export async function recordImportUpload(tx: SqlExecutor, orgId: string, databas
   );
 }
 
+// ── DP-220: a cache lock by its key (Cache::lock(), WithoutOverlapping) ─────
+
+/** VolumeBackupJob::lockKey(): the key of WithoutOverlapping('volume-backup-<id>')->shared() and DeleteScheduledVolumeBackup's lock. */
+export const volumeBackupLockKey = (backupId: string | number): string => `laravel-queue-overlap:volume-backup-${backupId}`;
+
+/** Cache::lock($key, $ttl)->get(): true when the key was free (no row, or an expired one) and now holds `token`. */
+export async function acquireCacheLock(tx: SqlExecutor, orgId: string, key: string, token: string, ttlSeconds: number): Promise<boolean> {
+  const r = await tx.execute(
+    `INSERT INTO deploy.database_operation_cache (org_id, key, value, expires_at) VALUES ($1, $2, jsonb_build_object('token', $3::text), now() + make_interval(secs => $4))
+     ON CONFLICT (key) DO UPDATE SET org_id = EXCLUDED.org_id, value = EXCLUDED.value, expires_at = EXCLUDED.expires_at WHERE deploy.database_operation_cache.expires_at <= now()
+     RETURNING key`,
+    [orgId, key, token, ttlSeconds],
+  );
+  return r.rows.length > 0;
+}
+
+/** $lock->release(): only the token's own lock. */
+export async function releaseCacheLock(tx: SqlExecutor, key: string, token: string): Promise<void> {
+  await tx.execute("DELETE FROM deploy.database_operation_cache WHERE key = $1 AND value ->> 'token' = $2", [key, token]);
+}
+
 /** An upload imported (moved off its staging folder) or cleaned up: its row removed. */
 export async function forgetImportUpload(tx: SqlExecutor, databaseUuid: string, uploadId: string): Promise<void> {
   await tx.execute("DELETE FROM deploy.database_operation_cache WHERE key = $1", [importUploadKey(databaseUuid, uploadId)]);

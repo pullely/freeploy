@@ -10,7 +10,9 @@
 // whose parameters name a `backup` runs a database backup (DatabaseBackupJob; runBackupJob(), databases/backup-job.ts);
 // DP-148: one whose parameters name a `databaseImport` restores a backup into a database (runImportJob(), databases/imports.ts);
 // DP-191: one whose parameters name a `scheduledTask` runs a scheduled task (ScheduledTaskJob; runScheduledTaskJob(),
-// applications/scheduled-task-job.ts), its run step bounded by the task's timeout.
+// applications/scheduled-task-job.ts), its run step bounded by the task's timeout; DP-220: one whose parameters name a
+// `volumeBackup` backs up a volume or directory (VolumeBackupJob; runVolumeBackupJob(), volume-backups/job.ts), and one
+// that names a `volumeBackupRecovery` recovers an interrupted one (VolumeBackupRecoveryJob).
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -22,6 +24,7 @@ import { isPreviewJob, runPreviewJob, type PreviewJobParams } from "./preview-jo
 import { isBackupJob, runBackupJob, type BackupJobParams, type BackupJobResult } from "../databases/backup-job.js";
 import { isImportJob, runImportJob, type ImportJobParams, type ImportJobResult } from "../databases/imports.js";
 import { isScheduledTaskJob, runScheduledTaskJob, type ScheduledTaskJobParams, type ScheduledTaskJobResult } from "../applications/scheduled-task-job.js";
+import { isVolumeBackupJob, isVolumeBackupRecoveryJob, runVolumeBackupJob, runVolumeBackupRecoveryJob, dispatchVolumeBackupRecovery, type VolumeBackupJobParams, type VolumeBackupJobResult, type VolumeBackupRecoveryJobParams } from "../volume-backups/job.js";
 import { isVolumeCloneJob, runVolumeCloneJob, type VolumeCloneJobParams, type VolumeCloneJobResult } from "./volume-clone-job.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
@@ -33,7 +36,7 @@ import { fetchTeamBuildServerFallback } from "../membership-client.js";
 export type { DeploymentWorkflowParams } from "./job.js";
 
 /** What an instance runs: a deployment, an application job (DP-134), or a database's or service's job (DP-140). */
-export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams | VolumeCloneJobParams | ScheduledTaskJobParams;
+export type DeploymentWorkflowInstanceParams = DeploymentWorkflowParams | ApplicationJobParams | ResourceJobParams | PreviewJobParams | BackupJobParams | ImportJobParams | VolumeCloneJobParams | ScheduledTaskJobParams | VolumeBackupJobParams | VolumeBackupRecoveryJobParams;
 
 /** What the Workflow can start: another instance of itself. */
 export interface DeploymentWorkflowBinding {
@@ -44,7 +47,7 @@ export interface DeploymentWorkflowBinding {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as const;
 
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
-  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult | ScheduledTaskJobResult> {
+  async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult | ScheduledTaskJobResult | VolumeBackupJobResult | { recovered: boolean; category: string | null }> {
     const env = this.env;
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
@@ -91,6 +94,19 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
         notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
         enabledChannels: async (orgId, e) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), e),
       }, params);
+    }
+    if (isVolumeBackupJob(params) || isVolumeBackupRecoveryJob(params)) {
+      const volumeSteps = { do: (name: string, fn: () => Promise<string>, timeoutSeconds?: number) => step.do(name, timeoutSeconds ? { retries: STEP.retries, timeout: `${timeoutSeconds} seconds` } : STEP, fn) };
+      const volumeDeps = {
+        db: deps.db,
+        executorFetch: deps.executorFetch,
+        secret: deps.secret,
+        ctx: freeployContext(env),
+        notify: async (orgId: string, notification: Parameters<typeof notifyOrg>[2]) => void (await notifyOrg(env, orgId, notification)),
+        enabledChannels: async (orgId: string, e: string) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), e),
+        dispatchRecovery: (orgId: string, executionUuid: string) => dispatchVolumeBackupRecovery(env, orgId, executionUuid, false),
+      };
+      return isVolumeBackupJob(params) ? runVolumeBackupJob(volumeSteps, volumeDeps, params) : runVolumeBackupRecoveryJob(volumeSteps, volumeDeps, params);
     }
     if (isScheduledTaskJob(params)) {
       return runScheduledTaskJob(

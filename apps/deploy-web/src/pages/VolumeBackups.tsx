@@ -14,11 +14,11 @@
 //   …/service/{uuid}/storage-backups/{backup_uuid}[/…]              Show::mount(): redirect to …/storage-backups
 //   …/service/{uuid}/{stack_service_uuid}/backups[/…]               DatabaseBackups::mount(): redirect
 //
-// Nothing runs a volume backup yet: "Back up now", a recovery and a download say the SSH executor is not available,
-// and the executions stay empty until it is.
+// DP-220: "Back up now" queues VolumeBackupJob and opens the executions, as backupNow() redirects there; a recovery's
+// Retry queues VolumeBackupRecoveryJob; Download saves the archive the server streams, or opens its S3 copy's link.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
-import { getJson, postJson, summarize } from "../lib/api";
+import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
@@ -352,7 +352,7 @@ function Counts({ backups }: { backups: BackupItem[] }) {
 type Section = "general" | "executions" | "danger";
 
 /** VolumeBackups's general section (general, s3 and retention). */
-function ScheduleGeneral({ api, data, canUpdate, onChanged }: { api: string; data: ScheduleData; canUpdate: boolean; onChanged: (d: ScheduleData) => void }) {
+function ScheduleGeneral({ api, data, canUpdate, onChanged, onQueued }: { api: string; data: ScheduleData; canUpdate: boolean; onChanged: (d: ScheduleData) => void; onQueued?: () => void }) {
   const initial = (): Settings & Record<string, unknown> => {
     const settings: Record<string, unknown> = { ...data.backup };
     for (const key of ["uuid", "targetName", "targetType"]) delete settings[key];
@@ -385,8 +385,10 @@ function ScheduleGeneral({ api, data, canUpdate, onChanged }: { api: string; dat
     [api, onChanged],
   );
   async function backupNow() {
-    const r = await postJson<unknown>(`${api}/run`, {});
+    const r = await postJson<{ message: string }>(`${api}/run`, {});
     if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
+    onQueued?.();
   }
   const field = (k: keyof Settings, label: string, helper: string, extra: { min?: number; max?: number; suffix?: string } = {}) => (
     <FormInput id={k} label={label} type="number" {...(extra.min !== undefined ? { min: extra.min } : {})} {...(extra.max !== undefined ? { max: extra.max } : {})} required helper={helper} value={String(form[k])} onChange={num(k)} disabled={!canUpdate} error={errors[k]} />
@@ -520,6 +522,11 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
     toast(r.data.message, { type: r.data.level === "info" ? "info" : "success" });
     if (reload || method === "DELETE") onPage(current, perPage);
   }
+  // DP-220: download.volume-backup — the archive saved from the response, or its S3 copy's link opened.
+  async function download(x: Execution) {
+    const r = await downloadFromEdge(`${api}/executions/${x.id}/download`, (x.filename ?? "backup.tar.gz").split("/").pop()!);
+    if (!r.ok) notify.error(r.message);
+  }
   return (
     <SettingsSection
       title="Executions"
@@ -584,7 +591,7 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
                 </span>
                 <span className="flex items-center justify-end gap-1">
                   {x.status === "success" && x.isDownloadable ? (
-                    <button type="button" className="icon-button shrink-0" title="Download backup" aria-label="Download backup" onClick={() => void run(`executions/${x.id}/download`)}>
+                    <button type="button" className="icon-button shrink-0" title="Download backup" aria-label="Download backup" onClick={() => void download(x)}>
                       <Reicon name="upload" className="size-3.5 rotate-180" />
                     </button>
                   ) : null}
@@ -703,7 +710,7 @@ function ScheduleSections({ kind, uuid, data, setData, section, onSection, secti
       ) : section === "danger" ? (
         <ScheduleDanger api={api} data={data} onDeleted={() => window.location.assign(indexPath(kind))} />
       ) : (
-        <ScheduleGeneral api={api} data={data} canUpdate={data.canUpdate} onChanged={(d) => setData({ ...d, canUpdate: data.canUpdate } as ScheduleData)} />
+        <ScheduleGeneral api={api} data={data} canUpdate={data.canUpdate} onChanged={(d) => setData({ ...d, canUpdate: data.canUpdate } as ScheduleData)} {...(sections.includes("executions") ? { onQueued: () => onSection("executions") } : {})} />
       )}
     </div>
   );

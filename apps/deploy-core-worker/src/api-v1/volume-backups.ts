@@ -7,9 +7,9 @@
 // Coolify's /api/v1 for the backup schedule of a storage — an application's, a standalone database's or a service's
 // volume or directory mount (DP-88). A schedule is a row with its S3 storages (the pivot): PUT …/backups creates or
 // updates it (updateOrCreate() on the storage's morph), DELETE …/backups deletes it with DeleteScheduledVolumeBackup —
-// rows only while no execution holds an archive; one that does would be deleted on the server (rm) or in S3, which answers
-// 501 in Coolify's envelope. POST …/backups/run queues VolumeBackupJob (docker run on the server): 501 after Coolify's
-// checks, and nothing is stored.
+// rows only while no execution holds an archive; one that does is deleted on the server (rm) and in S3 first — DP-220,
+// where the SSH executor and the deployment Workflow are bound, else 501 in Coolify's envelope. POST …/backups/run
+// queues VolumeBackupJob (DP-220: a Workflow instance, volume-backups/job.ts), else 501 after Coolify's checks.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { FILE_VOLUME_MORPH_CLASS, PERSISTENT_VOLUME_MORPH_CLASS, deleteVolumeBackupSchedule, volumeBackupArchives, volumeBackupBusy, type ApiRow } from "@saas/db/deploy";
 import { COOLIFY_API, POLICY_DENIALS, coolifyJson, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
@@ -21,6 +21,9 @@ import { rowValue } from "./models.js";
 import { addError, extraFields, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules, type Rules } from "./rules.js";
 import { findTarget, type StorageKind, type Target } from "./storages.js";
+import { canRunResourceJobs } from "../deployments/resource-jobs.js";
+import { dispatchVolumeBackupJob, VOLUME_BACKUP_JOB_MESSAGES } from "../volume-backups/job.js";
+import { deleteVolumeBackupScheduleWithArchives, volumeBackupFileDeps } from "../volume-backups/files.js";
 
 export const VOLUME_BACKUPS_API_MESSAGES = {
   /** Freeploy's: VolumeBackupJob archives the volume with docker on the server. */
@@ -302,7 +305,8 @@ async function upsert(c: ApiV1Context, kind: StorageKind, uuid: string, storageU
 }
 
 async function destroy(c: ApiV1Context, kind: StorageKind, uuid: string, storageUuid: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let withArchives: { id: string; uuid: string; timeout: number } | null = null;
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const found = await resolve(c, tx, kind, uuid, storageUuid, "Resource not found.", true);
     if (isAnswer(found)) return found;
     const backup = await scheduleOf(tx, found.storage);
@@ -310,18 +314,38 @@ async function destroy(c: ApiV1Context, kind: StorageKind, uuid: string, storage
     // DeleteScheduledVolumeBackup (the queries are shared with the console's schedule pages, DP-99)
     if (await volumeBackupBusy(tx, backup.id)) return message(VOLUME_BACKUPS_API_MESSAGES.runningBackup, 409);
     const archives = await volumeBackupArchives(tx, backup.id);
-    if (archives.local + archives.s3 > 0) return unavailable(VOLUME_BACKUPS_API_MESSAGES.deleteArchivesUnavailable);
+    if (archives.local + archives.s3 > 0) {
+      if (!canRunResourceJobs(c.env)) return unavailable(VOLUME_BACKUPS_API_MESSAGES.deleteArchivesUnavailable);
+      // DP-220: the archives deleted on the server and in S3 after this transaction, then the rows.
+      withArchives = { id: String(backup.id), uuid: String(backup.uuid), timeout: backup.timeout };
+      return null;
+    }
     // $backup->delete(): its executions and S3 storages go with it (the foreign keys' cascade in Coolify's schema).
     await deleteVolumeBackupSchedule(tx, backup.id);
     return message("Storage backup schedule and archives deleted.", 200);
   });
+  if (answer) return answer;
+  const b = withArchives as unknown as { id: string; uuid: string; timeout: number };
+  try {
+    await deleteVolumeBackupScheduleWithArchives(volumeBackupFileDeps(c.env, c.orgId, b.uuid, (fn) => c.sql(c.env, c.orgId, fn)), { id: b.id, timeout: b.timeout }, { local: true, s3: true });
+  } catch (e) {
+    return message(e instanceof Error ? e.message : String(e), 409);
+  }
+  return message("Storage backup schedule and archives deleted.", 200);
 }
 
 async function run(c: ApiV1Context, kind: StorageKind, uuid: string, storageUuid: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  let queued: string | null = null;
+  const answer = await c.sql(c.env, c.orgId, async (tx) => {
     const found = await resolve(c, tx, kind, uuid, storageUuid, NOT_FOUND[kind], true, undefined, UPDATE_DENIED[kind]);
     if (isAnswer(found)) return found;
-    if (!(await scheduleOf(tx, found.storage))) return message("Storage backup schedule not found.", 404);
-    return unavailable(VOLUME_BACKUPS_API_MESSAGES.runUnavailable);
+    const backup = await scheduleOf(tx, found.storage);
+    if (!backup) return message("Storage backup schedule not found.", 404);
+    if (!canRunResourceJobs(c.env)) return unavailable(VOLUME_BACKUPS_API_MESSAGES.runUnavailable);
+    queued = String(backup.uuid);
+    return coolifyJson(obj({ message: VOLUME_BACKUP_JOB_MESSAGES.queued, uuid: queued }), 200);
   });
+  // DP-220: VolumeBackupJob::dispatch($backup) once the transaction is done.
+  if (queued !== null) await dispatchVolumeBackupJob(c.env, { orgId: c.orgId, volumeBackup: queued, trigger: "manual" });
+  return answer;
 }
