@@ -1,0 +1,44 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-146
+  title: "Docker cleanup: the scheduled cleanup, Cleanup now, the cleanup after a stop, and its executions"
+spec:
+  goal: >-
+    Coolify's CleanupDocker and DockerCleanupJob as a "cleanup" instance of the server's Workflow
+    (SERVER_INSTALL_WORKFLOW): the disk usage, the application images outside each application's
+    docker_images_to_keep, the container, image and build cache prunes (the build cache kept while a deployment
+    is queued or running, except for a manual cleanup), the old helper images, unused volumes and networks when the
+    server's switches say so, each command within the cleanup's 540-second budget. A DockerCleanupJob writes its
+    execution (docker_cleanup_executions: status, Coolify's message with the disk usage before and after, the
+    cleanup log) and sends DockerCleanupSuccess, DockerCleanupFailed (once a day while it keeps failing) and
+    ScheduledJobRecovered through notifyOrg. It runs on the server's docker_cleanup_frequency in its timezone (the
+    2-minute cron, one run per server and occurrence, none on a server that is not functional, interrupted
+    executions failed), on Cleanup now (console and /api/v1), and — as CleanupDocker alone, a minute later, above
+    the disk threshold and not after a recent cleanup — after an application, database or service stop with its
+    Docker cleanup. Without SSH_SESSION and the Workflow nothing changes: Cleanup now answers 501.
+  affects:
+    - apps/deploy-core-worker/src/servers/docker-cleanup.ts
+    - apps/deploy-core-worker/src/servers/docker-cleanup-cron.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/api-v1/docker-cleanup.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-web/src/pages/ServerDockerCleanup.tsx
+    - packages/db/src/deploy/docker-cleanup.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/docker-cleanup.test.ts
+    - tests/deploy-core-worker/fixtures/docker-cleanup/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/docker-cleanup.test.ts passes: 13 runs of Coolify's own DockerCleanupJob and CleanupDocker (fixtures/docker-cleanup, emitted from its PHP) replayed over the API fixture's database and a fake SSH executor give the same SSH processes, executions, notifications and throttles; a failing cleanup notifies once and the next success sends ScheduledJobRecovered; a stop's cleanup waits a minute, writes no execution and is skipped after a recent cleanup; the cron starts one cleanup per server and occurrence and fails interrupted executions"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker; packages/contracts and packages/db build; the new SQL runs against a real Postgres with the migrations applied; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Cleanup now on a server's Docker Cleanup page (or POST /api/v1/servers/{uuid}/docker-cleanup/run) writes a success execution with the disk usage before and after and its cleanup log, shown in the page's Recent executions"
+  gates: []

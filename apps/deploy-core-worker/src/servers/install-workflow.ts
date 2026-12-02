@@ -9,7 +9,9 @@
 // proxy's queued actions — StartProxy::dispatch(), the remote_process of a start, RestartProxyJob, StopProxy::dispatch()
 // — with ProxyStatusChanged after it (runProxyJob(), servers/proxy.ts). DP-142: a "check" instance is the scheduled
 // status check the cron starts (ServerConnectionCheckJob, ServerCheckJob, NotifyResourceStoppedJob; runServerCheckJob(),
-// servers/status-check.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with SSH_SESSION.
+// servers/status-check.ts). DP-146: a "cleanup" instance is a Docker cleanup (DockerCleanupJob, or CleanupDocker after a
+// stop; runDockerCleanupJob(), servers/docker-cleanup.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc,
+// stage and prod) with SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -20,6 +22,22 @@ import { runServerCheckJob, type ServerCheckDeps } from "./status-check.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
+import { runDockerCleanupJob, type DockerCleanupDeps } from "./docker-cleanup.js";
+
+/** DP-146: what a Docker cleanup reaches — the database, the server's SshSession, the org's notification channels. */
+export function dockerCleanupDeps(env: Env): DockerCleanupDeps {
+  const hyperdrive = env.PLATFORM_DB!;
+  const sessions = env.SSH_SESSION;
+  if (!sessions) throw new Error("The Docker cleanup needs SSH_SESSION.");
+  return {
+    db: () => createSqlExecutor(hyperdrive),
+    executorFetch: (serverUuid) => sessionFetch(sessions, serverUuid),
+    secret: env.DEPLOY_ENCRYPTION_KEY,
+    ctx: freeployContext(env),
+    notify: async (orgId, notification) => void (await notifyOrg(env, orgId, notification)),
+    enabledChannels: async (orgId, event) => enabledChannels(await runNotificationsInOrg(env, orgId, ({ store }) => loadOrgChannelSettings(store)), event),
+  };
+}
 
 /** A step is not retried into a second run of its commands; an installation may run for INSTALL_TIMEOUT_SECONDS. */
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: `${Math.ceil(INSTALL_TIMEOUT_SECONDS / 60) + 5} minutes` } as const;
@@ -35,6 +53,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
     try {
       const params = event.payload;
       if (params.kind === "check") await runServerCheckJob(steps, this.checkDeps(), params);
+      else if (params.kind === "cleanup") await runDockerCleanupJob(steps, dockerCleanupDeps(this.env), params);
       else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params), params.action);
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams), params as ServerInstallParams);
     } finally {

@@ -33,6 +33,8 @@ export interface ServerSettingsStore {
   settings(serverId: string | number): Promise<DeployServerSettingsRow | null>;
   update(serverId: string | number, changes: ServerSettingsPageChanges): Promise<boolean>;
   usesSwarm(): Promise<boolean>;
+  /** DP-146: DockerCleanupExecutions — the server's latest cleanups, newest first. */
+  cleanupExecutions?(serverId: string | number): Promise<Array<{ uuid: string; status: string; message: string | null; cleanup_log: unknown; created_at: string | Date | null; finished_at: string | Date | null }>>;
 }
 
 export interface ServerSettingsContext {
@@ -53,6 +55,8 @@ export const SETTINGS_SERVICE_MESSAGES = {
   defaultsRestored: "Default Sentinel configuration restored.",
   /** Freeploy's: the SSH executor is not deployed yet. */
   cleanupUnavailable: "Running Docker cleanup needs the SSH executor, which is not available yet.",
+  /** DockerCleanup::manualCleanup() */
+  cleanupStarted: "Manual cleanup job started. Depending on the amount of data, this might take a while.",
   logDrainStartUnavailable: "Starting the log drain needs the SSH executor, which is not available yet.",
   logDrainStopUnavailable: "Stopping the log drain needs the SSH executor, which is not available yet.",
   sentinelRestartUnavailable: "Restarting Sentinel needs the SSH executor, which is not available yet.",
@@ -167,9 +171,32 @@ function dockerCleanup(s: DeployServerSettingsRow): DockerCleanupSettings {
   };
 }
 
-export async function showDockerCleanup(ctx: ServerSettingsContext, uuid: string): Promise<{ server: ServerShow; settings: DockerCleanupSettings } | null> {
+/** A cleanup as the executions list shows it (DP-146). */
+export interface DockerCleanupExecutionItem {
+  uuid: string;
+  status: string;
+  message: string | null;
+  cleanupLog: Array<{ command: string; output: string }>;
+  createdAt: string | null;
+  finishedAt: string | null;
+}
+
+const iso = (v: string | Date | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : `${v.replace(" ", "T")}${/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? "" : "Z"}`);
+
+export async function showDockerCleanup(ctx: ServerSettingsContext, uuid: string): Promise<{ server: ServerShow; settings: DockerCleanupSettings; executions: DockerCleanupExecutionItem[] } | null> {
   const l = await load(ctx, uuid);
-  return l ? { server: serverShow(l.server), settings: dockerCleanup(l.settings) } : null;
+  if (!l) return null;
+  const rows = (await ctx.store.cleanupExecutions?.(l.server.id)) ?? [];
+  const executions = rows.map((x) => ({
+    uuid: x.uuid,
+    status: x.status,
+    message: x.message,
+    cleanupLog: Array.isArray(x.cleanup_log) ? (x.cleanup_log as Array<{ command: string; output: string }>) : typeof x.cleanup_log === "string" ? (JSON.parse(x.cleanup_log) as Array<{ command: string; output: string }>) : [],
+    createdAt: iso(x.created_at),
+    finishedAt: iso(x.finished_at),
+  }));
+  // lastExecutionTime(): the latest execution's created_at ("ago" is computed in the browser).
+  return { server: serverShow(l.server), settings: { ...dockerCleanup(l.settings), lastExecutionTime: executions[0]?.createdAt ?? null }, executions };
 }
 
 /** DockerCleanup::submit() (the cron check first) and instantSave() (without it). */
@@ -190,11 +217,23 @@ export async function saveDockerCleanup(ctx: ServerSettingsContext, uuid: string
   return { settings: dockerCleanup(after), message: SETTINGS_SERVICE_MESSAGES.serverUpdated, unavailable: null };
 }
 
-/** DockerCleanup::manualCleanup(): dispatches DockerCleanupJob, which runs over SSH. */
-export async function runDockerCleanup(ctx: ServerSettingsContext, uuid: string): Promise<boolean> {
+/**
+ * DockerCleanup::manualCleanup(): DockerCleanupJob::dispatch($server, true, volumes, networks) — DP-146: `canQueue` where
+ * the SSH executor and the server's Workflow are bound; the caller starts it after the transaction. Else 501.
+ */
+export async function runDockerCleanup(
+  ctx: ServerSettingsContext,
+  uuid: string,
+  canQueue = false,
+): Promise<{ message: string; queue: { serverId: string; serverUuid: string; deleteUnusedVolumes: boolean; deleteUnusedNetworks: boolean } } | false> {
   const server = await ctx.store.findServer(uuid);
   if (!server) return false;
-  throw new ServerError(SETTINGS_SERVICE_MESSAGES.cleanupUnavailable, null, 501);
+  if (!canQueue) throw new ServerError(SETTINGS_SERVICE_MESSAGES.cleanupUnavailable, null, 501);
+  const settings = await ctx.store.settings(server.id);
+  return {
+    message: SETTINGS_SERVICE_MESSAGES.cleanupStarted,
+    queue: { serverId: String(server.id), serverUuid: server.uuid, deleteUnusedVolumes: settings?.delete_unused_volumes === true, deleteUnusedNetworks: settings?.delete_unused_networks === true },
+  };
 }
 
 // ---------------------------------------------------------------- Log Drains

@@ -19,6 +19,7 @@ import { isPreviewJob, runPreviewJob, type PreviewJobParams } from "./preview-jo
 import { isBackupJob, runBackupJob, type BackupJobParams, type BackupJobResult } from "../databases/backup-job.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
 import { enabledChannels } from "../notifications/delivery.js";
+import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { buildNotification } from "../notifications/payloads.js";
 
 export type { DeploymentWorkflowParams } from "./job.js";
@@ -55,6 +56,9 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
       notify: async (orgId: string, input: Parameters<typeof buildNotification>[1]) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), input))),
       // DP-144: what a pull request comment links to.
       consoleUrl: freeployContext(env).baseUrl,
+      // DP-146: CleanupDocker::dispatchAfterStop($server): a "cleanup" instance of the server's Workflow.
+      cleanupAfterStop: async (orgId: string, serverId: string) =>
+        void (await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, `id${serverId}`, { kind: "cleanup", orgId, serverId, trigger: "after-stop", deleteUnusedVolumes: false, deleteUnusedNetworks: false })),
     };
     const params = event.payload;
     if (isBackupJob(params)) {

@@ -1,0 +1,52 @@
+{
+  "defaults": {
+    "server": { "name": "srv", "ip": "10.0.0.5", "user": "root", "port": 22 },
+    "serverSettings": { "is_reachable": true, "is_usable": true, "force_docker_cleanup": false, "docker_cleanup_threshold": 80, "delete_unused_volumes": false, "delete_unused_networks": false, "disable_application_image_retention": false },
+    "applications": [],
+    "deployment": null,
+    "run": { "kind": "job", "manual": false, "deleteUnusedVolumes": false, "deleteUnusedNetworks": false },
+    "responses": []
+  },
+  "runs": [
+    {
+      "id": "job.manual",
+      "run": { "kind": "job", "manual": true, "deleteUnusedVolumes": true, "deleteUnusedNetworks": true },
+      "applications": [
+        { "uuid": "app0000000000000000000001", "docker_images_to_keep": 2 },
+        { "uuid": "app0000000000000000000002", "docker_registry_image_name": "ghcr.io/acme/web", "docker_images_to_keep": 1 }
+      ],
+      "responses": [
+        { "match": "df /", "sequence": [{ "output": "85\n" }, { "output": "61\n" }] },
+        { "match": "docker ps -a --format '{{.Names}}#{{.Image}}'", "output": "app0000000000000000000001-1#app0000000000000000000001:c3\nweb#ghcr.io/acme/web:v9\nlonely\n" },
+        {
+          "match": "docker images --format '{{.Repository}}#{{.Tag}}#{{.CreatedAt}}'",
+          "output": "app0000000000000000000001#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001#c3#2026-11-03 10:00:00 +0000 UTC\napp0000000000000000000001#c4#2026-11-04 10:00:00 +0000 UTC\napp0000000000000000000001#c5#2026-11-05 10:00:00 +0000 UTC\napp0000000000000000000001#pr-12#2026-11-06 10:00:00 +0000 UTC\napp0000000000000000000001#c1-build#2026-11-01 09:00:00 +0000 UTC\napp0000000000000000000001#c5-build#2026-11-05 09:00:00 +0000 UTC\napp0000000000000000000001_worker#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c3#2026-11-03 10:00:00 +0000 UTC\napp0000000000000000000001_worker#c4#2026-11-04 10:00:00 +0000 UTC\nghcr.io/acme/web#v7#2026-10-01 10:00:00 +0000 UTC\nghcr.io/acme/web#v8#2026-10-02 10:00:00 +0000 UTC\nghcr.io/acme/web#v9#2026-10-03 10:00:00 +0000 UTC\nghcr.io/acme/web#<none>#2026-10-04 10:00:00 +0000 UTC\nghcr.io/acme/web/other#v1#2026-10-05 10:00:00 +0000 UTC\npostgres#16#2026-09-01 10:00:00 +0000 UTC\n"
+        },
+        { "match": "docker image prune -f", "output": "Total reclaimed space: 0B\n" },
+        { "match": "docker builder prune -af", "output": "Total:\t1.2GB\n" },
+        { "match": "docker volume prune -af", "output": "Deleted Volumes:\nold_data\n" }
+      ]
+    },
+    { "id": "job.forced", "serverSettings": { "force_docker_cleanup": true }, "responses": [{ "match": "df /", "sequence": [{ "output": "50\n" }, { "output": "48\n" }] }] },
+    { "id": "job.below-threshold", "responses": [{ "match": "df /", "output": "50\n" }] },
+    { "id": "job.above-threshold", "serverSettings": { "delete_unused_networks": true }, "run": { "kind": "job", "manual": false, "deleteUnusedVolumes": false, "deleteUnusedNetworks": true }, "responses": [{ "match": "df /", "sequence": [{ "output": "92\n" }, { "output": "70\n" }] }, { "match": "docker network prune -f", "output": "Deleted Networks:\nold\n" }] },
+    { "id": "job.nothing-saved", "responses": [{ "match": "df /", "sequence": [{ "output": "92\n" }, { "output": "92\n" }] }] },
+    { "id": "job.no-disk-usage", "responses": [{ "match": "df /", "output": "" }] },
+    { "id": "job.deployment-running", "deployment": { "deployment_uuid": "dep0000000000000000000001", "status": "in_progress" }, "responses": [{ "match": "df /", "sequence": [{ "output": "92\n" }, { "output": "80\n" }] }] },
+    { "id": "job.manual-during-deployment", "run": { "kind": "job", "manual": true, "deleteUnusedVolumes": false, "deleteUnusedNetworks": false }, "deployment": { "deployment_uuid": "dep0000000000000000000001", "status": "queued" }, "responses": [{ "match": "df /", "sequence": [{ "output": "30\n" }, { "output": "29\n" }] }] },
+    { "id": "job.not-functional", "serverSettings": { "is_reachable": false } },
+    { "id": "job.failing-commands", "run": { "kind": "job", "manual": true, "deleteUnusedVolumes": false, "deleteUnusedNetworks": false }, "responses": [{ "match": "df /", "sequence": [{ "output": "70\n" }, { "output": "70\n" }] }, { "match": "docker builder prune -af", "errorOutput": "ERROR: Cannot connect to the Docker daemon\n", "exitCode": 1 }] },
+    {
+      "id": "job.no-retention",
+      "serverSettings": { "disable_application_image_retention": true, "force_docker_cleanup": true },
+      "applications": [{ "uuid": "app0000000000000000000001", "docker_images_to_keep": 5 }],
+      "responses": [
+        { "match": "df /", "output": "40\n" },
+        { "match": "docker ps -a --format '{{.Names}}#{{.Image}}'", "output": "app0000000000000000000001-1#app0000000000000000000001:c2\n" },
+        { "match": "docker images --format '{{.Repository}}#{{.Tag}}#{{.CreatedAt}}'", "output": "app0000000000000000000001#c1#2026-11-01 10:00:00 +0000 UTC\napp0000000000000000000001#c2#2026-11-02 10:00:00 +0000 UTC\napp0000000000000000000001#c2-build#2026-11-02 09:00:00 +0000 UTC\napp0000000000000000000001#c3#2026-11-03 10:00:00 +0000 UTC\n" }
+      ]
+    },
+    { "id": "after-stop.below-threshold", "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "50\n" }] },
+    { "id": "after-stop.above-threshold", "run": { "kind": "after-stop" }, "responses": [{ "match": "df /", "output": "85\n" }] }
+  ]
+}

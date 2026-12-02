@@ -53,6 +53,8 @@ export interface DeploymentJobDeps {
   notify?: (orgId: string, notification: NotificationInput) => Promise<void>;
   /** DP-144: base_url() — the console, which a pull request comment links to. */
   consoleUrl?: string;
+  /** DP-146: CleanupDocker::dispatchAfterStop($server) after a stop with its Docker cleanup; without it, none. */
+  cleanupAfterStop?: (orgId: string, serverId: string) => Promise<void>;
 }
 
 const GITHUB_FETCH: SourceHttp = { fetch: (url, init) => fetch(url, init) };
