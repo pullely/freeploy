@@ -218,7 +218,39 @@ const renderInvitationAccepted: TemplateRenderer = (data, opts) => {
   return { subject, html, text };
 };
 
+/**
+ * DP-152: a team's deploy notification email (deploy-core-worker's email channel on the hosted email
+ * service). The body is Coolify's email view, rendered by deploy-core-worker from escaped values
+ * (apps/deploy-core-worker/src/notifications/mail-views.ts: Blade's e() before Markdown), so it is sent as
+ * it comes; the plain-text part is that HTML without its tags. An internal-only key: enqueue is reachable
+ * only over service bindings, by the internal actors of NOTIFICATIONS_INTERNAL_ACTOR_VALUES.
+ */
+export const DEPLOY_TEAM_NOTIFICATION_TEMPLATE = "deploy.team_notification";
+
+function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>\n?/gi, "\n")
+    .replace(/<\/(p|h[1-6]|li|pre|tr)>/gi, "\n")
+    .replace(/<hr\s*\/?>/gi, "\n---\n")
+    .replace(/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => (label === href ? label : `${label} (${href})`))
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const renderDeployTeamNotification: TemplateRenderer = (data) => {
+  const subject = str(data, "subject");
+  const html = str(data, "html");
+  return { subject, html, text: htmlToText(html) };
+};
+
 const TEMPLATES: Record<string, TemplateRenderer> = {
+  [DEPLOY_TEAM_NOTIFICATION_TEMPLATE]: renderDeployTeamNotification,
   "auth.magic_link": renderMagicLink,
   "auth.password_reset": renderPasswordReset,
   "auth.email_verification": renderEmailVerification,

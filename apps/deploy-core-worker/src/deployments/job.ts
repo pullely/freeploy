@@ -196,10 +196,20 @@ export function deploymentNotification(ctx: DeploymentContext, notification: "De
   return {
     class: notification,
     input: {
-      application: { uuid: a.uuid, name: a.name, fqdn: a.fqdn, git_branch: a.git_branch, environment: { uuid: a.environment_uuid, name: a.environment_name, project: { uuid: a.project_uuid, name: a.project_name } } },
+      application: {
+        uuid: a.uuid,
+        name: a.name,
+        fqdn: a.fqdn,
+        git_branch: a.git_branch,
+        // DP-152: the commit link of the email's commit details (gitCommitLink()).
+        git_repository: ctx.build?.git_repository ?? null,
+        source_html_url: ctx.githubApp?.source.htmlUrl ?? null,
+        environment: { uuid: a.environment_uuid, name: a.environment_name, project: { uuid: a.project_uuid, name: a.project_name } },
+      },
       deployment_uuid: ctx.deployment.deployment_uuid,
       preview: pr > 0 ? { pull_request_id: pr, fqdn: ctx.preview?.fqdn ?? null } : null,
-      deployment: null,
+      // The commit and its message, as the deployment row holds them when the deployment ends.
+      deployment: { commit: ctx.deployment.commit ?? null, commit_message: ctx.deployment.commit_message ?? null },
     },
   };
 }

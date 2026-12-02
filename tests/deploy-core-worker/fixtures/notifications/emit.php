@@ -10,7 +10,7 @@
 // notification reads are built in memory from the case's plain data, with their relations set.
 //
 // Per case and channel:
-//   mail      toMail(): its subject and view name (the rendered HTML only for Test, see README.md)
+//   mail      toMail(): its subject, view name and rendered HTML (DP-152)
 //   discord   toDiscord()->toPayload()            json_encode() with PHP's default flags
 //   telegram  toTelegram()                        json_encode()
 //   slack     toSlack(): title, description, color
@@ -117,6 +117,7 @@ function applicationModel(array $a): Application
         'name' => $a['name'] ?? null,
         'fqdn' => $a['fqdn'] ?? null,
         'git_branch' => $a['git_branch'] ?? null,
+        'git_repository' => $a['git_repository'] ?? null,
         'max_restart_count' => $a['max_restart_count'] ?? null,
         'restart_count' => $a['restart_count'] ?? null,
     ], fn ($v) => $v !== null));
@@ -235,6 +236,8 @@ function notificationFor(array $case): object
                 $deployment = new ApplicationDeploymentQueue;
                 $deployment->deployment_uuid = $in['deployment_uuid'];
                 $deployment->scan_gate_result = $in['deployment']['scan_gate_result'] ?? null;
+                $deployment->commit = $in['deployment']['commit'] ?? 'HEAD';
+                $deployment->commit_message = $in['deployment']['commit_message'] ?? null;
             }
             if ($deployment === null && $case['class'] === 'DeploymentFailed') {
                 // The constructor looks the deployment up by uuid; an unsaved one with the same uuid answers the same.
@@ -421,10 +424,15 @@ foreach ($cases as $case) {
         $n = notificationFor($case);
         $golden = [];
         if (method_exists($n, 'toMail')) {
+            // A case can turn on the team's "deployment commit details" email setting.
+            $team->emailNotificationSettings->deployment_commit_details_email_notifications = (bool) ($case['mail_commit_details'] ?? false);
             $mail = $n->toMail($team);
             $golden['mail'] = ['subject' => $mail->subject, 'view' => $mail->view];
-            if ($case['class'] === 'Test') {
+            // DP-152: the rendered HTML of every class (the view in its layout, Markdown by CommonMark).
+            try {
                 $golden['mail']['html'] = (string) $mail->render();
+            } catch (Throwable $e) {
+                $golden['mail']['html_error'] = get_class($e).': '.$e->getMessage();
             }
         }
         $golden['discord'] = json($n->toDiscord()->toPayload());

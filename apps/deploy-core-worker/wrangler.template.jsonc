@@ -78,6 +78,13 @@
         {
           "binding": "POLICY_WORKER",
           "service": "freeploy-policy-worker-stage"
+        },
+        // DP-152: the hosted email service (use_instance_email_settings) — notifications-worker's
+        // Cloudflare Email. A one-way edge into notifications: nothing there binds back, so the
+        // billing/membership/notifications/events loop does not grow.
+        {
+          "binding": "NOTIFICATIONS_WORKER",
+          "service": "freeploy-notifications-worker-stage"
         }
       ]
     },
@@ -129,6 +136,13 @@
         {
           "binding": "POLICY_WORKER",
           "service": "freeploy-policy-worker-prod"
+        },
+        // DP-152: the hosted email service (use_instance_email_settings) — notifications-worker's
+        // Cloudflare Email. A one-way edge into notifications: nothing there binds back, so the
+        // billing/membership/notifications/events loop does not grow.
+        {
+          "binding": "NOTIFICATIONS_WORKER",
+          "service": "freeploy-notifications-worker-prod"
         }
       ]
     }

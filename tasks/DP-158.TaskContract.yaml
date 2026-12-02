@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-158
+  title: "Email notifications over SMTP, with Cloudflare's TCP sockets"
+spec:
+  goal: >-
+    The SMTP provider of the email channel, which DP-67 answered 501. Symfony's EsmtpTransport as Coolify's
+    SmtpTransportFactory configures it, over Cloudflare Workers' connect() (cloudflare:sockets): implicit TLS for
+    encryption tls (and port 465 without one), STARTTLS with startTls() for starttls or unset, none for none; the
+    greeting, EHLO (HELO when refused), STARTTLS and EHLO again, AUTH LOGIN then PLAIN, MAIL/RCPT/DATA with
+    dot-stuffing, Symfony's error messages and codes; an HTML-only MIME message as Symfony's Email writes it.
+    SafeSmtpHost is checked at send time. A host that is not allowed and an AUTH refusal (530/535) count as a
+    delivery failure; other errors are retried. "Send test" of the team's email page and of the instance's
+    Transactional Email page send over SMTP. The password never appears in a message, a log line or Workflow state.
+  affects:
+    - apps/deploy-core-worker/src/notifications/smtp.ts
+    - apps/deploy-core-worker/src/notifications/mime.ts
+    - apps/deploy-core-worker/src/notifications/email.ts
+    - tests/deploy-core-worker/src/email-notifications.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "email-notifications.test.ts passes against a fake SMTP server over node's net: STARTTLS on 587 with EHLO again and AUTH LOGIN, implicit TLS on 465 with AUTH PLAIN, encryption none without STARTTLS, the HELO fallback, a refused password (code 535, RSET between authenticators, no password in the message) and a refused recipient; the MIME message's headers and quoted-printable body; notify() over SMTP, a host that is not allowed and a refused login counted, an unresolved host retried; Send test over SMTP"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; wrangler deploy --dry-run bundles cloudflare:sockets"
+    - "after the merge deploys stage, a test org's email channel with an SMTP provider on 587 (STARTTLS) or 465 (TLS) sends the Test email; port 25 cannot be reached from a Worker (Cloudflare blocks it)"
+  gates: []

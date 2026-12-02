@@ -2289,6 +2289,269 @@
      ]
     }
    }
+  },
+  {
+   "id": "DeploymentSuccess.commit",
+   "class": "DeploymentSuccess",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "feat/x_y",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "https://user:pass@github.com/acme/fixture.git"
+    },
+    "deployment_uuid": "dpl0000000000000000000008",
+    "preview": null,
+    "deployment": {
+     "commit": "0123456789abcdef0123456789abcdef01234567",
+     "commit_message": "Fix *the* [parser](x) #1 & <b>it</b>\r\n\r\n  second paragraph, line one  \nline two_with_underscores\n\n\n"
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "DeploymentSuccess.commit-preview-message-only",
+   "class": "DeploymentSuccess",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "main",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "not a url"
+    },
+    "deployment_uuid": "dpl0000000000000000000009",
+    "preview": {
+     "pull_request_id": 5,
+     "fqdn": "https://pr-5.example.com"
+    },
+    "deployment": {
+     "commit": "HEAD",
+     "commit_message": "Only a message"
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "DeploymentSuccess.commit-sha-only",
+   "class": "DeploymentSuccess",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "main",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "git@gitlab.com:acme/fixture.git"
+    },
+    "deployment_uuid": "dpl0000000000000000000010",
+    "preview": null,
+    "deployment": {
+     "commit": "0123456789ab",
+     "commit_message": null
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "DeploymentFailed.commit",
+   "class": "DeploymentFailed",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "feat/x_y",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "https://user:pass@github.com/acme/fixture.git"
+    },
+    "deployment_uuid": "dpl0000000000000000000008",
+    "preview": null,
+    "deployment": {
+     "commit": "0123456789abcdef0123456789abcdef01234567",
+     "commit_message": "Fix *the* [parser](x) #1 & <b>it</b>\r\n\r\n  second paragraph, line one  \nline two_with_underscores\n\n\n"
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "DeploymentFailed.commit-preview-message-only",
+   "class": "DeploymentFailed",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "main",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "not a url"
+    },
+    "deployment_uuid": "dpl0000000000000000000009",
+    "preview": {
+     "pull_request_id": 5,
+     "fqdn": "https://pr-5.example.com"
+    },
+    "deployment": {
+     "commit": "HEAD",
+     "commit_message": "Only a message"
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "DeploymentFailed.commit-sha-only",
+   "class": "DeploymentFailed",
+   "input": {
+    "application": {
+     "uuid": "app0000000000000000000001",
+     "name": "fixture-app",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "git_branch": "main",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     },
+     "git_repository": "git@gitlab.com:acme/fixture.git"
+    },
+    "deployment_uuid": "dpl0000000000000000000010",
+    "preview": null,
+    "deployment": {
+     "commit": "0123456789ab",
+     "commit_message": null
+    }
+   },
+   "mail_commit_details": true
+  },
+  {
+   "id": "BackupFailed.markdown-output",
+   "class": "BackupFailed",
+   "input": {
+    "backup": {
+     "frequency": "0 0 * * *"
+    },
+    "database": {
+     "name": "fixture-postgres",
+     "uuid": "pg00000000000000000000001",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     }
+    },
+    "output": "# not a heading\n* item\n<script>x</script> [a](javascript:alert(1)) api*_~`|>[x](y)#<b>&\"'\u0007​ é 🚀",
+    "database_name": ""
+   }
+  },
+  {
+   "id": "BackupSuccess.tricky",
+   "class": "BackupSuccess",
+   "input": {
+    "backup": {
+     "frequency": "* * * * *"
+    },
+    "database": {
+     "name": "api*_~`|>[x](y)#<b>&\"'\u0007​ é 🚀",
+     "uuid": "pg00000000000000000000001",
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     }
+    },
+    "database_name": "0"
+   }
+  },
+  {
+   "id": "DockerCleanupFailed.markdown",
+   "class": "DockerCleanupFailed",
+   "input": {
+    "server": {
+     "uuid": "srv0000000000000000000001",
+     "name": "api*_~`|>[x](y)#<b>&\"'\u0007​ é 🚀"
+    },
+    "message": "line *one*\n\n<b>two</b> & `three`"
+   }
+  },
+  {
+   "id": "DockerCleanupSuccess.multiline",
+   "class": "DockerCleanupSuccess",
+   "input": {
+    "server": {
+     "uuid": "srv0000000000000000000001",
+     "name": "fixture-server"
+    },
+    "message": "Removed:\n- a\n- b\n\n    indented"
+   }
+  },
+  {
+   "id": "StatusChanged.tricky",
+   "class": "StatusChanged",
+   "input": {
+    "resource": {
+     "type": "application",
+     "uuid": "app0000000000000000000001",
+     "name": "api*_~`|>[x](y)#<b>&\"'\u0007​ é 🚀",
+     "fqdn": "https://app.example.com,https://www.example.com",
+     "restart_count": 5,
+     "max_restart_count": 5,
+     "environment": {
+      "uuid": "env0000000000000000000001",
+      "name": "production",
+      "project": {
+       "uuid": "prj0000000000000000000001",
+       "name": "Fixture Project"
+      }
+     }
+    }
+   }
   }
  ]
 }

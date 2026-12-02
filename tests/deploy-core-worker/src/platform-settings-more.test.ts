@@ -16,6 +16,7 @@ import type { Env } from "@deploy-core-worker/env";
 import { handlePlatform, type PlatformRunner } from "@deploy-core-worker/handlers/platform";
 import { sqlPlatformMoreStore, type PlatformMoreRunner } from "@deploy-core-worker/handlers/platform-settings-more";
 import { emailSettingsView } from "@deploy-core-worker/platform/email";
+import type { EmailTransport } from "@deploy-core-worker/notifications/email";
 import { couldBeEnabled, oauthView, providerLabel, scopeList, type OauthRow } from "@deploy-core-worker/platform/oauth";
 import { switchUpdateChannel } from "@deploy-core-worker/platform/updates";
 import { route as policyRoute } from "@policy-worker/router";
@@ -26,7 +27,6 @@ const OPERATOR = "usr_" + "a".repeat(32);
 const CUSTOMER = "usr_" + "b".repeat(32);
 const ORG = "00000000-0000-4000-8000-00000000000a";
 const SSH = (what: string) => `${what} needs the SSH executor, which is not available yet.`;
-const HOSTED_EMAIL = "The hosted email service is not available yet: Freeploy has no sending domain. Use the team email settings with Resend.";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 function fetcher(handler: (req: Request) => Promise<Response> | Response): Fetcher {
@@ -71,6 +71,22 @@ function setup(role = "owner") {
     opened.push("settings");
     throw new Error("DP-79's store is not used by these pages");
   };
+  // DP-152: the Test email's senders — Resend answers with an id; SMTP and the hosted service are not reached here.
+  const sent: Array<{ url: string; body: string }> = [];
+  const transport: EmailTransport = {
+    fetch: async (url, init) => {
+      sent.push({ url, body: init.body });
+      return json({ id: "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" });
+    },
+    smtpConnect: async () => {
+      throw new Error("no SMTP in this test");
+    },
+    resolve: async () => ["93.184.216.34"],
+    hosted: async () => ({ ok: false, reason: "not used", retry: false }),
+    localDomain: "app.freeploy.io",
+    now: () => 0,
+    randomHex: () => "0".repeat(32),
+  };
   const moreRunner: PlatformMoreRunner = async (_env, fn) => {
     opened.push("more");
     return asPlatformAdmin(committing(pg), (tx) => fn(sqlPlatformMoreStore(tx, TEST_KEK)));
@@ -80,10 +96,10 @@ function setup(role = "owner") {
     const headers: Record<string, string> = { "x-actor-email": "operator@example.com" };
     if (body !== undefined) headers["content-type"] = "application/json";
     const req = new Request(url, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const res = await handlePlatform(env, "req_1", actor, new URL(url).pathname.slice("/v1/platform".length), req, runner, moreRunner);
+    const res = await handlePlatform(env, "req_1", actor, new URL(url).pathname.slice("/v1/platform".length), req, runner, moreRunner, {}, transport);
     return { status: res.status, body: (await res.json()) as Body };
   };
-  return { env, opened, call };
+  return { env, opened, call, sent };
 }
 
 const user = (id: string) => ({ subjectId: id, subjectType: "user" });
@@ -325,7 +341,7 @@ describe("Email (SettingsEmail)", () => {
     expect(done.body.data).toMatchObject({ message: "Transactional email settings updated.", saved: true });
   });
 
-  test("sendTestEmail(): Coolify's checks and messages, then 501 — nothing stored, nothing sent", async () => {
+  test("sendTestEmail(): Coolify's checks and messages, the page's sender saved, then the Test email with the instance's provider", async () => {
     const t = setup();
     await t.call(op, "PATCH", "/settings/email", { action: "submit", ...RESEND });
     const before = await row0();
@@ -337,9 +353,21 @@ describe("Email (SettingsEmail)", () => {
     expect(sender.body.error?.details?.fields).toEqual({ notificationFromAddress: ["Notification from address is required to test the notification sender."] });
     const resend = await t.call(op, "PATCH", "/settings/email", { action: "sendTestEmail", testEmailAddress: "a@example.com", resendFromAddress: "" });
     expect(resend.body.error?.details?.fields).toEqual({ resendFromAddress: ["From Address is required."] });
-    const r = await t.call(op, "PATCH", "/settings/email", { action: "sendTestEmail", testEmailAddress: "a@example.com", resendFromName: "Changed" });
-    expect([r.status, r.body.error?.code, r.body.error?.message]).toEqual([501, "not_implemented", HOSTED_EMAIL]);
+    expect(t.sent).toEqual([]);
     expect(await row0()).toEqual(before);
+    // DP-152: the sender on the page is saved, then the Test email goes out through the instance's Resend.
+    const r = await t.call(op, "PATCH", "/settings/email", { action: "sendTestEmail", testEmailAddress: "a@example.com", resendFromName: "Changed" });
+    expect([r.status, r.body.data?.message, r.body.data?.saved]).toEqual([200, "Test Email sent.", true]);
+    expect(r.body.data?.settings).toMatchObject({ resendFromName: "Changed" });
+    expect(await row0()).not.toEqual(before);
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]!.url).toBe("https://api.resend.com/emails");
+    const body = JSON.parse(t.sent[0]!.body) as { from: string; to: string[]; subject: string; html: string };
+    expect(body).toMatchObject({ from: '"Changed" <no-reply@example.com>', to: ["a@example.com"], subject: "Freeploy: Test Email" });
+    expect(body.html).toContain("<p>If you are seeing this, it means that your Email settings are correct.</p>");
+    // One test email per 10 seconds.
+    const again = await t.call(op, "PATCH", "/settings/email", { action: "sendTestEmail", testEmailAddress: "a@example.com" });
+    expect(again.body.error?.message).toBe("Too many messages sent!");
   });
 
   test("the SMTP password and Resend API key are not in the view of who cannot update", () => {

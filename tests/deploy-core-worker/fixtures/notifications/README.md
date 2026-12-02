@@ -8,7 +8,7 @@ the case's plain data and calls Coolify's code.
 | File | What it is |
 |---|---|
 | `cases.mjs` | writes `cases.json`: `node cases.mjs cases.json` |
-| `cases.json` | 83 cases over the 34 classes of `app/Notifications` that a team's channels send — every class has a plain case, and the edge cases its code branches on (no domain, no URL, no preview, a preview, a scan-gate block, a 5000-character error, names past every channel's length limit, text that needs Markdown/mrkdwn/HTML escaping, control characters, text outside ASCII) |
+| `cases.json` | 94 cases over the 34 classes of `app/Notifications` that a team's channels send — every class has a plain case, and the edge cases its code branches on (no domain, no URL, no preview, a preview, a scan-gate block, a 5000-character error, names past every channel's length limit, text that needs Markdown/mrkdwn/HTML escaping, control characters, text outside ASCII) |
 | `emit.php` | runs every case through Coolify and prints `goldens.json` |
 | `resend-capture.php` | the Resend API for `emit.php`: a local `php -S` server that records the SDK's request |
 | `goldens.json` | `emit.php`'s output. Never edited by hand. |
@@ -17,7 +17,9 @@ the case's plain data and calls Coolify's code.
 
 Per case (`goldens.json["<class>.<case>"].value`):
 
-- `mail`: `toMail()`'s subject and view name; for `Test`, also the rendered HTML (`emails.test` in its layout).
+- `mail`: `toMail()`'s subject and view name, and the rendered HTML (`MailMessage::render()`: the view in its
+  layout, Markdown by CommonMark; DP-152). A case with `mail_commit_details` has the team's "deployment commit
+  details" email setting on.
 - `discord`, `telegram`, `slack`, `pushover`, `webhook`: `toDiscord()->toPayload()`, `toTelegram()`,
   the SlackMessage's title/description/color, `toPushover()->toPayload(token, user)` and `toWebhook()`,
   each as `json_encode()` writes it with PHP's default flags (`\/`, `\uXXXX`) — what goes over the wire.
@@ -71,9 +73,10 @@ ported and computed from the case's environment and project.
 
 ## Not covered
 
-- The rendered email of every class but `Test`: the views are Blade with Markdown (CommonMark); the port
-  has the subject and the view's name only. Cut in DP-67 (see IMPLEMENTATION-STATUS.md, Notes on DP9).
-- The mail view data (`commit`, the why-lists of the image scan emails): it only feeds the HTML.
+- Laravel's TableExtension (GFM tables) in the rendered emails: the port's CommonMark has none, and no case holds a
+  value that is a table (DP-152).
+- The views of the classes Freeploy does not send yet: their HTML is in the goldens, the port renders only the sent
+  ones (`mail-views.ts`).
 - The transactional emails (`TransactionalEmails/*`): they are the instance's, not a team channel's.
 - `SslExpirationNotification` with resource names that PHP would turn into integer keys (`"1"`): PHP's
   array order and `json_encode` differ from a JS object's there.

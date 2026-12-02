@@ -6,6 +6,7 @@
 import { DiscordMessage, PushoverMessage, SlackMessage, type PayloadContext, type TelegramMessage } from "./messages.js";
 import { filled, str, ucfirst, type PhpValue } from "./php.js";
 import { base, type Notification, type ServerData, type WebhookPayload } from "./notification.js";
+import { FAILURE_REMINDER_TEXT } from "./payloads-backups.js";
 
 export interface PatchUpdate {
   package: string;
@@ -51,7 +52,7 @@ function dockerCleanup(ctx: PayloadContext, input: { server: ServerData; message
       kind: "DockerCleanupFailed",
       event: "docker_cleanup_failure",
       telegramThread: "docker_cleanup_failure",
-      toMail: () => ({ subject: `${B}: [ACTION REQUIRED] Docker cleanup job failed on ${server.name}`, view: "emails.docker-cleanup-failed" }),
+      toMail: () => ({ subject: `${B}: [ACTION REQUIRED] Docker cleanup job failed on ${server.name}`, view: "emails.docker-cleanup-failed", data: { name: server.name, text: message, reminder: FAILURE_REMINDER_TEXT } }),
       toDiscord: () => new DiscordMessage(`:cross_mark: ${B}: [ACTION REQUIRED] Docker cleanup job failed on ` + server.name, message, DiscordMessage.errorColor()),
       toTelegram: () => ({ message: `${B}: [ACTION REQUIRED] Docker cleanup job failed on ${server.name}!\n\n${message}` }),
       toPushover: () => new PushoverMessage("Docker cleanup job failed", `[ACTION REQUIRED] Docker cleanup job failed on ${server.name}!\n\n${message}`, [], "error"),
@@ -71,7 +72,7 @@ function dockerCleanup(ctx: PayloadContext, input: { server: ServerData; message
     kind: "DockerCleanupSuccess",
     event: "docker_cleanup_success",
     telegramThread: "docker_cleanup_success",
-    toMail: () => ({ subject: `${B}: Docker cleanup job succeeded on ${server.name}`, view: "emails.docker-cleanup-success" }),
+    toMail: () => ({ subject: `${B}: Docker cleanup job succeeded on ${server.name}`, view: "emails.docker-cleanup-success", data: { name: server.name, text: message } }),
     toDiscord: () => new DiscordMessage(`:white_check_mark: ${B}: Docker cleanup job succeeded on ` + server.name, message, DiscordMessage.successColor()),
     toTelegram: () => ({ message: `${B}: Docker cleanup job succeeded on ${server.name}!\n\n${message}` }),
     toPushover: () => new PushoverMessage("Docker cleanup job succeeded", `Docker cleanup job succeeded on ${server.name}!\n\n${message}`, [], "success"),
@@ -264,7 +265,7 @@ function reachable(ctx: PayloadContext, server: ServerData): Notification {
     kind: "Reachable",
     event: "server_reachable",
     telegramThread: "server_reachable",
-    toMail: () => ({ subject: `${B}: Server (${server.name}) revived.`, view: "emails.server-revived" }),
+    toMail: () => ({ subject: `${B}: Server (${server.name}) revived.`, view: "emails.server-revived", data: { name: server.name } }),
     toDiscord: () => new DiscordMessage(`:white_check_mark: Server '${server.name}' revived`, "All automations & integrations are turned on again!", DiscordMessage.successColor()),
     toPushover: () => new PushoverMessage("Server revived", `Server '${server.name}' revived. All automations & integrations are turned on again!`, [], "success"),
     toTelegram: () => ({ message: `${B}: Server '${server.name}' revived. All automations & integrations are turned on again!` }),
@@ -279,7 +280,7 @@ function unreachable(ctx: PayloadContext, server: ServerData): Notification {
     kind: "Unreachable",
     event: "server_unreachable",
     telegramThread: "server_unreachable",
-    toMail: () => ({ subject: `${B}: Your server (${server.name}) is unreachable.`, view: "emails.server-lost-connection" }),
+    toMail: () => ({ subject: `${B}: Your server (${server.name}) is unreachable.`, view: "emails.server-lost-connection", data: { name: server.name } }),
     toDiscord: () =>
       new DiscordMessage(":cross_mark: Server unreachable", `Your server '${server.name}' is unreachable.`, DiscordMessage.errorColor()).addField(
         "IMPORTANT",

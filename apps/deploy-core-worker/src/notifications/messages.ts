@@ -130,6 +130,11 @@ export interface TelegramMessage {
   buttons?: PhpValue[];
 }
 
+/** IncludesDeploymentCommitDetails::escapeMailMarkdown() and NotificationText::mailMarkdown()'s pattern. */
+export function escapeMailMarkdown(text: string): string {
+  return text.replace(/([\\`*_{}[\]()#+\-.!|~=])/gu, "\\$1");
+}
+
 /** app/Notifications/ImageScan/NotificationText.php: escapes values for each channel. */
 export const NotificationText = {
   plain(value: string | null | undefined): string {
@@ -142,6 +147,10 @@ export const NotificationText = {
   /** Slack mrkdwn: only &, <, and > have a meaning that escaping can stop. */
   slack(value: string | null | undefined): string {
     return NotificationText.plain(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  },
+  /** Email Markdown: Markdown's characters escaped (Blade escapes the HTML). */
+  mailMarkdown(value: string | null | undefined): string {
+    return escapeMailMarkdown(NotificationText.plain(value));
   },
   /** Pushover with html=1. */
   html(value: string | null | undefined): string {

@@ -1,0 +1,49 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-152
+  title: "Email notifications: Coolify's rendered email bodies, sent with Resend and the hosted email service"
+spec:
+  goal: >-
+    The email channel that DP-67 cut. The rendered bodies of the email views of every class notifyOrg sends
+    (Test, DeploymentSuccess and DeploymentFailed with the deployment commit details, StatusChanged,
+    RestartLimitReached, Unreachable, Reachable, BackupFailed, BackupSuccess, BackupSuccessWithS3Warning,
+    ScheduledJobRecovered, DockerCleanupFailed, DockerCleanupSuccess) as MailMessage::render() renders them —
+    Blade's output, the layout, Illuminate\Mail\Markdown::parse() (CommonMark) — held byte for byte to Coolify's
+    PHP, "Coolify" reading "Freeploy". notify() sends them to the team's members (Team::getRecipients(), from
+    membership-worker) with the team's Resend settings or with the hosted email service
+    (use_instance_email_settings: notifications-worker's Cloudflare Email from no-reply@mail.freeploy.io over a new
+    one-way NOTIFICATIONS_WORKER binding of deploy-core-worker, which does not grow the
+    billing/membership/notifications/events loop), respecting the per-event toggles, retried as the queued job,
+    with failures counted as TracksDeliveryFailures counts them on the team's own settings. "Send test" of the
+    team's email page works with the hosted service; the instance's Transactional Email page sends its test with the
+    instance's provider through the same senders.
+  affects:
+    - apps/deploy-core-worker/src/notifications/**
+    - apps/deploy-core-worker/src/handlers/notifications.ts
+    - apps/deploy-core-worker/src/handlers/platform-settings-more.ts
+    - apps/deploy-core-worker/src/handlers/platform.ts
+    - apps/deploy-core-worker/src/platform/email.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/deploy-core-worker/component.yaml
+    - apps/deploy-core-worker/package.json
+    - apps/membership-worker/src/handlers/notification-recipients.ts
+    - apps/membership-worker/src/router.ts
+    - apps/notifications-worker/src/templates/index.ts
+    - packages/contracts/src/notifications.ts
+    - packages/notifications-client/src/index.ts
+    - pnpm-lock.yaml
+    - tests/deploy-core-worker/**
+    - tests/membership-worker/src/notification-recipients.test.ts
+    - tests/notifications-worker/src/deploy-team-notification-template.test.ts
+    - tests/notifications-client/src/notifications-client.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "fixtures/notifications/emit.php writes the rendered HTML of every case, and notification-payloads.test.ts holds the port's body of every class Freeploy sends to it byte for byte, the commit details cases included"
+    - "email-notifications.test.ts passes: notify() sends the rendered view with Resend (one message to the members' valid addresses) and with the hosted email service (one enqueue per member, idempotency keys stable for the delivery); Resend's 401/403 count and three in a row turn email off; 422 is only logged; 5xx is retried; the event toggle and the commit details setting decide"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/membership-worker, apps/notifications-worker and their tests, tests/notifications-client, tests/config-worker and tests/platform-limits; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a test org's email channel set to the hosted email service sends the Test email to an @freeploy.io address from no-reply@mail.freeploy.io, and a Docker cleanup or a deployment of that org reaches its members by email"
+  gates: []

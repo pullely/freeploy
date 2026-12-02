@@ -8,19 +8,16 @@
 // Coolify does, with what the channel answered beside it. Telegram: sent synchronously, as Coolify does,
 // so that Telegram's error is shown. A test never counts as a delivery failure.
 //
-// Email: the team's own Resend settings are sent as EmailChannel sends them (the Resend API over fetch).
-// SMTP is not available yet, and neither are the instance's email settings (WAITING W5).
+// Email (DP-152, DP-158): the Test email through the team's provider, as EmailChannel sends it (email.ts):
+// the hosted email service (notifications-worker), Resend or SMTP.
 import { e } from "./php.js";
 import type { PayloadContext } from "./messages.js";
-import { buildNotification, testEmailHtml } from "./payloads.js";
+import { buildNotification } from "./payloads.js";
 import { deliverToChannel, type DeliveryOutcome, type DeliveryRecorder, type Fetch, type SettingsRow } from "./delivery.js";
-import { mailFromFormatted, resendRequest, SenderNotConfigured, telegramButtonFallback, telegramRequest } from "./requests.js";
+import { sendEmail, type EmailTransport } from "./email.js";
+import { renderMailView } from "./mail-views.js";
+import { telegramButtonFallback, telegramRequest } from "./requests.js";
 import { SETTINGS_MESSAGES, SettingsError, validateTestEmailAddress } from "./settings.js";
-
-export const SMTP_NOT_AVAILABLE =
-  "SMTP is not available yet: a Cloudflare Worker cannot open an SMTP connection on its own. Sending over SMTP needs Cloudflare's connect() TCP sockets with STARTTLS (or TLS on port 465), or Cloudflare Email Workers. Use Resend to send email for now.";
-export const INSTANCE_EMAIL_NOT_AVAILABLE =
-  "The hosted email service is not available yet: Freeploy has no sending domain. Use the team email settings with Resend.";
 
 /** A recorder for tests: Coolify passes no settings to a test's job, so nothing is counted. */
 const NO_RECORDING: DeliveryRecorder = {
@@ -77,52 +74,23 @@ export class TestEmailLimiter {
   }
 }
 
-/** EmailChannel's messages for a Resend error, by its status code and error name. */
-export function resendErrorMessage(status: number, name: string | null, message: string): string {
-  if (name === "restricted_api_key" || (status === 401 && name === null)) return "Your Resend API key has restricted permissions. Please use an API key with Full Access permissions.";
-  if (status === 401 || (status === 403 && name !== "validation_error")) return "Invalid Resend API key. Please verify your API key in the Resend dashboard and update it in settings.";
-  if (status === 400 || status === 422 || name === "validation_error") return "Email validation failed: " + message;
-  if (status === 429 && (name === null || name === "rate_limit_exceeded")) return "Resend rate limit exceeded. Please try again in a few minutes.";
-  return "Failed to send email via Resend: " + message;
-}
-
-/** Email::sendTestEmail(): the Test email to the address, with the team's provider. */
-export async function sendTestEmail(ctx: PayloadContext, fetch: Fetch, orgId: string, row: SettingsRow, address: unknown, limiter: TestEmailLimiter): Promise<{ message: string }> {
+/**
+ * Email::sendTestEmail(): the Test email to the address, with the team's provider — the hosted email service,
+ * Resend or SMTP (DP-152, DP-158). The provider's error is the page's message; nothing is counted.
+ */
+export async function sendTestEmail(
+  ctx: PayloadContext,
+  transport: EmailTransport,
+  orgId: string,
+  row: SettingsRow,
+  address: unknown,
+  limiter: TestEmailLimiter,
+): Promise<{ message: string }> {
   const to = validateTestEmailAddress(address);
   if (!limiter.attempt(orgId)) throw new SettingsError(SETTINGS_MESSAGES.tooManyMessages);
-  if (row.use_instance_email_settings) throw new SettingsError(INSTANCE_EMAIL_NOT_AVAILABLE, 501);
-  if (row.resend_enabled) {
-    let from: string;
-    try {
-      from = mailFromFormatted(ctx, {
-        resend_enabled: true,
-        resend_from_address: (row.resend_from_address as string | null) ?? null,
-        resend_from_name: (row.resend_from_name as string | null) ?? null,
-        smtp_from_address: (row.smtp_from_address as string | null) ?? null,
-        smtp_from_name: (row.smtp_from_name as string | null) ?? null,
-      });
-    } catch (err) {
-      if (err instanceof SenderNotConfigured) throw new SettingsError(err.message);
-      throw err;
-    }
-    const test = buildNotification(ctx, { class: "Test", input: {} });
-    const request = resendRequest(String(row.resend_api_key ?? ""), { from, to: [to], subject: test.toMail!().subject, html: testEmailHtml(ctx) });
-    let response: Response;
-    try {
-      response = await fetch(request.url, { method: request.method, headers: request.headers, body: request.body });
-    } catch {
-      throw new SettingsError("Unable to connect to Resend API. Please check your internet connection and try again.");
-    }
-    const body = await json(response);
-    if (!response.ok || typeof body.id !== "string" || body.id === "") {
-      const status = Number(body.code ?? body.statusCode ?? (response.ok ? 0 : response.status)) || 0;
-      const name = typeof body.name === "string" ? body.name : null;
-      const message = typeof body.message === "string" ? body.message : "Resend did not accept the email.";
-      throw new SettingsError(resendErrorMessage(status, name, message));
-    }
-    return { message: SETTINGS_MESSAGES.testEmailSent };
-  }
-  if (row.smtp_enabled) throw new SettingsError(SMTP_NOT_AVAILABLE, 501);
-  // No provider: EmailChannel sends nothing, and the page says it was sent.
+  const test = buildNotification(ctx, { class: "Test", input: {} });
+  const mail = test.toMail!();
+  const result = await sendEmail(ctx, transport, orgId, row, { to: [to], subject: mail.subject, html: renderMailView(ctx, mail)!, idempotencyKey: `test-${transport.randomHex()}` }, true);
+  if (result.status !== "delivered") throw new SettingsError(result.reason);
   return { message: SETTINGS_MESSAGES.testEmailSent };
 }

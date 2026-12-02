@@ -1,6 +1,7 @@
 import type {
   EnqueueNotificationRequest,
   EnqueueNotificationResponse,
+  NotificationStatus,
 } from "@saas/contracts/notifications";
 
 /**
@@ -49,7 +50,8 @@ export interface NotificationsClientContext {
 }
 
 export type EnqueueNotificationResult =
-  | { ok: true; notificationId: string }
+  /** `status`: what the synchronous send came to (queued, sent, failed or suppressed), when the worker said. */
+  | { ok: true; notificationId: string; status?: NotificationStatus }
   | { ok: false; reason: "no_binding" | "non_2xx" | "network_error" | "bad_response" };
 
 const ENQUEUE_URL = "https://notifications.internal/v1/notifications";
@@ -159,5 +161,5 @@ export async function enqueueNotification(
   }
 
   const resp = data as EnqueueNotificationResponse;
-  return { ok: true, notificationId: resp.notification.id };
+  return { ok: true, notificationId: resp.notification.id, ...(typeof resp.notification.status === "string" ? { status: resp.notification.status } : {}) };
 }

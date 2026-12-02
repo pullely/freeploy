@@ -85,7 +85,7 @@ function backupFailed(ctx: PayloadContext, input: { backup: { frequency: string 
     kind: "BackupFailed",
     event: "backup_failure",
     telegramThread: "backup_failure",
-    toMail: () => ({ subject: `${B}: [ACTION REQUIRED] Database Backup FAILED for ${name}`, view: "emails.backup-failed" }),
+    toMail: () => ({ subject: `${B}: [ACTION REQUIRED] Database Backup FAILED for ${name}`, view: "emails.backup-failed", data: { name, database_name: db, frequency, output, reminder: FAILURE_REMINDER_TEXT } }),
     toDiscord: () =>
       new DiscordMessage(":cross_mark: Database backup failed", `Database backup for ${name} (db:${db}) has FAILED.`, DiscordMessage.errorColor(), true)
         .addField("Frequency", frequency, true)
@@ -144,7 +144,7 @@ function backupSuccess(ctx: PayloadContext, input: { backup: { frequency: string
     kind: "BackupSuccess",
     event: "backup_success",
     telegramThread: "backup_success",
-    toMail: () => ({ subject: `${B}: Backup successfully done for ${name}`, view: "emails.backup-success" }),
+    toMail: () => ({ subject: `${B}: Backup successfully done for ${name}`, view: "emails.backup-success", data: { name, database_name: db, frequency } }),
     toDiscord: () =>
       new DiscordMessage(":white_check_mark: Database backup successful", `Database backup for ${name} (db:${db}) was successful.`, DiscordMessage.successColor()).addField("Frequency", frequency, true),
     toTelegram: () => ({ message: `${B}: Database backup for ${name} (db:${db}) with frequency of ${frequency} was successful.` }),
@@ -178,7 +178,7 @@ function backupSuccessWithS3Warning(
     kind: "BackupSuccessWithS3Warning",
     event: "backup_failure",
     telegramThread: "backup_failure",
-    toMail: () => ({ subject: `${B}: Backup succeeded locally but the storage upload failed for ${name}`, view: "emails.backup-success-with-s3-warning" }),
+    toMail: () => ({ subject: `${B}: Backup succeeded locally but the storage upload failed for ${name}`, view: "emails.backup-success-with-s3-warning", data: { name, database_name: db, frequency, s3_error: error, s3_storage_url: storageUrl } }),
     toDiscord: () => {
       const message = new DiscordMessage(":warning: Database backup succeeded locally, storage upload failed", created, DiscordMessage.warningColor());
       message.addField("Frequency", frequency, true);

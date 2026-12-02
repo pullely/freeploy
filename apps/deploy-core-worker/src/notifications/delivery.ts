@@ -12,11 +12,12 @@
 //     $tries and $backoff); a configuration error (an invalid token, a deleted webhook) counts a delivery
 //     failure and is not retried; other 4xx are only logged. After 3 failures in a row the channel is turned
 //     off and the org's other channels get a GeneralNotification. A test notification never counts.
+// DP-152: email goes through deliverEmail() (email.ts: the hosted service, Resend or SMTP).
 // Not ported here: the throttles of ThrottledNotification (DP-142: the status check claims StatusChanged's and
-// Unreachable's NotificationThrottle rows itself, servers/status-check.ts) and the email rate limit of
-// Reachable/Unreachable (isEmailRateLimited — email is not sent yet); the email to the
-// team admins and the root team's internal notification when a channel is turned off (no instance email,
-// WAITING W5; no root team); the audit log line.
+// Unreachable's NotificationThrottle rows itself, servers/status-check.ts) and the hourly rate limit of
+// Reachable/Unreachable (isEmailRateLimited: the status check sends Unreachable once until the server is back);
+// the email to the team admins and the root team's internal notification when a channel is turned off (no
+// root team); the audit log line.
 import type { PayloadContext } from "./messages.js";
 import { buildNotification } from "./payloads.js";
 import type { Channel, Notification } from "./notification.js";
@@ -33,6 +34,8 @@ import {
   type TelegramSend,
 } from "./requests.js";
 import { safeWebhookUrlMessage } from "./safe-webhook-url.js";
+import { sendEmail, validRecipients, type EmailTransport } from "./email.js";
+import { renderMailView } from "./mail-views.js";
 
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<Response>;
 export type Sleep = (ms: number) => Promise<void>;
@@ -286,22 +289,76 @@ export function channelDisabledNotification(ctx: PayloadContext, channel: Channe
   });
 }
 
+/** DP-152: what the email channel needs besides the settings row. */
+export interface EmailDeps {
+  orgId: string;
+  transport: EmailTransport;
+  /** Team::getRecipients(): the members' addresses (filtered here as Coolify filters them). */
+  recipients(): Promise<string[]>;
+  /** One id per notification sent, for the hosted service's idempotency keys (stable across the retries). */
+  deliveryId: string;
+}
+
 export interface NotifyDeps extends DeliveryDeps {
   /** The org's six settings rows, decrypted (read again after a channel is turned off). */
   loadSettings(): Promise<OrgChannelSettings>;
+  /** Without it, email is skipped. */
+  email?: EmailDeps;
+}
+
+/** EmailChannel's job: CustomEmailNotification's $backoff (seconds) between its tries. */
+export const EMAIL_BACKOFF_MS = [10_000, 20_000, 30_000, 40_000, 50_000];
+
+/**
+ * DP-152: the email channel, as EmailChannel::send() runs in its queued job: the rendered view to the team's
+ * members with the provider of the settings (email.ts); retried as the job is; a configuration error counted
+ * (TracksDeliveryFailures) on the team's own settings, never on the hosted service.
+ */
+export async function deliverEmail(deps: DeliveryDeps & { email: EmailDeps }, n: Notification, s: SettingsRow): Promise<DeliveryOutcome> {
+  const channel = "email" as const;
+  if (!n.toMail) return { channel, status: "skipped", reason: "This notification has no email." };
+  const mail = n.toMail({ commitDetails: Boolean(s.deployment_commit_details_email_notifications) });
+  const html = renderMailView(deps.ctx, mail);
+  if (html === null) return { channel, status: "skipped", reason: `The email view ${mail.view} is not ported yet.` };
+  const tries = Math.max(1, deps.tries ?? TRIES);
+  let lastError = "";
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    if (attempt > 1) await deps.sleep(EMAIL_BACKOFF_MS[attempt - 2] ?? BACKOFF_MS);
+    let to: string[];
+    try {
+      to = validRecipients(await deps.email.recipients());
+    } catch {
+      lastError = "The team's members could not be read.";
+      continue;
+    }
+    const result = await sendEmail(deps.ctx, deps.email.transport, deps.email.orgId, s, { to, subject: mail.subject, html, idempotencyKey: deps.email.deliveryId }, n.isTest);
+    const team = !s.use_instance_email_settings;
+    if (result.status === "delivered") {
+      if (!n.isTest && team) await deps.recorder.recordSuccess(channel);
+      return { channel, status: "delivered", httpStatus: 250 };
+    }
+    if (result.status === "rejected") {
+      const counted = result.counted && team && !n.isTest;
+      const turnedOff = counted ? await recordFailure(deps, channel, result.reason) : false;
+      return { channel, status: "rejected", reason: result.reason, httpStatus: 0, counted, turnedOff };
+    }
+    lastError = result.reason;
+    if (!result.retry) break;
+  }
+  return { channel, status: "failed", reason: lastError };
 }
 
 /**
- * Team::notify(): the notification to every enabled channel of the org. Email is skipped: its body is not
- * ported (only the test email is sent, by the email page). DP-142: deployments and the scheduled status
- * check call it (through notifyOrg); backups do not yet.
+ * Team::notify(): the notification to every enabled channel of the org. DP-142: deployments and the scheduled
+ * status check call it (through notifyOrg); DP-146/147 backups and Docker cleanup. DP-152: email too.
  */
 export async function notify(deps: NotifyDeps, n: Notification): Promise<DeliveryOutcome[]> {
   const settings = await deps.loadSettings();
   const outcomes: DeliveryOutcome[] = [];
   for (const channel of enabledChannels(settings, n.event)) {
     if (channel === "email") {
-      outcomes.push({ channel, status: "skipped", reason: "Email notifications are not available yet: the email body is not ported." });
+      if (!deps.email) outcomes.push({ channel, status: "skipped", reason: "Email is not configured for this sender." });
+      else outcomes.push(await deliverEmail({ ...deps, email: deps.email }, n, settings.email));
       continue;
     }
     outcomes.push(await deliverToChannel(deps, channel, n, settings[channel]));

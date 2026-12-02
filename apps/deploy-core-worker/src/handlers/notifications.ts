@@ -36,7 +36,10 @@ import {
 import { errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import type { PayloadContext } from "../notifications/messages.js";
-import { isChannelEnabled, notify, type DeliveryOutcome, type DeliveryRecorder, type Fetch, type OrgChannelSettings } from "../notifications/delivery.js";
+import { isChannelEnabled, notify, type DeliveryOutcome, type DeliveryRecorder, type EmailDeps, type Fetch, type OrgChannelSettings } from "../notifications/delivery.js";
+import { notificationsWorkerSender, type EmailTransport } from "../notifications/email.js";
+import { cloudflareConnect } from "../notifications/smtp.js";
+import { dohResolver } from "../s3-storages/safe-url.js";
 import type { Notification } from "../notifications/notification.js";
 import {
   activeEmailProvider,
@@ -125,12 +128,53 @@ export async function loadOrgChannelSettings(store: SettingsStore): Promise<OrgC
 const defaultFetch: Fetch = (url, init) => fetch(url, init);
 const limiter = new TestEmailLimiter();
 
+function randomHex(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * DP-152/DP-158: what the email channel reaches — Resend over `fetcher`, SMTP over Cloudflare's TCP sockets,
+ * DNS for SafeSmtpHost, and the hosted email service (notifications-worker). EHLO's domain, when the settings
+ * have none, is the console's host (config('mail.mailers.smtp.local_domain'): APP_URL's host).
+ */
+export function emailTransportFor(env: Env, requestId: string, fetcher: Fetch = defaultFetch): EmailTransport {
+  return {
+    fetch: fetcher,
+    smtpConnect: cloudflareConnect,
+    resolve: dohResolver,
+    hosted: notificationsWorkerSender(env, requestId),
+    localDomain: new URL(freeployContext(env).baseUrl).hostname,
+    now: () => Date.now(),
+    randomHex,
+  };
+}
+
+/**
+ * The members' addresses (Team::getRecipients()), from membership-worker. A failure to read them throws: the
+ * email channel's job fails and is retried, as Coolify's does when its database does not answer.
+ */
+export async function membershipRecipients(env: Env, orgId: string, requestId: string): Promise<string[]> {
+  if (!env.MEMBERSHIP_WORKER) throw new Error("The email channel needs MEMBERSHIP_WORKER for the team's members.");
+  const res = await env.MEMBERSHIP_WORKER.fetch("http://membership-worker/v1/internal/membership/notification-recipients", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-request-id": requestId },
+    body: JSON.stringify({ orgId }),
+  });
+  if (!res.ok) throw new Error(`membership-worker answered ${res.status} for the team's members.`);
+  const body = (await res.json()) as { data?: { emails?: unknown } };
+  const emails = body.data?.emails;
+  return Array.isArray(emails) ? emails.filter((e): e is string => typeof e === "string") : [];
+}
+
 /**
  * notify(org, notification): Team::notify() for an org — its enabled channels and event toggles, the
  * ported payloads, the jobs' retries and failure counting. Each database step is its own short
  * transaction, so no transaction is held while a channel answers. DP-142: a deployment that finishes or
  * fails (deployments/workflow.ts) and the scheduled status check (servers/status-check.ts: StatusChanged,
- * Unreachable, Reachable) call it; backups do not yet.
+ * Unreachable, Reachable), backups, Docker cleanups and the restart limit call it. DP-152: email goes to the
+ * team's members (membership-worker) with the hosted email service, Resend or SMTP (emailTransportFor()).
  */
 export async function notifyOrg(
   env: Env,
@@ -139,13 +183,21 @@ export async function notifyOrg(
   runner: NotificationRunner = runNotificationsInOrg,
   fetcher: Fetch = defaultFetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  email: Partial<EmailDeps> = {},
 ): Promise<DeliveryOutcome[]> {
   const recorder: DeliveryRecorder = {
     recordFailure: (channel, reason) => runner(env, orgId, (c) => c.recorder.recordFailure(channel, reason)),
     disable: (channel) => runner(env, orgId, (c) => c.recorder.disable(channel)),
     recordSuccess: (channel) => runner(env, orgId, (c) => c.recorder.recordSuccess(channel)),
   };
-  return notify({ ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)) }, notification);
+  const requestId = `notify-${randomHex().slice(0, 12)}`;
+  const emailDeps: EmailDeps = {
+    orgId,
+    transport: email.transport ?? emailTransportFor(env, requestId, fetcher),
+    recipients: email.recipients ?? (() => membershipRecipients(env, orgId, requestId)),
+    deliveryId: email.deliveryId ?? randomHex(),
+  };
+  return notify({ ctx: freeployContext(env), fetch: fetcher, sleep, recorder, loadSettings: () => runner(env, orgId, ({ store }) => loadOrgChannelSettings(store)), email: emailDeps }, notification);
 }
 
 function failure(e: unknown, requestId: string): Response {
@@ -173,6 +225,7 @@ export async function handleNotifications(
   fetcher: Fetch = defaultFetch,
   ctxFor: (env: Env) => PayloadContext = freeployContext,
   testLimiter: TestEmailLimiter = limiter,
+  transportFor: (env: Env, requestId: string, fetcher: Fetch) => EmailTransport = emailTransportFor,
 ): Promise<Response> {
   const method = request.method;
   const [first, second] = segments;
@@ -243,7 +296,7 @@ export async function handleNotifications(
     // POST /notifications/{channel}/test
     const row = await runner(env, orgId, ({ store }) => store.load(channel));
     if (channel === "email") {
-      const sent = await sendTestEmail(ctx, fetcher, orgId, row, body.testEmailAddress, testLimiter);
+      const sent = await sendTestEmail(ctx, transportFor(env, requestId, fetcher), orgId, row, body.testEmailAddress, testLimiter);
       return successResponse(sent, requestId);
     }
     const sent = await sendTestNotification(ctx, fetcher, channel, row);

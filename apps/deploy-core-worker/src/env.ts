@@ -2,6 +2,11 @@ export interface Env {
   PLATFORM_DB?: Hyperdrive;
   MEMBERSHIP_WORKER?: Fetcher;
   POLICY_WORKER?: Fetcher;
+  /**
+   * DP-152: notifications-worker, the hosted email service of a team's email notifications
+   * (use_instance_email_settings: Cloudflare Email from Freeploy's sending domain). Bound on stage and prod.
+   */
+  NOTIFICATIONS_WORKER?: Fetcher;
   /** Platform KEK (base64, 32 bytes) wrapping each org's data key. A Worker secret. */
   DEPLOY_ENCRYPTION_KEY?: string;
   /** One SshSession (Container-backed Durable Object) per server; stage and prod (DP4, DP-133). */

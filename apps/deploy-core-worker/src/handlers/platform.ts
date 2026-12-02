@@ -33,6 +33,7 @@ import { authorizeViaPolicy } from "../policy-client.js";
 import { deniedResponse, errorResponse, methodNotAllowed, notFound, successResponse, validationError } from "../http.js";
 import { readJson } from "./cloud-tokens.js";
 import { handlePlatformMore, isPlatformMorePage, runPlatformMoreAsAdmin, type PlatformMoreRunner } from "./platform-settings-more.js";
+import type { EmailTransport } from "../notifications/email.js";
 import { handleInstanceImageScanning, type ImageScanSettingsDeps } from "./image-scan-settings.js";
 
 /** The paths api-edge forwards: /v1/platform and below. */
@@ -155,6 +156,8 @@ export async function handlePlatform(
   runner: PlatformRunner = runAsPlatformAdmin,
   moreRunner: PlatformMoreRunner = runPlatformMoreAsAdmin,
   imageScanDeps: ImageScanSettingsDeps = {},
+  /** DP-152: the senders of the Transactional Email page's "Send test" (tests replace them). */
+  emailTransport?: EmailTransport,
 ): Promise<Response> {
   // No actor (api-edge always sends one): the same 404 as a denial.
   if (!actor) return deniedResponse(env.ENVIRONMENT, requestId, "no_actor");
@@ -164,7 +167,7 @@ export async function handlePlatform(
   const page = segments.join("/");
 
   // DP-101: Updates, Backup, Email and Authentication.
-  if (isPlatformMorePage(page)) return handlePlatformMore(env, requestId, page, request, (a) => allowed(env, requestId, actor, a), moreRunner);
+  if (isPlatformMorePage(page)) return handlePlatformMore(env, requestId, page, request, (a) => allowed(env, requestId, actor, a), moreRunner, emailTransport);
   // DP-116: Image Scanning (InstanceImageScanning), the instance-wide scan rules.
   if (page === "settings/image-scanning") return handleInstanceImageScanning(env, requestId, request, (a) => allowed(env, requestId, actor, a), imageScanDeps);
 

@@ -16,6 +16,7 @@ import { handleSyncAccountChildren } from "./handlers/sync-account-children.js";
 import { handleResolveBillingParent } from "./handlers/resolve-billing-parent.js";
 import { handleCreateServicePrincipalBinding, handleListServicePrincipalBindings, handleRevokeServicePrincipalBinding } from "./handlers/service-principal-bindings.js";
 import { handlePlatformAdmin, PLATFORM_SUBSCRIBERS_PATH, PLATFORM_USERS_PATH } from "./handlers/platform-admin.js";
+import { handleNotificationRecipients, NOTIFICATION_RECIPIENTS_PATH } from "./handlers/notification-recipients.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 import { generateRequestId } from "./ids.js";
 
@@ -81,6 +82,12 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // platform routes, after policy-worker allowed `platform.admin.read`. Service-binding only.
     if (url.pathname === PLATFORM_USERS_PATH || url.pathname === PLATFORM_SUBSCRIBERS_PATH) {
       return handlePlatformAdmin(request, env, requestId, url.pathname);
+    }
+
+    // Internal (DP-152): the members' addresses a team's email notifications go to, for
+    // deploy-core-worker's email channel (Team::getRecipients()). Service-binding only.
+    if (url.pathname === NOTIFICATION_RECIPIENTS_PATH) {
+      return handleNotificationRecipients(request, env, requestId);
     }
 
     // Internal billing-parent resolution (MO4): billing-worker resolves a child
