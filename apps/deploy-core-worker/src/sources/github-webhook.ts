@@ -76,6 +76,11 @@ export interface WebhookOrgContext {
   insertPreview(preview: { uuid: string; applicationId: string | number; pullRequestId: number; pullRequestHtmlUrl: string; gitType: string; dockerComposeDomains: string | null }): Promise<DeployApplicationPreviewRow>;
   updatePreview(id: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; is_same_repository?: boolean }): Promise<void>;
   previewHasDeployments(applicationId: string | number, pullRequestId: number): Promise<boolean>;
+  /**
+   * DP-149: generate_preview_fqdn_compose() of a Docker Compose application's new preview (its pull request parse runs
+   * on the application's rows) — where previews can be deployed; without it the preview keeps the application's domains.
+   */
+  generateComposePreviewDomains?(applicationId: string | number, preview: DeployApplicationPreviewRow): Promise<void>;
   deletePreview(id: string | number): Promise<boolean>;
   insertSkippedDeployment(deployment: Omit<NewSkippedDeployment, "orgId">): Promise<void>;
   /** GithubAppPermissionJob, best effort. */
@@ -269,8 +274,9 @@ export async function processGithubPullRequest(ctx: WebhookOrgContext, deps: Web
       gitType: "github",
       dockerComposeDomains: compose ? application.docker_compose_domains : null,
     });
-    // generate_preview_fqdn(); a Compose application's per-service domains wait for the Compose parser.
-    if (!compose && application.fqdn !== null && application.fqdn !== "" && application.fqdn !== "0") {
+    // generate_preview_fqdn(), or a Compose application's generate_preview_fqdn_compose() (DP-149).
+    if (compose) await ctx.generateComposePreviewDomains?.(application.id, preview);
+    else if (application.fqdn !== null && application.fqdn !== "" && application.fqdn !== "0") {
       const source = application.fqdn.includes(",") ? application.fqdn.split(",")[0]! : application.fqdn;
       const overrides = application.domain_port_overrides !== null && typeof application.domain_port_overrides === "object" ? (application.domain_port_overrides as Record<string, number>) : null;
       const generated = generatedPreviewDomain(source, application.preview_url_template, pr.pullRequestId, overrides, newPublicId());

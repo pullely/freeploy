@@ -9,7 +9,24 @@
 // as application-jobs.ts's are): the pull request's active deployments cancelled (their helper containers removed, and
 // what they blocked started), its containers stopped and removed, its folder on the server and its volumes removed, then
 // its rows. Stop (Previews::stop) runs at once, as Coolify's does: its containers stopped and removed.
-import { appendDeploymentLog, cancelActivePullRequestDeployments, deleteApplicationPreview, findDeploymentApplicationById, listApplicationPersistentStorages, startNextQueuedDeployments, updateApplicationPreview, withOrg } from "@saas/db/deploy";
+import {
+  appendDeploymentLog,
+  cancelActivePullRequestDeployments,
+  deleteApplicationComposeVolumesByName,
+  deleteApplicationPreview,
+  findApplicationPreview,
+  findApplicationPreviewSettings,
+  findDeploymentApplicationById,
+  listApplicationPersistentStorages,
+  startNextQueuedDeployments,
+  updateApplicationPreview,
+  withOrg,
+} from "@saas/db/deploy";
+import { previewComposeVolumeNames } from "../applications/compose-parser.js";
+import { loadApplicationComposeRows, writeApplicationComposeRows } from "../applications/compose-rows.js";
+import { columnCipher } from "../handlers/cloud-tokens.js";
+import { isUsableDockerNetworkName } from "../helpers/proxy.js";
+import { composeParserContextOf } from "./engine.js";
 import type { DeployDeploymentApplicationRow, DeployDeploymentRow, DeployPersistentStorageRow } from "@saas/db/deploy";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
@@ -69,7 +86,14 @@ async function stopAndRemoveAll(remote: InstantRemote, application: Pick<DeployD
 export async function cleanupPreviewOnServer(
   remote: InstantRemote,
   application: Pick<DeployDeploymentApplicationRow, "uuid" | "server_docker_version">,
-  input: { pullRequestId: number; cancelledDeploymentUuids: string[]; closed: boolean; storages: DeployPersistentStorageRow[] },
+  input: {
+    pullRequestId: number;
+    cancelledDeploymentUuids: string[];
+    closed: boolean;
+    storages: DeployPersistentStorageRow[];
+    /** DP-149: a Docker Compose application's preview: the volumes its pull request parse generated, and the destination's network. */
+    compose?: { volumes: string[]; destinationNetwork: string | null } | null;
+  },
 ): Promise<Record<string, string>> {
   const lines: Record<string, string> = {};
   const pr = input.pullRequestId;
@@ -105,6 +129,12 @@ export async function cleanupPreviewOnServer(
   }
   const workdir = `${APPLICATION_CONFIGURATION_DIR}/${application.uuid}`;
   await remote([`rm -rf ${escapeshellarg(`${workdir}-pr-${pr}`)}`, `rm -f ${escapeshellarg(`${workdir}/docker-compose-pr-${pr}.yaml`)}`], false).catch(() => null);
+  // DP-149, the forceDeleting hook of a Compose application's preview: the volumes its parse generated, and its network.
+  if (input.compose) {
+    for (const name of input.compose.volumes) await remote([`docker volume rm -f ${escapeshellarg(name)}`], false).catch(() => null);
+    await removeComposePreviewNetwork(remote, `${application.uuid}-${pr}`, input.compose.destinationNetwork);
+    return lines;
+  }
   // The forceDeleting hook: the preview's own volumes.
   for (const storage of input.storages.filter((s) => (s.host_path === null || s.host_path === "") && s.is_preview_suffix_enabled !== false)) {
     try {
@@ -114,6 +144,59 @@ export async function cleanupPreviewOnServer(
     }
   }
   return lines;
+}
+
+/**
+ * ApplicationPreview::removeComposePreviewNetwork(): the network "<uuid>-<id>" the deployment created, unless it is the
+ * destination's or a container other than coolify-proxy still uses it.
+ */
+async function removeComposePreviewNetwork(remote: InstantRemote, network: string, destinationNetwork: string | null): Promise<void> {
+  if (!isUsableDockerNetworkName(network) || network === destinationNetwork) return;
+  const quoted = escapeshellarg(network);
+  let output: string | null;
+  try {
+    output = await remote([`docker network inspect --format '{{json .Containers}}' ${quoted}`]);
+  } catch {
+    // The network does not exist or its state is not known.
+    return;
+  }
+  let containers: unknown;
+  try {
+    containers = JSON.parse(output ?? "{}");
+  } catch {
+    return;
+  }
+  if (containers === null || typeof containers !== "object") return;
+  const others = Object.values(containers as Record<string, unknown>).filter((c) => (c !== null && typeof c === "object" ? (c as { Name?: unknown }).Name : null) !== "coolify-proxy");
+  if (others.length > 0) return;
+  await remote([`docker network disconnect ${quoted} coolify-proxy`], false).catch(() => null);
+  await remote([`docker network rm ${quoted}`], false).catch(() => null);
+}
+
+/**
+ * DP-149: the volumes a Compose application's preview generated (generatedComposeVolumeNames() of a pull request parse,
+ * which runs on the application's rows as Coolify's does), and their rows removed: they are stored on the application.
+ */
+async function composePreviewVolumes(tx: SqlExecutor, orgId: string, secret: string | undefined, application: DeployDeploymentApplicationRow, pullRequestId: number, now: Date): Promise<string[]> {
+  const ciphers = { variables: columnCipher(tx, orgId, secret, "environment_variables.value"), content: columnCipher(tx, orgId, secret, "local_file_volumes.content") };
+  const loaded = await loadApplicationComposeRows(tx, application.id, ciphers);
+  if (!loaded) return [];
+  const preview = await findApplicationPreview(tx, application.id, pullRequestId);
+  const settings = await findApplicationPreviewSettings(tx, application.id);
+  let names: string[] = [];
+  try {
+    names = previewComposeVolumeNames(loaded.store, composeParserContextOf(application, now), pullRequestId, {
+      pullRequestPreview: preview
+        ? { pull_request_id: preview.pull_request_id, fqdn: preview.fqdn, docker_compose_domains: preview.docker_compose_domains, domain_port_overrides: null, keeps_production_values: Boolean(preview.keeps_production_values) }
+        : null,
+      publicPullRequests: settings?.is_pr_deployments_public_enabled ?? false,
+      previewUrlTemplate: settings?.preview_url_template ?? null,
+    });
+  } finally {
+    await writeApplicationComposeRows(tx, orgId, loaded, ciphers);
+  }
+  await deleteApplicationComposeVolumesByName(tx, application.id, names);
+  return names;
 }
 
 async function inOrg<T>(deps: DeploymentJobDeps, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
@@ -168,7 +251,9 @@ export async function runPreviewJob(steps: DeploymentSteps, deps: DeploymentJobD
       if (!application || application.server_id === null) return JSON.stringify({ error: null });
       const storages = await inOrg(deps, orgId, (tx) => listApplicationPersistentStorages(tx, application.id));
       try {
-        const lines = await cleanupPreviewOnServer(await previewRemote(deps, orgId, application), application, { pullRequestId, cancelledDeploymentUuids: cancelled.uuids.map((c) => c.uuid), closed: params.closed, storages });
+        // DP-149: a Compose application's preview — its volumes from a pull request parse (which can throw, as Coolify's hook can).
+        const compose = application.build_pack === "dockercompose" ? { volumes: await inOrg(deps, orgId, (tx) => composePreviewVolumes(tx, orgId, deps.secret, application, pullRequestId, now())), destinationNetwork: application.destination_network ?? null } : null;
+        const lines = await cleanupPreviewOnServer(await previewRemote(deps, orgId, application), application, { pullRequestId, cancelledDeploymentUuids: cancelled.uuids.map((c) => c.uuid), closed: params.closed, storages, compose });
         await inOrg(deps, orgId, async (tx) => {
           for (const c of cancelled.uuids) if (lines[c.uuid]) await appendDeploymentLog(tx, c.id, buildLogEntry({ message: lines[c.uuid]! }, { known: [], locked: [] }, now(), true).entry);
         });

@@ -27,9 +27,9 @@
 //   DELETE /previews/{id}/domains/{index}     PreviewDomains::removeDomain
 //
 // Coolify's policies: view to read; update, deploy and delete to write. Here: deploy.resource.read and
-// deploy.resource.write; a denial answers 404. A Docker Compose application's previews (their per-service domains
-// need the application Compose parser, as DP-86's API says) and adding or editing a preview's domain by hand are not
-// ported.
+// deploy.resource.write; a denial answers 404. DP-149: a Docker Compose application's preview is added and deployed
+// where the bindings are (its per-service domains from generate_preview_fqdn_compose()); its domains are not listed or
+// edited here, and adding or editing a preview's domain by hand is not ported.
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
@@ -69,6 +69,7 @@ import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./
 import { dispatchPreviewJob, PREVIEW_STOPPED_MESSAGE, stopPreview, type PreviewJobParams } from "../deployments/preview-jobs.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { findDeploymentApplicationById, type DeployDeploymentRow } from "@saas/db/deploy";
+import { generateComposePreviewDomains } from "../applications/compose-previews.js";
 
 /** DP-143: what deploying, stopping and deleting a preview reach — replaceable for tests. */
 export interface PreviewDeploymentDeps {
@@ -379,7 +380,7 @@ async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body,
     tag = typeof body.dockerTag === "string" ? body.dockerTag : null;
   }
   validatePreviewInput(url, tag);
-  if (isCompose(l)) throw new PageError(PREVIEW_PAGE_MESSAGES.composeUnavailable, 501);
+  if (isCompose(l)) return addComposePreview(tx, orgId, l, pullRequestId, url, body, run);
   const isImage = l.config.build_pack === "dockerimage";
   const found = (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId) ?? null;
   const creates = !found && (url !== null || (isImage && filledText(tag)));
@@ -397,6 +398,30 @@ async function addPreview(tx: SqlExecutor, orgId: string, l: Loaded, body: Body,
   }
   await generatePreviewFqdn(tx, l, target, true, true);
   if (deploys && run) return deployPreview(tx, l, pullRequestId, { pullRequestHtmlUrl: url, dockerTag: tag }, false, run);
+  return { message: PREVIEW_PAGE_MESSAGES.added, ...(await page(tx, l)) };
+}
+
+/**
+ * DP-149, add() of a Docker Compose application: the preview created with the pull request's URL and the application's
+ * domains, then generate_preview_fqdn_compose(keepExistingDomains: ! wasRecentlyCreated) — its pull request parse runs
+ * on the application's rows. Where the executor and the Workflow are bound; without them a Compose preview keeps its 501.
+ */
+async function addComposePreview(tx: SqlExecutor, orgId: string, l: Loaded, pullRequestId: number, url: string | null, body: Body, run?: RunContext) {
+  if (!run?.deps.available(run.env)) throw new PageError(PREVIEW_PAGE_MESSAGES.composeUnavailable, 501);
+  let found: { id: string | number; pull_request_id: number; fqdn: string | null; docker_compose_domains: string | null; domain_port_overrides: unknown; keeps_production_values?: boolean } | null =
+    (await listPreviewPageRows(tx, l.config.id)).find((p) => p.pull_request_id === pullRequestId) ?? null;
+  let created = false;
+  if (!found && url !== null) {
+    found = await insertApplicationPreview(tx, { orgId, uuid: newPublicId(), applicationId: l.config.id, pullRequestId, pullRequestHtmlUrl: url, gitType: null, dockerComposeDomains: null });
+    created = true;
+  }
+  if (!found) throw new PageError(PREVIEW_PAGE_MESSAGES.nullPreview, 500);
+  try {
+    await generateComposePreviewDomains(tx, orgId, run.env.DEPLOY_ENCRYPTION_KEY, l.config.id, found, { keepExistingDomains: !created, created });
+  } catch (e) {
+    throw new PageError(e instanceof Error ? e.message : String(e), 422);
+  }
+  if (body.deploy === true) return deployPreview(tx, l, pullRequestId, { pullRequestHtmlUrl: url }, false, run);
   return { message: PREVIEW_PAGE_MESSAGES.added, ...(await page(tx, l)) };
 }
 
@@ -430,7 +455,12 @@ async function deployPreview(tx: SqlExecutor, l: Loaded, pullRequestId: number, 
   // force_deploy_without_cache(): a Docker image preview is deployed with its own tag.
   const tag = force ? (isImage ? (found?.docker_registry_image_tag ?? null) : null) : typeof body.dockerTag === "string" && body.dockerTag !== "" ? body.dockerTag : null;
   validatePreviewInput(url, tag);
-  if (isCompose(l)) throw new PageError(PREVIEW_PAGE_MESSAGES.composeUnavailable, 501);
+  // DP-149: a Docker Compose application's preview is created from the application's domains (add()'s Compose branch).
+  if (isCompose(l) && !found && url !== null) {
+    const created = await insertApplicationPreview(tx, { orgId: run.orgId, uuid: newPublicId(), applicationId: l.config.id, pullRequestId, pullRequestHtmlUrl: url, gitType: null, dockerComposeDomains: null });
+    await generateComposePreviewDomains(tx, run.orgId, run.env.DEPLOY_ENCRYPTION_KEY, l.config.id, created, { created: true });
+    found = { ...created } as unknown as DeployPreviewPageRow;
+  }
   if (!found && (url !== null || (isImage && filledText(tag)))) {
     const created = await insertApplicationPreview(tx, { orgId: run.orgId, uuid: newPublicId(), applicationId: l.config.id, pullRequestId, pullRequestHtmlUrl: url ?? "", gitType: null, dockerComposeDomains: null, dockerRegistryImageTag: tag });
     found = { ...created, docker_registry_image_tag: tag } as unknown as DeployPreviewPageRow;

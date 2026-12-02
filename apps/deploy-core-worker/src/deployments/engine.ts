@@ -49,9 +49,12 @@
 // (`<uuid>-pr-<id>`), domains (generate_preview_fqdn(), the URL template), image tag, variables (the preview's, without
 // the production values a public preview must not get), labels, volumes and folder on the server, the clone of the pull
 // request's head, and the pull request updates it hands on (ApplicationPullRequestUpdateJob, as `effects`).
+// DP-149: a Docker Compose application's preview (deploy_docker_compose_buildpack with pull_request_id): its domains
+// from generate_preview_fqdn_compose(), the base branch's or the pull request's own Compose file, the pull request
+// parse, its project "<uuid>-pr-<id>" and network "<uuid>-<id>".
 //
 // What Coolify does here and Freeploy does not yet (each named where it would happen): build servers and
-// additional servers, a Docker Compose application's previews, Swarm, Railpack, raw Compose, custom
+// additional servers, Swarm, Railpack, raw Compose, custom
 // Compose commands and build secrets, private Git sources of GitLab and Gitea, the image scan gate,
 // file storages with content, "Preserve repository", the configuration snapshot of a finished deployment (so a
 // deployment whose image exists rebuilds, as Coolify does after a deployment without a snapshot),
@@ -119,7 +122,18 @@ import { normalizeDomainPortOverrides } from "../applications/domains.js";
 import type { LabelPreview } from "../labels/labels.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 import { base64DecodeStrict, base64Encode, escapeshellarg, phpRtrim, phpTrim, rawurlencode, utf8FromBinary } from "./php.js";
-import { ApplicationComposeError, loadApplicationComposeFile, parseApplicationCompose, type ApplicationComposeContext, type ApplicationComposeStore } from "../applications/compose-parser.js";
+import {
+  ApplicationComposeError,
+  generatePreviewFqdnCompose,
+  loadApplicationComposeFile,
+  parseApplicationCompose,
+  previewComposeServiceNameVariables,
+  previewSharedNetworkHostnameWarnings,
+  type ApplicationComposeContext,
+  type ApplicationComposePreview,
+  type ApplicationComposeStore,
+} from "../applications/compose-parser.js";
+import { validateDockerComposeForInjection } from "../services/compose-validation.js";
 import { PhpArray } from "../compose/php.js";
 import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
 import { ComposeError as ComposeParserError } from "../services/compose-helpers.js";
@@ -146,6 +160,9 @@ import {
   readComposeFile,
   gitFailureReason,
   ComposeReadError,
+  COMPOSE_TOO_LARGE_MARKER,
+  isGeneratedComposeVariable,
+  pullRequestComposeFileReadCommand,
   type ComposeVariablesInput,
   type ServerCheckoutInput,
 } from "./compose-buildpack.js";
@@ -227,6 +244,10 @@ export interface DeploymentPreview {
   public_enabled: boolean;
   /** DP-144: the pull request comment the preview's updates edit. */
   pull_request_issue_comment_id?: string | null;
+  /** DP-149: a Docker Compose application's preview: the domains of its services (JSON). */
+  docker_compose_domains?: string | null;
+  /** DP-149: the branch of the pull request is in the application's repository (its Compose file can deploy). */
+  is_same_repository?: boolean;
 }
 
 /** ConfigurationDiff::legacy() */
@@ -278,11 +299,11 @@ export interface DeploymentStore {
    */
   composeRows?<T>(applicationId: string | number, fn: (store: ApplicationComposeStore) => T): Promise<{ value: T } | null>;
   /** DP-136: the production variables as the deployment's context has them, read again after the parse changed them. */
-  deploymentVariables?(application: DeployDeploymentApplicationRow): Promise<RuntimeVariable[]>;
+  deploymentVariables?(application: DeployDeploymentApplicationRow, isPreview?: boolean): Promise<RuntimeVariable[]>;
   /**
    * DP-143: the preview's save of generate_preview_fqdn(), and resetRestartLimit() after a preview deployment finished.
    */
-  updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string; pull_request_issue_comment_id?: string }): Promise<void>;
+  updatePreview?(previewId: string | number, changes: { fqdn?: string | null; domain_port_overrides?: Record<string, number> | null; docker_compose_domains?: string | null; restart_count?: number; restart_limit_reached?: boolean; last_restart_at?: null; last_restart_type?: null; status?: string; pull_request_issue_comment_id?: string }): Promise<void>;
 }
 
 /** What Coolify hands to other jobs, notifications and broadcasts: Freeploy's side of each comes later. */
@@ -442,9 +463,9 @@ export interface EngineState {
    * (write_deployment_configurations()): the env files of the repository it kept, and the build fingerprint. The file
    * itself is not kept, as it holds values of variables, but made again from the stored docker_compose.
    */
-  compose?: { envFiles: string[]; fingerprint: string } | null;
+  compose?: { envFiles: string[]; fingerprint: string; /** DP-149: the pull request's own Compose file (repository content, no values). */ pullRequestCompose?: string | null } | null;
   /** DP-143: the preview's domains, as generate_preview_fqdn() left them in the job's constructor. */
-  preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null } | null;
+  preview?: { fqdn: string | null; domainPortOverrides: Record<string, number> | null; dockerComposeDomains?: string | null } | null;
   /** DP-143: rolling_update() of a preview turned consistent container names on for the rest of the job. */
   previewConsistent?: boolean;
 }
@@ -788,7 +809,7 @@ interface Command {
 
 class Job {
   private readonly config: EngineConfig;
-  private readonly secrets: LogRedactionSecrets;
+  private secrets: LogRedactionSecrets;
   private composed: ComposeResult | null = null;
   /** $this->build_args and $this->build_secrets: made and used inside the build step. */
   private buildArgs: string[] = [];
@@ -1116,8 +1137,9 @@ class Job {
 
   /** commandFailureMessage(): the command and its error, redacted, and what usually helps. */
   private commandFailureMessage(command: string, exitCode: number, error: string, sensitive: boolean): string {
-    const commandText = sensitive ? SENSITIVE_COMMAND_PLACEHOLDER : this.redact(command);
-    const redacted = this.redact(sensitive ? redactSensitiveCommandPayloads(error, command) : error);
+    const redact = (text: string): string => (this.failureSecrets ? redactLogText(text, this.failureSecrets) : this.redact(text));
+    const commandText = sensitive ? SENSITIVE_COMMAND_PLACEHOLDER : redact(command);
+    const redacted = redact(sensitive ? redactSensitiveCommandPayloads(error, command) : error);
     let hints = "";
     if (/ParseAddr\("[0-9A-Fa-f:.]+\/\d+"\)/.test(redacted)) {
       hints += "\nDocker Engine on this server reports a Docker network gateway with a prefix length, which is a Docker Engine bug fixed in 28.0.1. Run 'systemctl restart docker' on the server (this restarts all containers) or upgrade Docker Engine, then deploy again.";
@@ -1188,7 +1210,23 @@ class Job {
         s.next = "failed";
         return;
       }
-      s.preview = await this.generatePreviewFqdn(this.ctx.preview);
+      if (this.pack === "dockercompose") {
+        // DP-149: generate_preview_fqdn_compose(keepExistingDomains: true), whose pull request parse can throw.
+        try {
+          s.preview = await this.generatePreviewFqdnCompose(this.ctx.preview);
+          // Its pull request parse can add variables, which handle() reads next.
+          if (this.deps.store.deploymentVariables) {
+            this.ctx.variables = await this.deps.store.deploymentVariables(this.app);
+            this.ctx.previewVariables = await this.deps.store.deploymentVariables(this.app, true);
+          }
+        } catch (e) {
+          s.failure = failureOf(e);
+          s.cleanupAfterFailure = false;
+          s.thrown = s.failure;
+          s.next = "failed";
+          return;
+        }
+      } else s.preview = await this.generatePreviewFqdn(this.ctx.preview);
       await this.pullRequestUpdate("in_progress");
     }
     // Check if deployment was cancelled before we even started
@@ -1260,6 +1298,34 @@ class Job {
     return next;
   }
 
+  /** The preview as a Compose parse reads it: its domains, as this deployment holds them. */
+  private composePreview(preview: DeploymentPreview): ApplicationComposePreview {
+    return {
+      pull_request_id: preview.pull_request_id,
+      fqdn: this.state.preview?.fqdn ?? preview.fqdn,
+      docker_compose_domains: this.state.preview ? (this.state.preview.dockerComposeDomains ?? null) : (preview.docker_compose_domains ?? null),
+      domain_port_overrides: this.state.preview ? this.state.preview.domainPortOverrides : preview.domain_port_overrides,
+      keeps_production_values: preview.keeps_production_values,
+    };
+  }
+
+  /**
+   * DP-149: ApplicationPreview::generate_preview_fqdn_compose(keepExistingDomains: true) of a Docker Compose application's
+   * preview: each service keeps the preview domain it has, the others get the application's through the template.
+   */
+  private async generatePreviewFqdnCompose(preview: DeploymentPreview): Promise<NonNullable<EngineState["preview"]>> {
+    const domains = await this.composeRows((store) =>
+      generatePreviewFqdnCompose(store, this.composeParserContext(), this.composePreview(preview), {
+        publicPullRequests: preview.public_enabled,
+        previewUrlTemplate: preview.url_template,
+        newPublicId,
+        keepExistingDomains: true,
+      }),
+    );
+    await this.deps.store.updatePreview?.(preview.id, { docker_compose_domains: domains.docker_compose_domains, fqdn: domains.fqdn, domain_port_overrides: domains.domain_port_overrides });
+    return { fqdn: domains.fqdn, domainPortOverrides: domains.domain_port_overrides, dockerComposeDomains: domains.docker_compose_domains };
+  }
+
   /** previewGetsProductionRuntimeFallback(): the preview may have production values, and has a runtime preview variable. */
   private get previewGetsProductionRuntimeFallback(): boolean {
     return this.pr !== 0 && this.previewUsesProductionValues && (this.ctx.previewVariables ?? []).some((v) => isRuntimeScoped(v.key) && v.is_runtime);
@@ -1315,10 +1381,10 @@ class Job {
         throw e instanceof BuildError ? runtimeException(e.message) : e;
       }
     }
-    // DP-143: a preview of a Docker Compose application, or of a pasted Dockerfile, or with file storages is not ported.
-    if (this.pr !== 0 && app.build_pack === "dockercompose") throw deploymentException("Preview deployments of a Docker Compose application are not available yet.");
+    // DP-143: a preview of a pasted Dockerfile, or with file storages is not ported. DP-149: a Docker Compose
+    // application's preview is (its bind mounts get the "-pr-<id>" suffix; content files are refused as in production).
     if (this.pr !== 0 && this.simple) throw deploymentException("Preview deployments of an application with a pasted Dockerfile are not available yet.");
-    if (this.pr !== 0 && this.ctx.fileStorages.length > 0) throw deploymentException("Preview deployments of an application with file storages are not available yet.");
+    if (this.pr !== 0 && app.build_pack !== "dockercompose" && this.ctx.fileStorages.length > 0) throw deploymentException("Preview deployments of an application with file storages are not available yet.");
     if (app.server_is_swarm_manager || app.server_is_swarm_worker) throw deploymentException("Deploying to a Swarm cluster is not available yet.");
     if ((app.server_user ?? "root") !== "root") throw deploymentException(`Deploying to a server with a non-root user (${app.server_user}) is not available yet.`);
     if (app.build_pack !== "dockercompose" && this.ctx.fileStorages.some((storage) => !storage.is_directory && storage.has_content)) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
@@ -1410,7 +1476,8 @@ class Job {
     if (this.pack === "dockercompose") {
       // deploy_docker_compose_buildpack(): the Compose file's location is part of shell commands.
       if (truthy(this.build.docker_compose_location)) await this.guard(() => validatePathField(this.build.docker_compose_location!, "docker_compose_location"));
-      await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
+      if (this.pr === 0) await this.log(`Starting deployment of ${app.name} to ${app.server_name ?? ""}.`);
+      else await this.log(`Starting pull request (#${this.pr}) deployment of ${this.repository.name}:${app.git_branch} to ${app.server_name ?? ""}.`);
     } else if (this.pr !== 0) {
       // deploy_pull_request(): the new version counts as healthy, and the Dockerfile's location was checked by the constructor.
       if (this.pack === "dockerfile" && truthy(this.build.dockerfile_location)) await this.guard(() => validatePathField(this.build.dockerfile_location!, "dockerfile_location"));
@@ -1613,10 +1680,11 @@ class Job {
     return {
       uuid: app.uuid,
       name: app.name,
-      fqdn: columns.fqdn,
-      docker_compose_raw: columns.docker_compose_raw,
+      // A preview's own domains.
+      fqdn: this.pr !== 0 ? (this.state.preview?.fqdn ?? null) : columns.fqdn,
+      docker_compose_raw: this.pullRequestCompose ?? columns.docker_compose_raw,
       docker_compose: columns.docker_compose,
-      docker_compose_domains: columns.docker_compose_domains,
+      docker_compose_domains: this.pr !== 0 ? (this.state.preview?.dockerComposeDomains ?? null) : columns.docker_compose_domains,
       includeSourceCommit: Boolean(this.build.include_source_commit_in_build),
       includeCoolifyDefaultVariables: app.include_coolify_default_variables,
       commit: this.state.commit,
@@ -1651,9 +1719,42 @@ class Job {
     }
   }
 
-  /** The variables after the parse: read again, as each of Coolify's queries reads the rows. */
+  /** The variables after the parse: read again, as each of Coolify's queries reads the rows (a preview's: deployedPreviewVariables()). */
   private async composeVariables(): Promise<RuntimeVariable[]> {
-    return this.deps.store.deploymentVariables ? await this.deps.store.deploymentVariables(this.app) : this.variables;
+    if (this.pr === 0) return this.deps.store.deploymentVariables ? await this.deps.store.deploymentVariables(this.app) : this.variables;
+    const preview = this.deps.store.deploymentVariables ? await this.deps.store.deploymentVariables(this.app, true) : (this.ctx.previewVariables ?? []);
+    this.composeProductionVariables = this.deps.store.deploymentVariables ? await this.deps.store.deploymentVariables(this.app) : this.ctx.variables;
+    this.composePreviewKeys = preview.map((v) => v.key);
+    this.composeAllVariables = [...this.composeProductionVariables, ...preview];
+    // A failed command's message hides the values of the variables the parses created (redact_sensitive_info() reads them).
+    this.failureSecrets = logRedactionSecretsFor(this.composeAllVariables, this.ctx.application.redact_all_env_values_in_logs !== false);
+    if (this.previewUsesProductionValues) return preview;
+    const production = new Map(this.composeProductionVariables.map((v) => [v.key, v.value]));
+    return preview.filter((v) => !(production.has(v.key) && production.get(v.key) === v.value));
+  }
+  /** DP-149: what a failed command's message of a Compose preview is redacted with. */
+  private failureSecrets: LogRedactionSecrets | null = null;
+  /** DP-149: a preview's production and preview variables after its parse. */
+  private composeAllVariables: RuntimeVariable[] = [];
+  /** DP-149: a preview's variables as generate_build_env_variables() reads them. */
+  private composeBuildVariables: RuntimeVariable[] | null = null;
+  /** DP-149: a preview's production variables and preview keys, read with its variables. */
+  private composeProductionVariables: RuntimeVariable[] = [];
+  private composePreviewKeys: string[] = [];
+
+  /** DP-149: what a preview's Compose variables read besides its own: its service names, the stored keys, the production fallback. */
+  private async previewComposeVariablesInput(variables: RuntimeVariable[], serviceNames: Array<[string, string]>): Promise<ComposeVariablesInput> {
+    const production = this.composeProductionVariables;
+    const fallback = this.previewUsesProductionValues && this.composePreviewKeys.length > 0 && variables.some((v) => isRuntimeScoped(v.key) && v.is_runtime);
+    const previewKeys = new Set(this.composePreviewKeys);
+    return {
+      ...this.composeVariablesInput(this.composeColumns, variables),
+      preview: {
+        serviceNames,
+        storedKeys: production.map((v) => v.key),
+        fallback: fallback ? production.filter((v) => isRuntimeScoped(v.key) && v.is_runtime && !previewKeys.has(v.key) && !isGeneratedComposeVariable(v.key)) : [],
+      },
+    };
   }
 
   /**
@@ -1661,6 +1762,16 @@ class Job {
    * server, its Compose file stored and parsed.
    */
   private async loadComposeFileForDeployment(): Promise<void> {
+    if (this.usesPullRequestComposeFile) {
+      await this.loadPullRequestComposeFile();
+      return;
+    }
+    if (this.pr !== 0) {
+      const reason = this.ctx.preview?.public_enabled
+        ? "public PR deployments are on, and a pull request from a fork could add host mounts to it"
+        : "Freeploy does not know that the branch of the pull request is in this repository. A pull request from a fork could add host mounts to it";
+      await this.log(`This preview uses the Docker Compose file of the ${this.app.git_branch ?? ""} branch, because ${reason}.`);
+    }
     const uuid = (this.deps.newUuid ?? newPublicId)();
     const branch = this.app.git_branch;
     let content: string;
@@ -1693,30 +1804,117 @@ class Job {
     }
   }
 
+  /**
+   * DP-149, usesPullRequestComposeFile(): the branch of a pull request in the repository itself is as trusted as the base
+   * branch, so its Compose file deploys. A fork, a public preview, or a preview added by hand use the base branch's.
+   */
+  private get usesPullRequestComposeFile(): boolean {
+    return this.pr !== 0 && this.ctx.preview?.is_same_repository === true && !this.ctx.preview.public_enabled && !this.build.is_raw_compose_deployment_enabled;
+  }
+
+  /** The Compose file of the pull request's checkout, for this deployment only (loadPullRequestComposeFile()). */
+  private pullRequestCompose: string | null = null;
+
+  /** stopComposeDeployment() */
+  private async stopComposeDeployment(reason: string): Promise<never> {
+    const message = `Deployment stopped: ${reason}`;
+    await this.log(message, "stderr");
+    throw deploymentException(message, 0, undefined, true);
+  }
+
+  /** loadPullRequestComposeFile(): the file read from the checkout in the helper, checked, and kept for this deployment. */
+  private async loadPullRequestComposeFile(): Promise<void> {
+    const displayPath = `${phpRtrim(this.build.base_directory ?? "", "/")}${this.composeLocation}`;
+    delete this.state.saved.pull_request_compose_file;
+    await this.exec({ command: executeInDocker(this.uuid, pullRequestComposeFileReadCommand(`${this.workdir}${this.composeLocation}`, this.basedir)), hidden: true, save: "pull_request_compose_file" });
+    const compose = phpTrim(this.state.saved.pull_request_compose_file ?? "");
+    let problem: string | null =
+      compose === ""
+        ? "is empty. Check that the file in the pull request has content."
+        : compose === "__COOLIFY_COMPOSE_NOT_FOUND__"
+          ? "does not exist. Check if you used the right extension (.yaml or .yml) in the compose file name."
+          : compose === "__COOLIFY_COMPOSE_SYMLINK__"
+            ? "is a symbolic link. Freeploy reads only regular files from the repository. Commit the file itself instead of a link to it."
+            : compose === COMPOSE_TOO_LARGE_MARKER
+              ? "exceeds the 5 MiB size limit."
+              : null;
+    if (problem === null) {
+      try {
+        validateDockerComposeForInjection(compose);
+      } catch (e) {
+        problem = `is not safe to use, so Freeploy did not load it. ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    if (problem !== null) await this.stopComposeDeployment(`the Docker Compose file at ${displayPath} (pull request #${this.pr}) ${problem}`);
+    this.pullRequestCompose = compose;
+    await this.log(`Using the Docker Compose file at ${displayPath} of pull request #${this.pr}.`);
+  }
+
+  /**
+   * $this->application->parse(pull_request_id, preview_id, commit): a preview's parse, with the pull request's Compose
+   * file in place of the application's while it runs (Coolify sets it on the model and does not save it).
+   */
+  private previewParse(store: ApplicationComposeStore): ReturnType<typeof parseApplicationCompose> & { preview: ApplicationComposePreview } {
+    const preview = this.composePreview(this.ctx.preview!);
+    const raw = store.application.docker_compose_raw;
+    if (this.pullRequestCompose !== null) store.application.docker_compose_raw = this.pullRequestCompose;
+    try {
+      const result = parseApplicationCompose(store, this.composeParserContext(), {
+        commit: this.state.commit,
+        pullRequestId: this.pr,
+        preview,
+        publicPullRequests: Boolean(this.ctx.preview?.public_enabled),
+        usesPullRequestComposeFile: this.pullRequestCompose !== null,
+        previewUrlTemplate: this.ctx.preview?.url_template ?? null,
+        newPublicId,
+      });
+      return { ...result, preview };
+    } finally {
+      store.application.docker_compose_raw = raw;
+    }
+  }
+
   /** deploy_docker_compose_buildpack(), from generate_build_env_variables() to the started services. */
   private async composeDeploy(): Promise<void> {
     const app = this.app;
     if (app.use_build_secrets) throw deploymentException("Build secrets for a Docker Compose application are not available yet: turn off \"Use Docker Build Secrets\".");
     // generate_build_env_variables() reads the Compose columns as they are before this deployment reads the file again.
     await this.composeRows(() => undefined);
+    // DP-149: a preview reads its preview variables as they are now (the constructor's pull request parse adds some).
+    if (this.pr !== 0) this.composeBuildVariables = await this.composeVariables();
     await this.generateBuildEnvVariables();
     await this.loadComposeFileForDeployment();
     // imageScan()->forgetStaleComposeImageOverrides(): not ported (Freeploy scans no Compose service images yet).
     // parseComposeFileForDeployment()
     const parsed = await this.composeRows((store) => {
+      const contentFiles = (): boolean => store.fileVolumes().some((file) => !file.is_directory && file.content !== null);
+      if (this.pr !== 0) {
+        // DP-149: the preview's parse; the preview's warnings read its Compose file and its preview variables.
+        const result = this.previewParse(store);
+        const raw = this.pullRequestCompose ?? store.application.docker_compose_raw;
+        const sharedNetworkWarnings = previewSharedNetworkHostnameWarnings({ ...store.application, docker_compose_raw: raw }, store.settings, store.environmentVariables().filter((row) => row.is_preview));
+        const serviceNames = previewComposeServiceNameVariables({ ...store.application, docker_compose_raw: raw }, store.settings, this.pr);
+        return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: result.preview, sharedNetworkWarnings, serviceNames };
+      }
       const result = parseApplicationCompose(store, this.composeParserContext(), { commit: this.state.commit });
-      return { compose: result.compose, warnings: result.warnings, contentFiles: store.fileVolumes().some((file) => !file.is_directory && file.content !== null) };
+      return { compose: result.compose, warnings: result.warnings, contentFiles: contentFiles(), preview: null, sharedNetworkWarnings: [] as string[], serviceNames: null };
     });
     const services = parsed.compose.get("services");
     if (!(services instanceof PhpArray) || services.size === 0) {
       throw deploymentException(`The Docker Compose file has no services, or Freeploy could not parse it. Check that ${this.build.docker_compose_location ?? ""} is valid YAML and has a services section.`);
     }
     // ServerFilesFromServerJob: asked for; nothing receives it yet (the file storages are not read back from the server).
-    await this.deps.effect({ type: "job", job: "ServerFilesFromServerJob", serverId: app.server_id });
+    if (this.pr === 0) await this.deps.effect({ type: "job", job: "ServerFilesFromServerJob", serverId: app.server_id });
     for (const warning of parsed.warnings) await this.log(`Warning: ${warning}`, "stderr");
+    for (const warning of parsed.sharedNetworkWarnings) await this.log(`Warning: ${warning}`, "stderr");
+    if (parsed.preview && this.ctx.preview && (parsed.preview.fqdn !== this.state.preview?.fqdn || JSON.stringify(parsed.preview.domain_port_overrides) !== JSON.stringify(this.state.preview?.domainPortOverrides ?? null))) {
+      // The parse generated the domains of a preview that had none: the preview's save.
+      this.state.preview = { fqdn: parsed.preview.fqdn, domainPortOverrides: parsed.preview.domain_port_overrides, dockerComposeDomains: parsed.preview.docker_compose_domains };
+      await this.deps.store.updatePreview?.(this.ctx.preview.id, { fqdn: parsed.preview.fqdn, domain_port_overrides: parsed.preview.domain_port_overrides });
+    }
     if (parsed.contentFiles) throw deploymentException("Deploying an application with file storages is not available yet: their content is not written to the server.");
     const variables = await this.composeVariables();
-    const input = this.composeVariablesInput(this.composeColumns, variables);
+    const input = this.pr === 0 ? this.composeVariablesInput(this.composeColumns, variables) : await this.previewComposeVariablesInput(variables, parsed.serviceNames ?? []);
 
     // withRepositoryEnvFiles()
     const composeDirectory = composeDirectoryOf(this.composeLocation);
@@ -1737,7 +1935,7 @@ class Job {
     const fingerprint = await composeBuildFingerprint(this.buildFingerprintSettings(), buildEnvironment, this.state.coolifyVariables);
     const composeFile = withBuildFingerprint(withEnvFiles.compose, fingerprint);
     const yaml = dumpYaml(composeFile, 10, 4);
-    this.state.compose = { envFiles: existing, fingerprint };
+    this.state.compose = { envFiles: existing, fingerprint, ...(this.pr !== 0 ? { pullRequestCompose: this.pullRequestCompose } : {}) };
     this.state.composeGenerated = true;
     await this.exec(
       { command: `docker exec ${this.uuid} rm -f ${this.workdir}${this.composeLocation}`, hidden: true },
@@ -1751,6 +1949,8 @@ class Job {
       this.state.forceRebuild = this.state.forceRebuild || Boolean(this.build.disable_build_cache);
       await this.buildComposeImages(composeFile, buildEnvironment, input);
     }
+    // DP-149: from here on a preview's log also hides the values of the variables its parses created.
+    if (this.pr !== 0) this.secrets = logRedactionSecretsFor(this.composeAllVariables, this.ctx.application.redact_all_env_values_in_logs !== false);
     // save_runtime_environment_variables(): after the build, with every runtime variable.
     await this.saveComposeRuntimeEnvironmentVariables(input);
     await this.pullComposeImages(yaml);
@@ -1761,7 +1961,7 @@ class Job {
     await this.checkForCancellation();
     await this.stopRunningContainer(true);
     await this.log("Starting new application.");
-    const networkId = app.uuid;
+    const networkId = this.pr !== 0 ? `${app.uuid}-${this.pr}` : app.uuid;
     await this.exec(
       { command: `docker network inspect '${networkId}' >/dev/null 2>&1 || docker network create --attachable '${networkId}' >/dev/null || true`, hidden: true, ignoreErrors: true },
       { command: `docker network connect ${networkId} coolify-proxy >/dev/null 2>&1 || true`, hidden: true, ignoreErrors: true },
@@ -1800,7 +2000,7 @@ class Job {
   /** can_reuse_docker_compose_images() */
   private async canReuseComposeImages(composeFile: PhpArray, fingerprint: string): Promise<boolean> {
     const commit = this.state.commit;
-    if (this.state.forceRebuild || fingerprint === "" || phpTrim(commit) === "" || commit === "HEAD") return false;
+    if (this.state.forceRebuild || this.pr !== 0 || fingerprint === "" || phpTrim(commit) === "" || commit === "HEAD") return false;
     const images = reusableComposeImages(composeFile, this.app.uuid, commit);
     if (images === null) return false;
     const format = escapeshellarg('{{ index .Config.Labels "coolify.build-fingerprint" }}');
@@ -1826,7 +2026,7 @@ class Job {
     if (this.state.buildkit) command = `DOCKER_BUILDKIT=1 ${command}`;
     // The build-time .env file from /artifacts, outside the Docker context, so it never ends up in an image.
     command += ` --env-file ${BUILD_TIME_ENV_PATH}`;
-    command += ` --project-name ${this.app.uuid} --project-directory ${this.workdir} -f ${this.workdir}${this.composeLocation} build --pull${this.state.forceRebuild ? " --no-cache" : ""}`;
+    command += ` --project-name ${this.composeProject} --project-directory ${this.workdir} -f ${this.workdir}${this.composeLocation} build --pull${this.state.forceRebuild ? " --no-cache" : ""}`;
     if (this.buildArgs.length > 0) {
       command += ` ${this.buildArgs.join(" ")}`;
       await this.log("Adding build arguments to Docker Compose build command.");
@@ -1963,7 +2163,7 @@ class Job {
     await this.log("Pulling image-based services before stopping the current deployment.");
     const quoted = services.map((service) => escapeshellarg(service)).join(" ");
     const workdir = this.workdir;
-    await this.exec({ command: executeInDocker(this.uuid, `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.app.uuid} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`), hidden: true });
+    await this.exec({ command: executeInDocker(this.uuid, `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} pull --ignore-buildable ${quoted}`), hidden: true });
   }
 
   /** start_docker_compose_services(): the containers that would keep a deleted volume removed, then `up -d`. */
@@ -1986,9 +2186,9 @@ class Job {
       await this.removeContainerWithTimeout(containerName);
     }
     const workdir = this.workdir;
-    const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.app.uuid} --project-directory ${workdir} -f ${workdir}${this.composeLocation} up -d`;
+    const command = `${this.state.coolifyVariables ?? ""} docker compose --env-file ${workdir}/.env --project-name ${this.composeProject} --project-directory ${workdir} -f ${workdir}${this.composeLocation} up -d`;
     await this.exec({ command: executeInDocker(this.uuid, command), hidden: false, type: "stdout", commandHidden: true });
-    await this.writeDeploymentConfigurations();
+    await this.writeDeploymentConfigurations(this.pr !== 0 ? yaml : undefined);
   }
 
   /**
@@ -1997,7 +2197,9 @@ class Job {
    */
   private async storedComposeYaml(): Promise<string> {
     const kept = this.state.compose;
-    const stored = await this.composeRows((store) => store.application.docker_compose);
+    // DP-149: a preview's file is not stored: its pull request parse runs again (with the pull request's file, if it had one).
+    if (this.pr !== 0) this.pullRequestCompose = kept?.pullRequestCompose ?? null;
+    const stored = this.pr !== 0 ? dumpYaml(await this.composeRows((store) => this.previewParse(store).compose), 10, 2) : await this.composeRows((store) => store.application.docker_compose);
     let compose: unknown = null;
     try {
       compose = parseDockerComposeYaml(stored ?? "");
@@ -2465,7 +2667,7 @@ class Job {
 
   /** The variables a build is given: the Nixpacks plan's, or the build arguments. */
   private buildVariables(): Array<[string, unknown]> {
-    if (this.pack === "dockercompose") return composeEnvArgs(this.composeVariablesInput(this.composeColumns, this.variables));
+    if (this.pack === "dockercompose") return composeEnvArgs(this.composeVariablesInput(this.composeColumns, this.composeBuildVariables ?? this.variables));
     return this.pack === "nixpacks" ? this.planVariables : [...generateEnvVariables(this.buildInput)];
   }
 
@@ -3090,7 +3292,7 @@ class Job {
   }
 
   /** write_deployment_configurations(): the compose file and a README in the application's folder on the server. */
-  private async writeDeploymentConfigurations(): Promise<void> {
+  private async writeDeploymentConfigurations(composeYaml?: string): Promise<void> {
     if (!this.state.composeGenerated) return;
     const dir = this.configurationDir;
     const composeFile = `${dir}/${this.pr !== 0 ? `docker-compose-pr-${this.pr}` : "docker-compose"}.yaml`;
@@ -3100,7 +3302,7 @@ class Job {
       { command: `mkdir -p ${dir}` },
       // Remove what could be symlinks first, so that regular files are written.
       { command: `rm -f ${composeFile} ${dir}/README.md`, hidden: true },
-      { command: `tee ${composeFile} > /dev/null`, input: this.pack === "dockercompose" ? await this.storedComposeYaml() : this.compose().yaml },
+      { command: `tee ${composeFile} > /dev/null`, input: this.pack === "dockercompose" ? (composeYaml ?? (await this.storedComposeYaml())) : this.compose().yaml },
       { command: `echo '${readme}' | tee ${dir}/README.md > /dev/null` },
     );
   }

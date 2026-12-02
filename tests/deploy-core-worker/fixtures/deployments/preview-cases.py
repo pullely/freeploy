@@ -111,6 +111,48 @@ case('ghapp.first', 'a GitHub App\'s pull request', dict(D, git_repository='acme
 case('ghapp.fails', 'a GitHub App\'s pull request whose build fails', dict(D, git_repository='acme/private-app', source_id=None, source_type=None), [LS, DF, {'match': 'bash /artifacts/build.sh', 'errorOutput': 'ERROR: failed to build\n', 'exitCode': 1}], **gh)
 case('deploykey.first', 'a pull request cloned with a deploy key', dict(D, git_repository='git@github.com:acme/private-app.git', source_id=None, source_type=None), [LS, DF], deployKey=deploykey['deployKey'])
 
+# DP-149: a Docker Compose application's preview (deploy_docker_compose_buildpack with pull_request_id): its domains from
+# generate_preview_fqdn_compose() in the job's constructor, the Compose file of the base branch read on the server (or the
+# pull request's own from the checkout, for a branch of the repository itself), its pull request parse, and its own
+# project "<uuid>-pr-7" and network "<uuid>-7".
+COMPOSE = """services:
+  web:
+    build: .
+    environment:
+      - SERVICE_URL_WEB_3000
+      - GREETING=${GREETING:-hello}
+      - DB_PASSWORD=${SERVICE_PASSWORD_DB}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      - cache
+  cache:
+    image: redis:7-alpine
+    volumes:
+      - cache-data:/data
+volumes:
+  uploads:
+  cache-data:
+"""
+PR_COMPOSE = COMPOSE.replace("  cache:\n", "  worker:\n    image: busybox:1.37\n    command: sleep infinity\n  cache:\n")
+RENAMES = COMPOSE + "networks:\n  shared:\n    name: shared-network\n"
+C = {'docker_registry_image_name': None, 'docker_registry_image_tag': None, 'source_id': 0, 'source_type': 'App\\Models\\GithubApp',
+     'git_repository': 'coollabsio/coolify-examples', 'git_branch': 'main', 'ports_exposes': '3000', 'build_pack': 'dockercompose', 'fqdn': None,
+     'docker_compose_location': '/docker-compose.yaml', 'base_directory': '/', 'docker_compose_raw': COMPOSE,
+     'docker_compose_domains': '{"web":{"domain":"https://web.example.com:3000"}}'}
+READ = {'match': 'ls-tree HEAD', 'output': COMPOSE}
+CLS = {'match': 'ls-remote', 'output': PR_SHA + '\trefs/pull/7/head\n'}
+OLD_WEB = '{"ID":"oldweb7","Names":"web-' + APP + '-pr-7","State":"running","Labels":"coolify.managed=true,coolify.pullRequestId=7","Image":"' + APP + '_web:pr-7"}\n'
+case('dockercompose.first', 'a Docker Compose application\'s first preview: the base branch\'s file, the preview\'s domains from the application\'s', C, [CLS, READ])
+case('dockercompose.running', 'a Compose preview over its running containers: they go, the production ones stay', C, [CLS, READ, {'match': 'docker ps -a --filter', 'output': MAIN_LINE + OLD_WEB}])
+case('dockercompose.vars', 'a Compose preview with preview variables and a generated secret of its own', C, [CLS, READ], variables=[V('GREETING', 'hi'), V('API_KEY', 'prod-key')], previewVariables=[V('GREETING', 'hello preview')])
+case('dockercompose.public', 'a public Compose preview: the production values stay out, the secret is the preview\'s own', C, [CLS, READ], settings={'is_pr_deployments_public_enabled': True}, variables=[V('GREETING', 'hi'), V('API_KEY', 'prod-key')])
+case('dockercompose.domain', 'a Compose preview keeps the domain it has', C, [CLS, READ], preview={'docker_compose_domains': '{"web":{"domain":"https://pr7-web.preview.example.org"}}', 'fqdn': 'https://pr7-web.preview.example.org'})
+case('dockercompose.pr-file', 'the branch of the pull request is in the repository: the preview deploys the pull request\'s own Compose file', C, [CLS, READ, {'match': '__COOLIFY_COMPOSE_SYMLINK__', 'output': PR_COMPOSE}], preview={'is_same_repository': True})
+case('dockercompose.pr-file.missing', 'the pull request\'s Compose file is missing: the deployment stops', C, [CLS, READ, {'match': '__COOLIFY_COMPOSE_SYMLINK__', 'output': '__COOLIFY_COMPOSE_NOT_FOUND__\n'}], preview={'is_same_repository': True})
+case('dockercompose.renames', 'a Compose network with a fixed name: the preview renames its services and warns about hostnames', dict(C, docker_compose_raw=RENAMES), [CLS, {'match': 'ls-tree HEAD', 'output': RENAMES}], variables=[V('CACHE_URL', 'redis://cache:6379')])
+case('dockercompose.build-fails', 'the build of a Compose preview fails', C, [CLS, READ, {'match': 'build --pull', 'errorOutput': 'failed to solve: exit code: 1\n', 'exitCode': 1}])
+
 ids = [r['id'] for r in runs]
 assert len(ids) == len(set(ids))
 doc['runs'] += runs

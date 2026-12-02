@@ -82,7 +82,7 @@ export interface GoldenVariable {
 
 export interface GoldenRun {
   /** DP-143: the preview before and after the job, its variables, and the pull request updates the job dispatched. */
-  preview?: { before: Json; after: { fqdn: string | null; domain_port_overrides: string | null; status: string }; variables: GoldenVariable[]; pullRequestUpdates: string[] };
+  preview?: { before: Json; after: { fqdn: string | null; domain_port_overrides: string | null; status: string; docker_compose_domains?: string | null }; variables: GoldenVariable[]; pullRequestUpdates: string[] };
   /** DP-72, a private Git source's runs: what the job asked of GitHub, and the repository id it stored. */
   github?: Array<{ method: string; url: string }>;
   repository_project_id?: number | null;

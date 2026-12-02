@@ -25,6 +25,7 @@
 // them to the port and checks its shape.
 
 use App\Models\Application;
+use App\Models\ApplicationPreview;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\InstanceSettings;
@@ -138,6 +139,76 @@ function loadComposeFile(Application $application, string $content): void
     }
 }
 
+/** The preview's columns that the parser and generate_preview_fqdn_compose() read and write. */
+function previewRow(ApplicationPreview $preview): array
+{
+    return (array) DB::table('application_previews')->where('id', $preview->id)->first(['fqdn', 'docker_compose_domains', 'domain_port_overrides']);
+}
+
+/**
+ * DP-149, a preview of the case's application, after its "deploy": the preview row and its preview variables are
+ * created, then
+ *   "domains": generate_preview_fqdn_compose() with the case's flags (what the webhook, the Previews page and the job's
+ *              constructor run);
+ *   "parse":   the deployment's pull request parse, parse(pull_request_id, preview_id, commit) — with the Compose file
+ *              of the pull request (usesPullRequestComposeFile) when the case gives one — and the file it returns, as
+ *              Yaml::dump(…, 10, 2), the rows it left, and previewSharedNetworkHostnameWarnings();
+ *   "cleanup": the volumes the preview's forceDeleting hook removes (generatedComposeVolumeNames() of a pull request parse).
+ */
+function preview(Application $application, array $input, string $commit): array
+{
+    $preview = ApplicationPreview::forceCreate([
+        'uuid' => 'prv0uuid0000000000000001',
+        'application_id' => $application->id,
+        'pull_request_id' => $input['pull_request_id'],
+        'pull_request_html_url' => 'https://github.com/example/compose-app/pull/'.$input['pull_request_id'],
+        'git_type' => 'github',
+        'fqdn' => $input['fqdn'] ?? null,
+        'docker_compose_domains' => $input['docker_compose_domains'] ?? null,
+        'domain_port_overrides' => $input['domain_port_overrides'] ?? null,
+        'keeps_production_values' => $input['keeps_production_values'] ?? false,
+    ]);
+    foreach ($input['variables'] ?? [] as $variable) {
+        $existing = EnvironmentVariable::where('resourceable_type', Application::class)->where('resourceable_id', $application->id)->where('is_preview', true)->where('key', $variable['key'])->first();
+        if ($existing) {
+            $existing->update($variable);
+        } else {
+            EnvironmentVariable::create(['resourceable_type' => Application::class, 'resourceable_id' => $application->id, 'is_preview' => true] + $variable);
+        }
+    }
+    $result = ['before' => ['state' => state($application->fresh()), 'preview' => previewRow($preview)]];
+    try {
+        $preview = $preview->fresh();
+        $preview->generate_preview_fqdn_compose(generateWithoutApplicationDomain: $input['generateWithoutApplicationDomain'] ?? false, keepExistingDomains: $input['keepExistingDomains'] ?? false);
+        $result['domains'] = ['state' => state($application->fresh()), 'preview' => previewRow($preview)];
+    } catch (Throwable $e) {
+        return $result + ['domains' => ['thrown' => get_class($e).': '.$e->getMessage()]];
+    }
+    try {
+        $application = $application->fresh();
+        if (isset($input['compose'])) {
+            $application->docker_compose_raw = $input['compose'];
+            $application->syncOriginalAttribute('docker_compose_raw');
+            $application->usesPullRequestComposeFile = true;
+        }
+        $parsed = $application->parse(pull_request_id: $input['pull_request_id'], preview_id: $preview->id, commit: $commit);
+        $result['parse'] = [
+            'compose' => Symfony\Component\Yaml\Yaml::dump(convertToArray($parsed), 10, 2),
+            'state' => state($application),
+            'preview' => previewRow($preview),
+            'shared_network_warnings' => $application->previewSharedNetworkHostnameWarnings(),
+        ];
+    } catch (Throwable $e) {
+        return $result + ['parse' => ['thrown' => get_class($e).': '.$e->getMessage()]];
+    }
+    $application = $application->fresh();
+    $preview = $preview->fresh();
+    $volumes = collect(data_get($application->parse(pull_request_id: $input['pull_request_id']), 'volumes', []));
+    $result['cleanup'] = ['volumes' => (fn () => $this->generatedComposeVolumeNames($application, $volumes))->call($preview), 'state' => state($application->fresh())];
+
+    return $result;
+}
+
 $out = ['fixture' => ['now' => '2026-01-01T00:00:00Z', 'coolify_version' => config('constants.coolify.version'), 'base_configuration_dir' => base_configuration_dir()], 'variants' => [], 'cases' => []];
 
 foreach ($cases['cases'] as $case) {
@@ -220,6 +291,9 @@ foreach ($cases['cases'] as $case) {
             $result['deploy'] = $deploy == $result['load'] ? 'same' : $deploy;
         } catch (Throwable $e) {
             $result['deploy'] = ['thrown' => get_class($e).': '.$e->getMessage()];
+        }
+        if (isset($case['preview']) && ! isset($result['deploy']['thrown'])) {
+            $result['preview'] = preview($application->fresh(), $case['preview'], $case['commit']);
         }
         $out['cases'][$case['id']] = $result;
     } finally {

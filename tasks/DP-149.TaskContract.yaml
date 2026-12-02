@@ -1,0 +1,44 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-149
+  title: "Docker Compose previews: the pull request parse, generate_preview_fqdn_compose, the preview deployment and its cleanup"
+spec:
+  goal: >-
+    The preview half of Coolify's applicationParser (pull_request_id > 0): the preview network "<uuid>-<id>" with the
+    service's alias, "-pr-<id>" volumes, bind sources and container names, the preview's labels (router names
+    "<uuid>-<id>", its own network, all its domains noindex, its domain_port_overrides), images "<uuid>_<service>:pr-<id>",
+    COOLIFY_BRANCH "pull/<id>/head", magic secrets as preview variables (a public preview's own value), services renamed
+    when they share a network with production (renamesPreviewComposeServices), external and network volumes replaced by
+    the preview's own, the Compose file of the pull request read but no application row changed
+    (usesPullRequestComposeFile), docker_compose left alone; generate_preview_fqdn_compose(); the Compose preview path
+    of ApplicationDeploymentJob (the preview's domains in the constructor, the base branch's or the pull request's own
+    Compose file, the preview parse, its variables and service names, project "<uuid>-pr-<id>", network "<uuid>-<id>",
+    the old preview containers stopped); the preview cleanup removes a Compose preview's volumes and network. The 501s
+    for Compose previews are lifted in the engine, /api/v1 previews, the console's Previews page (add and deploy) and
+    the GitHub webhook where the bindings are; without them they stay.
+  affects:
+    - apps/deploy-core-worker/src/applications/compose-parser.ts
+    - apps/deploy-core-worker/src/applications/compose-previews.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/compose-buildpack.ts
+    - apps/deploy-core-worker/src/deployments/preview-jobs.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/api-v1/previews.ts
+    - apps/deploy-core-worker/src/handlers/application-previews.ts
+    - apps/deploy-core-worker/src/handlers/git-webhooks.ts
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - packages/db/src/deploy/application-compose.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/fixtures/compose-applications/**
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - tests/deploy-core-worker/src/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "src/application-compose-parser.test.ts passes: 14 preview cases of fixtures/compose-applications (emit.php runs Coolify's generate_preview_fqdn_compose(), the deployment's pull request parse and the cleanup's volume names) give PHP's preview row, rows and Compose file byte for byte"
+    - "src/deployments-engine.test.ts passes: the preview.dockercompose.* runs of fixtures/deployments (Coolify's ApplicationDeploymentJob with pull_request_id, Process::fake()) replay through the Workflow with a fake executor — every process, log entry, the preview's domains and the variables the parse created"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; packages/contracts and packages/db build; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a public Compose application (coollabsio/coolify-examples, base directory /internal/compose) with a preview of an open pull request deploys it as project <uuid>-pr-<id> on network <uuid>-<id>, reachable at its preview domain, and deleting the preview removes its containers, volumes and network"
+  gates: []

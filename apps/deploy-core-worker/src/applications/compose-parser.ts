@@ -24,8 +24,10 @@
 // follows the PHP, because the ids of the rows, the order of the variables and the bytes of the file depend on it.
 // The helpers Coolify shares with its service parser are the service parser's (services/compose-helpers.ts).
 //
-// Not ported: a pull request (preview) parse. Freeploy deploys no previews yet, so the parse of a pull request
-// throws. Verified against Coolify's own PHP: tests/deploy-core-worker/fixtures/compose-applications.
+// DP-149: a pull request (preview) parse, `pullRequestId` > 0 — the preview's network "<uuid>-<id>", its volumes and
+// file storages with the "-pr-<id>" suffix, its container names, labels and image tags, the domains of the preview
+// (generated from the application's through the preview URL template when it has none), and its magic secrets as
+// preview variables. Verified against Coolify's own PHP: tests/deploy-core-worker/fixtures/compose-applications.
 import { PhpArray, deepClone, phpString, phpTruthy, isNumeric, type PhpValue } from "../compose/php.js";
 import { after, before, beforeLast, blank, collect, dataGet, looseEquals, merge, trim } from "../compose/support.js";
 import { dumpYaml, parseDockerComposeYaml } from "../compose/yaml.js";
@@ -57,6 +59,7 @@ import {
   getFqdnWithoutPort,
   getHostWithoutPort,
   isAssociativeArray,
+  isComposeExternalVolume,
   isCoolifyProvidedComposeVariable,
   isDatabaseImage,
   isValidDockerNetwork,
@@ -80,7 +83,8 @@ import {
 import { validateDockerComposeForInjection } from "../services/compose-validation.js";
 import { DEFAULT_MAGIC_VALUE_SOURCE, generateEnvValue } from "../services/magic-values.js";
 import type { ServiceParserServer } from "../services/parser.js";
-import { normalizeDomainPortOverrides, syncNoindexDomains, domainWithoutPort, normalizeApplicationDomainUrl } from "./domains.js";
+import { generatedPreviewDomain } from "../sources/preview-domain.js";
+import { generateUrl, normalizeDomainPortOverrides, syncNoindexDomains, domainWithoutPort, normalizeApplicationDomainUrl } from "./domains.js";
 
 /** Coolify's base_configuration_dir(). */
 const BASE_CONFIGURATION_DIR = "/data/coolify";
@@ -266,18 +270,44 @@ export interface ApplicationComposeContext {
   environmentName: string;
   /** now(): the time in the container name of an application without consistent container names. */
   now: Date;
-  /** generateEnvValue() of a magic variable's command; `signingKey` is SERVICE_PASSWORD_JWT. */
-  magicValue?: (command: string, key: string, signingKey: string | null) => string | null;
+  /** generateEnvValue() of a magic variable's command; `signingKey` is SERVICE_PASSWORD_JWT; `isPreview` in a pull request parse. */
+  magicValue?: (command: string, key: string, signingKey: string | null, isPreview?: boolean) => string | null;
   /** resolveSharedEnvironmentVariables(): `{{team.KEY}}` … in a value replaced by the shared variables found. */
   resolveSharedVariables?: (value: string) => string;
   labels?: LabelDependencies;
 }
 
+/** The columns of an application_previews row the parser reads, and the ones it writes (fqdn, domain_port_overrides). */
+export interface ApplicationComposePreview {
+  pull_request_id: number;
+  fqdn: string | null;
+  /** JSON, as docker_compose_domains of the application. */
+  docker_compose_domains: string | null;
+  domain_port_overrides: Record<string, number> | null;
+  keeps_production_values: boolean;
+}
+
 export interface ApplicationComposeOptions {
   /** The deployment's commit: a service that is built without an image gets the image "<uuid>_<service>:<commit>". */
   commit?: string | null;
-  /** A pull request parse: not ported (Freeploy deploys no previews), so anything but 0 throws. */
+  /** DP-149: a pull request (preview) parse: the services, networks, volumes and labels of that preview. */
   pullRequestId?: number;
+  /**
+   * `$resource->previews()->find($preview_id)`: the preview a deployment parses for, its domains read (and generated,
+   * when it has none: its fqdn and domain_port_overrides are then set on this object). Null for a parse that names
+   * no preview, such as the one generate_preview_fqdn_compose() and the preview cleanup run.
+   */
+  preview?: ApplicationComposePreview | null;
+  /** `ApplicationPreview::where('pull_request_id', …)->first()`: the preview of a parse that names none. */
+  pullRequestPreview?: ApplicationComposePreview | null;
+  /** settings.is_pr_deployments_public_enabled */
+  publicPullRequests?: boolean;
+  /** $resource->usesPullRequestComposeFile: the file of the pull request is parsed, and the application's rows are only read. */
+  usesPullRequestComposeFile?: boolean;
+  /** preview_url_template of the application's settings (generatedPreviewDomain()). */
+  previewUrlTemplate?: string | null;
+  /** new_public_id() for `{{random}}` in the preview URL template. */
+  newPublicId?: () => string;
 }
 
 export interface ApplicationComposeResult {
@@ -505,7 +535,53 @@ class Parser {
   constructor(
     readonly store: ApplicationComposeStore,
     readonly context: ApplicationComposeContext,
+    /** The Compose file of a pull request: the application's rows are read, never added or changed. */
+    readonly keepsApplicationRows = false,
   ) {}
+
+  previewVariables(): ApplicationEnvironmentVariableRow[] {
+    return this.store.environmentVariables().filter((row) => row.is_preview);
+  }
+
+  findPreview(key: string): ApplicationEnvironmentVariableRow | undefined {
+    return this.previewVariables().find((row) => row.key === key);
+  }
+
+  /** `environment_variables_preview()->firstOrCreate(['key' => …], ['value' => …, 'is_preview' => true])`: a preview variable gets no copy. */
+  previewFirstOrCreate(key: string, value: string | null): { row: ApplicationEnvironmentVariableRow; created: boolean } {
+    const found = this.findPreview(key);
+    if (found) return { row: found, created: false };
+    let validated: string;
+    try {
+      validated = validatedEnvironmentVariableKey(key);
+    } catch (error) {
+      throw new ApplicationComposeError((error as Error).message, "InvalidArgumentException");
+    }
+    const fields: Omit<ApplicationEnvironmentVariableRow, "id"> = {
+      key: validated,
+      value: null,
+      is_preview: true,
+      is_required: false,
+      is_shared: false,
+      is_literal: false,
+      is_multiline: false,
+      is_runtime: true,
+      is_buildtime: true,
+      is_shown_once: false,
+      comment: null,
+      version: ENVIRONMENT_VARIABLE_VERSION,
+      preserve_compose_null: false,
+      order: null,
+    };
+    this.setValue(fields, value);
+    return { row: this.store.createEnvironmentVariable(fields), created: true };
+  }
+
+  /** $applicationVariable(): with the Compose file of a pull request it only finds a variable. */
+  applicationVariable(key: string, values: VariableValues = {}): ApplicationEnvironmentVariableRow | undefined {
+    if (this.keepsApplicationRows) return this.findProduction(key);
+    return this.firstOrCreate(key, values);
+  }
 
   get application(): ApplicationComposeRow {
     return this.store.application;
@@ -605,17 +681,17 @@ class Parser {
     return this.context.resolveSharedVariables ? this.context.resolveSharedVariables(value) : value;
   }
 
-  /** runtime_environment_variables()->where('is_runtime', true): what Docker Compose reads from `.env`. */
-  runtimeVariables(): ApplicationEnvironmentVariableRow[] {
-    return this.production().filter(
+  /** runtime_environment_variables()->where('is_runtime', true), or the preview's: what Docker Compose reads from `.env`. */
+  runtimeVariables(preview = false): ApplicationEnvironmentVariableRow[] {
+    return (preview ? this.previewVariables() : this.production()).filter(
       (row) => row.is_runtime && (RUNTIME_BUILDPACK_CONTROL_VARIABLES.includes(row.key) || !BUILDPACK_CONTROL_VARIABLE_PREFIXES.some((prefix) => row.key.startsWith(prefix))),
     );
   }
 
   /** composeVolumeSourceVariables() */
-  volumeSourceVariables(): Map<string, string> {
+  volumeSourceVariables(preview = false): Map<string, string> {
     const variables = new Map<string, string>();
-    for (const row of this.runtimeVariables()) {
+    for (const row of this.runtimeVariables(preview)) {
       const value = this.realValue(row);
       if (value === "" || value.includes("$") || /\{\{\s*secret\./.test(value)) variables.delete(row.key);
       else variables.set(row.key, value);
@@ -624,10 +700,10 @@ class Parser {
   }
 
   /** resolveComposeLongBindSource() */
-  resolveLongBindSource(source: string): string {
+  resolveLongBindSource(source: string, preview = false): string {
     const match = /^\$\{([A-Za-z_][A-Za-z0-9_]*):-[^}]*\}$/.exec(source);
     if (!match) return resolveComposeVolumeSourceVariables(source);
-    const row = this.runtimeVariables().find((variable) => variable.key === match[1]);
+    const row = this.runtimeVariables(preview).find((variable) => variable.key === match[1]);
     const value = row ? this.realValue(row) : null;
     if (blank(value)) return resolveComposeVolumeSourceVariables(source);
     if ((value ?? "").includes("$") || /\{\{\s*secret\./.test(value ?? "")) return source;
@@ -686,9 +762,15 @@ class Parser {
 }
 
 /** generateApplicationContainerName() */
-export function applicationContainerName(application: Pick<ApplicationComposeRow, "uuid">, settings: Pick<ApplicationComposeSettings, "is_consistent_container_name_enabled" | "custom_internal_name" | "custom_container_name_prefix">, now: Date): string {
+export function applicationContainerName(
+  application: Pick<ApplicationComposeRow, "uuid">,
+  settings: Pick<ApplicationComposeSettings, "is_consistent_container_name_enabled" | "custom_internal_name" | "custom_container_name_prefix">,
+  now: Date,
+  pullRequestId = 0,
+): string {
   const consistent = settings.is_consistent_container_name_enabled;
   const name = consistent ? (phpTruthy(settings.custom_internal_name) ? (settings.custom_internal_name ?? "") : application.uuid) : application.uuid;
+  if (pullRequestId !== 0) return `${name}-pr-${pullRequestId}`;
   if (consistent) return name;
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "");
   return `${phpTruthy(settings.custom_container_name_prefix) ? (settings.custom_container_name_prefix ?? "") : application.uuid}-${stamp}`;
@@ -722,29 +804,111 @@ function forgetVolumeFields(volume: PhpValue): PhpValue {
   return copy;
 }
 
-/** generateDockerComposeServiceName(): SERVICE_NAME_<NAME> for every service of the file. */
-function serviceNameEnvironments(services: PhpArray): PhpArray {
+/** addPreviewDeploymentSuffix() */
+export const addPreviewDeploymentSuffix = (name: string, pullRequestId = 0): string => (pullRequestId === 0 ? name : `${name}-pr-${pullRequestId}`);
+
+/** generateDockerComposeServiceName(): SERVICE_NAME_<NAME> for every service of the file, with the preview suffix when given. */
+export function serviceNameEnvironments(services: PhpArray, pullRequestId = 0): PhpArray {
   const names = new PhpArray();
   for (const key of services.keys()) {
     const name = String(key);
-    names.set(`SERVICE_NAME_${name.replaceAll("-", "_").replaceAll(".", "_").toUpperCase()}`, name);
+    names.set(`SERVICE_NAME_${name.replaceAll("-", "_").replaceAll(".", "_").toUpperCase()}`, addPreviewDeploymentSuffix(name, pullRequestId));
   }
   return names;
 }
 
+/**
+ * Application::renamesPreviewComposeServices(): a preview renames its services to "<name>-pr-<id>" when its services
+ * share a network with production — the predefined network, or a Compose network with a fixed name or external.
+ */
+export function renamesPreviewComposeServices(application: Pick<ApplicationComposeRow, "compose_parsing_version" | "docker_compose_raw">, settings: Pick<ApplicationComposeSettings, "connect_to_docker_network">): boolean {
+  if ((Math.trunc(Number(application.compose_parsing_version)) || 0) < 3 || settings.connect_to_docker_network) return true;
+  let networks: PhpValue;
+  try {
+    networks = dataGet(parseDockerComposeYaml(application.docker_compose_raw ?? ""), "networks", new PhpArray());
+  } catch {
+    return false;
+  }
+  return (networks instanceof PhpArray ? networks.values() : []).some((network) => !blank(dataGet(network, "name")) || phpTruthy(dataGet(network, "external")));
+}
+
+/** ApplicationDeploymentJob::previewComposeServiceNameVariables(): SERVICE_NAME_* of a preview, from its Compose file. */
+export function previewComposeServiceNameVariables(
+  application: Pick<ApplicationComposeRow, "compose_parsing_version" | "docker_compose_raw">,
+  settings: Pick<ApplicationComposeSettings, "connect_to_docker_network">,
+  pullRequestId: number,
+): Array<[string, string]> {
+  const services = dataGet(parseDockerComposeYaml(application.docker_compose_raw ?? ""), "services", new PhpArray());
+  const names = serviceNameEnvironments(services instanceof PhpArray ? services : new PhpArray(), renamesPreviewComposeServices(application, settings) ? pullRequestId : 0);
+  return names.entries().map(([key, value]) => [String(key), phpString(value)]);
+}
+
+/**
+ * Application::previewSharedNetworkHostnameWarnings(): a preview on a network it shares with production, whose variables
+ * name a Compose service as a host — that host can be production's container.
+ */
+export function previewSharedNetworkHostnameWarnings(
+  application: Pick<ApplicationComposeRow, "compose_parsing_version" | "docker_compose_raw">,
+  settings: Pick<ApplicationComposeSettings, "connect_to_docker_network">,
+  previewVariables: ReadonlyArray<{ key: string; value: string | null }>,
+): string[] {
+  if ((Math.trunc(Number(application.compose_parsing_version)) || 0) < 3 || !renamesPreviewComposeServices(application, settings)) return [];
+  let services: PhpValue;
+  try {
+    services = dataGet(parseDockerComposeYaml(application.docker_compose_raw ?? ""), "services", new PhpArray());
+  } catch {
+    return [];
+  }
+  if (!(services instanceof PhpArray) || services.size === 0) return [];
+  const values = new PhpArray();
+  for (const variable of previewVariables) values.set(variable.key, variable.value ?? "");
+  for (const service of services.values()) {
+    const environment = dataGet(service, "environment", new PhpArray());
+    for (const [rawKey, rawValue] of environment instanceof PhpArray ? environment.entries() : []) {
+      let key: PhpValue | string | number = rawKey;
+      let value: PhpValue = rawValue;
+      if (typeof rawKey === "number" && typeof rawValue === "string" && rawValue.includes("=")) {
+        const at = rawValue.indexOf("=");
+        key = rawValue.slice(0, at);
+        value = rawValue.slice(at + 1);
+      }
+      if (typeof key === "string" && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")) values.set(key, phpString(value));
+    }
+  }
+  const warnings: string[] = [];
+  for (const [key, value] of values.entries()) {
+    for (const serviceKey of services.keys()) {
+      const serviceName = String(serviceKey);
+      const name = serviceName.replace(/[.\\+*?[^\]$(){}=!<>|:\-#/]/g, "\\$&");
+      if (!new RegExp(`^${name}(:\\d+)?$|(\\/\\/|@)${name}(?=[:/?]|$)`).test(phpString(value))) continue;
+      const variable = `SERVICE_NAME_${serviceName.replaceAll("-", "_").replaceAll(".", "_").toUpperCase()}`;
+      warnings.push(`This preview shares a network with production. The variable ${String(key)} uses the service name "${serviceName}" as a hostname, which can reach the production container. Use \${${variable}} as the hostname instead.`);
+    }
+  }
+  return warnings;
+}
+
 /** Application::parse() for parser version 3 and later: applicationParser(). */
 export function parseApplicationCompose(store: ApplicationComposeStore, context: ApplicationComposeContext, options: ApplicationComposeOptions = {}): ApplicationComposeResult {
-  const parser = new Parser(store, context);
   const resource = store.application;
   const settings = store.settings;
-  const empty = (): ApplicationComposeResult => ({ compose: new PhpArray(), warnings: parser.warnings });
-  if (parser.parserVersion < 3) throw new ApplicationComposeError("Docker Compose applications of parser version 2 and earlier are not supported.");
-  if ((options.pullRequestId ?? 0) !== 0) throw new ApplicationComposeError("Preview deployments are not available yet.");
+  if ((Math.trunc(Number(resource.compose_parsing_version)) || 0) < 3) throw new ApplicationComposeError("Docker Compose applications of parser version 2 and earlier are not supported.");
 
   const uuid = resource.uuid;
   const compose = resource.docker_compose_raw;
   const originalCompose = compose;
+  const pullRequestId = options.pullRequestId ?? 0;
+  const isPullRequest = pullRequestId !== 0;
+  const parser = new Parser(store, context, isPullRequest && Boolean(options.usesPullRequestComposeFile));
+  const empty = (): ApplicationComposeResult => ({ compose: new PhpArray(), warnings: parser.warnings });
   if (!phpTruthy(compose) || compose === null) return empty();
+  const renamesServices = isPullRequest && renamesPreviewComposeServices(resource, settings);
+  // previews()->find($preview_id) ?? the preview of the pull request.
+  const pullRequestPreview = isPullRequest ? (options.preview ?? options.pullRequestPreview ?? null) : null;
+  // A public preview can run the compose file of a fork pull request. A preview from before v4.5.1 keeps the production values.
+  const isPublicPullRequest = isPullRequest && Boolean(options.publicPullRequests) && !pullRequestPreview?.keeps_production_values;
+  const keepsApplicationRows = parser.keepsApplicationRows;
+  const deploymentPreview = isPullRequest ? (options.preview ?? null) : null;
   const server = context.server;
 
   let yaml: PhpValue;
@@ -764,7 +928,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
   const topLevelSecrets = collect(dataGet(yaml, "secrets", new PhpArray()));
 
   // ensureComposeNetworkNameVariables(): a network named by one variable gets that variable.
-  for (const network of topLevelNetworks.values()) {
+  for (const network of keepsApplicationRows ? [] : topLevelNetworks.values()) {
     const name = dataGet(network, "name");
     const variable = typeof name === "string" ? composeNetworkNameVariable(name) : null;
     if (variable === null || isCoolifyProvidedComposeVariable(variable.variable)) continue;
@@ -776,8 +940,13 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
     for (const [volumeName, volume] of topLevelVolumes) if (volume !== null) declared.set(volumeName, volume);
     topLevelVolumes = declared;
   }
-  const baseNetwork = uuid;
-  const legacyNullKeys = parser.production().filter((row) => row.preserve_compose_null && row.value === null).map((row) => row.key);
+  const baseNetwork = isPullRequest ? `${uuid}-${pullRequestId}` : uuid;
+  // The variables whose "KEY=" assignment is kept: a preview's own first, then the production ones it has not.
+  const legacyNullRows: ApplicationEnvironmentVariableRow[] = [];
+  for (const row of isPullRequest ? [...parser.previewVariables(), ...parser.production()] : parser.production()) {
+    if (!legacyNullRows.some((other) => other.key === row.key)) legacyNullRows.push(row);
+  }
+  const legacyNullKeys = legacyNullRows.filter((row) => row.preserve_compose_null && row.value === null);
   const parsedServices = new PhpArray();
   let allMagicEnvironments = new PhpArray();
 
@@ -810,8 +979,9 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         if (blank(resource.fqdn)) fqdn = generateServiceFqdn(server, uuid, parser.parserVersion);
         if (value.startsWith("/") && value !== "/") fqdn = `${fqdn}${value}`;
         const fqdnWithPort = phpTruthy(parsed.port) ? `${fqdn}:${parsed.port ?? ""}` : fqdn;
-        if (resource.fqdn === null) parser.setFqdn(fqdnWithPort);
-        parser.updateOrCreate(parsed.has_port ? beforeLast(key, "_") : key, fqdn);
+        if (resource.fqdn === null && !keepsApplicationRows) parser.setFqdn(fqdnWithPort);
+        // The stored variables belong to the main application; a preview deployment gets its own domains.
+        if (!isPullRequest) parser.updateOrCreate(parsed.has_port ? beforeLast(key, "_") : key, fqdn);
       }
       // A declared SERVICE_FQDN_ / SERVICE_URL_ gives its service a domain, unless it has an entry already.
       if (resource.build_pack === "dockercompose" && (key.startsWith("SERVICE_FQDN_") || key.startsWith("SERVICE_URL_"))) {
@@ -819,7 +989,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         const originalServiceName = findComposeServiceName(normalizeComposeServiceName(parsed.service_name), serviceNames);
         if (originalServiceName !== null) {
           const domains = parser.domains();
-          if (!hasComposeServiceDomainEntry(domains, originalServiceName)) {
+          if (!keepsApplicationRows && !hasComposeServiceDomainEntry(domains, originalServiceName)) {
             let domainValue = generateServiceUrl(server, `${parsed.service_name.replaceAll("_", "-")}-${uuid}`);
             if (value.startsWith("/") && value !== "/") domainValue = `${domainValue}${value}`;
             if (phpTruthy(parsed.port) && isNumeric(parsed.port)) domainValue = `${domainValue}:${parsed.port ?? ""}`;
@@ -851,11 +1021,14 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
           urlWithPort = `${url}:${port ?? ""}`;
           fqdnValueForEnvWithPort = `${fqdnValueForEnv}:${port ?? ""}`;
         }
-        parser.firstOrCreate(`SERVICE_FQDN_${preserved}`, { value: fqdnValueForEnv });
-        parser.firstOrCreate(`SERVICE_URL_${preserved}`, { value: url });
-        if (parsed.has_port && phpTruthy(port)) {
-          parser.firstOrCreate(`SERVICE_FQDN_${preserved}_${port ?? ""}`, { value: fqdnValueForEnvWithPort });
-          parser.firstOrCreate(`SERVICE_URL_${preserved}_${port ?? ""}`, { value: urlWithPort });
+        // The stored variables belong to the main application; a preview deployment gets its own domains.
+        if (!isPullRequest) {
+          parser.firstOrCreate(`SERVICE_FQDN_${preserved}`, { value: fqdnValueForEnv });
+          parser.firstOrCreate(`SERVICE_URL_${preserved}`, { value: url });
+          if (parsed.has_port && phpTruthy(port)) {
+            parser.firstOrCreate(`SERVICE_FQDN_${preserved}_${port ?? ""}`, { value: fqdnValueForEnvWithPort });
+            parser.firstOrCreate(`SERVICE_URL_${preserved}_${port ?? ""}`, { value: urlWithPort });
+          }
         }
         if (resource.build_pack === "dockercompose") {
           const composeServiceName = findComposeServiceName(normalizedName, serviceNames);
@@ -868,15 +1041,26 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         }
       } else {
         const signingKey = parser.findProduction("SERVICE_PASSWORD_JWT")?.value ?? null;
+        const magic = context.magicValue ?? ((magicCommand: string, _key: string, jwtKey: string | null) => generateEnvValue(magicCommand, DEFAULT_MAGIC_VALUE_SOURCE, jwtKey));
+        const magicValue = (magicCommand: string, magicKey: string, jwtKey: string | null): string | null => magic(magicCommand, magicKey, jwtKey, isPullRequest);
         // PHP generates the value before it looks for the variable; nothing but randomness is spent on it.
-        const generated = (context.magicValue ?? ((magicCommand, _key, jwtKey) => generateEnvValue(magicCommand, DEFAULT_MAGIC_VALUE_SOURCE, jwtKey)))(command, key, signingKey);
-        if (!parser.findProduction(key)) parser.firstOrCreate(key, { value: generated });
+        const generated = magicValue(command, key, signingKey);
+        if (isPullRequest) {
+          // A preview deployment reads its preview variables, so a pull request parse generates the value there.
+          const preview = parser.previewFirstOrCreate(key, generated);
+          // A public preview does not get the production secret; it gets its own value.
+          if (isPublicPullRequest && !preview.created && preview.row.value === (parser.findProduction(key)?.value ?? null)) parser.updateValue(preview.row, magicValue(command, key, signingKey));
+        } else if (!parser.findProduction(key)) parser.firstOrCreate(key, { value: generated });
       }
     }
   }
 
-  const serviceNameVariables = resource.build_pack === "dockercompose" ? serviceNameEnvironments(services) : new PhpArray();
+  // A pull request parse keeps its magic variables in the preview variables (see above), not in the production variables.
+  const isPullRequestMagicVariable = (key: string): boolean => isPullRequest && allMagicEnvironments.has(key);
+  const serviceNameVariables = resource.build_pack === "dockercompose" ? serviceNameEnvironments(services, renamesServices ? pullRequestId : 0) : new PhpArray();
   const serverDrainsLogs = server.logDrainConfiguration !== null;
+  /** The external and network volumes a preview mounts a volume of its own instead of. */
+  const previewOwnVolumes: string[] = [];
 
   // The rest of each service.
   for (const [nameKey, originalService] of services) {
@@ -895,7 +1079,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
     const ports = collect(dataGet(service, "ports", new PhpArray()));
     let environment = environmentOf(service);
     const coolifyEnvironments = new PhpArray();
-    const containerName = `${serviceName}-${applicationContainerName(resource, settings, context.now)}`;
+    const containerName = `${serviceName}-${applicationContainerName(resource, settings, context.now, pullRequestId)}`;
 
     const volumesParsed = new PhpArray();
     let volumeSourceVariables: Map<string, string> | null = null;
@@ -909,7 +1093,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       let isDirectory: PhpValue = false;
       let foundConfig: ApplicationFileVolumeRow | undefined;
       if (typeof volume === "string") {
-        if (volume.includes("${")) volumeSourceVariables ??= parser.volumeSourceVariables();
+        if (volume.includes("${")) volumeSourceVariables ??= parser.volumeSourceVariables(isPullRequest);
         const parsed = parseDockerVolumeString(volume, volume.includes("${") ? volumeSourceVariables : null);
         source = parsed.source;
         target = parsed.target;
@@ -936,7 +1120,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         if (phpTruthy(source)) {
           validateComposeArrayVolumeSource(source);
           // A named volume keeps its source as written, so its volume name does not change.
-          if (type === "bind") source = parser.resolveLongBindSource(source);
+          if (type === "bind") source = parser.resolveLongBindSource(source, isPullRequest);
         }
         validateComposeContentVolumeSource(volume);
         if (phpTruthy(target)) {
@@ -984,9 +1168,15 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
               }
             }
           }
+          // The file storage keeps the path of the application; a preview deployment adds the suffix (LocalFileVolume::forPullRequest()).
+          const storedSource = fsPath;
+          if (isPullRequest && (foundConfig ? foundConfig.is_preview_suffix_enabled : true)) fsPath = addPreviewDeploymentSuffix(fsPath, pullRequestId);
           // With `bind.create_host_path: false` the host path must exist already: Coolify does not create or manage it.
-          if (!composeBindKeepsMissingHostPath(volume)) {
-            const values = { fs_path: fsPath, variable_fs_path: variableSource, mount_path: target, content: content === null ? null : phpString(content), is_directory: phpTruthy(isDirectory) };
+          // A preview with the Compose file of its pull request writes the file storages of the application and does not change them.
+          if (keepsApplicationRows) {
+            // Neither stored nor forgotten.
+          } else if (!composeBindKeepsMissingHostPath(volume)) {
+            const values = { fs_path: storedSource, variable_fs_path: variableSource, mount_path: target, content: content === null ? null : phpString(content), is_directory: phpTruthy(isDirectory) };
             const existing = parser.fileVolume(target ?? "");
             if (existing) Object.assign(existing, values);
             else store.createFileVolume({ ...values, is_host_file: false, is_preview_suffix_enabled: true });
@@ -1002,9 +1192,12 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         const sourceText = source ?? "";
         const declaration = topLevelVolumes.get(sourceText) ?? null;
         const driverType = dataGet(declaration, "driver_opts.type");
-        const name = `${uuid}_${slug(sourceText)}`;
+        const isNetworkVolume = driverType === "cifs" || driverType === "nfs";
+        // A preview never mounts an external or network (NFS, CIFS) volume: it gets its own volume, which the preview cleanup removes.
+        const isPreviewOwnVolume = isPullRequest && (isNetworkVolume || composeExternalVolumeDeclaration(topLevelVolumes, sourceText) !== null);
+        let name = `${uuid}_${slug(sourceText)}`;
         // useComposeExternalVolumeAsWritten(): an external volume gets no row, so Coolify never removes it.
-        const externalDeclaration = composeExternalVolumeDeclaration(topLevelVolumes, sourceText);
+        const externalDeclaration = isPullRequest ? null : composeExternalVolumeDeclaration(topLevelVolumes, sourceText);
         if (externalDeclaration !== null) {
           const hasLegacyStorage = name !== sourceText && store.persistentVolumes().some((row) => row.name === name);
           if (!hasLegacyStorage) {
@@ -1013,11 +1206,13 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
           }
           parser.addWarning(composeLegacyExternalVolumeWarning(sourceText, externalDeclaration, name));
         }
-        if (driverType === "cifs" || driverType === "nfs") {
+        if (!isPullRequest && isNetworkVolume) {
           // Network volumes are used as written.
           volumesParsed.set(index, volume);
           continue;
         }
+        if (isPreviewOwnVolume && !previewOwnVolumes.includes(sourceText)) previewOwnVolumes.push(sourceText);
+        if (isPullRequest) name = addPreviewDeploymentSuffix(name, pullRequestId);
         if (typeof volume === "string") {
           const parsed = parseDockerVolumeString(volume);
           target = parsed.target;
@@ -1028,8 +1223,15 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         let persistentVolume = store.persistentVolumes().find((row) => row.name === name);
         if (persistentVolume) persistentVolume.mount_path = target;
         else persistentVolume = store.createPersistentVolume({ name, mount_path: target, host_path: null, ignores_compose_driver_options: false });
-        // composeRenamedVolumeDeclarationFor()
-        topLevelVolumes.set(name, persistentVolume.ignores_compose_driver_options ? PhpArray.from<PhpValue>([["name", name]]) : composeRenamedVolumeDeclaration(declaration, name));
+        // composeRenamedVolumeDeclarationFor(): a preview's volume loses driver_opts that name a host device.
+        let renamed: PhpArray;
+        if (isPreviewOwnVolume || persistentVolume.ignores_compose_driver_options) {
+          renamed = PhpArray.from<PhpValue>([["name", name]]);
+        } else {
+          renamed = composeRenamedVolumeDeclaration(declaration, name);
+          if (isPullRequest && !blank(dataGet(renamed, "driver_opts.device")) && dataGet(renamed, "driver_opts.type") !== "tmpfs") renamed.delete("driver_opts");
+        }
+        topLevelVolumes.set(name, renamed);
       }
       volumesParsed.set(index, volume);
     }
@@ -1053,7 +1255,10 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         if (typeof network === "string") networksTemp.set(network, null);
         else if (network instanceof PhpArray) networksTemp.set(key, network);
       }
-      networksTemp.set(baseNetwork, null);
+      // On the preview network, a preview service also answers to its other name: the Compose name
+      // when the preview renames its services, otherwise the "<name>-pr-<id>" name of older versions.
+      const previewAlias = renamesServices ? serviceName : addPreviewDeploymentSuffix(serviceName, pullRequestId);
+      networksTemp.set(baseNetwork, isPullRequest ? PhpArray.from<PhpValue>([["aliases", PhpArray.list([previewAlias])]]) : null);
       if (settings.connect_to_docker_network) {
         const network = context.destinationNetwork;
         networksTemp.set(network, null);
@@ -1069,23 +1274,23 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       const originalKey = String(envKey);
       const parsedValue = replaceVariables(value);
       if (value === "" && passthroughKeys.includes(originalKey) && !isCoolifyProvidedComposeVariable(originalKey)) {
-        parser.firstOrCreate(originalKey);
+        parser.applicationVariable(originalKey);
         continue;
       }
       for (const reference of extractDockerComposeEnvironmentVariableReferences(value)) {
         if (reference.startsWith("SERVICE_") || isCoolifyProvidedComposeVariable(reference)) continue;
-        const variable = parser.firstOrCreate(reference);
+        const variable = parser.applicationVariable(reference);
         const required = dockerComposeEnvironmentVariableIsRequired(resource.docker_compose_raw ?? resource.docker_compose, reference);
-        if (variable.is_required !== required) variable.is_required = required;
+        if (!keepsApplicationRows && variable && variable.is_required !== required) variable.is_required = required;
       }
       if (value.startsWith("$SERVICE_")) {
-        parser.firstOrCreate(originalKey, { value });
+        parser.applicationVariable(originalKey, { value });
         continue;
       }
       if (!value.startsWith("$") || composeValueReferencesCoolifyProvidedVariable(value)) continue;
       if (originalKey === parsedValue) {
         // KEY: ${KEY} — the variable exists for the .env file and the UI; the reference stays in the file.
-        parser.firstOrCreate(originalKey);
+        parser.applicationVariable(originalKey);
         continue;
       }
       const result = extractBalancedBraceContent(value, 0);
@@ -1093,12 +1298,12 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         const split = splitOnOperatorOutsideNested(result.content);
         if (split === null) {
           // A reference without a default.
-          parser.firstOrCreate(result.content, { is_required: false });
+          if (!isPullRequestMagicVariable(result.content)) parser.applicationVariable(result.content, { is_required: false });
           continue;
         }
         // VAR with a default (:-, -) or a required VAR (:?, ?): created once, never overwritten.
         const required = split.operator.includes("?");
-        parser.firstOrCreate(split.variable, { value: required ? null : split.default, is_required: required });
+        if (!isPullRequestMagicVariable(split.variable)) parser.applicationVariable(split.variable, { value: required ? null : split.default, is_required: required });
         if (!split.default.includes("${")) continue;
         // The variables nested in the default.
         let searchPosition = 0;
@@ -1107,9 +1312,9 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
           const nestedSplit = splitOnOperatorOutsideNested(nested.content);
           const nestedName = nestedSplit !== null ? nestedSplit.variable : nested.content;
           // SERVICE_URL_* and SERVICE_FQDN_* are the magic variables' business.
-          if (!(nestedName.startsWith("SERVICE_URL_") || nestedName.startsWith("SERVICE_FQDN_"))) {
-            if (nestedSplit !== null) parser.firstOrCreate(nestedSplit.variable, { value: nestedSplit.default });
-            else parser.firstOrCreate(nested.content);
+          if (!(nestedName.startsWith("SERVICE_URL_") || nestedName.startsWith("SERVICE_FQDN_")) && !isPullRequestMagicVariable(nestedName)) {
+            if (nestedSplit !== null) parser.applicationVariable(nestedSplit.variable, { value: nestedSplit.default });
+            else parser.applicationVariable(nested.content);
           }
           searchPosition = nested.end + 1;
           if (searchPosition >= split.default.length) break;
@@ -1143,19 +1348,21 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       if (value === fallbackValue) {
         // No default: the variable is created empty and the service gets its saved value.
         const parsedKeyValue = replaceVariables(fallbackValue);
-        const variable = parser.firstOrCreate(parsedKeyValue, { is_required: required });
-        environment.set(parsedKeyValue, variable.value);
+        const variable = parser.applicationVariable(parsedKeyValue, { is_required: required });
+        environment.set(parsedKeyValue, variable?.value ?? null);
         continue;
       }
-      parser.firstOrCreate(fallbackKey, { value: fallbackValue, is_required: required });
+      parser.applicationVariable(fallbackKey, { value: fallbackValue, is_required: required });
     }
 
     const loadedKeys = parser.keys();
-    if (!loadedKeys.includes("COOLIFY_BRANCH")) coolifyEnvironments.set("COOLIFY_BRANCH", `"${resource.git_branch ?? ""}"`);
+    // coolifyBranch(): a preview's is the pull request's ref.
+    if (!loadedKeys.includes("COOLIFY_BRANCH")) coolifyEnvironments.set("COOLIFY_BRANCH", `"${isPullRequest ? `pull/${pullRequestId}/head` : (resource.git_branch ?? "")}"`);
     if (!loadedKeys.includes("COOLIFY_RESOURCE_UUID")) coolifyEnvironments.set("COOLIFY_RESOURCE_UUID", resource.uuid);
     if (!loadedKeys.includes("COOLIFY_CONTAINER_NAME")) coolifyEnvironments.set("COOLIFY_CONTAINER_NAME", containerName);
 
-    let domains = resource.build_pack === "dockercompose" ? parser.domains() : new PhpArray();
+    // A preview reads the domains of the preview the deployment names.
+    let domains = resource.build_pack !== "dockercompose" ? new PhpArray() : isPullRequest ? phpJsonDecodeArray(deploymentPreview?.docker_compose_domains ?? null) : parser.domains();
     const fqdnsText = getComposeServiceDomainString(domains, serviceName);
     // SERVICE_URL_<NAME> and SERVICE_FQDN_<NAME> of every service with a domain.
     if (resource.build_pack === "dockercompose") {
@@ -1167,17 +1374,37 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
           const { url, host } = urlWithoutPort(parsedDomain);
           coolifyEnvironments.set(`SERVICE_URL_${serviceEnvKey}`, url);
           coolifyEnvironments.set(`SERVICE_FQDN_${serviceEnvKey}`, host);
-          parser.syncServiceUrlVariables(serviceEnvKey, url, host);
-        } else {
+          // A preview uses its own domains; the stored variables belong to the main application.
+          if (!isPullRequest) parser.syncServiceUrlVariables(serviceEnvKey, url, host);
+        } else if (!isPullRequest) {
           parser.syncServiceUrlVariables(serviceEnvKey, null, null);
         }
       }
     } else {
       domains = new PhpArray();
     }
-    const fqdns = !blank(fqdnsText) ? (fqdnsText ?? "").split(",") : null;
+    let fqdns = !blank(fqdnsText) ? (fqdnsText ?? "").split(",") : null;
+    // The preview's own domains, generated from the application's when it has none yet.
+    if (fqdns !== null && isPullRequest) {
+      const previewDomains = phpJsonDecodeArray(deploymentPreview?.docker_compose_domains ?? null);
+      if (previewDomains.size > 0) {
+        const found = getComposeServiceDomainString(previewDomains, serviceName);
+        fqdns = phpTruthy(found) ? (found ?? "").split(",").map((fqdn) => trim(fqdn)).filter((fqdn) => phpTruthy(fqdn)) : [];
+      } else if (deploymentPreview) {
+        const generatedDomains = fqdns.map((fqdn) =>
+          generatedPreviewDomain(fqdn, options.previewUrlTemplate ?? null, pullRequestId, resource.domain_port_overrides, (options.newPublicId ?? (() => ""))()),
+        );
+        fqdns = generatedDomains.map((generated) => generated.url);
+        const overrides: Record<string, number> = {};
+        for (const generated of generatedDomains) if (generated.port !== null) overrides[generated.url] = generated.port;
+        // The saving hook of the preview's fqdn.
+        const normalized = normalizeDomainPortOverrides(fqdns.join(",") === "" ? null : fqdns.join(","), overrides);
+        deploymentPreview.fqdn = normalized.fqdn;
+        deploymentPreview.domain_port_overrides = normalized.overrides;
+      }
+    }
 
-    const defaults = defaultLabels({ uuid: resource.uuid, name: containerName, projectName: context.projectName, resourceName: resource.name, pullRequestId: 0, type: "application", environment: context.environmentName });
+    const defaults = defaultLabels({ uuid: resource.uuid, name: containerName, projectName: context.projectName, resourceName: resource.name, pullRequestId, type: "application", environment: context.environmentName });
     const isDatabase = isDatabaseImage(image, service);
     if (!isDatabase && fqdns !== null && fqdns.length > 0) {
       coolifyEnvironments.set("COOLIFY_URL", fqdns.map(getFqdnWithoutPort).join(","));
@@ -1194,13 +1421,20 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       for (const [key, original] of environment) {
         if (String(key).startsWith("SERVICE_FQDN_")) continue;
         let value = original;
-        if (value === "") {
+        let isValueFromDatabase = false;
+        if (value === "" && !(isPullRequest && String(key).startsWith("SERVICE_URL_"))) {
           // An empty value takes the saved one, when there is one. Null stays null: the variable is unset.
-          const saved = parser.findProduction(String(key));
-          if (saved && saved.value !== null && saved.value !== "") value = saved.value;
+          // A preview uses its preview variables; a public one not those that still have the production value.
+          let saved = isPullRequest ? parser.findPreview(String(key)) : parser.findProduction(String(key));
+          if (saved && isPublicPullRequest && (parser.findProduction(String(key))?.value ?? null) === saved.value) saved = undefined;
+          if (saved && saved.value !== null && saved.value !== "") {
+            value = saved.value;
+            isValueFromDatabase = true;
+          }
         }
         // {{team.VAR}} and the like: the literal text in `environment:` would win over the resolved value of the .env file.
-        if (typeof value === "string" && value.includes("{{")) {
+        // A public preview resolves them only in its own variables, not in the compose file of the pull request.
+        if (typeof value === "string" && value.includes("{{") && (isValueFromDatabase || !isPublicPullRequest)) {
           const trimmed = trim(value);
           value = context.resolveSharedVariables ? context.resolveSharedVariables(trimmed) : trimmed;
         }
@@ -1221,8 +1455,10 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       const onlyPort = firstDockerComposeServicePort(service);
       if (!useNetworkMode && (!exact || server.proxyType === "TRAEFIK")) serviceLabels = addTraefikDockerNetworkLabel(serviceLabels, baseNetwork);
       const plainLabels = (): PhpValue[] => serviceLabels.values().map((label) => (label instanceof PhpArray ? (Object.fromEntries(label.entries().map(([key, value]) => [String(key), phpString(value)])) as unknown as PhpValue) : label));
+      // A preview's labels: its own router names, its network, all its domains noindex, its own ports.
+      const previewForPorts = isPullRequest ? pullRequestPreview : null;
       const common = {
-        uuid,
+        uuid: isPullRequest ? `${uuid}-${pullRequestId}` : uuid,
         domains: fqdns,
         isForceHttpsEnabled: settings.is_force_https_enabled,
         isPermanentRedirectEnabled: settings.is_permanent_redirect_enabled,
@@ -1230,8 +1466,8 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         isStripprefixEnabled: settings.is_stripprefix_enabled,
         serviceName,
         onlyPort,
-        domainPortOverrides: resource.domain_port_overrides ?? {},
-        noindexDomains: noindexDomainsOf(resource.noindex_domains),
+        domainPortOverrides: (isPullRequest ? previewForPorts?.domain_port_overrides : resource.domain_port_overrides) ?? {},
+        noindexDomains: isPullRequest ? fqdns : noindexDomainsOf(resource.noindex_domains),
         redirectDirection,
       };
       const labelDependencies = context.labels ?? DEFAULT_LABEL_DEPENDENCIES;
@@ -1239,7 +1475,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         fqdnLabelsForTraefik({ ...common, serviceLabels: plainLabels(), image, certificateResolver: traefikCertificateResolver({ traefikCertificateResolver: server.traefikCertificateResolver }, settings.traefik_certificate_resolver) }, labelDependencies);
       const caddy = (): string[] =>
         fqdnLabelsForCaddy(
-          { ...common, network: context.destinationNetwork, serviceLabels: plainLabels(), predefinedPort: null, isTrafficAnalyticsEnabled: server.isTrafficAnalyticsEnabled, supportsLogAppend: server.caddySupportsLogAppend },
+          { ...common, network: isPullRequest ? `${context.destinationNetwork}-${pullRequestId}` : context.destinationNetwork, serviceLabels: plainLabels(), predefinedPort: null, isTrafficAnalyticsEnabled: server.isTrafficAnalyticsEnabled, supportsLogAppend: server.caddySupportsLogAppend },
           labelDependencies,
         );
       if (exact) {
@@ -1269,9 +1505,9 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
     if (volumesParsed.size > 0) payload.set("volumes", PhpArray.from(volumesParsed.entries().map(([key, volume]) => [key, forgetVolumeFields(volume)] as const)));
     if (environment.size > 0 || coolifyEnvironments.size > 0) {
       // preserveLegacyDockerComposeNullAssignments(): variables that were saved as "KEY=" before null was kept.
-      for (const key of legacyNullKeys) {
-        const row = parser.findProduction(key);
-        if (!row || !row.preserve_compose_null || row.value !== null || !environment.has(key)) continue;
+      for (const row of legacyNullKeys) {
+        const key = row.key;
+        if (!row.preserve_compose_null || row.value !== null || !environment.has(key)) continue;
         const value = environment.get(key) ?? null;
         if (value === null || value === `$${key}`) {
           environment.set(key, "");
@@ -1285,15 +1521,26 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
       payload.set("environment", merge(environment, coolifyEnvironments, serviceNameVariables));
     }
     if (phpTruthy(logging)) payload.set("logging", logging);
-    if (dependsOn.size > 0) payload.set("depends_on", dependsOn);
+    if (renamesServices) {
+      const renamed = new PhpArray();
+      for (const [condition, dependency] of dependsOn) {
+        if (typeof condition === "number" || isNumeric(String(condition))) renamed.set(condition, addPreviewDeploymentSuffix(phpString(dependency), pullRequestId));
+        else renamed.set(addPreviewDeploymentSuffix(String(condition), pullRequestId), dependency);
+      }
+      if (dependsOn.size > 0) payload.set("depends_on", renamed);
+    } else if (dependsOn.size > 0) payload.set("depends_on", dependsOn);
     // Coolify's .env file, so that the application's variables reach its containers.
     payload.set("env_file", composeEnvFilesWithCoolifyEnv(dataGet(service, "env_file")));
     // A service that is built and names no image gets an image per commit, which a rollback starts again.
     const hasBuild = dataGet(service, "build") !== null;
     const hasImage = dataGet(service, "image") !== null;
-    if (hasBuild && !hasImage && phpTruthy(options.commit ?? null)) payload.set("image", `${uuid}_${serviceName}:${(options.commit ?? "").slice(0, 128)}`);
-    parsedServices.set(serviceName, payload);
+    if (hasBuild && !hasImage && phpTruthy(options.commit ?? null)) payload.set("image", `${uuid}_${serviceName}:${isPullRequest ? `pr-${pullRequestId}` : (options.commit ?? "").slice(0, 128)}`);
+    // A preview keeps the Compose service names, which other Compose files and start commands use: its own
+    // project and network isolate it — unless it shares a network with production (renamesPreviewComposeServices()).
+    parsedServices.set(renamesServices ? addPreviewDeploymentSuffix(serviceName, pullRequestId) : serviceName, payload);
   }
+  // The preview mounts its own volumes instead of these external and network volumes, so it does not declare them.
+  for (const source of previewOwnVolumes) topLevelVolumes.delete(source);
 
   // services, volumes, networks, configs, secrets — the empty sections left out.
   const topLevel = new PhpArray();
@@ -1301,7 +1548,8 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
   const sections: [string, PhpArray][] = [["volumes", topLevelVolumes], ["networks", topLevelNetworks], ["configs", topLevelConfigs], ["secrets", topLevelSecrets]];
   for (const [name, section] of sections) if (section.size > 0) topLevel.set(name, section);
 
-  resource.docker_compose = dumpYaml(deepClone(topLevel), 10, 2);
+  // A preview parse keeps the Compose fields of the application: a preview can use the Compose file of its pull request.
+  if (!isPullRequest) resource.docker_compose = dumpYaml(deepClone(topLevel), 10, 2);
 
   // docker_compose_raw loses `content:` (and is_directory) of its volumes, so that the content is applied once.
   try {
@@ -1320,7 +1568,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
         }
       }
     }
-    if (!phpIdentical(originalYaml, cleanedYaml)) {
+    if (!isPullRequest && !phpIdentical(originalYaml, cleanedYaml)) {
       resource.docker_compose_raw = removeComposeVolumeFieldsPreservingComments(originalCompose ?? "", cleanedYaml, ["content", "isDirectory", "is_directory"]);
     }
   } catch {
@@ -1329,7 +1577,7 @@ export function parseApplicationCompose(store: ApplicationComposeStore, context:
 
   // syncDockerComposeEnvironmentVariableRequiredState(): production and preview variables.
   const requiredSource = resource.docker_compose_raw ?? resource.docker_compose;
-  for (const row of [...parser.production(), ...store.environmentVariables().filter((variable) => variable.is_preview)]) {
+  for (const row of keepsApplicationRows ? [] : [...parser.production(), ...store.environmentVariables().filter((variable) => variable.is_preview)]) {
     const required = !(row.preserve_compose_null && row.value === null) && dockerComposeEnvironmentVariableIsRequired(requiredSource, row.key);
     if (row.is_required !== required) row.is_required = required;
   }
@@ -1373,6 +1621,124 @@ export function loadApplicationComposeFile(store: ApplicationComposeStore, conte
     }
   }
   return parsed;
+}
+
+/** preferredComposeServiceNamesFromDomainKeys(): per group of twin keys, the first one with a separator. */
+function preferredComposeServiceNamesFromDomainKeys(domainKeys: readonly string[]): string[] {
+  const groups = new Map<string, string[]>();
+  for (const key of domainKeys) groups.set(normalizeComposeServiceName(key), [...(groups.get(normalizeComposeServiceName(key)) ?? []), key]);
+  return [...groups].map(([normalized, keys]) => {
+    const unique = [...new Set(keys)];
+    return unique.find((key) => key !== normalized) ?? unique[0] ?? "";
+  });
+}
+
+export interface PreviewComposeDomains {
+  docker_compose_domains: string;
+  fqdn: string | null;
+  domain_port_overrides: Record<string, number> | null;
+}
+
+/**
+ * ApplicationPreview::generate_preview_fqdn_compose(): the domain of every Compose service of the preview, from the
+ * application's through the preview URL template. Its service names come from a pull request parse that names no
+ * preview (composeServiceNamesForPreview()), which runs on the store as Coolify's does. With `keepExistingDomains` a
+ * service keeps the preview domain it has. What the preview's row is saved with is returned.
+ */
+export function generatePreviewFqdnCompose(
+  store: ApplicationComposeStore,
+  context: ApplicationComposeContext,
+  preview: ApplicationComposePreview,
+  options: Pick<ApplicationComposeOptions, "publicPullRequests" | "previewUrlTemplate" | "newPublicId"> & { generateWithoutApplicationDomain?: boolean; keepExistingDomains?: boolean },
+): PreviewComposeDomains {
+  const application = store.application;
+  const pullRequestId = preview.pull_request_id;
+  let applicationDomains = phpJsonDecodeArray(application.docker_compose_domains);
+  let previewDomains = phpJsonDecodeArray(preview.docker_compose_domains);
+
+  // composeServiceNamesForPreview(): the services that are no database, the legacy "-pr-<id>" suffix taken off.
+  const parsed = parseApplicationCompose(store, context, { pullRequestId, preview: null, pullRequestPreview: preview, publicPullRequests: options.publicPullRequests ?? false, previewUrlTemplate: options.previewUrlTemplate ?? null, ...(options.newPublicId ? { newPublicId: options.newPublicId } : {}) });
+  const parsedServices = dataGet(parsed.compose, "services", new PhpArray());
+  const renames = renamesPreviewComposeServices(application, store.settings);
+  const composeServiceNames: string[] = [];
+  for (const [serviceName, service] of parsedServices instanceof PhpArray ? parsedServices.entries() : []) {
+    const image = dataGet(service, "image");
+    if (isDatabaseImage(typeof image === "string" ? image : image === null ? null : phpString(image))) continue;
+    let name = String(serviceName);
+    if (renames) {
+      const suffix = `-pr-${pullRequestId}`;
+      const at = name.lastIndexOf(suffix);
+      if (at !== -1) name = name.slice(0, at) + name.slice(at + suffix.length);
+    }
+    if (!composeServiceNames.includes(name)) composeServiceNames.push(name);
+  }
+
+  // Canonical compose names first; leftover domain-map twins collapse when the parse is empty.
+  const domainKeys = [...applicationDomains.keys(), ...previewDomains.keys()].map(String);
+  const unmappedDomainKeys = domainKeys.filter((key) => findComposeServiceName(key, composeServiceNames) === null);
+  const knownServiceNames = [...new Set([...composeServiceNames, ...preferredComposeServiceNamesFromDomainKeys(composeServiceNames.length === 0 ? domainKeys : unmappedDomainKeys)])];
+  applicationDomains = rekeyComposeDomainsToServiceNames(applicationDomains, knownServiceNames);
+  previewDomains = rekeyComposeDomainsToServiceNames(previewDomains, knownServiceNames);
+  // Every non-database compose service has a domain slot (empty if unset).
+  for (const serviceName of composeServiceNames) if (!applicationDomains.has(serviceName)) applicationDomains.set(serviceName, PhpArray.from<PhpValue>([["domain", ""]]));
+  const serviceNames = [...new Set([...applicationDomains.keys().map(String), ...composeServiceNames])];
+
+  let dockerComposeDomains = new PhpArray();
+  let previewPortOverrides: Record<string, number> = {};
+  for (const serviceName of serviceNames) {
+    const existing = options.keepExistingDomains ? normalizeDomainPortOverrides(getComposeServiceDomainString(previewDomains, serviceName), preview.domain_port_overrides) : { fqdn: null, overrides: null };
+    if (!blank(existing.fqdn)) {
+      dockerComposeDomains = putComposeServiceDomain(dockerComposeDomains, serviceName, existing.fqdn, serviceNames);
+      previewPortOverrides = { ...previewPortOverrides, ...(existing.overrides ?? {}) };
+      continue;
+    }
+    let domainString = getComposeServiceDomainString(applicationDomains, serviceName);
+    if (!phpTruthy(domainString) && options.generateWithoutApplicationDomain) domainString = generateUrl(context.server, `${slug(serviceName)}-${application.uuid}`);
+    if (!phpTruthy(domainString)) {
+      dockerComposeDomains = putComposeServiceDomain(dockerComposeDomains, serviceName, "", serviceNames);
+      continue;
+    }
+    const previewDomainsOfService: string[] = [];
+    for (const domain of (domainString ?? "").split(",").map((d) => trim(d))) {
+      if (!phpTruthy(domain)) continue;
+      const generated = generatedPreviewDomain(domain, options.previewUrlTemplate ?? null, pullRequestId, application.domain_port_overrides, (options.newPublicId ?? (() => ""))());
+      previewDomainsOfService.push(generated.url);
+      if (generated.port !== null) previewPortOverrides[generated.url] = generated.port;
+    }
+    dockerComposeDomains = putComposeServiceDomain(dockerComposeDomains, serviceName, previewDomainsOfService.length > 0 ? previewDomainsOfService.join(",") : "", serviceNames);
+  }
+  // Drop any leftover twin keys that were not rewritten above.
+  dockerComposeDomains = rekeyComposeDomainsToServiceNames(dockerComposeDomains, serviceNames);
+  const allDomains = dockerComposeDomains
+    .values()
+    .map((entry) => composeDomainEntryString(entry))
+    .filter((domain): domain is string => phpTruthy(domain))
+    .flatMap((domain) => domain.split(","))
+    .join(",");
+  // The saving hook of a changed fqdn.
+  const normalized = normalizeDomainPortOverrides(allDomains !== "" ? allDomains : null, Object.keys(previewPortOverrides).length > 0 ? previewPortOverrides : null);
+  return { docker_compose_domains: phpJsonEncodeArray(dockerComposeDomains), fqdn: normalized.fqdn, domain_port_overrides: normalized.overrides };
+}
+
+/**
+ * ApplicationPreview's forceDeleting hook, for a Compose application: the volumes the parser generated for the preview,
+ * "<uuid>_<volume>-pr-<id>" of the top-level volumes of a pull request parse (generatedComposeVolumeNames()). The parse
+ * runs on the store, as Coolify's does.
+ */
+export function previewComposeVolumeNames(store: ApplicationComposeStore, context: ApplicationComposeContext, pullRequestId: number, options: Pick<ApplicationComposeOptions, "pullRequestPreview" | "publicPullRequests" | "previewUrlTemplate"> = {}): string[] {
+  const parsed = parseApplicationCompose(store, context, { pullRequestId, preview: null, ...options });
+  const volumes = dataGet(parsed.compose, "volumes", new PhpArray());
+  const prefix = `${store.application.uuid}${(Math.trunc(Number(store.application.compose_parsing_version)) || 0) >= 3 ? "_" : "-"}`;
+  const suffix = addPreviewDeploymentSuffix("", pullRequestId);
+  const names: string[] = [];
+  for (const [rawKey, volume] of volumes instanceof PhpArray ? volumes.entries() : []) {
+    const key = String(rawKey);
+    if (isComposeExternalVolume(volume)) continue;
+    if (phpString(dataGet(volume, "name", key)) !== key) continue;
+    if (key.length <= (prefix + suffix).length || !key.startsWith(prefix) || !key.endsWith(suffix) || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(key)) continue;
+    if (!names.includes(key)) names.push(key);
+  }
+  return names;
 }
 
 /** Laravel's e(): htmlspecialchars with ENT_QUOTES. */

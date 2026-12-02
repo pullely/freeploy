@@ -361,6 +361,9 @@ function previewOf(run: RunCase): DeploymentPreview {
     keeps_production_values: Boolean(before.keeps_production_values),
     url_template: text(run.application.preview_url_template, "{{pr_id}}.{{domain}}"),
     public_enabled: run.settings.is_pr_deployments_public_enabled === true,
+    // DP-149: a Compose application's preview.
+    docker_compose_domains: text(run.preview!.docker_compose_domains),
+    is_same_repository: before.is_same_repository === true || before.is_same_repository === 1,
   };
 }
 
@@ -400,7 +403,7 @@ export interface World {
   /** DP-136: a Docker Compose application's rows as its parser reads and writes them. */
   compose: MemoryApplicationComposeStore | null;
   /** DP-143: what the deployment left on its preview. */
-  preview: { fqdn: string | null; domain_port_overrides: Record<string, number> | null; restartReset: boolean } | null;
+  preview: { fqdn: string | null; domain_port_overrides: Record<string, number> | null; docker_compose_domains: string | null; restartReset: boolean } | null;
 }
 
 export function newWorld(run: RunCase): World {
@@ -433,7 +436,7 @@ export function newWorld(run: RunCase): World {
     github: [],
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
     compose: text(run.application.build_pack) === "dockercompose" ? composeStoreOf(run) : null,
-    preview: run.preview ? { fqdn: previewOf(run).fqdn, domain_port_overrides: previewOf(run).domain_port_overrides, restartReset: false } : null,
+    preview: run.preview ? { fqdn: previewOf(run).fqdn, domain_port_overrides: previewOf(run).domain_port_overrides, docker_compose_domains: previewOf(run).docker_compose_domains ?? null, restartReset: false } : null,
   };
 }
 
@@ -469,6 +472,15 @@ function composeStoreOf(run: RunCase): MemoryApplicationComposeStore {
       });
     }
   });
+  // DP-149: a preview case's preview variables change the copies the created hook made, or are new (order 100).
+  for (const v of run.previewVariables ?? []) {
+    const stored = text(v.value);
+    const value = stored === null ? null : withoutEdgeLineBreaks(stored);
+    const copy = variables.find((row) => row.is_preview && row.key === text(v.key));
+    const flags = { is_literal: v.is_literal === true, is_multiline: v.is_multiline === true, is_runtime: v.is_runtime !== false, is_buildtime: v.is_buildtime !== false };
+    if (copy) Object.assign(copy, { value }, flags);
+    else variables.push({ id: variables.length + 1, key: text(v.key)!, value, is_preview: true, is_required: false, is_shared: false, ...flags, is_shown_once: false, comment: null, version: "4.7.6", preserve_compose_null: false, order: 100 });
+  }
   return new MemoryApplicationComposeStore({
     application: {
       id: 1,
@@ -479,9 +491,10 @@ function composeStoreOf(run: RunCase): MemoryApplicationComposeStore {
       git_branch: text(a.git_branch, "main"),
       base_directory: text(a.base_directory, "/"),
       docker_compose_location: text(a.docker_compose_location, "/docker-compose.yaml"),
-      docker_compose_raw: null,
+      // DP-149: a preview case's application has its Compose file and domains from earlier deployments.
+      docker_compose_raw: text(a.docker_compose_raw),
       docker_compose: null,
-      docker_compose_domains: null,
+      docker_compose_domains: text(a.docker_compose_domains),
       compose_parsing_version: "5",
       docker_compose_image_overrides: null,
       domain_port_overrides: domains.overrides,
@@ -502,8 +515,8 @@ function composeStoreOf(run: RunCase): MemoryApplicationComposeStore {
 }
 
 /** loadDeploymentVariables() over the case's compose rows: the production variables in the page's order. */
-function composeDeploymentVariables(store: MemoryApplicationComposeStore, sorted: boolean): RuntimeVariable[] {
-  const rows = store.environmentVariables().filter((row) => !row.is_preview);
+function composeDeploymentVariables(store: MemoryApplicationComposeStore, sorted: boolean, isPreview = false): RuntimeVariable[] {
+  const rows = store.environmentVariables().filter((row) => row.is_preview === isPreview);
   const byOrder = [...rows].sort((x, y) => (x.order === y.order ? x.id - y.id : x.order === null ? 1 : y.order === null ? -1 : x.order - y.order));
   const ordered = sorted ? [...rows].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : x.id - y.id)) : byOrder;
   return ordered.map((row) => ({
@@ -576,13 +589,14 @@ export function storeOf(world: World): DeploymentStore {
       if (!world.preview) return;
       if ("fqdn" in changes) world.preview.fqdn = changes.fqdn ?? null;
       if ("domain_port_overrides" in changes) world.preview.domain_port_overrides = changes.domain_port_overrides ?? null;
+      if ("docker_compose_domains" in changes) world.preview.docker_compose_domains = changes.docker_compose_domains ?? null;
       if ("restart_count" in changes) world.preview.restartReset = true;
     },
     setRepositoryProjectId: async (_id, id) => {
       world.repositoryProjectId = id;
     },
     composeRows: async (_id, fn) => (world.compose ? { value: fn(world.compose) } : null),
-    deploymentVariables: async (application) => (world.compose ? composeDeploymentVariables(world.compose, application.is_env_sorting_enabled === true) : []),
+    deploymentVariables: async (application, isPreview) => (world.compose ? composeDeploymentVariables(world.compose, application.is_env_sorting_enabled === true, isPreview === true) : []),
   };
 }
 
@@ -651,8 +665,9 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
     },
     config: { ...DEFAULT_ENGINE_CONFIG, secretsHashKey: GOLDEN_APP_KEY },
     // DP-136: the generated values of the magic variables, replayed from the variables Coolify's job created.
-    composeMagicValue: (command, key, signingKey) => {
-      const created = run ? (goldenRun(run.id).build?.createdVariables ?? []).find((variable) => !variable.is_preview && variable.key === key) : undefined;
+    composeMagicValue: (command, key, signingKey, isPreview) => {
+      // DP-149: a pull request parse generates a preview variable's value.
+      const created = run ? (goldenRun(run.id).build?.createdVariables ?? []).find((variable) => variable.is_preview === (isPreview === true) && variable.key === key) : undefined;
       return typeof created?.value === "string" ? created.value : generateEnvValue(command, { bytes: (count) => crypto.getRandomValues(new Uint8Array(count)), now: () => Date.parse(GOLDEN_NOW) / 1000 }, signingKey);
     },
     // DP-136: the folder a Docker Compose file is read in, as the emitter's counted random strings named it.

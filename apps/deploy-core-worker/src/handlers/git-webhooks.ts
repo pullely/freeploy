@@ -40,7 +40,8 @@ import { githubAppWebhook, githubManualWebhook, type WebhookAnswer, type Webhook
 import { queueDeployment } from "../deployments/service.js";
 import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
 import { dispatchPreviewJob, type PreviewJobParams } from "../deployments/preview-jobs.js";
-import type { DeployDeploymentRow } from "@saas/db/deploy";
+import type { DeployApplicationPreviewRow, DeployDeploymentRow } from "@saas/db/deploy";
+import { generateComposePreviewDomains } from "../applications/compose-previews.js";
 import { InstallationTokens } from "../sources/github.js";
 import { checkGithubAppPermissions, credentialsOf, type SourceContext } from "../sources/service.js";
 import { sourceFetch, sqlSourceStore } from "./sources.js";
@@ -90,6 +91,10 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
       ? {
           queueDeployment: (uuid: string, options: WebhookQueueOptions) =>
             queueDeployment(deploymentServiceContext(tx, orgId, env), uuid, { commit: options.commit, pullRequestId: options.pullRequestId ?? 0, gitType: options.gitType ?? null, isWebhook: true }),
+          // DP-149: a Docker Compose application's preview gets its per-service domains.
+          generateComposePreviewDomains: async (applicationId: string | number, preview: DeployApplicationPreviewRow) => {
+            await generateComposePreviewDomains(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, applicationId, preview);
+          },
         }
       : {}),
   };
