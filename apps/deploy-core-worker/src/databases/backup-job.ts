@@ -23,6 +23,13 @@
 //
 // Each step reads what it needs again — passwords, the server's key, the storages' keys are decrypted inside the step
 // and never in what it answers. Commands are Coolify's, byte for byte (goldens: fixtures/database-backups).
+//
+// DP-197: a service's database too (a ServiceDatabase whose databaseType() has a backup solution: PostgreSQL, MySQL,
+// MariaDB, MongoDB). Its container is "<name>-<service uuid>" on the service's server; what the standalone database
+// keeps in its row is read from the container's environment (`docker exec … env`): the PostgreSQL user, password and
+// database, the MySQL/MariaDB account the container accepts (resolveServiceMysqlAccount()) and database, MongoDB's root
+// login. The prepare step reads it to know the databases (and which account answered); each database's step reads the
+// environment again for the passwords, which no step answers.
 import {
   anyBackupExecutionDatabaseName,
   backupDatabaseSummary,
@@ -32,6 +39,8 @@ import {
   deleteBackupExecutionsWithoutCopies,
   disableBackupS3,
   findBackupForRun,
+  findServiceDatabaseForBackupRun,
+  SERVICE_DATABASE_MORPH_CLASS,
   insertBackupExecution,
   databaseOperationHeldByOther,
   insertBackupS3Replica,
@@ -107,6 +116,10 @@ export const BACKUP_JOB_MESSAGES = {
   notS3: "Uploading to an SFTP, FTPS or WebDAV storage is not available yet.",
   permanentlyFailed: (message: string) => `Job permanently failed after 1 attempts: ${message}`,
   queued: "Backup queued. It will be available in a few minutes.",
+  /** DP-197: a service's database */
+  invalidContainer: "Invalid database container name.",
+  mongoCredentials: "MongoDB credentials not found. Ensure MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD environment variables are available in the container.",
+  undetermined: (envNames: string) => `No database to back up: the container does not set ${envNames}. Select "All databases" or enter the databases to back up in the backup settings.`,
 } as const;
 
 // ── commands (byte for byte Coolify's) ──────────────────────────────────────
@@ -171,6 +184,10 @@ export interface DumpTarget {
   values: Readonly<Record<string, string | null>>;
   /** internal_db_url of a MongoDB. */
   mongoUrl?: string;
+  /** DP-197: a service's PostgreSQL password from the container's environment (PGPASSWORD). */
+  postgresPassword?: string | null;
+  /** DP-197: $this->mysql_account of a service's MySQL or MariaDB: [user, password]. */
+  mysqlAccount?: readonly [string, string | null] | null;
   cpuPercentage: number | null;
   helperImage: string;
 }
@@ -179,6 +196,13 @@ export interface DumpTarget {
 function mysqlLoginArguments(user: string, password: string | null): string {
   const args = `-u ${user === "root" ? "root" : escapeshellarg(user)}`;
   return password !== null && password !== "" && password.trim() !== "" ? `${args} -p${escapeshellarg(password)}` : args;
+}
+
+/** mysqlDumpLoginArguments(): the service's account, else root; an application user skips the tablespaces. */
+function mysqlDumpLoginArguments(account: readonly [string, string | null] | null, rootPassword: string | null): string {
+  const [user, password] = account ?? ["root", rootPassword];
+  const args = mysqlLoginArguments(user, password);
+  return user === "root" ? args : `${args} --no-tablespaces`;
 }
 
 /**
@@ -192,6 +216,7 @@ export function dumpCommands(t: DumpTarget, database: string): string[] {
   switch (t.engine) {
     case "postgresql": {
       let command = "docker exec";
+      if (t.postgresPassword) command += ` -e PGPASSWORD=${escapeshellarg(t.postgresPassword)}`;
       const host = postgresClientHost(t.image);
       if (host !== null) command += ` -e PGHOST=${escapeshellarg(host)}`;
       const user = escapeshellarg(t.values.postgres_user ?? "");
@@ -207,7 +232,7 @@ export function dumpCommands(t: DumpTarget, database: string): string[] {
     case "mysql":
     case "mariadb": {
       const client = t.engine === "mysql" ? "mysqldump" : "mariadb-dump";
-      const login = mysqlLoginArguments("root", t.values[t.engine === "mysql" ? "mysql_root_password" : "mariadb_root_password"] ?? null);
+      const login = mysqlDumpLoginArguments(t.mysqlAccount ?? null, t.values[t.engine === "mysql" ? "mysql_root_password" : "mariadb_root_password"] ?? null);
       if (t.dumpAll) return [...commands, compressedDumpCommand(`docker exec ${container} ${client} ${login} --all-databases --single-transaction --quick --lock-tables=false`, location, t.cpuPercentage, t.helperImage)];
       validateShellSafePath(database, "database name");
       return [...commands, `docker exec ${container} ${client} ${login} ${escapeshellarg(database)} > ${location}`];
@@ -488,6 +513,10 @@ interface Prepared {
   databases?: string[];
   deadline?: number;
   uuidPrefix?: string;
+  /** DP-197: which of a service's MySQL/MariaDB accounts answered (resolveServiceMysqlAccount()), not the account. */
+  account?: number | null;
+  /** DP-197: why a service's run stopped before its databases (handle() threw: failed() follows). */
+  error?: string;
 }
 
 interface DatabaseResult {
@@ -520,35 +549,228 @@ class BackupTimeoutError extends Error {}
 interface Loaded {
   backup: BackupForRunRow;
   engine: DatabaseEngine;
-  db: DatabaseOperationContext;
-  summary: BackupDatabaseSummaryRow;
+  target: BackupTarget;
+  summary: BackupDatabaseSummaryRow & { service_uuid?: string };
   server: { uuid: string; conn: ExecutorConn } | null;
   cpuPercentage: number | null;
 }
 
+/** What a run backs up, a standalone database or a service's (DP-197). */
+interface BackupTarget {
+  kind: "standalone" | "service";
+  status: string;
+  /** The database's uuid (its operation reservation). */
+  uuid: string;
+  image: string | null;
+  /** $this->container_name */
+  container: string;
+  /** $this->directory_name */
+  directoryName: string;
+  /** The destination's network (upload_to_s3()). */
+  network: string;
+  /** A standalone database's own columns, decrypted; none for a service's. */
+  values: Readonly<Record<string, string | null>>;
+  /** A standalone MongoDB's internal_db_url. */
+  mongoUrl?: string;
+  /** A service's database: databaseType(). */
+  databaseType?: string;
+}
+
+/** ServiceDatabase::databaseType() */
+export function serviceDatabaseType(image: string | null, customType: string | null): string {
+  if (customType !== null && customType.trim() !== "") return `standalone-${customType}`;
+  const name = (image ?? "").split(":")[0]!;
+  const final = name.includes("supabase/postgres") ? "supabase/postgres" : name.includes("timescale") || name.includes("pgvector") || name.includes("postgres") || name.includes("postgis") ? "postgresql" : name;
+  return `standalone-${final}`;
+}
+
+/** The engine whose dump a service's databaseType() takes (handle()'s str($databaseType)->contains() order); null without one. */
+export function serviceBackupEngine(databaseType: string): DatabaseEngine | null {
+  if (databaseType.includes("postgres")) return "postgresql";
+  if (databaseType.includes("mysql")) return "mysql";
+  if (databaseType.includes("mariadb")) return "mariadb";
+  if (databaseType.includes("mongo")) return "mongodb";
+  return null;
+}
+
+/** ValidationPatterns::CONTAINER_NAME_PATTERN */
+const CONTAINER_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
 async function load(deps: BackupJobDeps, orgId: string, backupUuid: string): Promise<Loaded | null> {
   return inOrg(deps, orgId, async (tx) => {
     const backup = await findBackupForRun(tx, backupUuid);
-    if (!backup || !backup.engine || !backup.database_uuid) return null;
+    if (!backup) return null;
+    if (backup.database_type === SERVICE_DATABASE_MORPH_CLASS) {
+      // $this->database->service->server
+      const d = await findServiceDatabaseForBackupRun(tx, backup.database_id);
+      if (!d) return null;
+      const databaseType = serviceDatabaseType(d.image, d.custom_type);
+      const container = `${d.name}-${d.service_uuid}`;
+      const connection = d.server_id === null ? null : await loadServerConnection(tx, orgId, deps.secret, d.server_id);
+      const cpuPercentage = d.server_id === null ? null : await serverBackupCompressionPercentage(tx, d.server_id);
+      return {
+        backup,
+        engine: serviceBackupEngine(databaseType) ?? ("unsupported" as DatabaseEngine),
+        target: { kind: "service", status: d.status, uuid: d.uuid, image: d.image, container, directoryName: `${slug(d.service_name)}-${container}`, network: d.network ?? "coolify", values: {}, databaseType },
+        summary: { name: d.name, uuid: d.uuid, environment_uuid: d.environment_uuid, environment_name: d.environment_name, project_uuid: d.project_uuid, project_name: d.project_name, service_uuid: d.service_uuid },
+        server: connection ? { uuid: connection.serverUuid, conn: connection.conn } : null,
+        cpuPercentage,
+      };
+    }
+    if (!backup.engine || !backup.database_uuid) return null;
     const loaded = await loadDatabaseOperationContext(tx, orgId, deps.secret, backup.database_uuid);
     const summary = await backupDatabaseSummary(tx, backup.engine, backup.database_id);
     if (!loaded || !summary) return null;
     const connection = loaded.target.serverId === null ? null : await loadServerConnection(tx, orgId, deps.secret, loaded.target.serverId);
     const cpuPercentage = loaded.target.serverId === null ? null : await serverBackupCompressionPercentage(tx, loaded.target.serverId);
-    return { backup, engine: backup.engine, db: loaded.ctx, summary, server: connection ? { uuid: connection.serverUuid, conn: connection.conn } : null, cpuPercentage };
+    return { backup, engine: backup.engine, target: standaloneTarget(backup.engine, loaded.ctx, summary), summary, server: connection ? { uuid: connection.serverUuid, conn: connection.conn } : null, cpuPercentage };
   });
 }
 
-/** redact(): the database's passwords and every destination's key and secret. */
-function redactor(l: Loaded, storages: readonly { key: string; secret: string }[]): (text: string) => string {
+function standaloneTarget(engine: DatabaseEngine, ctx: DatabaseOperationContext, summary: BackupDatabaseSummaryRow): BackupTarget {
+  const d = ctx.database;
+  return {
+    kind: "standalone",
+    status: String(d.status ?? ""),
+    uuid: d.uuid,
+    image: d.image,
+    container: summary.uuid,
+    directoryName: `${slug(summary.name)}-${summary.uuid}`,
+    network: ctx.network,
+    values: d.values,
+    ...(engine === "mongodb" ? { mongoUrl: internalDbUrl({ engine: "mongodb", uuid: d.uuid, image: d.image, isPublic: d.is_public, publicPort: d.public_port, enableSsl: d.enable_ssl, sslMode: d.ssl_mode, serverIp: ctx.server.ip, values: d.values }) } : {}),
+  };
+}
+
+/** redact(): the database's passwords (a service's from its container), and every destination's key and secret. */
+function redactor(l: Loaded, storages: readonly { key: string; secret: string }[], env: ServiceEnvironment | null = null): (text: string) => string {
   const locked: string[] = [];
-  for (const [column, value] of Object.entries(l.db.database.values)) if (column.includes("password") && value) locked.push(value);
+  for (const [column, value] of Object.entries(l.target.values)) if (column.includes("password") && value) locked.push(value);
+  if (env) for (const secret of [env.postgresPassword, env.mongoRootPassword, ...env.mysqlAccounts.map((a) => a[1])]) if (secret) locked.push(secret);
   for (const s of storages) locked.push(s.key, s.secret);
   return (text) => redactSensitiveText(text, [], locked.filter((s) => s !== ""));
 }
 
-/** The notification data of the database (Standalone*::link() reads its environment and project). */
-const databaseData = (s: BackupDatabaseSummaryRow) => ({ name: s.name, uuid: s.uuid, environment: { uuid: s.environment_uuid, name: s.environment_name, project: { uuid: s.project_uuid, name: s.project_name } } });
+/** The notification data of the database (Standalone*::link() reads its environment and project; ServiceDatabase::link() is its service's). */
+const databaseData = (s: Loaded["summary"]) => ({
+  name: s.name,
+  uuid: s.uuid,
+  environment: { uuid: s.environment_uuid, name: s.environment_name, project: { uuid: s.project_uuid, name: s.project_name } },
+  ...(s.service_uuid ? { service: { uuid: s.service_uuid } } : {}),
+});
+
+// ── DP-197: a service's database: what its container's environment tells ────
+
+/** What handle() reads of a service database's container (`docker exec … env`). */
+export interface ServiceEnvironment {
+  /** PostgresUser::fromEnvLines() */
+  postgresUser: string;
+  postgresPassword: string | null;
+  /** POSTGRES_DB, MYSQL_DATABASE, MARIADB_DATABASE (or MYSQL_DATABASE): the database the container creates. */
+  database: string | null;
+  /** resolveServiceMysqlAccount()'s candidates, in its order. */
+  mysqlAccounts: Array<readonly [string, string | null]>;
+  mongoRootUser: string | null;
+  mongoRootPassword: string | null;
+}
+
+/** The command handle() reads a service database's environment with. */
+export function serviceEnvironmentCommand(engine: DatabaseEngine, container: string): string {
+  const c = escapeshellarg(container);
+  if (engine === "postgresql") return `docker exec ${c} env | grep -E '^(POSTGRES|PGUSER=)'`;
+  if (engine === "mysql") return `docker exec ${c} env | grep MYSQL_`;
+  if (engine === "mariadb") return `docker exec ${c} env`;
+  return `docker exec ${c} env | grep MONGO_INITDB_`;
+}
+
+/** PostgresUser::ENV_NAMES and DEFAULT */
+const POSTGRES_USER_ENV_NAMES = ["POSTGRES_USER", "PGUSER", "POSTGRESQL_USERNAME"];
+
+/** str($envs)->explode("\n") of the command's output, read as handle() reads it. */
+export function parseServiceEnvironment(engine: DatabaseEngine, output: string): ServiceEnvironment {
+  const lines = output.split("\n");
+  const after = (prefix: string): string | null => {
+    const line = lines.find((l) => l.startsWith(prefix));
+    return line === undefined ? null : line.slice(prefix.length);
+  };
+  const env: ServiceEnvironment = { postgresUser: "postgres", postgresPassword: null, database: null, mysqlAccounts: [], mongoRootUser: null, mongoRootPassword: null };
+  if (engine === "postgresql") {
+    const values = new Map<string, string>();
+    for (const line of lines) {
+      const trimmed = line.trim();
+      const at = trimmed.indexOf("=");
+      values.set(at < 0 ? trimmed : trimmed.slice(0, at), at < 0 ? "" : trimmed.slice(at + 1));
+    }
+    env.postgresUser = POSTGRES_USER_ENV_NAMES.map((n) => values.get(n) ?? "").find((v) => v !== "") ?? "postgres";
+    env.database = after("POSTGRES_DB=");
+    env.postgresPassword = after("POSTGRES_PASSWORD=");
+  } else if (engine === "mysql" || engine === "mariadb") {
+    const prefixes = engine === "mysql" ? ["MYSQL"] : ["MARIADB", "MYSQL"];
+    const value = (name: string): string | null => {
+      for (const prefix of prefixes) {
+        const found = after(`${prefix}_${name}=`);
+        if (filled(found)) return found;
+      }
+      return null;
+    };
+    const accounts: Array<readonly [string | null, string | null]> = [["root", value("ROOT_PASSWORD")], ["root", null], [value("USER"), value("PASSWORD")]];
+    const seen = new Set<string>();
+    for (const a of accounts) {
+      if (!filled(a[0])) continue;
+      const key = JSON.stringify(a);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      env.mysqlAccounts.push([a[0]!, a[1]]);
+    }
+    env.database = engine === "mysql" ? after("MYSQL_DATABASE=") : (lines.find((l) => l.startsWith("MARIADB_DATABASE=")) ?? lines.find((l) => l.startsWith("MYSQL_DATABASE=")) ?? null)?.replace(/^[^=]*=/, "") ?? null;
+  } else {
+    env.mongoRootPassword = after("MONGO_INITDB_ROOT_PASSWORD=");
+    env.mongoRootUser = after("MONGO_INITDB_ROOT_USERNAME=");
+  }
+  return env;
+}
+
+/** filled() of a string */
+const filled = (v: string | null | undefined): v is string => v !== null && v !== undefined && v.trim() !== "";
+
+/** resolveServiceMysqlAccount()'s check of one account. */
+export const mysqlAccountCheckCommand = (container: string, client: "mysql" | "mariadb", account: readonly [string, string | null]): string =>
+  `docker exec ${escapeshellarg(container)} ${client} ${mysqlLoginArguments(account[0], account[1])} -N -e 'SELECT 1' >/dev/null 2>&1 && echo ok`;
+
+/** backup_standalone_mongodb()'s URL of a service's MongoDB, from the container's root login. */
+export function serviceMongoUrl(env: ServiceEnvironment, container: string): string {
+  if (!filled(env.mongoRootUser) || !filled(env.mongoRootPassword)) throw new Error(BACKUP_JOB_MESSAGES.mongoCredentials);
+  const raw = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `mongodb://${raw(env.mongoRootUser)}:${raw(env.mongoRootPassword)}@${container}:27017`;
+}
+
+/** The databases a service's run backs up (handle()'s service branch), or the env names that are missing to know them. */
+export function serviceDatabasesToBackup(engine: DatabaseEngine, backup: Pick<BackupForRunRow, "dump_all" | "databases_to_backup">, env: ServiceEnvironment): string[] | { undetermined: string } {
+  const configured: string | string[] | null = backup.dump_all ? ["all"] : backup.databases_to_backup;
+  const isFilled = Array.isArray(configured) ? configured.length > 0 : filled(configured);
+  let list: string | string[];
+  if (engine === "mongodb") list = ["*"];
+  else if (isFilled) list = configured!;
+  else if (filled(env.database)) list = env.database;
+  else if (engine === "postgresql") list = env.postgresUser;
+  else return { undetermined: engine === "mysql" ? "MYSQL_DATABASE" : "MARIADB_DATABASE or MYSQL_DATABASE" };
+  if (backup.dump_all && ["postgresql", "mysql", "mariadb"].includes(engine)) return ["all"];
+  if (Array.isArray(list)) return list;
+  return list.split(",").map((s) => s.trim());
+}
+
+/** The container's environment, and — when `account` is not given — the first MySQL/MariaDB account it accepts. */
+async function readServiceEnvironment(remote: Remote, l: Loaded, account?: number | null): Promise<{ env: ServiceEnvironment; account: number | null }> {
+  // MongoDB's environment is optional (a failure leaves the URL without credentials); the others' must be read.
+  const read = l.engine === "mongodb" ? remote([serviceEnvironmentCommand(l.engine, l.target.container)], true).catch(() => ({ output: "" })) : remote([serviceEnvironmentCommand(l.engine, l.target.container)], true);
+  const env = parseServiceEnvironment(l.engine, (await read).output ?? "");
+  if (l.engine !== "mysql" && l.engine !== "mariadb") return { env, account: null };
+  if (account !== undefined) return { env, account };
+  for (const [i, a] of env.mysqlAccounts.entries()) {
+    if (((await remote([mysqlAccountCheckCommand(l.target.container, l.engine, a)], false)).output ?? "").trim() === "ok") return { env, account: i };
+  }
+  return { env, account: env.mysqlAccounts.length > 0 ? 0 : null };
+}
 
 /**
  * Team::notify(): nothing without a channel for the event; a throttled notification claims its row first and gives it
@@ -578,18 +800,48 @@ async function prepare(deps: BackupJobDeps, params: BackupJobParams): Promise<Pr
   const timeout = Number(l.backup.timeout ?? 3600) || 3600;
   await inOrg(deps, params.orgId, (tx) => markStaleBackupExecutionsFailed(tx, l.backup.id, timeout * 2));
   // A database that does not run takes no backup (logSkippedRun('database_not_running')).
-  if (!String(l.db.database.status ?? "").startsWith("running")) return { run: false };
-  // DP-196: databaseOperationInProgress() — a start, restart or import holds the database: recordSkippedBackup().
-  if (await inOrg(deps, params.orgId, (tx) => databaseOperationHeldByOther(tx, l.db.database.uuid))) {
+  if (!l.target.status.startsWith("running")) return { run: false };
+  // recordSkippedBackup(): a failed execution with the message, nothing run; handle()'s finally sets its finished_at.
+  const recordSkipped = (message: string) => {
     const names = l.backup.dump_all ? "all" : l.backup.databases_to_backup;
-    await inOrg(deps, params.orgId, (tx) =>
-      insertBackupExecution(tx, { orgId: params.orgId, backupId: l.backup.id, uuid: newPublicId(), databaseName: names !== null && names !== "" ? (names.length > 250 ? `${names.slice(0, 250)}...` : names) : null, filename: null, status: "failed", message: RESERVATION_MESSAGES.backupSkipped, createdAt: now(deps).toISOString().slice(0, 19).replace("T", " ") }),
-    );
+    return inOrg(deps, params.orgId, async (tx) => {
+      const x = await insertBackupExecution(tx, { orgId: params.orgId, backupId: l.backup.id, uuid: newPublicId(), databaseName: names !== null && names !== "" ? (names.length > 250 ? `${names.slice(0, 250)}...` : names) : null, filename: null, status: "failed", message, createdAt: now(deps).toISOString().slice(0, 19).replace("T", " ") });
+      await updateBackupExecution(tx, x.id, { finished: true });
+    });
+  };
+  // DP-196: databaseOperationInProgress() — a start, restart or import holds the database.
+  if (await inOrg(deps, params.orgId, (tx) => databaseOperationHeldByOther(tx, l.target.uuid))) {
+    await recordSkipped(RESERVATION_MESSAGES.backupSkipped);
     return { run: false };
   }
-  const databases = databasesToBackup(l.engine, l.backup, l.db.database.values);
+  const run = { backupId: l.backup.id, deadline: now(deps).getTime() + timeout * 1000, uuidPrefix: newPublicId(16) };
+  if (l.target.kind === "service") {
+    // DP-197: the service branch of handle(): the container's name, its environment, the databases.
+    let databases: string[] | { undetermined: string };
+    let account: number | null = null;
+    try {
+      if (!CONTAINER_NAME_PATTERN.test(l.target.container)) throw new Error(BACKUP_JOB_MESSAGES.invalidContainer);
+      // logSkippedRun('unsupported_database_type')
+      if (!["postgresql", "mysql", "mariadb", "mongodb"].includes(l.engine)) return { run: false };
+      const read = await readServiceEnvironment(remoteOf(deps.executorFetch(l.server.uuid), l.server.conn), l);
+      account = read.account;
+      databases = serviceDatabasesToBackup(l.engine, l.backup, read.env);
+    } catch (e) {
+      return { run: false, ...run, error: message(e) };
+    }
+    if (!Array.isArray(databases)) {
+      // recordUndeterminedDatabases(): the execution, and BackupFailed to the team.
+      const text = BACKUP_JOB_MESSAGES.undetermined(databases.undetermined);
+      await recordSkipped(text);
+      await teamNotify(deps, params.orgId, "backup_failure", { class: "BackupFailed", input: { backup: { frequency: l.backup.frequency }, database: databaseData(l.summary), output: text, database_name: "unknown" } }, { subjectId: l.backup.id, notification: BACKUP_FAILED });
+      return { run: false };
+    }
+    if (databases.length === 0) return { run: false };
+    return { run: true, ...run, databases, account };
+  }
+  const databases = databasesToBackup(l.engine, l.backup, l.target.values);
   if (databases.length === 0) return { run: false };
-  return { run: true, backupId: l.backup.id, databases, deadline: now(deps).getTime() + timeout * 1000, uuidPrefix: newPublicId(16) };
+  return { run: true, ...run, databases };
 }
 
 /** One database of the run: the loop body of handle(). */
@@ -602,7 +854,9 @@ async function backupOneDatabase(deps: BackupJobDeps, params: BackupJobParams, p
   const fetcher = deps.executorFetch(l.server.uuid);
   const conn = l.server.conn;
   const storages = l.backup.save_s3 ? await inOrg(deps, orgId, (tx) => decryptedStorages(tx, deps, orgId, l.backup.id)) : [];
-  const redact = redactor(l, storages);
+  // DP-197: a service's passwords, read again from its container (no step answers them).
+  const service = l.target.kind === "service" ? await readServiceEnvironment(remoteOf(deps.executorFetch(l.server.uuid), l.server.conn), l, prepared.account ?? null) : null;
+  const redact = redactor(l, storages, service?.env ?? null);
   const remaining = (): number => {
     const left = Math.floor((prepared.deadline - now(deps).getTime()) / 1000);
     if (left < 1) throw new BackupTimeoutError(BACKUP_JOB_MESSAGES.timeout(timeoutSeconds));
@@ -614,7 +868,7 @@ async function backupOneDatabase(deps: BackupJobDeps, params: BackupJobParams, p
 
   const executionUuid = `${prepared.uuidPrefix}${newPublicId(8)}`;
   const teamFolder = teamDirectory("team", orgPublicId(orgId));
-  const backupDir = backupDirectory(teamFolder, l.summary.name, l.summary.uuid);
+  const backupDir = `${BACKUP_DIR}/databases/${teamFolder}/${l.target.directoryName}`;
   let database = loopDatabase;
   let databaseName = loopDatabase;
   if (l.engine === "mongodb") {
@@ -637,21 +891,21 @@ async function backupOneDatabase(deps: BackupJobDeps, params: BackupJobParams, p
     execution = await inOrg(deps, orgId, (tx) => insertBackupExecution(tx, { orgId, backupId: l.backup.id, uuid: executionUuid, databaseName: l.engine === "mongodb" ? databaseName : database, filename: location, createdAt }));
     const target: DumpTarget = {
       engine: l.engine,
-      container: l.summary.uuid,
-      image: l.db.database.image,
+      container: l.target.container,
+      image: l.target.image,
       dumpAll: l.backup.dump_all,
       backupDir,
       backupLocation: location,
-      values: l.db.database.values,
+      values: service ? { postgres_user: service.env.postgresUser } : l.target.values,
       cpuPercentage: l.cpuPercentage,
       helperImage,
+      ...(l.target.mongoUrl !== undefined ? { mongoUrl: l.target.mongoUrl } : {}),
+      ...(service ? { postgresPassword: service.env.postgresPassword, mysqlAccount: service.account === null ? null : (service.env.mysqlAccounts[service.account] ?? null) } : {}),
     };
-    if (l.engine === "mongodb") {
-      const d = l.db.database;
-      target.mongoUrl = internalDbUrl({ engine: "mongodb", uuid: d.uuid, image: d.image, isPublic: d.is_public, publicPort: d.public_port, enableSsl: d.enable_ssl, sslMode: d.ssl_mode, serverIp: l.db.server.ip, values: d.values });
-    }
     try {
       try {
+        // A service's MongoDB: the URL from the container's root login, or Coolify's message.
+        if (service && l.engine === "mongodb") target.mongoUrl = serviceMongoUrl(service.env, l.target.container);
         const commands = dumpCommands(target, database);
         // runBackupCommands(): the batch runs once, within what is left of the backup timeout.
         const out = (await remote(writeBackupFileAsRoot(commands, location), true, remaining())).output ?? "";
@@ -699,7 +953,7 @@ async function backupOneDatabase(deps: BackupJobDeps, params: BackupJobParams, p
         let uploaded = false;
         let uploadError: string | null = null;
         try {
-          await uploadToS3(deps, remote, remaining, timeoutError, storage, { executionUuid, network: l.db.network, backupLocation: location, backupDir, size, helperImage });
+          await uploadToS3(deps, remote, remaining, timeoutError, storage, { executionUuid, network: l.target.network, backupLocation: location, backupDir, size, helperImage });
           uploaded = true;
         } catch (e) {
           uploadError = redact(message(e));
@@ -819,7 +1073,7 @@ async function removeOldBackups(deps: BackupJobDeps, params: BackupJobParams): P
   if (!l) return;
   const b = l.backup;
   const anyName = await inOrg(deps, orgId, (tx) => anyBackupExecutionDatabaseName(tx, b.id));
-  const active = activeDatabaseNames(l.engine, b, l.db.database.values.sqlite_databases ?? null, anyName);
+  const active = activeDatabaseNames(l.engine, b, l.target.values.sqlite_databases ?? null, anyName);
   let localError: unknown = null;
   try {
     const executions = await inOrg(deps, orgId, (tx) => localBackupExecutions(tx, b.id, b.disable_local_backup));
@@ -880,7 +1134,7 @@ async function notifyIfRecovered(deps: BackupJobDeps, params: BackupJobParams): 
       failureEvent: "backup_failure",
       title: `Database backup for ${s.name} works again.`,
       webhookEvent: "backup_recovered",
-      url: `${deps.ctx.appUrl}/project/${s.project_uuid}/environment/${s.environment_uuid}/database/${s.uuid}`,
+      url: s.service_uuid ? `${deps.ctx.appUrl}/project/${s.project_uuid}/environment/${s.environment_uuid}/service/${s.service_uuid}` : `${deps.ctx.appUrl}/project/${s.project_uuid}/environment/${s.environment_uuid}/database/${s.uuid}`,
       webhookData: { database_name: s.name, database_uuid: s.uuid, backup_uuid: l.backup.uuid },
     },
   });
@@ -908,6 +1162,11 @@ async function failRun(deps: BackupJobDeps, params: BackupJobParams, prepared: P
 /** Runs one backup to its end, each part a step of the Workflow. */
 export async function runBackupJob(steps: BackupSteps, deps: BackupJobDeps, params: BackupJobParams): Promise<BackupJobResult> {
   const prepared = JSON.parse(await steps.do("prepare", async () => JSON.stringify(await prepare(deps, params)))) as Prepared;
+  if (prepared.error !== undefined) {
+    // handle() threw before its databases: failed().
+    await steps.do("failed", async () => JSON.stringify(await failRun(deps, params, prepared, prepared.error!)));
+    return { ran: false, results: [] };
+  }
   if (!prepared.run) return { ran: false, results: [] };
   const full = prepared as Required<Prepared>;
   const results: DatabaseResult[] = [];

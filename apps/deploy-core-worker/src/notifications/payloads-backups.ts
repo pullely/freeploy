@@ -15,6 +15,8 @@ export interface DatabaseData {
   name: string;
   uuid: string;
   environment: EnvironmentData | null;
+  /** DP-197: a service's database — ServiceDatabase::link() is its service's (Service::link()). */
+  service?: { uuid: string } | null;
 }
 
 export interface TaskData {
@@ -69,10 +71,11 @@ export const AUTO_DISABLE_AFTER_HOURS = 24;
 /** PHP's truthiness of a string: "" and "0" are false. */
 const truthy = (s: string | null | undefined): s is string => s !== null && s !== undefined && s !== "" && s !== "0";
 
-/** Standalone*::link(): route('project.database.configuration') when the database has a project. */
+/** Standalone*::link(): route('project.database.configuration') when the database has a project; a service's database: route('project.service.configuration'). */
 function databaseLink(ctx: PayloadContext, d: DatabaseData): string | null {
   const project = d.environment?.project?.uuid;
   if (!project) return null;
+  if (d.service) return `${ctx.appUrl}/project/${project}/environment/${d.environment!.uuid}/service/${d.service.uuid}`;
   return `${ctx.appUrl}/project/${project}/environment/${d.environment!.uuid}/database/${d.uuid}`;
 }
 

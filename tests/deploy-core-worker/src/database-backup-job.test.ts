@@ -30,7 +30,7 @@ import { orgPublicId } from "@deploy-core-worker/ids";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
 import type { Notification } from "@deploy-core-worker/notifications/notification";
-import { asPlatformAdmin, DATABASE_TABLES, insertDatabaseBackup, insertS3Storage, listScheduledBackupsToRun, setDatabaseBackupPrimaryStorage, syncScheduleS3Storages, withOrg, type DatabaseEngine } from "@saas/db/deploy";
+import { asPlatformAdmin, DATABASE_TABLES, insertDatabaseBackup, insertS3Storage, listScheduledBackupsToRun, listScheduledServiceDatabaseBackupsToRun, setDatabaseBackupPrimaryStorage, syncScheduleS3Storages, withOrg, type DatabaseEngine } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
@@ -52,7 +52,11 @@ interface Rule {
 }
 interface Case {
   id: string;
-  engine: DatabaseEngine;
+  engine: DatabaseEngine | "service";
+  /** DP-197: a service's database (engine "service"). */
+  service?: { name: string };
+  serviceDatabase?: { name: string; image: string; status: string; custom_type?: string };
+  destination?: { network?: string };
   serverSettings: Record<string, unknown>;
   database: Record<string, string>;
   backup: Record<string, unknown>;
@@ -106,25 +110,39 @@ const rows = async (db: TransactionalSqlExecutor, sql: string, params: unknown[]
 
 /** The case's world in the fixture's database: the database, its schedule, storages and executions. Answers the schedule's uuid. */
 async function world(db: TransactionalSqlExecutor, c: Case): Promise<{ backupUuid: string; given: Set<string> }> {
-  const table = DATABASE_TABLES[c.engine];
-  const fixtureUuid = FIXTURE_DATABASES[c.engine]!;
   const given = new Set<string>();
   const backupUuid = String(c.backup.uuid);
   await withOrg(db, ORG, async (tx) => {
     await tx.execute("UPDATE deploy.server_settings SET is_reachable = true, is_usable = true, force_disabled = false, backup_compression_cpu_percentage = $1 WHERE server_id = 1", [c.serverSettings.backup_compression_cpu_percentage]);
-    await tx.execute("UPDATE deploy.standalone_dockers SET network = 'coolify' WHERE id = 1");
-    const columns: Record<string, string> = { ...MODEL_DEFAULTS[c.engine], ...c.database };
-    const id = (await tx.execute<{ id: string }>(`SELECT id::text AS id FROM deploy.${table.table} WHERE uuid = $1`, [fixtureUuid])).rows[0]!.id;
-    await tx.execute(`UPDATE deploy.${table.table} SET uuid = $2${table.enableSsl ? ", enable_ssl = false" : ""} WHERE id = $1`, [id, DB_UUID]);
-    for (const [column, value] of Object.entries(columns)) {
-      const stored = table.encrypted.includes(column) ? await columnCipher(tx, ORG, TEST_KEK, `${table.table}.${column}`).encrypt(value) : value;
-      await tx.execute(`UPDATE deploy.${table.table} SET ${column} = $2 WHERE id = $1`, [id, stored]);
+    await tx.execute("UPDATE deploy.standalone_dockers SET network = $1 WHERE id = 1", [c.destination?.network ?? "coolify"]);
+    let id: string;
+    let morphClass: string;
+    if (c.engine === "service") {
+      // emit.php's Service on the destination (server 1) and its ServiceDatabase.
+      const environment = (await tx.execute<{ id: string }>("SELECT id::text AS id FROM deploy.environments ORDER BY id LIMIT 1")).rows[0]!.id;
+      const service = await tx.execute<{ id: string }>(
+        `INSERT INTO deploy.services (uuid, name, environment_id, server_id, destination_id, destination_type, docker_compose_raw, org_id) VALUES ('svc0000000000000000000001', $1, $2, 1, 1, 'App\Models\StandaloneDocker', 'services: {}', $3) RETURNING id::text AS id`,
+        [c.service!.name, environment, ORG],
+      );
+      const d = c.serviceDatabase!;
+      id = (await tx.execute<{ id: string }>("INSERT INTO deploy.service_databases (uuid, name, image, status, custom_type, service_id, org_id) VALUES ('sdb0000000000000000000001', $1, $2, $3, $4, $5, $6) RETURNING id::text AS id", [d.name, d.image, d.status, d.custom_type ?? null, service.rows[0]!.id, ORG])).rows[0]!.id;
+      morphClass = "App\\Models\\ServiceDatabase";
+    } else {
+      const table = DATABASE_TABLES[c.engine];
+      const columns: Record<string, string> = { ...MODEL_DEFAULTS[c.engine], ...c.database };
+      id = (await tx.execute<{ id: string }>(`SELECT id::text AS id FROM deploy.${table.table} WHERE uuid = $1`, [FIXTURE_DATABASES[c.engine]!])).rows[0]!.id;
+      await tx.execute(`UPDATE deploy.${table.table} SET uuid = $2${table.enableSsl ? ", enable_ssl = false" : ""} WHERE id = $1`, [id, DB_UUID]);
+      for (const [column, value] of Object.entries(columns)) {
+        const stored = table.encrypted.includes(column) ? await columnCipher(tx, ORG, TEST_KEK, `${table.table}.${column}`).encrypt(value) : value;
+        await tx.execute(`UPDATE deploy.${table.table} SET ${column} = $2 WHERE id = $1`, [id, stored]);
+      }
+      morphClass = table.morphClass;
     }
     await tx.execute("DELETE FROM deploy.database_backup_s3_replicas");
     await tx.execute("DELETE FROM deploy.scheduled_database_backup_executions");
     await tx.execute("DELETE FROM deploy.scheduled_database_backup_s3_storage");
     await tx.execute("DELETE FROM deploy.scheduled_database_backups");
-    const b = await insertDatabaseBackup(tx, { orgId: ORG, uuid: backupUuid, frequency: String(c.backup.frequency), databaseType: table.morphClass, databaseId: id, databasesToBackup: (c.backup.databases_to_backup as string | null) ?? null });
+    const b = await insertDatabaseBackup(tx, { orgId: ORG, uuid: backupUuid, frequency: String(c.backup.frequency), databaseType: morphClass, databaseId: id, databasesToBackup: (c.backup.databases_to_backup as string | null) ?? null });
     for (const [column, value] of Object.entries(c.backup)) {
       if (["uuid", "frequency", "databases_to_backup", "enabled"].includes(column)) continue;
       await tx.execute(`UPDATE deploy.scheduled_database_backups SET ${column} = $2 WHERE id = $1`, [b.id, value]);
@@ -243,6 +261,16 @@ const withoutResolve = (p: Process): Process => ({
   ...(typeof p.stdin === "string" ? { stdin: withoutSignature(p.stdin.replace(/^resolve = "[^"\n]*"\n/m, "")) } : {}),
 });
 
+/**
+ * DP-197: Coolify reads a service database's environment once; each database's step reads it again for the passwords
+ * (no step answers them). The processes are compared without those reads after the first.
+ */
+function withoutRereads(c: Case, processes: Process[]): Process[] {
+  if (c.engine !== "service") return processes;
+  const read = processes[0]?.script;
+  return processes.filter((p, i) => i === 0 || p.script !== read);
+}
+
 let fixture: FixtureDatabase;
 beforeAll(async () => {
   fixture = await fixtureDatabase();
@@ -266,7 +294,7 @@ describe("DatabaseBackupJob, replayed against Coolify's", () => {
       for (const x of executions) if (!given.has(String(x.uuid))) masks.push([String(x.uuid), `{{execution:${++n}}}`]);
       const mask = (text: unknown): string | null => (text === null || text === undefined ? null : masks.reduce((t, [from, to]) => t.split(from).join(to), String(text)));
 
-      expect(server.processes.map((p) => ({ ...p, script: mask(p.script)!, ...(p.stdin !== undefined ? { stdin: withoutSignature(mask(p.stdin)!) } : {}) }))).toEqual(golden.processes.map(withoutResolve).map((p) => (p.stdin === null ? { ...p, stdin: undefined } : p)).map((p) => JSON.parse(JSON.stringify(p)) as Process));
+      expect(withoutRereads(c, server.processes).map((p) => ({ ...p, script: mask(p.script)!, ...(p.stdin !== undefined ? { stdin: withoutSignature(mask(p.stdin)!) } : {}) }))).toEqual(golden.processes.map(withoutResolve).map((p) => (p.stdin === null ? { ...p, stdin: undefined } : p)).map((p) => JSON.parse(JSON.stringify(p)) as Process));
       expect(
         executions.map((x) => ({
           uuid: mask(x.uuid),
@@ -396,6 +424,31 @@ describe("the schedule: when a backup is due, and one run per occurrence", () =>
       ]);
       expect(list[0]!.server_functional).toBe(true);
     });
+  });
+
+  it("DP-197: lists a service database's enabled schedule with its service's server", async () => {
+    await fixture.inCase(async (db) => {
+      const { backupUuid } = await world(db, caseOf("service.postgresql"));
+      await rows(db, "UPDATE deploy.server_settings SET server_timezone = 'Europe/Berlin' WHERE server_id = 1");
+      const list = await asPlatformAdmin(db, (tx) => listScheduledServiceDatabaseBackupsToRun(tx));
+      expect(list.map((b) => [b.uuid, b.org_id, b.frequency, b.server_timezone, b.server_functional])).toEqual([[backupUuid, ORG, "0 0 * * *", "Europe/Berlin", true]]);
+      await rows(db, "UPDATE deploy.scheduled_database_backups SET enabled = false WHERE uuid = $1", [backupUuid]);
+      expect(await asPlatformAdmin(db, (tx) => listScheduledServiceDatabaseBackupsToRun(tx))).toEqual([]);
+    });
+  });
+
+  it("DP-197: no step of a service database's run answers the passwords its container holds", async () => {
+    for (const id of ["service.postgresql", "service.mariadb-user", "service.mongodb"]) {
+      const c = caseOf(id);
+      await fixture.inCase(async (db) => {
+        const { backupUuid } = await world(db, c);
+        const server = fakeServer(c.responses);
+        const { deps } = depsOf(db, server.fetch);
+        const answers: string[] = [];
+        await runBackupJob({ do: async (_n, fn) => (answers.push(await fn()), answers[answers.length - 1]!) }, deps, { orgId: ORG, backup: backupUuid, trigger: "manual" });
+        for (const secret of ["Pg'Secret", "WpPass", "Mongo/Pass@1", "Mongo%2FPass%401"]) expect(answers.join("\n")).not.toContain(secret);
+      });
+    }
   });
 });
 

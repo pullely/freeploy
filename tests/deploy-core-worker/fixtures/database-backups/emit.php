@@ -29,6 +29,11 @@
 // the run's executions from 1, wherever it stands. The team's folder (str($team->name)->slug().'-'.$team->id) is
 // written as {{team}}.
 //
+// DP-197: a case whose engine is "service" backs up a database of a service: the case's `service` (its name) and
+// `serviceDatabase` (name, image, custom_type, status) are made as a Service on the destination and its ServiceDatabase,
+// and the schedule's database is that ServiceDatabase; the container is "<name>-<service uuid>"
+// (srv-svc0000000000000000000001 below).
+//
 // ../s3/aws-clock.php makes the AWS SDK's signer read Carbon's frozen clock, so the presigned URL of a curl transfer
 // (an S3 endpoint with a path, DP-167) is the same in every run.
 
@@ -41,6 +46,8 @@ use App\Models\Project;
 use App\Models\S3Storage;
 use App\Models\ScheduledDatabaseBackup;
 use App\Models\Server;
+use App\Models\Service;
+use App\Models\ServiceDatabase;
 use App\Models\StandaloneClickhouse;
 use App\Models\StandaloneDocker;
 use App\Models\StandaloneMariadb;
@@ -167,7 +174,7 @@ function run(array $case, callable $takeS3): array
     Event::fake([App\Events\BackupCreated::class]);
     $takeS3();
 
-    $class = MODELS[$case['engine']];
+    $class = $case['engine'] === 'service' ? ServiceDatabase::class : MODELS[$case['engine']];
     $team = make(Team::class, ['name' => 'Team', 'personal_team' => false]);
     DB::table('discord_notification_settings')->where('team_id', $team->id)->update(['discord_enabled' => true, 'discord_webhook_url' => 'https://discord.com/api/webhooks/1/x', 'backup_success_discord_notifications' => true, 'backup_failure_discord_notifications' => true]);
     $key = make(PrivateKey::class, ['uuid' => 'key0000000000000000000001', 'name' => 'key', 'team_id' => $team->id, 'private_key' => PRIVATE_KEY]);
@@ -178,7 +185,12 @@ function run(array $case, callable $takeS3): array
     $project = make(Project::class, ['uuid' => 'prj0000000000000000000001', 'team_id' => $team->id] + $case['project']);
     $environment = $project->environments()->first();
     $environment->forceFill(['uuid' => 'env0000000000000000000001'] + $case['environment'])->save();
-    $database = make($class, ['environment_id' => $environment->id, 'destination_id' => $destination->id, 'destination_type' => $destination->getMorphClass()] + $case['database']);
+    if ($case['engine'] === 'service') {
+        $service = make(Service::class, ['uuid' => 'svc0000000000000000000001', 'environment_id' => $environment->id, 'server_id' => $server->id, 'destination_id' => $destination->id, 'destination_type' => $destination->getMorphClass(), 'docker_compose_raw' => 'services: {}'] + $case['service']);
+        $database = make(ServiceDatabase::class, ['uuid' => 'sdb0000000000000000000001', 'service_id' => $service->id] + $case['serviceDatabase']);
+    } else {
+        $database = make($class, ['environment_id' => $environment->id, 'destination_id' => $destination->id, 'destination_type' => $destination->getMorphClass()] + $case['database']);
+    }
 
     $backup = make(ScheduledDatabaseBackup::class, ['team_id' => $team->id, 'database_type' => $class, 'database_id' => $database->id] + $case['backup']);
     $storageIds = [];

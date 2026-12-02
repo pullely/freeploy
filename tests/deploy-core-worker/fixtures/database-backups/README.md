@@ -37,6 +37,12 @@ S3 upload that keeps failing (two retries), and the S3 retention. MySQL and Mari
 (MySQL's root password with a quote) and `dump_all`. MongoDB: all databases, databases with
 excluded collections, and `mongo:4`. ClickHouse and SQLite: the defaults.
 
+DP-197, a service's database (engine `service`: the case's `service` and `serviceDatabase` are made as a `Service`
+on the destination and its `ServiceDatabase`, container `<name>-svc0000000000000000000001`): PostgreSQL with its
+user, password and database in the container's environment, with configured databases (a pgvector image), with an S3
+upload on the service's network; MySQL as root; MariaDB as the application user after root without a password fails;
+MySQL without `MYSQL_DATABASE` (no database to back up); MongoDB with its root login; a database that does not run.
+
 ## How the tests use it
 
 `src/database-backup-job.test.ts` makes each case's world in the API fixture's database (the

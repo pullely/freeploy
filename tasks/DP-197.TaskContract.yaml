@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-197
+  title: "Database backups: a service's database (DatabaseBackupJob's ServiceDatabase branch)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's DatabaseBackupJob backs up a service's PostgreSQL, MySQL, MariaDB and MongoDB databases too: the
+    container <name>-<service uuid> on the service's server, the credentials and databases read from the container's
+    environment (the MySQL/MariaDB account the container accepts), the folder <service>-<container>, the upload on the
+    service's network; the cron runs their schedules and the service's Back up now queues one. No step answers a
+    password.
+  affects:
+    - packages/db/src/deploy/database-backup-runs.ts
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-core-worker/src/databases/backup-schedule.ts
+    - apps/deploy-core-worker/src/handlers/volume-backup-pages.ts
+    - apps/deploy-core-worker/src/notifications/payloads-backups.ts
+    - tests/deploy-core-worker/src/database-backup-job.test.ts
+    - tests/deploy-core-worker/fixtures/database-backups/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/database-backup-job.test.ts replays the eight service runs of Coolify's own job (fixtures/database-backups): every SSH process, execution, replica, notification and throttle"
+    - "no step of a service database's run answers a password; the new SQL runs on Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Back up now of a running service's PostgreSQL stores a successful execution with its dump on the server"
+  gates: []

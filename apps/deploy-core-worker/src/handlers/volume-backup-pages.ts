@@ -75,6 +75,8 @@ import { newPublicId } from "../helpers/names.js";
 import { validateCronExpression } from "../servers/settings-validation.js";
 import { validateBackupFields, type BackupFieldRules } from "../databases/backups.js";
 import { serviceResourcesContext } from "./service-configuration.js";
+import { canRunResourceJobs } from "../deployments/resource-jobs.js";
+import { dispatchBackupJob } from "../databases/backup-job.js";
 
 /**
  * Freeploy's convention (needsExecutor() of applications/resources.ts), written out: this module loads inside the
@@ -85,6 +87,8 @@ const needsExecutor = (what: string): string => `${what} needs the SSH executor,
 export const VOLUME_BACKUP_PAGE_MESSAGES = {
   runUnavailable: needsExecutor("Running the storage backup"),
   databaseRunUnavailable: needsExecutor("Running the database backup"),
+  /** VolumeBackup\\Index::backupNow() */
+  backupQueued: "Backup queued.",
   recoveryUnavailable: needsExecutor("Recovering the storage backup"),
   downloadUnavailable: needsExecutor("Downloading the backup archive"),
   deleteLocalUnavailable: needsExecutor("Deleting the local backup archives"),
@@ -553,12 +557,14 @@ async function onExecution(tx: SqlExecutor, r: Resource, backupUuid: string, id:
 }
 
 /** VolumeBackup\Index::backupNow($type, $uuid) of a service. */
-async function serviceBackupNow(tx: SqlExecutor, r: Resource, type: string, backupUuid: string): Promise<null> {
+async function serviceBackupNow(tx: SqlExecutor, r: Resource, type: string, backupUuid: string, canRun: boolean): Promise<{ message: string; queueDatabaseBackup: string } | null> {
   if (type === "database") {
     const found = (await listServiceDatabaseBackups(tx, r.id, SERVICE_PART_MORPH_CLASS.database)).find((b) => b.uuid === backupUuid);
     if (!found) return null;
     if (!found.database_status.startsWith("running")) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.databaseMustRun);
-    throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.databaseRunUnavailable, 501);
+    // DP-197: DatabaseBackupJob::dispatch() once the transaction is done, where the executor and the Workflow are bound.
+    if (!canRun) throw new PageError(VOLUME_BACKUP_PAGE_MESSAGES.databaseRunUnavailable, 501);
+    return { message: VOLUME_BACKUP_PAGE_MESSAGES.backupQueued, queueDatabaseBackup: found.uuid };
   }
   if (type !== "storage") return null;
   return backupNow(tx, r, backupUuid);
@@ -615,7 +621,7 @@ export async function handleVolumeBackupPages(
   } else if (depth === 2) {
     op = on("GET", false, (tx, r) => showIndex(tx, r)) ?? on("POST", true, (tx, r, body) => create(tx, orgId, r, body), 201);
   } else if (kind === "service" && depth === 5 && third === "now" && fourth && fifth && UUID_RE.test(fifth)) {
-    op = on("POST", true, (tx, r) => serviceBackupNow(tx, r, fourth, fifth));
+    op = on("POST", true, (tx, r) => serviceBackupNow(tx, r, fourth, fifth, canRunResourceJobs(env)));
   } else if (backup && depth === 3) {
     // A service's schedule opens in Index's modal: openSchedule() authorizes update.
     op = on("GET", kind === "service", (tx, r) => showSchedule(tx, r, backup, query)) ?? on("PATCH", true, (tx, r, body) => saveSchedule(tx, orgId, r, backup, body, query)) ?? on("DELETE", true, (tx, r) => deleteSchedule(tx, r, backup, query));
@@ -640,6 +646,11 @@ export async function handleVolumeBackupPages(
       return r ? op.run(tx, r, body) : null;
     });
     if (!data) return notFound();
+    const queued = (data as { queueDatabaseBackup?: string }).queueDatabaseBackup;
+    if (queued) {
+      await dispatchBackupJob(env, { orgId, backup: queued, trigger: "manual" });
+      return successResponse({ message: (data as { message: string }).message }, requestId);
+    }
     // Create::submit() of a target that already has a schedule updates it.
     const status = (data as { created?: unknown }).created === false ? 200 : (op.status ?? 200);
     return successResponse(op.write ? data : { ...data, canUpdate: auth.canWrite, canDelete: auth.canWrite }, requestId, status);
