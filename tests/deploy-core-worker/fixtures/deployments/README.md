@@ -206,6 +206,20 @@ port, an SSH URL (no header, the password still redacted), a Nixpacks build, a c
 (the password and the header's value redacted from the log), and a Docker Compose application whose file is read on the
 server with the header on the ls-remote and the clone only.
 
+## GitLab and Gitea Apps (DP-176)
+
+`oauth-cases.py` writes the `oauth.*` runs (`python3 oauth-cases.py cases.json`, a partial emit with the prefix `oauth.`,
+then `merge.php`). A run's `oauthApp` is the GitLab or Gitea App the emitter makes (`kind`, the row with its OAuth tokens,
+and `privateKey`, the App's own SSH key — the deploy key runs' throwaway test key); the token refresh goes through
+`Http::fake()` with the case's `github` answers, and `SafeWebhookUrl::resolveHostsUsing()` answers a public address for
+the instance's host, so no DNS is asked. A run with an App records the requests (`github`) and the App's access token
+after the job (`oauthAccessToken`). The runs: a connected GitLab App (`oauth2:<token>@` in the URL, the token's `-c
+url.….insteadOf` options), with a pinned commit and no submodules, an expired token refreshed (and the refreshed token
+used) or refused, a connected Gitea App under a sub-path with a port, a merge request and a pull request, an App that is
+not connected with its own SSH key (and its port) and with a pull request, one with neither (a public repository), a
+clone that fails (the token redacted from the log), and a Docker Compose application's file read on the server through
+a connected App and with an App's key.
+
 ## What the port does differently, on purpose
 
 - A log line that names Coolify in prose reads "Freeploy" (the test applies the same rule to the
@@ -228,11 +242,10 @@ server with the header on the ls-remote and the clone only.
 Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks` or `static`
 application on one standalone Docker server (reached as root, or as another user with sudo: DP-155) is emitted and ported, and of a Git
 source only a public repository (the public GitHub source, or any host's repository by its URL), a
-private one through a GitHub App, one with a deploy key, and one with HTTPS credentials (DP-175). A build server
-(DP-156) is emitted for the `buildserver.*` runs. No
+private one through a GitHub App, one with a deploy key, one with HTTPS credentials (DP-175), and one through a
+GitLab or Gitea App (DP-176). A build server (DP-156) is emitted for the `buildserver.*` runs. No
 golden exists, and the engine refuses or does not reach, Railpack, a Docker Compose application with raw
-Compose, custom Compose commands, build secrets, additional servers, Docker Swarm, a
-Git source on GitLab or Gitea,
+Compose, custom Compose commands, build secrets, additional servers, Docker Swarm,
 `preserveRepository` (and the file storages it writes in `write_deployment_configurations()`), the image scan gate, the SSH retry of a dropped connection (but for the
 clone, which Coolify retries itself), and the Git host key cache. Coolify's configuration snapshot
 is not ported either: the goldens say what `should_skip_build()` does for each answer of

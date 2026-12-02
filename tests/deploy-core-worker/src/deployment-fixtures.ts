@@ -8,9 +8,10 @@ import { labelApplication } from "@deploy-core-worker/applications/labels-servic
 import { resolveRealValue, sharedVariableReferences } from "@deploy-core-worker/environment-variables/references";
 import { withoutEdgeLineBreaks } from "@deploy-core-worker/environment-variables/env-format";
 import { generateLabelsApplication } from "@deploy-core-worker/labels/labels";
-import { DEFAULT_ENGINE_CONFIG, type BuildServerCandidate, type DeploymentContext, type DeploymentPreview, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
+import { DEFAULT_ENGINE_CONFIG, type BuildServerCandidate, type DeploymentContext, type DeploymentPreview, type DeploymentEffect, type DeploymentExecutor, type DeploymentStore, type EngineDeps, type OauthGitApp, type RemoteProcess } from "@deploy-core-worker/deployments/engine";
 import type { RuntimeVariable } from "@deploy-core-worker/deployments/runtime-env";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
+import { networkOf, refreshOauthToken } from "@deploy-core-worker/sources/oauth-git";
 import { formatPrivateKey } from "@deploy-core-worker/keys/ssh-keys";
 import { generateEnvValue } from "@deploy-core-worker/services/magic-values";
 import { DEFAULT_APPLICATION_COMPOSE_SETTINGS, MemoryApplicationComposeStore, type ApplicationEnvironmentVariableRow } from "@deploy-core-worker/applications/compose-parser";
@@ -356,6 +357,33 @@ export function contextOf(run: RunCase): DeploymentContext {
     // The stored key, as the saving hook formats it (formatPrivateKey: one line break at its end).
     deployKey: run.deployKey === undefined ? null : formatPrivateKey(run.deployKey),
     repositoryProjectId: typeof run.application.repository_project_id === "number" ? run.application.repository_project_id : null,
+    // DP-176: the application's GitLab or Gitea App, as the emitter made it.
+    oauthApp: run.oauthApp
+      ? {
+          kind: run.oauthApp.kind === "gitea" ? "gitea" : "gitlab",
+          source: {
+            kind: run.oauthApp.kind === "gitea" ? "gitea" : "gitlab",
+            id: "1",
+            name: String(run.oauthApp.name),
+            htmlUrl: String(run.oauthApp.html_url),
+            isPublic: false,
+            account: null,
+            customUser: String(run.oauthApp.custom_user ?? "git"),
+            customPort: Number(run.oauthApp.custom_port ?? 22),
+          },
+          credentials: {
+            html_url: String(run.oauthApp.html_url),
+            api_url: String(run.oauthApp.api_url),
+            client_id: text(run.oauthApp.client_id),
+            client_secret: text(run.oauthApp.client_secret),
+            access_token: text(run.oauthApp.access_token),
+            refresh_token: text(run.oauthApp.refresh_token),
+            expires_at: typeof run.oauthApp.expires_at === "number" ? run.oauthApp.expires_at : null,
+            redirect_uri: text(run.oauthApp.redirect_uri),
+          },
+          privateKey: typeof run.oauthApp.privateKey === "string" ? formatPrivateKey(run.oauthApp.privateKey) : null,
+        }
+      : null,
     // DP-175: the application's HTTPS credential, when it has a password.
     gitHttpsCredential: typeof run.application.git_https_password === "string" && run.application.git_https_password.trim() !== "" ? { username: text(run.application.git_https_username), password: run.application.git_https_password } : null,
     // DP-143: the preview of a pull request's deployment, and its variables.
@@ -417,6 +445,8 @@ export interface World {
   /** DP-72: what was asked of GitHub, and the repository id stored. */
   github: Array<{ method: string; url: string }>;
   repositoryProjectId: number | null;
+  /** DP-176: the tokens a GitLab or Gitea App's refresh stored. */
+  oauthTokens?: { access_token: string; refresh_token: string; expires_at: number };
   /** DP-136: a Docker Compose application's rows as its parser reads and writes them. */
   compose: MemoryApplicationComposeStore | null;
   /** DP-143: what the deployment left on its preview. */
@@ -732,5 +762,15 @@ export function depsOf(world: World, executor: DeploymentExecutor, run?: RunCase
     ...(run?.githubApp ? { github: githubOf(world, run) } : {}),
     // DP-156: a build server answers as the golden run's did, from the same list of processes.
     ...(run?.buildServers ? { buildExecutor: async (server) => replayExecutor(world, goldenRun(run.id).processes, run.cancelOn, server.name) } : {}),
+    // DP-176: a connected GitLab or Gitea App's clone token, refreshed against the case's answers and stored in the world.
+    ...(run?.oauthApp
+      ? {
+          oauthCloneToken: async (app: OauthGitApp) => {
+            const tokens = await refreshOauthToken(networkOf(githubOf(world, run).http), app.kind, { ...app.credentials, ...(world.oauthTokens ?? {}) });
+            if (tokens) world.oauthTokens = tokens;
+            return tokens?.access_token ?? world.oauthTokens?.access_token ?? app.credentials.access_token ?? "";
+          },
+        }
+      : {}),
   };
 }

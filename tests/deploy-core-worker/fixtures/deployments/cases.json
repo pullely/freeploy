@@ -22417,6 +22417,570 @@
           "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
         }
       ]
+    },
+    {
+      "id": "oauth.gitlab",
+      "about": "a GitLab or Gitea App: a connected GitLab App, its access token in the clone URL and the -c options",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.no-submodules",
+      "about": "a GitLab or Gitea App: a connected GitLab App, a pinned commit, no shallow clone, no submodules, no Git LFS",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile",
+        "git_commit_sha": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "settings": {
+        "is_git_shallow_clone_enabled": false,
+        "is_git_submodules_enabled": false,
+        "is_git_lfs_enabled": false
+      }
+    },
+    {
+      "id": "oauth.gitlab.refresh",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose token expired: refreshed, stored, then used",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 1
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "github": [
+        {
+          "match": "^POST https://gitlab\\.example\\.com/oauth/token$",
+          "body": {
+            "access_token": "glpat-Refreshed",
+            "refresh_token": "refresh-2",
+            "expires_in": 7200
+          }
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.refresh-fails",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose token refresh is refused",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 1
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "github": [
+        {
+          "match": "^POST https://gitlab\\.example\\.com/oauth/token$",
+          "status": 400,
+          "body": {
+            "error": "invalid_grant",
+            "error_description": "The provided authorization grant is invalid."
+          }
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea",
+      "about": "a GitLab or Gitea App: a connected Gitea App under a sub-path with a port",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": "gitea-access-1",
+        "refresh_token": "gitea-refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.preview",
+      "about": "a GitLab or Gitea App: a merge request of a connected GitLab App",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/merge-requests/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://gitlab.example.com/acme/app/-/merge_requests/7",
+        "git_type": "gitlab"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitlab"
+      }
+    },
+    {
+      "id": "oauth.gitea.preview",
+      "about": "a GitLab or Gitea App: a pull request of a connected Gitea App",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": "gitea-access-1",
+        "refresh_token": "gitea-refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://git.example.com:3000/forge/acme/app/pulls/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      }
+    },
+    {
+      "id": "oauth.gitlab.key",
+      "about": "a GitLab or Gitea App: a GitLab App that is not connected, with its own SSH key and port",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@gitlab.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea.key.preview",
+      "about": "a GitLab or Gitea App: a pull request of a Gitea App that is not connected, with its own SSH key",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d\trefs/pull/7/head\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "preview": {
+        "pull_request_id": 7,
+        "pull_request_html_url": "https://git.example.com:3000/forge/acme/app/pulls/7",
+        "git_type": "gitea"
+      },
+      "deployment": {
+        "deployment_uuid": "dep0000000000000000000001",
+        "pull_request_id": 7,
+        "git_type": "gitea"
+      }
+    },
+    {
+      "id": "oauth.gitlab.public",
+      "about": "a GitLab or Gitea App: a GitLab App that is neither connected nor has a key: a public repository by its URL",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "https://gitlab.example.com/acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.clone-fails",
+      "about": "a GitLab or Gitea App: a connected GitLab App whose clone fails, its answer naming the URL with the token",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": " clone ",
+          "errorOutput": "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://oauth2:glpat-Access%2FToken%2B1@gitlab.example.com/acme/app.git/'\n",
+          "exitCode": 128
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitlab.dockercompose",
+      "about": "a GitLab or Gitea App: a Docker Compose application of a connected GitLab App, its file read on the server",
+      "oauthApp": {
+        "kind": "gitlab",
+        "name": "gitlab",
+        "api_url": "https://gitlab.example.com/api/v4",
+        "html_url": "https://gitlab.example.com",
+        "custom_user": "git",
+        "custom_port": 22,
+        "app_id": 1,
+        "app_secret": "app-secret",
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitlab/redirect",
+        "access_token": "glpat-Access/Token+1",
+        "refresh_token": "refresh-1",
+        "expires_at": 4102444800
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "acme/app",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
+    },
+    {
+      "id": "oauth.gitea.key.dockercompose",
+      "about": "a GitLab or Gitea App: a Docker Compose application of a Gitea App with its own SSH key, its file read on the server",
+      "oauthApp": {
+        "kind": "gitea",
+        "name": "gitea",
+        "api_url": "https://git.example.com:3000/forge/api/v1",
+        "html_url": "https://git.example.com:3000/forge",
+        "custom_user": "git",
+        "custom_port": 2222,
+        "client_id": "client-id",
+        "client_secret": "client-secret",
+        "redirect_uri": "https://coolify.example.com/webhooks/source/gitea/redirect",
+        "access_token": null,
+        "refresh_token": null,
+        "expires_at": null,
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6bFLmcOGrLMWcfqQlcmAAA\nAIiu9QcRrvUHEQAAAAtzc2gtZWQyNTUxOQAAACBRA7i5Th4DYoMYywfRDk10fl6b\nFLmcOGrLMWcfqQlcmAAAAECTSD2qxDZ3IU4JVXJlawhcd/Ksr92kiYe8qKs4xqk/\npFEDuLlOHgNigxjLB9EOTXR+XpsUuZw4assxZx+pCVyYAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----"
+      },
+      "application": {
+        "docker_registry_image_name": null,
+        "docker_registry_image_tag": null,
+        "git_repository": "git@git.example.com:acme/app.git",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockercompose",
+        "fqdn": null,
+        "docker_compose_location": "/docker-compose.yaml",
+        "base_directory": "/"
+      },
+      "responses": [
+        {
+          "match": "ls-tree HEAD",
+          "output": "services:\n  web:\n    build: .\n    environment:\n      - SERVICE_URL_WEB_3000\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ]
     }
   ],
   "functions": [

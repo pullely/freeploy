@@ -139,6 +139,7 @@ import { executeRemoteCommandForSudo, isNonRootUser, parseCommandsByLineForSudo 
 import { serverDockerConfigPrefix } from "../servers/proxy.js";
 import { githubApi, GithubSourceError, type GithubAppCredentials, type InstallationTokens, type SourceHttp } from "../sources/github.js";
 import { gitRepositorySlug } from "../sources/pr-updates.js";
+import { isOauthConnected, type OauthCredentials } from "../sources/oauth-git.js";
 import { generatedPreviewDomain } from "../sources/preview-domain.js";
 import { normalizeDomainPortOverrides } from "../applications/domains.js";
 import type { LabelPreview } from "../labels/labels.js";
@@ -258,6 +259,11 @@ export interface DeploymentContext {
    * git_https_password), when a password is stored. Read again for every step; never kept in the engine's state.
    */
   gitHttpsCredential?: GitHttpsCredential | null;
+  /**
+   * DP-176: the application's GitLab or Gitea App, when that is its source: the source, its credentials (the OAuth
+   * tokens decrypted) and its own SSH key (decrypted). The clone token is refreshed by EngineDeps.oauthCloneToken.
+   */
+  oauthApp?: OauthGitApp | null;
   /**
    * DP-143: the preview of a preview deployment (pull_request_id ≠ 0), as findPreviewByApplicationAndPullId() finds it;
    * null when it is gone. With the application's preview settings.
@@ -419,6 +425,11 @@ export interface EngineDeps {
   config?: EngineConfig;
   /** DP-72: GitHub, for a GitHub App application: its installation tokens and the repository's id. */
   github?: { http: SourceHttp; tokens: InstallationTokens };
+  /**
+   * DP-176: generateGitlabCloneToken() / generateGiteaCloneToken() — a connected GitLab or Gitea App's access token,
+   * refreshed (and the new tokens stored) when it expires within a minute. Throws the refresh's message.
+   */
+  oauthCloneToken?: (app: OauthGitApp) => Promise<string>;
   /** new_public_id(): the folder in /tmp where a Docker Compose file is read from the repository (DP-136). */
   newUuid?: () => string;
   /** The generated values of a Compose file's magic variables (generateEnvValue()); a test replays Coolify's. */
@@ -738,12 +749,55 @@ function publicGitSource(build: Pick<DeployDeploymentBuildRow, "source_id" | "so
   return { kind: "github", id: "0", name: PUBLIC_GITHUB_SOURCE.name, htmlUrl: PUBLIC_GITHUB_SOURCE.htmlUrl, isPublic: true, account: null, customUser: "git", customPort: 22 };
 }
 
+/** DP-176: an application's GitLab or Gitea App (DeploymentContext.oauthApp). */
+export interface OauthGitApp {
+  kind: "gitlab" | "gitea";
+  source: ResolvedSource;
+  /** The decrypted credentials the token refresh reads. */
+  credentials: OauthCredentials;
+  /** gitlabAppPrivateKey() / giteaAppPrivateKey(): the App's own SSH key, decrypted, or null. */
+  privateKey: string | null;
+}
+
+/** isConnected(): an access token and a refresh token. */
+export const oauthAppConnected = (app: OauthGitApp): boolean => isOauthConnected({ access_token: app.credentials.access_token, refresh_token: app.credentials.refresh_token });
+
+/** The morph classes of the GitLab and Gitea Apps. */
+const OAUTH_SOURCE_TYPES: Record<string, { kind: "gitlab" | "gitea"; name: string }> = {
+  [GIT_SOURCE_MORPH_CLASS.gitlab]: { kind: "gitlab", name: "GitLab App" },
+  [GIT_SOURCE_MORPH_CLASS.gitea]: { kind: "gitea", name: "Gitea App" },
+};
+
+/**
+ * DP-176, ensureGitSourceExists(): a GitLab or Gitea App that is gone (deploymentType() then reads 'other') is refused
+ * before any git command, as Coolify refuses it.
+ */
+function ensureOauthSourceExists(build: Pick<DeployDeploymentBuildRow, "source_id" | "source_type" | "private_key_id">, app: OauthGitApp | null | undefined): void {
+  const known = build.source_type === null ? undefined : OAUTH_SOURCE_TYPES[build.source_type];
+  if (known === undefined || build.source_id === null || app || deploymentType(build.private_key_id, null) !== "other") return;
+  throw runtimeException(`The Git source of this application (${known.name} with ID ${build.source_id}) does not exist. Select a Git source on the Source page of the application, then deploy again.`);
+}
+
+/**
+ * DP-176, generateGitImportCommands() of a connected GitLab or Gitea App: `oauth2:<token>@` in the URL (the host with
+ * its port, the instance's sub-path), and the token's `-c url.….insteadOf` options. The token is rawurlencoded.
+ */
+export function oauthCloneUrl(app: OauthGitApp, token: string, repository: string): { fullRepoUrl: string; gitConfigOptions: string } {
+  const encoded = rawurlencode(token);
+  const url = parseUrl(app.source.htmlUrl) ?? {};
+  const scheme = url.scheme ?? "";
+  const host = `${url.host ?? ""}${url.port !== undefined ? `:${url.port}` : ""}`;
+  const prefix = phpRtrim(url.path ?? "", "/");
+  const gitConfigOptions = gitTokenUrlRewriteOptions(`${scheme}://oauth2:${encoded}@${host}${prefix}/`, `${scheme}://${host}${prefix}/`, url.host ?? "", app.source.customUser);
+  return { fullRepoUrl: `${scheme}://oauth2:${encoded}@${host}${prefix}/${repository}.git`, gitConfigOptions };
+}
+
 /**
  * Why the engine cannot deploy an application's build yet, or null: Railpack, a build server, "Preserve repository",
- * a GitLab or Gitea source, and what a Docker Compose application does not have yet (composeUnavailableReason). A
- * Docker image, a Dockerfile, Nixpacks (Coolify's default build pack, DP-61; deployed through the Workflow, DP-139), a
- * static site and Docker Compose are deployed, from a public repository, with a deploy key, through a GitHub App or
- * with HTTPS credentials (DP-175). Asked before a deployment is queued, and again before one runs anything on the
+ * and what a Docker Compose application does not have yet (composeUnavailableReason). A Docker image, a Dockerfile,
+ * Nixpacks (Coolify's default build pack, DP-61; deployed through the Workflow, DP-139), a static site and Docker
+ * Compose are deployed, from a public repository, with a deploy key, through a GitHub App, with HTTPS credentials
+ * (DP-175) or through a GitLab or Gitea App (DP-176). Asked before a deployment is queued, and again before one runs anything on the
  * server.
  */
 export function buildUnavailableReason(
@@ -760,11 +814,7 @@ export function buildUnavailableReason(
   if (build.is_preserve_repository_enabled) return "Deploying with \"Preserve Repository During Deployment\" is not available yet.";
   // A pasted Dockerfile needs no repository, unless a restart reads its commit or a preview clones it (DP-157).
   if (application.has_dockerfile && !pullRequest && !(restartOnly && !RESTART_REBUILDS.includes(application.build_pack))) return null;
-  // DP-72: a deploy key and a GitHub App are deployed; a GitLab or Gitea App is not ported. A deploy key wins
-  // over the source (deploymentType()), so its repository is cloned over SSH whatever the source.
-  if (build.private_key_id === null && filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
-    return "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed.";
-  }
+  // DP-72: a deploy key and a GitHub App are deployed; DP-176: a GitLab or Gitea App too.
   return null;
 }
 
@@ -783,11 +833,8 @@ function composeUnavailableReason(
   if (build.is_raw_compose_deployment_enabled) return 'Deploying a Docker Compose application with "Raw Compose Deployment" is not available yet.';
   if (truthy(build.docker_compose_custom_build_command) || truthy(build.docker_compose_custom_start_command)) return "Custom Docker Compose build and start commands are not available yet.";
   // DP-138: a deploy key (which wins over the source) and a GitHub App are read on the server as the other build packs
-  // clone, and so are HTTPS credentials (DP-175); a GitLab or Gitea App is not ported.
+  // clone, and so are HTTPS credentials (DP-175) and a GitLab or Gitea App (DP-176).
   if (build.private_key_id !== null) return null;
-  if (filled(build.source_type) && build.source_id !== null && publicGitSource(build) === null && build.source_type !== GIT_SOURCE_MORPH_CLASS.github) {
-    return "Deploying from a GitLab or Gitea source is not available yet: only public repositories, GitHub Apps and deploy keys can be deployed.";
-  }
   const hasSource = filled(build.source_type) && build.source_id !== null;
   // A repository without a source or a key is read over HTTPS; one over SSH would need the server's own key.
   if (!hasSource && !/^https?:\/\//i.test(build.git_repository ?? "")) {
@@ -834,13 +881,41 @@ export function composeRepositoryUrl(build: Pick<DeployDeploymentBuildRow, "git_
 export async function composeServerGit(
   build: Pick<DeployDeploymentBuildRow, "git_repository" | "source_id" | "source_type" | "private_key_id">,
   knownHosts: string | null,
-  privateSource: Pick<DeploymentContext, "githubApp" | "deployKey" | "gitHttpsCredential">,
+  privateSource: Pick<DeploymentContext, "githubApp" | "deployKey" | "gitHttpsCredential" | "oauthApp">,
   token: (credentials: GithubAppCredentials) => Promise<string>,
+  /** DP-176: a connected GitLab or Gitea App's clone token (EngineDeps.oauthCloneToken). */
+  oauthToken?: (app: OauthGitApp) => Promise<string>,
 ): Promise<Pick<ServerCheckoutInput, "repositoryUrl" | "gitConfigOptions" | "httpsCredentialOption" | "deployKey">> {
   const unreadable = (message: string): ComposeReadError => new ComposeReadError(`Failed to read Git source. Please verify repository access and try again.${gitFailureReason(message)}`.replace(/<br>/g, "\n"));
   const github = publicGitSource(build) === null ? (privateSource.githubApp ?? null) : null;
-  const source = publicGitSource(build) ?? github?.source ?? null;
+  const oauth = publicGitSource(build) === null && github === null ? (privateSource.oauthApp ?? null) : null;
+  const source = publicGitSource(build) ?? github?.source ?? oauth?.source ?? null;
   const type = deploymentType(build.private_key_id, source);
+  if (type === "other") {
+    try {
+      ensureOauthSourceExists(build, oauth);
+    } catch (e) {
+      throw unreadable(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (type === "source" && oauth) {
+    const { repository } = convertGitUrl(build.git_repository, type, source);
+    // DP-176, a connected App: generateGitLsRemoteCommands() and generateGitImportCommands() with the token's URL (with
+    // `.git`), the token's options on the clone and the later git commands (serverCheckout()'s `git`).
+    if (oauthAppConnected(oauth)) {
+      let clone: { fullRepoUrl: string; gitConfigOptions: string };
+      try {
+        if (!oauthToken) throw new Error(`Failed to get the ${oauth.kind === "gitea" ? "Gitea" : "GitLab"} token: the Git host is not reachable from this deployment.`);
+        clone = oauthCloneUrl(oauth, await oauthToken(oauth), repository);
+      } catch (e) {
+        throw unreadable(e instanceof Error ? e.message : String(e));
+      }
+      return { repositoryUrl: clone.fullRepoUrl, gitConfigOptions: clone.gitConfigOptions };
+    }
+    // An App that is not connected, with its own key: as a deploy key, on the App's SSH port.
+    if (oauth.privateKey !== null) return { repositoryUrl: repository, deployKey: { privateKey: oauth.privateKey, port: oauth.source.customPort, knownHosts } };
+    return { repositoryUrl: repository };
+  }
   if (type === "deploy_key") {
     const { repository, port } = convertGitUrl(build.git_repository, type, source);
     if (privateSource.deployKey === null || privateSource.deployKey === undefined) throw unreadable("Private key not found. Please add a private key to the application and try again.");
@@ -1001,7 +1076,35 @@ class Job {
   }
   /** $application->source: the public GitHub source, the application's GitHub App (DP-72), or none (a repository by its URL). */
   private get gitSource(): ResolvedSource | null {
-    return publicGitSource(this.build) ?? this.ctx.githubApp?.source ?? null;
+    return publicGitSource(this.build) ?? this.ctx.githubApp?.source ?? this.oauthApp?.source ?? null;
+  }
+  /** DP-176: the application's GitLab or Gitea App, when that is its source. */
+  private get oauthApp(): OauthGitApp | null {
+    return publicGitSource(this.build) === null && !this.ctx.githubApp ? (this.ctx.oauthApp ?? null) : null;
+  }
+  /** DP-176: the GitLab or Gitea App the repository is cloned through (not with a deploy key), or null. */
+  private get sourceOauthApp(): OauthGitApp | null {
+    return this.gitDeploymentType === "source" ? this.oauthApp : null;
+  }
+  /** DP-176: the clone token of a connected App, asked once per step (the refresh rotates the refresh token). */
+  private oauthToken: string | null = null;
+
+  /** generateGitImportCommands() of a connected GitLab or Gitea App: its token URL and options (oauthCloneUrl()). */
+  private async oauthImport(app: OauthGitApp, repository: string): Promise<{ fullRepoUrl: string; gitConfigOptions: string }> {
+    return oauthCloneUrl(app, await this.oauthCloneToken(app), repository);
+  }
+
+  /** generateGitlabCloneToken() / generateGiteaCloneToken(); its refusal is Coolify's RuntimeException. */
+  private async oauthCloneToken(app: OauthGitApp): Promise<string> {
+    if (this.oauthToken === null) {
+      if (!this.deps.oauthCloneToken) throw runtimeException(`Failed to get the ${app.kind === "gitea" ? "Gitea" : "GitLab"} token: the Git host is not reachable from this deployment.`);
+      try {
+        this.oauthToken = await this.deps.oauthCloneToken(app);
+      } catch (e) {
+        throw runtimeException(e instanceof Error ? e.message : String(e));
+      }
+    }
+    return this.oauthToken;
   }
   /** deploymentType(): a deploy key, a source, or neither. */
   private get gitDeploymentType(): "deploy_key" | "source" | "other" {
@@ -1038,9 +1141,9 @@ class Job {
     return { fullRepoUrl: `${scheme}://x-access-token:${token}@${host}/${repository}.git`, gitConfigOptions };
   }
 
-  /** gitSshKeySetupCommands() in the helper: the deploy key written (never logged) and made private. */
-  private deployKeyCommands(hidden: boolean): Command[] {
-    const key = base64Encode(this.ctx.deployKey ?? "");
+  /** gitSshKeySetupCommands() in the helper: the deploy key (or a GitLab or Gitea App's key) written (never logged) and made private. */
+  private deployKeyCommands(hidden: boolean, privateKey: string | null | undefined = this.ctx.deployKey): Command[] {
+    const key = base64Encode(privateKey ?? "");
     return [
       { command: executeInDocker(this.uuid, "mkdir -p /root/.ssh"), ...(hidden ? { hidden: true } : {}) },
       { command: executeInDocker(this.uuid, `echo '${key}' | base64 -d | tee ${this.deployKeyLocation} > /dev/null`), hidden: true, skipCommandLog: true },
@@ -2059,7 +2162,7 @@ class Job {
     let content: string;
     try {
       // DP-138: a GitHub App's token (asked of GitHub now, in this step) or the deploy key, for git on the server.
-      const git = await composeServerGit(this.build, this.app.git_ssh_known_hosts, this.ctx, (credentials) => this.githubToken(credentials));
+      const git = await composeServerGit(this.build, this.app.git_ssh_known_hosts, { ...this.ctx, oauthApp: this.oauthApp }, (credentials) => this.githubToken(credentials), (app) => this.oauthCloneToken(app));
       content = await readComposeFile((commands, throwError) => this.instant(commands, throwError), {
         uuid,
         ...git,
@@ -2691,8 +2794,11 @@ class Job {
     const app = this.privateGithubApp;
     if (app) await this.updateRepositoryProjectId(app);
     await this.resolveBitbucketPullRequestCommit();
-    // generate_git_import_commands() before the ls-remote: a GitHub App's URL with its token; a deploy key's row.
-    const fullRepoUrl = app ? (await this.githubAppImport(app, name)).fullRepoUrl : url;
+    // generate_git_import_commands() before the ls-remote: a GitHub App's URL with its token; a deploy key's row;
+    // DP-176: a GitLab or Gitea App that is gone, or a connected one's URL with its token (refreshed first).
+    ensureOauthSourceExists(this.build, this.oauthApp);
+    const oauth = this.sourceOauthApp;
+    const fullRepoUrl = app ? (await this.githubAppImport(app, name)).fullRepoUrl : oauth && oauthAppConnected(oauth) ? (await this.oauthImport(oauth, name)).fullRepoUrl : url;
     const deployKey = this.gitDeploymentType === "deploy_key";
     if (deployKey) this.requireDeployKey();
     // An exact refspec, so a similarly named branch (changeset-release/main) does not match. A pull request's head is
@@ -2816,8 +2922,25 @@ class Job {
       pullRequest: this.pr !== 0 ? { id: this.pr, gitType: this.ctx.deployment.git_type, via: this.gitDeploymentType, port: repository.port } : null,
     };
     const app = this.privateGithubApp;
+    const oauth = this.sourceOauthApp;
+    ensureOauthSourceExists(this.build, this.oauthApp);
     let commands: Command[];
-    if (app) {
+    if (oauth && oauthAppConnected(oauth)) {
+      // DP-176, a connected GitLab or Gitea App: the token in the URL and in the -c options (public: false); a pull or
+      // merge request's ref fetched in the same command, after its "Checking out" echo.
+      const auth = await this.oauthImport(oauth, repository.name);
+      const pullRequest = git.pullRequest ? { ...git.pullRequest, via: "oauth" as const, gitType: oauth.kind } : null;
+      commands = [{ command: gitImportCommand({ ...git, pullRequest, fullRepoUrl: auth.fullRepoUrl, isPublic: false, gitConfigOptions: auth.gitConfigOptions }), hidden: true }];
+    } else if (oauth && oauth.privateKey !== null) {
+      // DP-176, an App that is not connected, with its own SSH key: cloned as with a deploy key, on the App's port.
+      const port = oauth.source.customPort;
+      const echo: Command[] = this.pr !== 0 ? [{ command: gitPullRequestEchoCommand(this.uuid, this.pr, oauth.kind, this.app.git_branch), hidden: true }] : [];
+      const pullRequest = git.pullRequest ? { ...git.pullRequest, via: "deploy_key" as const, gitType: oauth.kind, port } : null;
+      commands = [...this.deployKeyCommands(true, oauth.privateKey), ...echo, { command: gitImportCommand({ ...git, pullRequest, isPublic: false, sshCommand: gitSshCommand(this.uuid, port, this.deployKeyLocation) }), hidden: true }];
+    } else if (oauth) {
+      // DP-176, an App with neither: a public repository, and no pull request ref is fetched.
+      commands = [{ command: gitImportCommand({ ...git, pullRequest: null }), hidden: true }];
+    } else if (app) {
       // A GitHub App: the token in the URL and in the -c options; submodule URLs are not rewritten (public: false).
       const auth = await this.githubAppImport(app, repository.name);
       commands = [{ command: gitImportCommand({ ...git, fullRepoUrl: auth.fullRepoUrl, isPublic: false, gitConfigOptions: auth.gitConfigOptions }), hidden: true }];

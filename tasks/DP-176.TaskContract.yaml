@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-176
+  title: "Cloning through a GitLab or Gitea App"
+spec:
+  goal: >-
+    An application whose source is a GitLab or Gitea App deploys as Coolify 91b7e3e deploys it: a connected App clones
+    over HTTPS with its OAuth access token (refreshed and stored when it expires) as `oauth2:<token>@` in the URL and in
+    the `-c url.….insteadOf` options, fetching a merge or pull request's ref; an App that is not connected clones with
+    its own SSH key, or as a public repository. A Docker Compose application's file is read on the server the same way.
+  affects:
+    - apps/deploy-core-worker/src/deployments/build.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/job.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - tests/deploy-core-worker/src/deployment-fixtures.ts
+    - tests/deploy-core-worker/src/deployment-goldens.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - tests/deploy-core-worker/fixtures/deployments/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/deployments-engine.test.ts replays the thirteen oauth.* golden runs of Coolify's ApplicationDeploymentJob process by process, with the token refresh and the stored token"
+    - "POST /applications/{uuid}/deploy queues an application of a GitLab or Gitea App instead of refusing it"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an application from a private repository of a connected GitLab App deploys, and its log shows the clone URL with <REDACTED> in place of the token"
+  gates: []

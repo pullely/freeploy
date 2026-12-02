@@ -567,7 +567,7 @@ export interface GitImportInput {
    * (public or an App) the pull request's head is fetched after the clone, whatever the git type; with a deploy key or
    * without a source only for a GitHub or Gitea pull request (`gitType`), with the repository's SSH port.
    */
-  pullRequest?: { id: number; gitType: string | null; via: "source" | "deploy_key" | "other"; port: string | number } | null;
+  pullRequest?: { id: number; gitType: string | null; via: "source" | "deploy_key" | "other" | "oauth"; port: string | number } | null;
 }
 
 /** buildGitCheckoutCommand(): the checkout of the pull request's branch, and its submodules when they are on. */
@@ -645,6 +645,13 @@ export function gitImportCommand(input: GitImportInput & GitImportAuth): string 
     const helperSsh = gitSshCommand(input.deploymentUuid);
     const fetch = `${input.isLfsEnabled ? "" : "export GIT_LFS_SKIP_SMUDGE=1 && "}cd ${baseDir} && git fetch origin ${escapeshellarg(ref)} && ${gitCheckoutCommand(branch, helperSsh, git, input.isSubmodulesEnabled)}`;
     return `${inDocker(command)} && ${inDocker(fetch)}`;
+  }
+  if (pr.via === "oauth") {
+    // DP-176, a connected GitLab or Gitea App (gitType: the App's kind): the provider's ref, quoted, fetched with the
+    // token's options in the clone's command, after a "Checking out" echo of its own.
+    const prRef = `${pr.gitType === "gitea" ? `pull/${pr.id}/head` : `merge-requests/${pr.id}/head`}:${branch}`;
+    command += ` && cd ${baseDir} && ${git} fetch origin ${escapeshellarg(prRef)} && ${gitCheckoutCommand(branch, gitSshCommand(input.deploymentUuid), git, input.isSubmodulesEnabled)}`;
+    return `${inDocker(`echo 'Checking out ${prRef}'`)} && ${inDocker(command)}`;
   }
   if (!fetchesPullRequestRef(pr.gitType)) return inDocker(command);
   // A deploy key's GIT_SSH_COMMAND, or the server's key for a repository without a source; the ref is not quoted.

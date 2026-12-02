@@ -42,6 +42,8 @@ export interface RunCase {
   githubApp?: Json & { privateKey: string };
   github?: Array<{ match: string; status?: number; body?: unknown }>;
   deployKey?: string;
+  /** DP-176: the application's GitLab or Gitea App (its `kind`, its row, its own SSH key). */
+  oauthApp?: Json & { kind: string; privateKey?: string };
   /** DP-143: a pull request's deployment: its preview (ApplicationPreview) and the values of its preview variables. */
   preview?: Json & { pull_request_id: number };
   previewVariables?: Json[];
@@ -90,6 +92,8 @@ export interface GoldenRun {
   /** DP-72, a private Git source's runs: what the job asked of GitHub, and the repository id it stored. */
   github?: Array<{ method: string; url: string }>;
   repository_project_id?: number | null;
+  /** DP-176: the GitLab or Gitea App's access token after the job (a refresh stores a new one). */
+  oauthAccessToken?: string | null;
   result: { status: string; message: string; deployment_uuid?: string } | null;
   thrown: string | null;
   processes: GoldenProcess[];
