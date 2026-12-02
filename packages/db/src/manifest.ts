@@ -381,5 +381,14 @@ export const manifest: MigrationManifest = {
       description:
         "How a team invitation was delivered (freeploy-coolify-parity DP10, DP-200) — organization_invitations.via, Coolify's team_invitations.via: link (the default, every existing row) or email",
     },
+    {
+      id: "810_deploy_resource_stop_expectations",
+      context: "deploy",
+      path: "810_deploy_resource_stop_expectations/up.sql",
+      checksum:
+        "c0132e9460331f06cdf8a849d69d9f5b759a9110c7dde53fd0673db6482d64b3",
+      description:
+        "A stop Freeploy starts itself (freeploy-coolify-parity DP9, DP-202) — deploy.resource_stop_expectations, Coolify's cache entry resource-stop-expected:{morph class}:{id} (NotifyResourceStoppedJob::expectStop) as one row per resource with its expiry, confined to the org by forced row-level security",
+    },
   ],
 };

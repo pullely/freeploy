@@ -202,6 +202,10 @@ describe("databases", () => {
       const s = stepsOf();
       expect(await runResourceJob(s.steps, jobDeps(db, server), created[2]!.params)).toEqual({ error: null, status: "exited:unhealthy" });
       expect(s.names).toEqual(["database stop"]);
+      // DP-202: StopDatabase's expectStop($database).
+      expect(await rows(db, "SELECT e.resource_type FROM deploy.resource_stop_expectations e JOIN deploy.standalone_postgresqls d ON d.id = e.resource_id WHERE d.uuid = $1 AND e.expires_at > now()", [uuid])).toEqual([
+        { resource_type: "App\\Models\\StandalonePostgresql" },
+      ]);
       expect(server.scripts).toContain(`docker stop --time=30 ${uuid}\ndocker rm -f ${uuid}`);
       expect((await api("GET", `/databases/${uuid}`)).body).toMatchObject({ status: "exited:unhealthy" });
     });
@@ -220,6 +224,8 @@ describe("databases", () => {
       expect(result).toEqual({ error: null, status: "running:healthy" });
       expect(s.names[0]).toBe("database restart 1");
       expect(s.names).toHaveLength(5);
+      // DP-202: RestartDatabase's expectStop($database) before the start script stops the container.
+      expect(await rows(db, "SELECT count(*)::int AS n FROM deploy.resource_stop_expectations WHERE resource_type = 'App\\Models\\StandalonePostgresql' AND expires_at > now()")).toEqual([{ n: 1 }]);
     });
   });
 
@@ -363,12 +369,18 @@ describe("services", () => {
       const server: FakeServer = { scripts: [], running: new Set() };
       await runResourceJob(stepsOf().steps, jobDeps(db, server), created[0]!.params);
       expect(server.scripts.find((x) => x.includes(" up -d "))).toContain(`--project-name ${uuid} pull < /dev/null`);
+      // DP-202: StartService's expectStop() of each part (Compose recreates the containers).
+      const parts = "SELECT e.resource_type FROM deploy.resource_stop_expectations e JOIN deploy.service_applications p ON p.id = e.resource_id AND e.resource_type = 'App\\Models\\ServiceApplication' WHERE p.service_id = (SELECT id FROM deploy.services WHERE uuid = $1)";
+      expect(await rows(db, parts, [uuid])).toEqual([{ resource_type: "App\\Models\\ServiceApplication" }]);
+      await rows(db, "DELETE FROM deploy.resource_stop_expectations");
 
       const running: FakeServer = { scripts: [], running: new Set([`uptime-kuma-${uuid}`]) };
       const s = stepsOf();
       expect(await runResourceJob(s.steps, jobDeps(db, running), created[2]!.params)).toEqual({ error: null, status: "exited" });
       expect(running.scripts).toContain(`docker stop --time=30 'uptime-kuma-${uuid}'\ndocker rm -f 'uptime-kuma-${uuid}'`);
       expect((await api("GET", `/services/${uuid}`)).body).toMatchObject({ status: "exited" });
+      // DP-202: StopService's expectStop() of each application and database.
+      expect(await rows(db, parts, [uuid])).toEqual([{ resource_type: "App\\Models\\ServiceApplication" }]);
     });
   });
 

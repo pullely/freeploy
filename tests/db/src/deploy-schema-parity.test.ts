@@ -78,7 +78,7 @@ describe("Coolify's schema dump", () => {
 
 describe(`${CATCH_UP}`, () => {
   it("is the last deploy migration that changes Coolify's tables (740, DP-116, adds a row-level security policy only; 750, DP-127, a Freeploy-only table; 760, DP-131, repairs values only) and follows 630", () => {
-    expect(all.slice(all.indexOf(CATCH_UP) + 1)).toEqual(["740_deploy_image_scan_instance_policy", "750_deploy_server_validation_limits", "760_deploy_json_double_encoded", "770_deploy_private_key_rotations", "790_deploy_image_scan_cache"]);
+    expect(all.slice(all.indexOf(CATCH_UP) + 1)).toEqual(["740_deploy_image_scan_instance_policy", "750_deploy_server_validation_limits", "760_deploy_json_double_encoded", "770_deploy_private_key_rotations", "790_deploy_image_scan_cache", "810_deploy_resource_stop_expectations"]);
     expect(earlier[earlier.length - 1]).toBe("630_deploy_database_public_port_timeout");
   });
 

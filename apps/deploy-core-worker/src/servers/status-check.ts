@@ -46,6 +46,7 @@ import {
   markServerResourcesExited,
   notificationThrottleSent,
   releaseNotificationThrottle,
+  resourceStopExpected,
   setServerReachability,
   updateMonitoredResource,
   withOrg,
@@ -504,7 +505,10 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   if (!read.containers.dockerAvailable || server.is_build_server || server.is_swarm_worker) return result;
   const changes = await syncStatuses(deps, orgId, server, read.containers.containers);
   result.updated = changes.updates.filter((u) => u.changes.status !== undefined).length;
-  result.stopped = changes.stopped.map((r) => ({ kind: r.kind, id: r.id }));
+  // dispatchForStopped(): ->reject(stopIsExpected()) — a stop Freeploy started itself is not confirmed (DP-202).
+  const unexpected: MonitoredResourceRow[] = [];
+  for (const r of changes.stopped) if (!(await inOrg(deps, orgId, (tx) => resourceStopExpected(tx, { type: r.morph_class, id: r.id })))) unexpected.push(r);
+  result.stopped = unexpected.map((r) => ({ kind: r.kind, id: r.id }));
   // DP-147: the resources that reached their restart limit are stopped, and their team told once.
   for (const limited of changes.restartLimited) result.notified.push(...(await enforceRestartLimit(deps, orgId, connection, limited)));
   // DP-178: CheckAndStartSentinelJob (it checks isSentinelEnabled() itself), over the container this read found.
@@ -562,6 +566,8 @@ export async function confirmStopped(deps: ServerCheckDeps, params: Pick<ServerC
   for (const ref of stopped) {
     const resource = await inOrg(deps, orgId, (tx) => findMonitoredResource(tx, params.serverId, ref.kind, ref.id));
     if (!resource || !isExited(resource.status) || resource.restart_limit_reached || resource.deploying) continue;
+    // handle(): self::stopIsExpected($resource) — a stop Freeploy started since (DP-202).
+    if (await inOrg(deps, orgId, (tx) => resourceStopExpected(tx, { type: resource.morph_class, id: resource.id }))) continue;
     // StatusChanged is a ThrottledNotification: its subject is the resource.
     const claimed = await inOrg(deps, orgId, (tx) => claimNotificationThrottle(tx, orgId, { type: resource.morph_class, id: resource.id }, STATUS_CHANGED_NOTIFICATION, STATUS_CHANGED_THROTTLE_MINUTES));
     if (!claimed) continue;

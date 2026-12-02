@@ -13,8 +13,10 @@
 // The commands are applications/stop.ts's; this file reads and writes the rows around them, each read and each write
 // its own transaction, never one held open while a command runs on the server.
 import {
+  APPLICATION_MORPH_CLASS,
   appendDeploymentLog,
   cancelActiveApplicationDeployments,
+  expectResourceStop,
   deleteApplication,
   findDeploymentApplicationById,
   findDeploymentApplicationByUuid,
@@ -29,6 +31,7 @@ import type { Env } from "../env.js";
 import { instantRemoteProcess } from "../executor.js";
 import { DELETE_CANCELLED_LINE, deleteApplicationOnServer, serverIsFunctional, stopApplication, type DeleteOnServer, type InstantRemote } from "../applications/stop.js";
 import { applicationContainersScript, applicationStatusChanges } from "./containers-status.js";
+import { stopGracePeriodSeconds } from "./compose.js";
 import type { DeploymentJobDeps, DeploymentSteps, DeploymentWorkflowParams } from "./job.js";
 import { buildLogEntry } from "./logs.js";
 import { loadPrivateGitSource, loadServerConnection, oauthCloneToken } from "./sql.js";
@@ -162,6 +165,8 @@ async function stop(deps: DeploymentJobDeps, params: ApplicationJobParams): Prom
   const { orgId } = params;
   const application = await inOrg(deps, orgId, (tx) => findDeploymentApplicationById(tx, params.applicationId));
   if (!application) return { error: null };
+  // DP-202: NotifyResourceStoppedJob::expectStop($application, stopGracePeriodSeconds()): this stop sends no StatusChanged.
+  await inOrg(deps, orgId, (tx) => expectResourceStop(tx, { type: APPLICATION_MORPH_CLASS, id: application.id }, stopGracePeriodSeconds(application.stop_grace_period)));
   const outcome = await stopApplication(await remoteOf(deps, orgId, application), application, { dockerCleanup: params.dockerCleanup });
   // An error leaves the status to the containers ("Failed to stop application"; ApplicationStopFailed has no receiver yet).
   if (outcome.state) await inOrg(deps, orgId, (tx) => updateApplicationDeploymentState(tx, application.id, outcome.state));

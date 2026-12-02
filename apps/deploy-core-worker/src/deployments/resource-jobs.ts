@@ -14,7 +14,19 @@
 // one step of the Workflow; a service's commands are services/start.ts's. Each read and each write is its own
 // transaction, never one held open while a command runs on the server. No step answers a secret: the .env file and
 // the compose file are built and written within the step that sends them.
-import { deleteDatabase, findDatabaseByUuid, findSharedVariableForReference, resetServiceApplicationsRestartLimit, setServicePartStatus, withOrg, type DeployServiceConfigurationRow, type SharedVariableRefScope } from "@saas/db/deploy";
+import {
+  DATABASE_TABLES,
+  deleteDatabase,
+  expectResourceStop,
+  findDatabaseByUuid,
+  findSharedVariableForReference,
+  resetServiceApplicationsRestartLimit,
+  SERVICE_PART_MORPH_CLASS,
+  setServicePartStatus,
+  withOrg,
+  type DeployServiceConfigurationRow,
+  type SharedVariableRefScope,
+} from "@saas/db/deploy";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { serviceResourcesContext } from "../handlers/service-configuration.js";
@@ -154,6 +166,19 @@ async function inOrg<T>(deps: ResourceJobDeps, orgId: string, fn: (tx: SqlExecut
   }
 }
 
+/** DP-202: NotifyResourceStoppedJob::expectStop($database) before StopDatabase and RestartDatabase stop its container. */
+async function expectDatabaseStop(deps: ResourceJobDeps, orgId: string, uuid: string): Promise<void> {
+  await inOrg(deps, orgId, async (tx) => {
+    const database = await findDatabaseByUuid(tx, uuid);
+    if (database) await expectResourceStop(tx, { type: DATABASE_TABLES[database.engine].morphClass, id: database.id });
+  });
+}
+
+/** DP-202: expectStop() of each application and database of a service (StartService recreates them, StopService stops them). */
+async function expectServicePartsStop(tx: SqlExecutor, parts: ReadonlyArray<{ kind: "application" | "database"; p: { id: string | number } }>): Promise<void> {
+  for (const { kind, p } of parts) await expectResourceStop(tx, { type: SERVICE_PART_MORPH_CLASS[kind], id: p.id });
+}
+
 // ── databases ───────────────────────────────────────────────────────────────
 
 /** One database's rows and server over one connection to the database, each read and write its own transaction; null when it is gone. */
@@ -193,7 +218,11 @@ async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, par
     for (let n = 1; !progress.done && n <= 12; n++) {
       const before = progress;
       progress = JSON.parse(
-        await steps.do(`database ${params.job} ${n}`, async () => JSON.stringify(kept((await withDatabaseAccess(deps, orgId, uuid, (access) => runQueuedDatabaseStartStep(access, before))) ?? { ...before, done: true }))),
+        await steps.do(`database ${params.job} ${n}`, async () => {
+          // RestartDatabase: expectStop() before the start script stops the container.
+          if (params.job === "restart" && n === 1) await expectDatabaseStop(deps, orgId, uuid);
+          return JSON.stringify(kept((await withDatabaseAccess(deps, orgId, uuid, (access) => runQueuedDatabaseStartStep(access, before))) ?? { ...before, done: true }));
+        }),
       ) as QueuedDatabaseStart;
     }
     const { state } = progress;
@@ -205,6 +234,8 @@ async function runDatabaseJob(steps: DeploymentSteps, deps: ResourceJobDeps, par
   if (params.job === "stop") {
     return JSON.parse(
       await steps.do("database stop", async () => {
+        // StopDatabase: expectStop() before the container is stopped.
+        await expectDatabaseStop(deps, orgId, uuid);
         const answer = await withDatabaseAccess(deps, orgId, uuid, async (access, serverId) => {
           const stopped = await performDatabaseAction(access, "stop", params.dockerCleanup);
           // DP-146: StopDatabase's CleanupDocker::dispatchAfterStop($server), once the database is stopped.
@@ -317,6 +348,11 @@ async function prepareServiceStart(deps: ResourceJobDeps, tx: SqlExecutor, param
   const loaded = await loadServiceRows(store, found, ctx.configuration.ciphers);
   parseService(loaded.store, serviceParserContext(found));
   await writeServiceRows(store, loaded, ctx.configuration.ciphers);
+  // DP-202: Compose recreates the containers, so a status check can find them stopped for a moment: expectStop() of each part.
+  await expectServicePartsStop(tx, [
+    ...(await store.parts("application", found.id)).map((p) => ({ kind: "application" as const, p })),
+    ...(await store.parts("database", found.id)).map((p) => ({ kind: "database" as const, p })),
+  ]);
   // $service->applications()->get()->each->resetRestartLimit()
   await resetServiceApplicationsRestartLimit(tx, found.id);
   const row = (await store.find(params.uuid))!;
@@ -411,6 +447,8 @@ async function stopService(deps: ResourceJobDeps, params: ServiceJobParams, dele
     });
     if (!read) return { error: null };
     if (typeof read.server === "string") return { error: read.server };
+    // DP-202: StopService — expectStop() of each application and database, then the stop.
+    await inOrg(deps, params.orgId, (tx) => expectServicePartsStop(tx, read.parts));
     const containers = serviceContainerNames({ uuid: read.row.uuid, partNames: read.parts.map(({ p }) => p.name) });
     if (containers.length) await instantRemote(read.server.executor, stopServiceContainersCommands(containers, read.row.server_docker_version ?? null), false);
     await inOrg(deps, params.orgId, async (tx) => {

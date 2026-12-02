@@ -1,0 +1,37 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-202
+  title: "A stop Freeploy starts sends no stopped notification (NotifyResourceStoppedJob::expectStop)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's NotifyResourceStoppedJob::expectStop(): StopApplication, StopDatabase, RestartDatabase,
+    StartService, RestartService and StopService mark the resources they stop or recreate (migration 810,
+    deploy.resource_stop_expectations, Coolify's cache entry with its stop timeout plus 300 seconds), and the status check
+    sends StatusChanged only for a stop that was not expected, at the check and at its confirmation.
+    ApplicationStopFailed and ServiceStatusChanged are Coolify's broadcasts to open pages, which have no receiver in
+    Freeploy (the console polls), and stay unsent.
+  affects:
+    - packages/db/src/migrations/810_deploy_resource_stop_expectations/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/resource-stop-expectations.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - apps/deploy-core-worker/src/deployments/application-jobs.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/applications/stop.ts
+    - tests/deploy-core-worker/src/server-monitoring.test.ts
+    - tests/deploy-core-worker/src/application-stop.test.ts
+    - tests/deploy-core-worker/src/resource-jobs.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/server-monitoring.test.ts: an expected stop is not confirmed or notified, one expected during the confirmation delay sends nothing, an expired one is reported"
+    - "the stop, restart and start jobs of applications, databases and services write their expectation (application-stop.test.ts, resource-jobs.test.ts)"
+    - "migration 810 applies to PGlite (tests/db) and to Postgres twice; schema-diff.md lists the Freeploy-only table"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, stopping a database from the console sends no stopped email, and a docker stop on the server sends one after the confirmation"
+  gates: []
