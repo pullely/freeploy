@@ -41,7 +41,7 @@ interface Answer {
 }
 
 /** The world of one case of fixtures/database-start behind the handler. */
-function setup(caseId: string, opts: { ssh?: boolean; write?: boolean; key?: boolean; responses?: ScriptedResponse[]; change?: (run: RunCase) => RunCase } = {}) {
+function setup(caseId: string, opts: { ssh?: boolean; write?: boolean; key?: boolean; responses?: ScriptedResponse[]; change?: (run: RunCase) => RunCase; queueRegenerate?: boolean } = {}) {
   const base = runCases.find((run) => run.id === caseId)!;
   const run = opts.change ? opts.change(structuredClone(base)) : base;
   const world: World = newWorld(run);
@@ -145,7 +145,9 @@ function setup(caseId: string, opts: { ssh?: boolean; write?: boolean; key?: boo
       world.sleeps.push(seconds);
     },
     generateCertificate: (options) => generateSslCertificate({ ...options, now: new Date(GOLDEN_NOW) }),
+    ...(opts.queueRegenerate ? { queueRegenerateServerCertificates: async () => (regenerateQueued.push(1), true) } : {}),
   });
+  const regenerateQueued: number[] = [];
 
   const asked: string[] = [];
   const env: Env = {
@@ -181,7 +183,7 @@ function setup(caseId: string, opts: { ssh?: boolean; write?: boolean; key?: boo
     return { status: res.status, data: parsed.data ?? {}, error: parsed.error ?? { code: "", message: "" } };
   };
   const scripts = (): string[] => world.processes.map((p) => p.script);
-  return { run, world, call, scripts, updates, asked, actionRuns: () => actionRuns };
+  return { run, world, call, scripts, updates, asked, actionRuns: () => actionRuns, regenerateQueued };
 }
 
 const firstLines = (scripts: string[]): string[] => scripts.map((script) => script.split("\n")[0]!);
@@ -325,6 +327,15 @@ describe("with the SSH executor's binding", () => {
       [true, "Coolify CA Certificate", null],
       [false, UUID, "/etc/mysql/certs"],
     ]);
+  });
+
+  it("DP-168: with the server's Workflow, the new CA's RegenerateSslCertJob is queued instead of named as left", async () => {
+    const states = { match: "sh -c 'i=0", sequence: [{ output: "1:missing\n" }, { output: "1:missing\n" }, { output: "1:file\n2:file\n" }] };
+    const t = setup("mysql.ssl generated", { ssh: true, responses: [states], queueRegenerate: true });
+    const r = await t.call("POST", `${UUID}/start`);
+    expect(r.status).toBe(200);
+    expect(r.data.deferred).toEqual([]);
+    expect(t.regenerateQueued).toEqual([1]);
   });
 
   it("POST …/start that fails on the server answers with the failed log; the database stays marked as started", async () => {

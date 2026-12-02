@@ -10,8 +10,8 @@
 //   - ServerStorageSaveJob (the file of a new certificate): written at once, before the start checks which
 //     files are missing — so a regenerated certificate replaces the file an earlier one left on the server.
 //   - StartDatabaseProxy (a public database): run after the start.
-//   - RegenerateSslCertJob (every certificate of the server, after its CA was made): not done; it is named in
-//     the answer's `deferred`.
+//   - RegenerateSslCertJob (every certificate of the server, after its CA was made): DP-168 queues it
+//     (ssl/regenerate-job.ts) where the access can; otherwise it is named in the answer's `deferred`.
 // The broadcasts and the notification have no receiver yet.
 import type { DeploymentExecutor } from "../deployments/engine.js";
 import type { GenerateSslCertificateOptions, GeneratedSslCertificate } from "../ssl/ssl-helper.js";
@@ -47,6 +47,11 @@ export interface DatabaseServerAccess {
   now?: () => Date;
   sleep?: (seconds: number) => Promise<void>;
   generateCertificate?: (options: GenerateSslCertificateOptions) => Promise<GeneratedSslCertificate>;
+  /**
+   * DP-168: dispatch(new RegenerateSslCertJob(server_id: …, force_regeneration: true)) for the database's server, after
+   * its CA certificate was created; true when it is (or will be) queued. Absent where the server's Workflow is not bound.
+   */
+  queueRegenerateServerCertificates?: () => Promise<boolean>;
 }
 
 export const OPERATION_MESSAGES = {
@@ -78,7 +83,10 @@ function depsOf(access: DatabaseServerAccess, uuid: string, beside: Beside): Dat
   const effect = async (effect: DatabaseEffect): Promise<void> => {
     if (effect.type !== "job") return;
     if (effect.job === "StartDatabaseProxy") beside.proxyQueued = true;
-    else if (effect.job === "RegenerateSslCertJob") beside.deferred.push(OPERATION_MESSAGES.regenerateServerCertificates);
+    else if (effect.job === "RegenerateSslCertJob") {
+      const queued = await access.queueRegenerateServerCertificates?.().catch(() => false);
+      if (!queued) beside.deferred.push(OPERATION_MESSAGES.regenerateServerCertificates);
+    }
     else if (effect.job === "ServerStorageSaveJob" && access.executor !== null) {
       // ServerStorageSaveJob: $fileVolume->saveStorageOnServer(). A failed job fails nothing else.
       try {

@@ -12,7 +12,8 @@
 // queues RegenerateSslCertJob (every database certificate of the server signed
 // again with the CA). DP-150: the file is written over the SSH executor
 // (`remote`); without it, or when the write fails, the change is stored and
-// `unavailable` says what did not happen. RegenerateSslCertJob is not ported:
+// `unavailable` says what did not happen. DP-168: RegenerateSslCertJob is queued
+// (ssl/regenerate-job.ts) where the server's Workflow is bound; elsewhere
 // `deferred` names it.
 import type { DeployServerRow, DeploySslCertificateRow, DeploySslCertificateWithSecretRow } from "@saas/db/deploy";
 import { utcIso } from "../cloud-tokens/service.js";
@@ -44,7 +45,15 @@ export interface CaCertificateContext {
   cipher: FieldCipher;
   /** The servers' commands over the SSH executor (DP-150); absent or null without it. */
   remote?: ServerRemoteOf | null;
+  /**
+   * DP-168: dispatch(new RegenerateSslCertJob(server_id: …, force_regeneration: true)), queued to start after the
+   * change is committed; true when it will. Absent where the server's Workflow is not bound.
+   */
+  queueRegenerate?: (serverId: string | number) => boolean;
 }
+
+/** RegenerateSslCertJob queued, or named in `deferred` where it cannot be. */
+const regenerateDeferred = (ctx: CaCertificateContext, serverId: string | number): string[] => (ctx.queueRegenerate?.(serverId) ? [] : [CA_CERTIFICATE_MESSAGES.regenerateDeferred]);
 
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy"), then Freeploy's for what needs SSH. */
 export const CA_CERTIFICATE_MESSAGES = {
@@ -148,7 +157,7 @@ export async function saveCaCertificate(ctx: CaCertificateContext, uuid: string,
     certificateValidUntil: utcIso(ca.valid_until),
     message: CA_CERTIFICATE_MESSAGES.saved,
     unavailable: await writeCertificateToServer(ctx, server.id, cleaned),
-    deferred: [CA_CERTIFICATE_MESSAGES.regenerateDeferred],
+    deferred: regenerateDeferred(ctx, server.id),
     stored: true,
   };
 }
@@ -175,7 +184,7 @@ export async function regenerateCaCertificate(ctx: CaCertificateContext, uuid: s
     certificateValidUntil: utcIso(row.valid_until),
     message: CA_CERTIFICATE_MESSAGES.regenerated,
     unavailable: await writeCertificateToServer(ctx, server.id, generated.sslCertificate),
-    deferred: [CA_CERTIFICATE_MESSAGES.regenerateDeferred],
+    deferred: regenerateDeferred(ctx, server.id),
     stored: true,
   };
 }

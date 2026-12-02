@@ -210,6 +210,8 @@ export {
   deleteSslCertificates,
   insertSslCertificate,
   updateSslCertificateContent,
+  listSslCertificatesToRegenerate,
+  type SslCertificateToRegenerateRow,
   type DeploySslCertificateRow,
   type DeploySslCertificateWithSecretRow,
   type NewSslCertificate,

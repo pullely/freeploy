@@ -26,6 +26,7 @@ import { serverRemoteOf } from "../servers/remote.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { CaCertificateError, regenerateCaCertificate, saveCaCertificate, showCaCertificate, type CaCertificateContext, type CaCertificateStore } from "../ssl/ca-certificate.js";
 import { SslError } from "../ssl/ssl-helper.js";
+import { dispatchRegenerateSslCertJob } from "../ssl/regenerate-job.js";
 
 /** Runs fn with one org's certificate store and cipher, in one transaction confined to that org. */
 export type CaCertificateRunner = <T>(env: Env, orgId: string, fn: (ctx: CaCertificateContext) => Promise<T>) => Promise<T>;
@@ -66,8 +67,20 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 
 export const runCaCertificateInOrg: CaCertificateRunner = async (env, orgId, fn) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
+  // DP-168: RegenerateSslCertJob starts after the transaction that changed the CA certificate commits.
+  const queued: Array<string | number> = [];
+  const canQueue = Boolean(env.SSH_SESSION && env.SERVER_INSTALL_WORKFLOW);
   try {
-    return await withOrg(db, orgId, (tx) => fn({ store: sqlStore(tx, orgId), cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY), remote: serverRemoteOf(tx, orgId, env) }));
+    const result = await withOrg(db, orgId, (tx) =>
+      fn({
+        store: sqlStore(tx, orgId),
+        cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
+        remote: serverRemoteOf(tx, orgId, env),
+        ...(canQueue ? { queueRegenerate: (serverId: string | number) => (queued.push(serverId), true) } : {}),
+      }),
+    );
+    for (const serverId of queued) await dispatchRegenerateSslCertJob(env, orgId, serverId).catch((e) => console.error(`RegenerateSslCertJob not started: ${e instanceof Error ? e.message : String(e)}`));
+    return result;
   } finally {
     await db.dispose();
   }

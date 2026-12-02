@@ -25,7 +25,13 @@ export interface ServerInstallParams extends InstallJob {
 }
 
 /** What one instance of the server's Workflow runs: an installation loop, the proxy's start, stop or restart (DP-129), or the scheduled status check (DP-142). */
-export type ServerWorkflowParams = ServerInstallParams | ServerProxyParams | ServerCheckParams | import("./docker-cleanup.js").DockerCleanupParams | import("./cloud-validate-dispatch.js").CloudValidateParams;
+export type ServerWorkflowParams =
+  | ServerInstallParams
+  | ServerProxyParams
+  | ServerCheckParams
+  | import("./docker-cleanup.js").DockerCleanupParams
+  | import("./cloud-validate-dispatch.js").CloudValidateParams
+  | import("../ssl/regenerate-job.js").RegenerateSslCertParams;
 
 /** An executor whose every statement is one transaction confined to the org. */
 export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
