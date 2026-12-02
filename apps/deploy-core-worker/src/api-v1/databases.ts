@@ -65,6 +65,10 @@ import { newPublicId } from "../helpers/names.js";
 import { nestedServer, requestBoolean as inputBoolean } from "./applications.js";
 import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob } from "../databases/backup-job.js";
+import { deleteExecutionWithFiles, type ExecutionFile } from "../databases/backup-files.js";
+import { importServerAccess } from "../databases/import-server.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import type { ExecutorConn } from "../executor.js";
 import { inCoolifyOrder, type CoolifyTable } from "./columns.js";
 import { decryptColumn, hasDeployAbility, message, rowsOf, unavailable, type ApiV1Context, type Rows } from "./context.js";
 import { DESTINATION, rowValue, toModel, type ModelShape } from "./models.js";
@@ -1003,7 +1007,7 @@ const serverFunctional = async (tx: SqlExecutor, c: ApiV1Context, f: FoundDataba
 
 /** delete_backup_by_uuid() */
 async function deleteBackup(c: ApiV1Context, routeUuid: string, routeBackup: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const answer = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | FilesToDelete> => {
     const backupUuid = param(c, {}, "scheduled_backup_uuid", routeBackup);
     if (!phpTruthy(backupUuid)) return message("Scheduled backup UUID is required.", 400);
     const f = await findDatabase(tx, param(c, {}, "uuid", routeUuid));
@@ -1015,6 +1019,8 @@ async function deleteBackup(c: ApiV1Context, routeUuid: string, routeBackup: str
     const deleteS3 = queryBool(c, "delete_s3");
     const executions = await executionRows(tx, rowValue(b, "id"));
     const functional = await serverFunctional(tx, c, f);
+    // DP-148: where the SSH executor and the Workflow are bound, the files are deleted (after this transaction).
+    if (canRunResourceJobs(c.env)) return filesToDelete(tx, c, f, functional, rowValue(b, "id") as string, executions, deleteS3);
     for (const x of executions) {
       if (functional && phpTruthy(rowValue(x, "filename")) && rowValue(x, "local_storage_deleted") !== true) return unavailable(DATABASES_API_MESSAGES.deleteLocalUnavailable);
       if (deleteS3 && (await databaseBackupExecutionLiveS3Copies(tx, rowValue(x, "id") as string | number)) > 0) return unavailable(DATABASES_API_MESSAGES.deleteS3Unavailable);
@@ -1022,6 +1028,40 @@ async function deleteBackup(c: ApiV1Context, routeUuid: string, routeBackup: str
     await deleteDatabaseBackup(tx, rowValue(b, "id") as string | number);
     return message("Backup configuration and all executions deleted.", 200);
   });
+  if ("status" in answer) return answer;
+  try {
+    await deleteFiles(c, answer);
+    await c.sql(c.env, c.orgId, (tx) => deleteDatabaseBackup(tx, answer.backupId));
+  } catch {
+    return message("Failed to delete backup.", 500);
+  }
+  return message("Backup configuration and all executions deleted.", 200);
+}
+
+/** What a delete of backup files reads in its transaction: the executions, and the server when it is functional. */
+interface FilesToDelete {
+  backupId: string;
+  executions: ExecutionFile[];
+  deleteS3: boolean;
+  server: { uuid: string; conn: ExecutorConn } | null;
+}
+
+async function filesToDelete(tx: SqlExecutor, c: ApiV1Context, f: FoundDatabase, functional: boolean, backupId: string, executions: ApiRow[], deleteS3: boolean): Promise<FilesToDelete> {
+  const serverId = (f.db as { server_id?: string | number | null }).server_id ?? null;
+  const connection = functional && serverId !== null ? await loadServerConnection(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, serverId) : null;
+  return {
+    backupId,
+    executions: executions.map((x) => ({ id: String(rowValue(x, "id")), filename: (rowValue(x, "filename") as string | null) ?? null, local_storage_deleted: rowValue(x, "local_storage_deleted") === true })),
+    deleteS3,
+    server: connection ? { uuid: connection.serverUuid, conn: connection.conn } : null,
+  };
+}
+
+/** Each execution's files and row (deleteBackupsLocally() on a functional server, deleteS3Copies() when asked). */
+async function deleteFiles(c: ApiV1Context, d: FilesToDelete): Promise<void> {
+  const remote = d.server ? importServerAccess(c.env, d.server).remote : null;
+  const deps = { orgId: c.orgId, secret: c.env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => c.sql(c.env, c.orgId, fn), s3Http: c.s3.http };
+  for (const x of d.executions) await deleteExecutionWithFiles(deps, remote, x, d.deleteS3);
 }
 
 /** $request->boolean($key, false) of the query string. */
@@ -1068,7 +1108,7 @@ function iso8601(value: unknown): PhpValue {
 
 /** delete_execution_by_uuid() */
 async function deleteExecution(c: ApiV1Context, routeUuid: string, routeBackup: string, routeExecution: string): Promise<CoolifyAnswer> {
-  return c.sql(c.env, c.orgId, async (tx) => {
+  const answer = await c.sql(c.env, c.orgId, async (tx): Promise<CoolifyAnswer | FilesToDelete> => {
     const backupUuid = param(c, {}, "scheduled_backup_uuid", routeBackup);
     if (!phpTruthy(backupUuid)) return message("Scheduled backup UUID is required.", 400);
     const executionUuid = param(c, {}, "execution_uuid", routeExecution);
@@ -1081,11 +1121,20 @@ async function deleteExecution(c: ApiV1Context, routeUuid: string, routeBackup: 
     if (!b) return message("Backup configuration not found.", 404);
     const x = (await executionRows(tx, rowValue(b, "id"))).find((e) => rowValue(e, "uuid") === String(executionUuid));
     if (!x) return message("Backup execution not found.", 404);
+    // DP-148: where the SSH executor and the Workflow are bound, the files are deleted (after this transaction).
+    if (canRunResourceJobs(c.env)) return filesToDelete(tx, c, f, await serverFunctional(tx, c, f), rowValue(b, "id") as string, [x], queryBool(c, "delete_s3"));
     // An unreachable server keeps the local file, as when the UI skips the local delete.
     if (phpTruthy(rowValue(x, "filename")) && rowValue(x, "local_storage_deleted") !== true && (await serverFunctional(tx, c, f))) return unavailable(DATABASES_API_MESSAGES.deleteLocalUnavailable);
     if (queryBool(c, "delete_s3") && (await databaseBackupExecutionLiveS3Copies(tx, rowValue(x, "id") as string | number)) > 0) return unavailable(DATABASES_API_MESSAGES.deleteS3Unavailable);
     await deleteDatabaseBackupExecution(tx, rowValue(x, "id") as string | number);
     return message("Backup execution deleted.", 200);
   });
+  if ("status" in answer) return answer;
+  try {
+    await deleteFiles(c, answer);
+  } catch {
+    return message("Failed to delete backup execution.", 500);
+  }
+  return message("Backup execution deleted.", 200);
 }
 

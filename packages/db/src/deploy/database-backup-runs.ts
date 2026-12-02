@@ -356,3 +356,66 @@ export async function backupExecutionsOfRun(tx: SqlExecutor, backupId: Id, uuidP
   );
   return r.rows;
 }
+
+// ── DP-148: deleting an execution's files ───────────────────────────────────
+
+/** An execution of a schedule, as a delete of its files reads it. */
+export interface BackupExecutionFileRow extends SqlRow {
+  id: string;
+  uuid: string;
+  filename: string | null;
+  local_storage_deleted: boolean;
+}
+
+/** $backup->executions()->where('uuid', …)->first() */
+export async function findBackupExecutionFile(tx: SqlExecutor, backupId: Id, uuid: string): Promise<BackupExecutionFileRow | null> {
+  const r = await tx.execute<BackupExecutionFileRow>(
+    "SELECT id::text AS id, uuid, filename, local_storage_deleted FROM deploy.scheduled_database_backup_executions WHERE scheduled_database_backup_id = $1 AND uuid = $2 ORDER BY id LIMIT 1",
+    [backupId, uuid],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** DeleteScheduledDatabaseBackup's $localFilenames: the filled filenames of the executions whose local file is not deleted. */
+export async function localBackupFilenames(tx: SqlExecutor, backupId: Id): Promise<string[]> {
+  const r = await tx.execute<{ filename: string }>(
+    "SELECT filename FROM deploy.scheduled_database_backup_executions WHERE scheduled_database_backup_id = $1 AND NOT local_storage_deleted AND filename IS NOT NULL AND filename <> '' ORDER BY id",
+    [backupId],
+  );
+  return r.rows.map((x) => x.filename);
+}
+
+/** A live S3 copy (uploaded, not deleted) of an execution, with the execution's filename; s3_storage_id null when its storage is gone. */
+export interface LiveExecutionReplicaRow extends SqlRow {
+  id: string;
+  execution_id: string;
+  filename: string | null;
+  s3_storage_id: string | null;
+}
+
+/** HasS3Replicas::deleteS3Copies()'s replicas of these executions (s3Replicas()->with('s3')->where(uploaded, not deleted)). */
+export async function liveExecutionReplicas(tx: SqlExecutor, executionIds: Id[]): Promise<LiveExecutionReplicaRow[]> {
+  if (executionIds.length === 0) return [];
+  const r = await tx.execute<LiveExecutionReplicaRow>(
+    `SELECT r.id::text AS id, r.execution_id::text AS execution_id, x.filename, s.id::text AS s3_storage_id
+       FROM deploy.database_backup_s3_replicas r
+       JOIN deploy.scheduled_database_backup_executions x ON x.id = r.execution_id
+       LEFT JOIN deploy.s3_storages s ON s.id = r.s3_storage_id
+      WHERE r.execution_id::text = ANY($1::text[]) AND r.s3_uploaded AND NOT r.s3_storage_deleted
+      ORDER BY r.execution_id, r.id`,
+    [executionIds.map(String)],
+  );
+  return r.rows;
+}
+
+/** The executions of a schedule with a live S3 copy (DeleteScheduledDatabaseBackup's whereHas('s3Replicas', …)). */
+export async function backupExecutionsWithLiveS3Copies(tx: SqlExecutor, backupId: Id): Promise<string[]> {
+  const r = await tx.execute<{ id: string }>(
+    `SELECT x.id::text AS id FROM deploy.scheduled_database_backup_executions x
+      WHERE x.scheduled_database_backup_id = $1
+        AND EXISTS (SELECT 1 FROM deploy.database_backup_s3_replicas r WHERE r.execution_id = x.id AND r.s3_uploaded AND NOT r.s3_storage_deleted)
+      ORDER BY x.id`,
+    [backupId],
+  );
+  return r.rows.map((x) => x.id);
+}

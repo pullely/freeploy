@@ -27,6 +27,22 @@ export function deleteObjectRequest(c: S3Connection, key: string): { url: string
   return { url: `${parsed.protocol}//${host}${uriEncode(path, true)}`, host, path };
 }
 
+/**
+ * DP-148: $disk->exists($key) and $disk->size($key) of StartDatabaseImport — one HeadObject, signed as DeleteObject is.
+ * The object's size, null when it does not exist; a failed request throws.
+ */
+export async function s3ObjectSize(c: S3Connection, key: string, http: S3Http = s3Fetch, now: () => Date = () => new Date()): Promise<number | null> {
+  const req = deleteObjectRequest(c, key);
+  const date = amzDate(now());
+  const headers: Array<[string, string]> = [["host", req.host], ["x-amz-content-sha256", EMPTY_PAYLOAD_SHA256], ["x-amz-date", date]];
+  const signature = await sign({ method: "HEAD", path: req.path, query: [], headers, payloadHash: EMPTY_PAYLOAD_SHA256 }, { accessKeyId: c.key, secretAccessKey: c.secret }, c.region ?? "", "s3", date);
+  const answer = await http(req.url, { method: "HEAD", headers: { "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256, "x-amz-date": date, authorization: signature.authorization }, timeoutMs: 15_000 });
+  if (answer.status === 404) return null;
+  if (answer.status < 200 || answer.status >= 300) throw new Error(`The S3 endpoint answered ${answer.status}.`);
+  const size = Number.parseInt(answer.headers.get("content-length") ?? "", 10);
+  return Number.isFinite(size) ? size : 0;
+}
+
 /** deleteBackupsS3(): every file deleted, or S3_DELETE_FAILED. */
 export async function deleteS3Objects(c: S3Connection, filenames: string[], http: S3Http = s3Fetch, now: () => Date = () => new Date()): Promise<void> {
   for (const filename of filenames) {

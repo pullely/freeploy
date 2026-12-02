@@ -12,7 +12,20 @@ export interface Env {
    * SSH_SESSION, and fails the deployment it queued when this is missing). DP-134: it also runs an application's stop
    * and the server side of its delete (an "application job", deployments/application-jobs.ts).
    */
-  DEPLOYMENT_WORKFLOW?: { create(options: { id: string; params: { orgId: string; deploymentUuid: string } | import("./deployments/application-jobs.js").ApplicationJobParams | import("./deployments/resource-jobs.js").ResourceJobParams | import("./deployments/preview-jobs.js").PreviewJobParams | import("./databases/backup-job.js").BackupJobParams }): Promise<unknown> };
+  DEPLOYMENT_WORKFLOW?: {
+    create(options: {
+      id: string;
+      params:
+        | { orgId: string; deploymentUuid: string }
+        | import("./deployments/application-jobs.js").ApplicationJobParams
+        | import("./deployments/resource-jobs.js").ResourceJobParams
+        | import("./deployments/preview-jobs.js").PreviewJobParams
+        | import("./databases/backup-job.js").BackupJobParams
+        | import("./databases/imports.js").ImportJobParams;
+    }): Promise<unknown>;
+    /** DP-148: an instance by id — a database import's status is its Workflow instance's. */
+    get?(id: string): Promise<{ status(): Promise<{ status: string; output?: unknown; error?: unknown }> }>;
+  };
   /**
    * The Workflow that installs the prerequisites and Docker Engine during a validation (servers/install-workflow.ts,
    * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage and prod with SSH_SESSION;

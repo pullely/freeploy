@@ -121,7 +121,8 @@ async function forward(request: Request, env: Env, requestId: string, target: "i
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
   const init: RequestInit = { method: request.method, headers };
-  if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.text();
+  // The bytes as they came (DP-148: a backup uploaded as multipart is binary, which text() would mangle).
+  if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.arrayBuffer();
   try {
     const res = await worker.fetch(internal + url.search, init);
     return new Response(res.body, { status: res.status, headers: res.headers });
