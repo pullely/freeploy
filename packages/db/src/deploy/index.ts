@@ -812,5 +812,7 @@ export * from "./multi-server-deployments.js";
 export * from "./image-rescan.js";
 // DP-217: ScanHostPackages — a server's host package scan written.
 export * from "./server-host-scans.js";
+export * from "./server-patch-check.js";
+export * from "./image-update.js";
 // DP-218: ImageScanDigestJob — the digest's states, ending ignores, failing servers, the orgs the cron digests.
 export * from "./image-scan-digest.js";

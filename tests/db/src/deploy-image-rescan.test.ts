@@ -24,6 +24,13 @@ import {
   listEndedImageScanIgnores,
   saveServerHostScan,
   recordServerHostScanFailure,
+  findServerPatchState,
+  saveServerPatchCheck,
+  updateApplicationImageTag,
+  updateDatabaseImage,
+  findServiceComposeRaw,
+  updateServiceComposeRaw,
+  updateServicePartImage,
   findRunningDeployment,
   findServerHostScan,
   findDigestState,
@@ -163,6 +170,37 @@ describe("the host scan and the rebuild's SQL (DP-217)", () => {
   it("reads the running deployment: the latest finished one that is not a preview, by id", async () => {
     expect(await withOrg(ex, A, (tx) => findRunningDeployment(tx, ids.app!))).toMatchObject({ id: Math.max(ids.d1!, ids.d1! + 1), commit: "c2", only_this_server: false });
     expect(await withOrg(ex, B, (tx) => findRunningDeployment(tx, ids.app!))).toBeNull();
+  });
+});
+
+describe("the patch check's SQL (DP-237)", () => {
+  it("saves a check (a result, an error, an empty array) and reads it back, in the org only", async () => {
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: null, patch_check_error: null });
+    await withOrg(ex, A, (tx) => saveServerPatchCheck(tx, ids.server!, '{"total_updates":1,"updates":[{"package":"curl"}],"osId":"ubuntu","package_manager":"apt"}', null));
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: { total_updates: 1, updates: [{ package: "curl" }], osId: "ubuntu", package_manager: "apt" }, patch_check_error: null });
+    await withOrg(ex, A, (tx) => saveServerPatchCheck(tx, ids.server!, "[]", "Server is not reachable or not ready."));
+    expect(await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!))).toEqual({ patch_check_result: [], patch_check_error: "Server is not reachable or not ready." });
+    const at = await admin<{ checked: boolean }>("SELECT patch_checked_at IS NOT NULL AS checked FROM deploy.server_settings WHERE server_id = $1", [ids.server]);
+    expect(at[0]!.checked).toBe(true);
+    expect(await withOrg(ex, B, (tx) => findServerPatchState(tx, ids.server!))).toBeNull();
+    await withOrg(ex, B, (tx) => saveServerPatchCheck(tx, ids.server!, "{}", "other org"));
+    expect((await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!)))!.patch_check_error).toBe("Server is not reachable or not ready.");
+  });
+});
+
+describe("Update image's SQL (DP-238)", () => {
+  it("changes an app's tag in the org only; a missing service has no compose file", async () => {
+    await withOrg(ex, B, (tx) => updateApplicationImageTag(tx, ids.app!, "9.9"));
+    await withOrg(ex, A, (tx) => updateApplicationImageTag(tx, ids.app!, "1.27.4"));
+    expect((await admin<{ tag: string }>("SELECT docker_registry_image_tag AS tag FROM deploy.applications WHERE id = $1", [ids.app]))[0]!.tag).toBe("1.27.4");
+    await withOrg(ex, A, (tx) => updateApplicationImageTag(tx, ids.app!, "1.27.1"));
+    expect(await withOrg(ex, A, (tx) => findServiceComposeRaw(tx, 999999))).toBeUndefined();
+    await withOrg(ex, A, async (tx) => {
+      await updateServiceComposeRaw(tx, 999999, "services: {}");
+      await updateServicePartImage(tx, "application", 999999, "nginx:1");
+      await updateServicePartImage(tx, "database", 999999, "postgres:16");
+      await updateDatabaseImage(tx, "postgresql", 999999, "postgres:16");
+    });
   });
 });
 

@@ -31,8 +31,14 @@
 //   POST  /security/terminal              TerminalAccess::toggleTerminal
 //   POST  /security/host-key/{trust,reset,check}
 //   PATCH /security/host-key/mode         HostKey's four changes: Coolify's checks, then ServerConnectionCheckJob (501)
-//   GET   /security/patches               Security/Patches (viewSecurity: writers): the stored check
-//   POST  /security/patches/check         Patches::checkForUpdates — runs the package manager over SSH (501)
+//   GET   /security/patches               Security/Patches (viewSecurity: writers): the stored check, its updates and held
+//                                         updates, whether a check or a package update runs, the last update's outcome
+//   POST  /security/patches/check         Patches::checkForUpdates — DP-237: a "patch-check" instance (ServerPatchCheckJob)
+//   POST  /security/patches/update        updateAllPackages { all: true } / updatePackage { package } /
+//                                         updateSelectedPackages { packages } — DP-237: a "packages-update" instance
+//   POST  /security/patches/reboot        rebootServer — DP-237: RebootServer over SSH, the check five minutes later
+//   POST  /security/patches/remove-unused removeUnusedPackages — DP-237: a "packages-update" instance
+//                                         (each 501 without SSH_SESSION and SERVER_INSTALL_WORKFLOW)
 //   GET   /cloudflare-tunnel              CloudflareTunnel
 //   POST  /cloudflare-tunnel/manual       CloudflareTunnel::manualCloudflareConfig
 //   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels
@@ -52,7 +58,12 @@
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
-import { findServerByUuid, withOrg, type ApiRow, type DeployServerRow } from "@saas/db/deploy";
+import { findServerByUuid, getImageScanCacheMany, withOrg, type ApiRow, type DeployServerRow } from "@saas/db/deploy";
+import { spaceship } from "../image-scan/php.js";
+import { FULL_UPGRADE_ONLY, RISK_LABELS } from "../image-scan/server-scanning.js";
+import { HELD_REASON_LABELS, removeUnusedSupported } from "../servers/package-updates.js";
+import { checkForUpdates, PACKAGE_ACTION_MESSAGES, rebootServer, removeUnusedPackages, runUpdate, type PackageActionAnswer, type PackageActionServer } from "../servers/package-actions.js";
+import { packagesUpdateKey, packagesUpdateRunningKey, patchCheckRunningKey } from "../servers/package-update-jobs.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { serverShow, type ServerShow } from "../servers/service.js";
 import { sentinelStatus, type SentinelStatus } from "../servers/settings.js";
@@ -89,6 +100,9 @@ export const SERVER_PAGE_MESSAGES = {
   /** /api/v1's reset_host_key (DP-88). */
   hostKeyUnavailable: needsExecutor("Checking the server's connection with the new host key"),
   patchCheckUnavailable: needsExecutor("Checking the server for package updates"),
+  packageUpdateUnavailable: needsExecutor("Updating the packages of the server"),
+  rebootUnavailable: needsExecutor("Rebooting the server"),
+  removeUnusedUnavailable: needsExecutor("Removing the unused packages of the server"),
   cloudflaredRemoveUnavailable: needsExecutor("Removing cloudflared from the server"),
   tunnelTeardownUnavailable: needsExecutor("Deleting the Cloudflare tunnel and removing cloudflared from the server"),
   cloudflaredUpdateUnavailable: needsExecutor("Updating cloudflared on the server"),
@@ -229,7 +243,10 @@ export async function handleServerPages(
     "security/host-key/check": { POST: { write: true, run: () => hostKey("check") } },
     "security/host-key/mode": { PATCH: { write: true, run: () => hostKey("mode") } },
     "security/patches": { GET: { write: true, run: patchesPage } },
-    "security/patches/check": { POST: { write: true, run: () => onServer(SERVER_PAGE_MESSAGES.patchCheckUnavailable, true) } },
+    "security/patches/check": { POST: { write: true, run: () => packageAction("check") } },
+    "security/patches/update": { POST: { write: true, run: () => packageAction("update") } },
+    "security/patches/reboot": { POST: { write: true, run: () => packageAction("reboot") } },
+    "security/patches/remove-unused": { POST: { write: true, run: () => packageAction("remove-unused") } },
     "cloudflare-tunnel": { GET: { write: false, run: tunnelPage } },
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
@@ -254,12 +271,8 @@ export async function handleServerPages(
   const ok = (data: unknown) => (data === null ? notFound() : successResponse(data, requestId));
 
   /** A route whose whole work runs on the server: the server, then 501 (functional or not, Coolify would try). */
-  async function onServer(text: string, managedHere = false): Promise<Response> {
-    const found = await page(async (l) => {
-      // Patches::checkForUpdates(): ensureManagedHere().
-      if (managedHere && transferredAway(l.f)) throw new PageError(SERVER_PAGE_MESSAGES.managedElsewhere);
-      return true;
-    });
+  async function onServer(text: string): Promise<Response> {
+    const found = await page(async () => true);
     return found ? errorResponse("unsupported", text, 501, requestId) : notFound();
   }
 
@@ -428,9 +441,26 @@ export async function handleServerPages(
 
   async function patchesPage(canWrite: boolean): Promise<Response> {
     return ok(
-      await page(async (l) => {
+      await page(async (l, tx) => {
         const result = asObject(setting(l.f, "patch_check_result"));
-        const updates = Array.isArray(result.updates) ? result.updates : [];
+        const rawUpdates = (Array.isArray(result.updates) ? result.updates : []).filter((u): u is Record<string, unknown> => u !== null && typeof u === "object" && !Array.isArray(u));
+        // render(): security updates first, then the risky ones, then by package (a stable sort).
+        const rank = (u: Record<string, unknown>) => [u.security ? 0 : 1, filled(u.risk) ? 0 : 1];
+        const updates = rawUpdates
+          .map((u, i) => ({ u, i }))
+          .sort((a, b) => {
+            const [ra, rb] = [rank(a.u), rank(b.u)];
+            return ra[0]! - rb[0]! || ra[1]! - rb[1]! || spaceship(String(a.u.package ?? ""), String(b.u.package ?? "")) || a.i - b.i;
+          })
+          .map(({ u }) => u);
+        const held = (Array.isArray(result.held_updates) ? result.held_updates : [])
+          .filter((u): u is Record<string, unknown> => u !== null && typeof u === "object")
+          .map((u, i) => ({ u, i }))
+          .sort((a, b) => spaceship(String(a.u.package ?? ""), String(b.u.package ?? "")) || a.i - b.i)
+          .map(({ u }) => u);
+        const packageManager = typeof result.package_manager === "string" ? result.package_manager : null;
+        const serverId = String(rowValue(l.f.server, "id"));
+        const cached = await getImageScanCacheMany(tx, [patchCheckRunningKey(l.row.uuid), packagesUpdateRunningKey(serverId), packagesUpdateKey(serverId)]);
         return {
           server: l.server,
           patches: {
@@ -439,13 +469,86 @@ export async function handleServerPages(
             totalUpdates: updates.length,
             securityUpdates: typeof result.security_updates === "number" ? result.security_updates : null,
             rebootRequired: result.reboot_required === true,
-            packageManager: typeof result.package_manager === "string" ? result.package_manager : null,
+            packageManager,
             frequency: (setting(l.f, "patch_check_frequency") as string | null) ?? "",
+            // DP-237: Cache::has(ServerPatchCheckJob::runningCacheKey($server)), the updates and the held updates.
+            checking: cached.has(patchCheckRunningKey(l.row.uuid)),
+            updates: updates.map((u) => ({
+              package: String(u.package ?? ""),
+              newVersion: String(u.new_version ?? ""),
+              currentVersion: typeof u.current_version === "string" ? u.current_version : null,
+              architecture: typeof u.architecture === "string" ? u.architecture : null,
+              security: u.security === true,
+              risk: typeof u.risk === "string" ? u.risk : null,
+              riskLabel: typeof u.risk === "string" ? (RISK_LABELS[u.risk] ?? "") : null,
+            })),
+            heldUpdates: held.map((u) => ({
+              package: String(u.package ?? ""),
+              newVersion: String(u.new_version ?? ""),
+              currentVersion: String(u.current_version ?? ""),
+              reason: HELD_REASON_LABELS[String(u.held_reason ?? "")] ?? "Held",
+            })),
+            fullUpgradeOnly: packageManager !== null && FULL_UPGRADE_ONLY.includes(packageManager),
+            riskyUpdates: updates.filter((u) => filled(u.risk)).length,
+            removeUnusedSupported: removeUnusedSupported(packageManager),
+            // The activity monitor: a package update that runs, and the last one's outcome.
+            packagesUpdateRunning: cached.has(packagesUpdateRunningKey(serverId)),
+            lastPackagesUpdate: cached.get(packagesUpdateKey(serverId)) ?? null,
           },
           canUpdate: canWrite,
         };
       }),
     );
+  }
+
+  /**
+   * DP-237: the Patching page's actions — checkForUpdates, updateAllPackages / updatePackage / updateSelectedPackages
+   * ({ all } / { package } / { packages }), rebootServer and removeUnusedPackages (servers/package-actions.ts): an error
+   * toast as handleError() shows it, a 501 without the SSH executor and the server's Workflow; what they start runs
+   * after the commit.
+   */
+  async function packageAction(action: "check" | "update" | "reboot" | "remove-unused"): Promise<Response> {
+    const body = action === "update" ? await readJson(request) : {};
+    let after: (() => Promise<void>) | null = null;
+    const answer = await page(async (l, tx) => {
+      const result = setting(l.f, "patch_check_result");
+      const patchResult = result && typeof result === "object" && !Array.isArray(result) ? (result as Record<string, unknown>) : null;
+      const server: PackageActionServer = { id: String(rowValue(l.f.server, "id")), uuid: l.row.uuid, transferredAway: transferredAway(l.f), functional: functional(l.f), patchResult };
+      let a: PackageActionAnswer;
+      if (action === "check") a = await checkForUpdates(tx, orgId, env, server);
+      else if (action === "reboot") a = await rebootServer(tx, orgId, env, server);
+      else if (action === "remove-unused") a = await removeUnusedPackages(tx, orgId, env, server);
+      else {
+        const saved = (Array.isArray(patchResult?.updates) ? patchResult.updates : []).map((u) => (u && typeof u === "object" ? String((u as Record<string, unknown>).package ?? "") : ""));
+        if (body.all === true) a = await runUpdate(tx, orgId, env, server, { all: true, packages: [] });
+        else if (typeof body.package === "string") {
+          // updatePackage(): only a package of the last check.
+          if (!saved.includes(body.package)) throw new PageError(PACKAGE_ACTION_MESSAGES.noUpdate);
+          a = await runUpdate(tx, orgId, env, server, { all: false, packages: [body.package] });
+        } else {
+          // updateSelectedPackages(): the selection, in the order of the last check.
+          const selected = Array.isArray(body.packages) ? body.packages.filter((p): p is string => typeof p === "string") : [];
+          const packages = saved.filter((p) => selected.includes(p));
+          if (packages.length === 0) throw new PageError(PACKAGE_ACTION_MESSAGES.selectFirst);
+          a = await runUpdate(tx, orgId, env, server, { all: false, packages: [...new Set(packages)] });
+        }
+      }
+      if (a.kind === "toast") {
+        if (a.type === "error") throw new PageError(a.message);
+        return { message: a.message };
+      }
+      if (a.kind === "unavailable") {
+        const text = { check: SERVER_PAGE_MESSAGES.patchCheckUnavailable, update: SERVER_PAGE_MESSAGES.packageUpdateUnavailable, reboot: SERVER_PAGE_MESSAGES.rebootUnavailable, "remove-unused": SERVER_PAGE_MESSAGES.removeUnusedUnavailable }[action];
+        throw new PageError(text, 501);
+      }
+      after = a.after;
+      // RebootServer's toast; the others show their progress on the page.
+      return action === "reboot" ? { message: PACKAGE_ACTION_MESSAGES.rebootStarted } : action === "check" ? { checking: true } : { packagesUpdateRunning: true };
+    });
+    if (answer === null) return notFound();
+    const pending = after as (() => Promise<void>) | null;
+    if (pending) await pending();
+    return successResponse(answer, requestId);
   }
 
   async function tunnelPage(canWrite: boolean): Promise<Response> {

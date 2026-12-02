@@ -1,0 +1,42 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-237
+  title: "Server package management: Check for updates, package updates, Reboot and Remove unused packages"
+spec:
+  goal: >-
+    Coolify 91b7e3e's CheckUpdates, ServerPatchCheckJob, UpdatePackage, RemoveUnusedPackages, RebootServer and
+    FinishServerPackagesUpdate run in deploy-core-worker over the SSH executor — the check and the updates as the
+    "patch-check" and "packages-update" kinds of the server's Workflow — behind the Patching page's Check for updates,
+    Update all / selected packages, Reboot and Remove unused packages and the host Vulnerabilities page's Update, Reboot
+    and Remove unused packages, with Coolify's checks and toasts.
+  affects:
+    - packages/db/src/deploy/server-patch-check.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/servers/package-updates.ts
+    - apps/deploy-core-worker/src/servers/package-update-jobs.ts
+    - apps/deploy-core-worker/src/servers/package-actions.ts
+    - apps/deploy-core-worker/src/servers/connection.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/image-scan/server-scanning.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-settings.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-web/src/pages/ServerSecurity.tsx
+    - apps/deploy-web/src/pages/ImageScan.tsx
+    - tests/deploy-core-worker/fixtures/patch-check/**
+    - tests/deploy-core-worker/src/patch-check.test.ts
+    - tests/deploy-core-worker/src/package-update-jobs.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - tests/deploy-core-worker/src/image-scan-settings.test.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/patch-check.test.ts replays fixtures/patch-check/goldens.json (Coolify's own CheckUpdates, UpdatePackage, RemoveUnusedPackages, RebootServer and ServerPatchCheckJob): every command word for word, every SSH process byte for byte, the answers, the stored results and the notifications"
+    - "tests/deploy-core-worker/src/package-update-jobs.test.ts runs the patch check and the package update jobs in PGlite (the saved check, WithoutOverlapping, the running marks, the activity, the follow-up check and host scan)"
+    - "server-pages.test.ts and image-scan-settings.test.ts run the page actions with a fake executor and Workflow, and keep the 501 without them"
+    - "the new SQL runs on PGlite (tests/db) and on Postgres; no migration"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Check for updates on a validated server lists its updates, Update selected runs the package manager and the check runs again, and Reboot server clears Reboot required five minutes later"
+  gates: []

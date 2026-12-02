@@ -285,6 +285,16 @@ export async function validateConnection(ssh: ServerSsh, justCheckingNewKey = fa
   return { uptime: false, error };
 }
 
+/**
+ * DP-237: Server::serverStatus() — status() (validateConnection()'s uptime), then isFunctional() of the fresh row.
+ * status()'s markResourcesAsExited() of an unreachable server is not ported.
+ */
+export async function serverStatus(ssh: ServerSsh): Promise<boolean> {
+  if (!(await validateConnection(ssh)).uptime) return false;
+  const state = await ssh.store.load();
+  return state !== null && isFunctional(state.row);
+}
+
 /** Server::supportedOsFromOsRelease(): ID first, then each ID_LIKE token. */
 export function supportedOsFromOsRelease(osRelease: string | null): string | false {
   const data = new Map<string, string>();

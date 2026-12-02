@@ -227,6 +227,24 @@ describe("a resource's Security page", () => {
     });
   });
 
+  it("DP-238: with the engine, Update image changes the app's tag and queues a deploy, started after the commit", async () => {
+    await fixture.inCase(async (db) => {
+      await seed(db, "vulnerabilities: application");
+      const started: string[] = [];
+      const c = client(db, {}, { started });
+      const tag = async () => withOrg(db, ORG1, async (tx) => (await tx.execute<{ tag: string | null }>("SELECT docker_registry_image_tag AS tag FROM deploy.applications WHERE uuid = $1", [APP])).rows[0]!.tag);
+      const update = () => c.call("application", APP, [], "PATCH", { action: "updateImage", candidateRef: "nginx:1.27.4-alpine" });
+      // The fixture's app has a queued deployment: queue_application_deployment() skips, the old tag is put back.
+      expect(toastsOf(await update())).toEqual([{ type: "error", message: "A deploy of this app is already queued. Try again when it is done." }]);
+      expect([await tag(), started]).toEqual(["alpine", []]);
+      await withOrg(db, ORG1, (tx) => tx.execute("UPDATE deploy.application_deployment_queues SET status = 'finished' WHERE status IN ('queued', 'in_progress')"));
+      await db.execute("RESET ROLE");
+      await db.execute("SELECT setval(pg_get_serial_sequence('deploy.application_deployment_queues', 'id'), (SELECT max(id) FROM deploy.application_deployment_queues))");
+      expect(toastsOf(await update())).toEqual([{ type: "success", message: "Update started." }]);
+      expect([await tag(), started.length]).toEqual(["1.27.4-alpine", 1]);
+    });
+  });
+
   it("answers what scans, pulls, updates or rebuilds on a server as needing the SSH executor, after Coolify's checks, storing nothing", async () => {
     await fixture.inCase(async (db) => {
       await seed(db, "vulnerabilities: application");

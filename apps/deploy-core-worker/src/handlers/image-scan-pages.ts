@@ -18,7 +18,9 @@
 //            scanNow                DP-181: Coolify's checks and rate limit, then ScanResourceImagesJob as an "image-scan"
 //                                   instance of the server's Workflow (501 without SSH_SESSION and SERVER_INSTALL_WORKFLOW)
 //            updateImage { candidateRef, ownerUuid }, updateImages { actionKey }
-//                                   Coolify's checks, then 501: UpdateResourceImage is not ported yet; nothing is stored
+//                                   Coolify's checks, then DP-238: UpdateResourceImage (image-scan/update-image.ts) — the tag,
+//                                   the Compose override, the image or the variable changed, then the deploy or the restart
+//                                   queued for after the commit; "Update started." (501 without SSH_SESSION and DEPLOYMENT_WORKFLOW)
 //            rebuild                DP-217: Coolify's checks, then queue_application_deployment() of the running commit
 //                                   with force_rebuild, handed to the deployment Workflow after the commit (501 without
 //                                   SSH_SESSION and DEPLOYMENT_WORKFLOW, or for a deployment on an additional destination)
@@ -55,6 +57,11 @@ import {
   type DeployDeploymentRow,
 } from "@saas/db/deploy";
 import { canDeployApplications } from "../api-v1/application-deploy.js";
+import { findServerByUuid, findServiceComposeRaw } from "@saas/db/deploy";
+import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
+import { isFunctional } from "../servers/service.js";
+import { ImageUpdateForbidden, ImageUpdateRefused, UPDATE_IMAGE_MESSAGES, updateResourceImage, updateResourceImageParts, type UpdateImageEffects } from "../image-scan/update-image.js";
+import { sqlUpdateImageEffects } from "../image-scan/update-image-sql.js";
 import { DeploymentError, queueDeployment } from "../deployments/service.js";
 import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
 
@@ -134,6 +141,8 @@ export interface ImageScanPagesDeps {
   runner?: ImageScanPagesRunner;
   /** DP-217: starts a rebuild's deployment after the commit (startDeployment()); answers why it could not, or null. */
   startDeployment?: (deployment: DeployDeploymentRow) => Promise<string | null>;
+  /** DP-238: hands an image update's restart to the deployment Workflow after the commit (dispatchResourceJob()). */
+  dispatchResourceJob?: (job: ResourceJobParams) => Promise<void>;
   now?: () => Date;
   uuid?: () => string;
 }
@@ -278,9 +287,41 @@ type Body = Record<string, unknown>;
 const text = (v: unknown): string => (typeof v === "string" ? v : v === null || v === undefined ? "" : typeof v === "number" || typeof v === "boolean" ? String(v) : "");
 const nullableText = (v: unknown): string | null => (v === null || v === undefined ? null : text(v));
 
+/**
+ * DP-238: Vulnerabilities::updateImage() / updateImages() around UpdateResourceImage — 501 without the engine (the
+ * SSH executor and the deployment Workflow), the refusal as the error toast, Coolify's own resources a 403, else
+ * "Update started."; the deploy and the restart start after the commit. A service's compose file is read first.
+ */
+async function runImageUpdate(c: ActionCtx, run: (fx: UpdateImageEffects) => Promise<unknown>): Promise<object> {
+  if (!canRunResourceJobs(c.env)) throw new PageRefusal(SSH_UNAVAILABLE.update, 501);
+  if (c.resource.kind === "service") c.resource.dockerComposeRaw = (await findServiceComposeRaw(c.tx, c.resource.id)) ?? null;
+  const fx = sqlUpdateImageEffects({
+    tx: c.tx,
+    env: c.env,
+    orgId: c.orgId,
+    started: c.started,
+    jobs: c.jobs,
+    databaseServerFunctional: async (database) => {
+      const row = database.destinationServer === null ? null : await findServerByUuid(c.tx, database.destinationServer.uuid);
+      return row !== null && isFunctional(row);
+    },
+  });
+  try {
+    await run(fx);
+  } catch (e) {
+    if (e instanceof ImageUpdateRefused) return toast("error", e.message);
+    if (e instanceof ImageUpdateForbidden) throw new PageRefusal(e.message, 403);
+    // A failed statement has aborted the transaction: nothing can be stored, the request fails.
+    throw e;
+  }
+  return toast("success", UPDATE_IMAGE_MESSAGES.started);
+}
+
 interface ActionCtx {
   /** DP-217: the deployments the action started, handed to their Workflow after the commit. */
   started: DeployDeploymentRow[];
+  /** DP-238: the restarts Update image queued, handed to the deployment Workflow after the commit. */
+  jobs: ResourceJobParams[];
   tx: SqlExecutor;
   env: Env;
   orgId: string;
@@ -344,7 +385,8 @@ async function runAction(c: ActionCtx, body: Body): Promise<object> {
       // UpdateResourceImage::authorizeFor(): a server another instance manages.
       const server = mainServerOf(resource);
       if (server !== null && isTransferredAway(server)) return toast("error", MESSAGES.transferred);
-      throw new PageRefusal(SSH_UNAVAILABLE.update, 501);
+      // DP-238: UpdateResourceImage::run($target, $candidateRef) — its deploy or restart needs the engine.
+      return runImageUpdate(c, (fx) => updateResourceImage(resource.kind === "service" ? target : resource, candidateRef, data, fx));
     }
     case "updateImages": {
       if (resource.kind !== "service") throw new PageRefusal("Not found", 404);
@@ -354,7 +396,14 @@ async function runAction(c: ActionCtx, body: Body): Promise<object> {
       if (refusal !== null) return toast("error", refusal);
       const server = mainServerOf(resource);
       if (server !== null && isTransferredAway(server)) return toast("error", MESSAGES.transferred);
-      throw new PageRefusal(SSH_UNAVAILABLE.update, 501);
+      // DP-238: handleParts() — each part's owner among the service's, else abort(404).
+      const ownerList = owners(resource);
+      const parts = a!.parts.map((part) => {
+        const owner = ownerList.find((o) => o.morphClass === part.owner_type && String(o.id) === String(part.owner_id));
+        if (owner === undefined || typeof part.ref !== "string") throw new PageRefusal("Not found", 404);
+        return { owner, ref: part.ref };
+      });
+      return runImageUpdate(c, (fx) => updateResourceImageParts(resource, parts, data, fx));
     }
     case "rebuild": {
       if (resource.kind !== "application") throw new PageRefusal("Not found", 404);
@@ -499,6 +548,7 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
   const canWrite = auth.canWrite;
   const body = read ? {} : await readJson(request);
   const started: DeployDeploymentRow[] = [];
+  const jobs: ResourceJobParams[] = [];
 
   try {
     const data = await runner(env, orgId, async (tx): Promise<object | null> => {
@@ -569,13 +619,21 @@ export async function handleImageScanPages(env: Env, requestId: string, actor: A
           resourceType: kind,
         };
       }
-      return runAction({ started, tx, env, orgId, resource, data: scanData, decrypt, now, uuid: deps.uuid ?? (() => newPublicId()) }, body);
+      return runAction({ started, jobs, tx, env, orgId, resource, data: scanData, decrypt, now, uuid: deps.uuid ?? (() => newPublicId()) }, body);
     });
     if (!data) return notFound();
+    // DP-238: RestartDatabase / RestartService of an image update, once its change is committed.
+    for (const job of jobs) {
+      try {
+        await (deps.dispatchResourceJob ?? ((j: ResourceJobParams) => dispatchResourceJob(env, j)))(job);
+      } catch {
+        return successResponse(toast("error", UPDATE_IMAGE_MESSAGES.couldNotStart), requestId);
+      }
+    }
     // DP-217: ApplicationDeploymentJob::dispatch() of a rebuild, once its row is committed.
     for (const deployment of started) {
       const reason = await (deps.startDeployment ?? ((d: DeployDeploymentRow) => startDeployment(env, orgId, d, sqlDeploymentDeps)))(deployment);
-      if (reason !== null) return successResponse(toast("error", REBUILD_MESSAGES.couldNotStart), requestId);
+      if (reason !== null) return successResponse(toast("error", body.action === "rebuild" ? REBUILD_MESSAGES.couldNotStart : UPDATE_IMAGE_MESSAGES.couldNotStart), requestId);
     }
     return successResponse(data, requestId);
   } catch (e) {

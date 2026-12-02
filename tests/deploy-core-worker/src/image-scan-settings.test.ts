@@ -66,11 +66,12 @@ type Answer = { status: number; body: Body };
 const answer = async (res: Response): Promise<Answer> => ({ status: res.status, body: (await res.json()) as Body });
 const toastsOf = (r: Answer) => (r.body.data?.toasts ?? [r.status, r.body.error?.message]) as Array<{ type: string; message: string }>;
 
-function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean; operator?: boolean } = {}) {
+function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean; operator?: boolean } = {}, extra: Partial<Env> = {}) {
   let ran = 0;
   const membership: Array<{ method: string; path: string; body: unknown }> = [];
   let scanNewServers = false;
   const env: Env = {
+    ...extra,
     ENVIRONMENT: "test",
     DEPLOY_ENCRYPTION_KEY: TEST_KEK,
     DEPLOY_CONSOLE_URL: "https://console.example",
@@ -553,6 +554,36 @@ describe("/server/{uuid}/security/vulnerabilities", () => {
       expect([reboot.status, reboot.body.error!.message]).toEqual([501, "Rebooting the server needs the SSH executor, which is not available yet."]);
       expect((await c.server("PATCH", { action: "removeUnusedPackages" })).status).toBe(501);
       expect(await query(db, "SELECT count(*)::int AS n FROM server_host_scans")).toEqual([{ n: 1 }]);
+    });
+  });
+
+  it("DP-237: with the executor, Update starts the package update of the fixing packages; Reboot and Remove unused run", async () => {
+    await fixture.inCase(async (db) => {
+      await hostScan(db);
+      const scripts: string[] = [];
+      const ssh = {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async (request: Request) => {
+            const script = ((JSON.parse(await request.text()) as { commands: string[] }).commands).join("\n");
+            scripts.push(script);
+            const out = script === "ls /" ? "bin" : script.includes("echo REBOOT_SCHEDULED") ? "REBOOT_SCHEDULED" : "";
+            return new Response([...(out ? [{ t: "out", line: out }] : []), { t: "exit", code: 0 }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+          },
+        }),
+      } as unknown as NonNullable<Env["SSH_SESSION"]>;
+      const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+      const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+      const c = client(db, {}, { SSH_SESSION: ssh, SERVER_INSTALL_WORKFLOW: workflow });
+      const update = await c.server("PATCH", { action: "updateVulnerablePackage", package: "openssl" });
+      expect([update.status, update.body.data]).toEqual([200, { toasts: [], packagesUpdateRunning: true }]);
+      expect(created.map((w) => w.params)).toEqual([{ kind: "packages-update", orgId: expect.any(String), serverId: "1", action: "update", packages: ["openssl"], all: false, packageManager: "apt" }]);
+      expect((await c.server()).body.data).toMatchObject({ packagesUpdateRunning: true });
+      expect(toastsOf(await c.server("PATCH", { action: "rebootServer" }))).toEqual([{ type: "success", message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]);
+      expect(created[1]!.params).toMatchObject({ kind: "patch-check", manual: true, delaySeconds: 300 });
+      expect((await c.server("PATCH", { action: "removeUnusedPackages" })).body.data).toEqual({ toasts: [], packagesUpdateRunning: true });
+      expect(created[2]!.params).toMatchObject({ kind: "packages-update", action: "remove_unused", packageManager: "apt" });
+      expect(scripts.filter((s) => s === "ls /")).toHaveLength(2);
     });
   });
 

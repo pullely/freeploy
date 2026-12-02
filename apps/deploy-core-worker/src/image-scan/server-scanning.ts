@@ -183,7 +183,8 @@ export function renderServerImageScanning(server: ScanningServer, cache: Scanner
 
 // ── CheckUpdates ────────────────────────────────────────────────────────────
 
-const FULL_UPGRADE_ONLY = ["pacman"];
+/** CheckUpdates::FULL_UPGRADE_ONLY */
+export const FULL_UPGRADE_ONLY = ["pacman"];
 
 const RISKY_PACKAGES: Record<string, Record<string, string[]>> = {
   apt: {
@@ -256,7 +257,7 @@ interface Kernel {
 }
 const installedKernels = (patchResult: unknown): Kernel[] => list(dataGet(patchResult, "kernels.installed", [])).filter(isRecord).map((k) => ({ package: str(k.package), version: str(k.version), release: str(k.release) }));
 const withoutEpoch = (version: string): string => version.replace(/^\d+:/, "");
-const versionAtLeast = (version: string, minimum: string): boolean => versionCompare(withoutEpoch(version), withoutEpoch(minimum)) >= 0;
+export const versionAtLeast = (version: string, minimum: string): boolean => versionCompare(withoutEpoch(version), withoutEpoch(minimum)) >= 0;
 const kernelHasPackage = (kernel: Kernel, pkg: string, version: string): boolean => pkg.endsWith(`-${kernel.release}`) || (pkg.startsWith("kernel") && withoutEpoch(version) === withoutEpoch(kernel.version));
 
 /** CheckUpdates::bootKernel() */
