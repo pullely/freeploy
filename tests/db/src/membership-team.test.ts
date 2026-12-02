@@ -93,7 +93,7 @@ describe("membership team queries", () => {
       createdAt: NOW,
       expiresAt: new Date(NOW.getTime() + 3 * 86_400_000),
     });
-    expect(inv).toMatchObject({ orgId: ORG, email: "Carol@Example.com", role: "admin", status: "pending" });
+    expect(inv).toMatchObject({ orgId: ORG, email: "Carol@Example.com", role: "admin", status: "pending", via: "link" });
     expect((await findTeamInvitation(ex, inv.id))?.id).toBe(inv.id);
     expect((await findTeamInvitationByEmail(ex, ORG, "carol@example.com"))?.id).toBe(inv.id);
     expect((await listTeamInvitations(ex, ORG)).map((i) => i.id)).toEqual([inv.id]);
@@ -104,6 +104,26 @@ describe("membership team queries", () => {
     const row = await db.query<{ status: string; revoked_at: unknown }>(`SELECT status, revoked_at FROM membership.organization_invitations WHERE id = $1`, [inv.id]);
     expect(row.rows[0]!.status).toBe("revoked");
     expect(row.rows[0]!.revoked_at).not.toBeNull();
+  });
+
+  test("an invitation sent by email is stored as via email (migration 800, DP-200); another via is refused", async () => {
+    const inv = await createTeamInvitation(ex, {
+      id: "00000000-0000-4000-8000-0000000000d2",
+      orgId: ORG,
+      email: "dave@example.com",
+      role: "builder",
+      tokenHash: "b".repeat(64),
+      invitedBy: subject(USER_A),
+      via: "email",
+      createdAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 3 * 86_400_000),
+    });
+    expect(inv.via).toBe("email");
+    expect((await findTeamInvitation(ex, inv.id))?.via).toBe("email");
+    await expect(
+      db.query(`UPDATE membership.organization_invitations SET via = 'sms' WHERE id = $1`, [inv.id]),
+    ).rejects.toThrow(/org_invitations_via_check/);
+    expect(await closeTeamInvitation(ex, ORG, inv.id, "revoked", NOW)).toBe(true);
   });
 
   test("a removed member loses their roles, and comes back through an invitation on the same row", async () => {

@@ -20,7 +20,8 @@
 //   PATCH  /v1/organizations/{org}/team/members/{member}    Member::makeOwner | makeAdmin | makeReadonly { action }
 //   DELETE /v1/organizations/{org}/team/members/{member}    Member::remove
 //   GET    /v1/organizations/{org}/team/invitations         Invitations: the pending invitations
-//   POST   /v1/organizations/{org}/team/invitations         InviteLink::viaLink { email, role } (viaEmail: 501, see below)
+//   POST   /v1/organizations/{org}/team/invitations         InviteLink::viaLink | viaEmail { email, role, via } (DP-200: viaEmail
+//                                                           sends emails.invitation-link through notifications-worker)
 //   DELETE /v1/organizations/{org}/team/invitations/{inv}   Invitations::deleteInvitation
 //   GET    /v1/team-invitations/{inv}                       Controller::showInvitation
 //   POST   /v1/team-invitations/{inv}                       Controller::acceptInvitation
@@ -70,6 +71,7 @@ import { checkBillingEntitlement, decideMembersLimit } from "../billing-client.j
 import { successResponse, errorResponse, validationError, methodNotAllowed } from "../http.js";
 import { parseOrgPublicId, orgPublicId, memberPublicId, parseMemberPublicId, invitationPublicId, parseInvitationPublicId, generateInvitationToken } from "../ids.js";
 import { validateInvite, validateTeam, type CoolifyRole } from "../team-validation.js";
+import { enqueueNotification, buildIdempotencyKey } from "@saas/notifications-client";
 
 /** config('constants.invitation.link.expiration_days'). */
 export const INVITATION_EXPIRATION_DAYS = 3;
@@ -83,6 +85,10 @@ export const TEAM_TEXT = {
   alreadyMember: (email: string, team: string) => `${email} is already a member of ${team}.`,
   pendingExists: (email: string) => `Pending invitation already exists for ${email}.`,
   linkGenerated: "Invitation link generated.",
+  /** InviteLink::generateInviteLink(sendEmail: true)'s success (DP-200). */
+  sentViaEmail: "Invitation sent via email.",
+  /** Freeploy's answer when the hosted email service did not take the invitation's email (Coolify shows the mailer's exception). */
+  emailFailed: "The invitation email could not be sent.",
   revoked: "Invitation revoked.",
   invitationNotFound: "Invitation not found.",
   notAllowedToAccept: "You are not allowed to accept this invitation.",
@@ -189,6 +195,19 @@ export interface TeamDeps {
   membersLimit(orgId: string, billable: () => Promise<number | null>): Promise<{ deny: string; reason?: string } | { error: true } | null>;
   now(): Date;
   id(): string;
+  /**
+   * DP-200: is_transactional_emails_enabled() and send_user_an_email() — the hosted email service
+   * (notifications-worker's `team.invitation_link`). Absent: email delivery is not configured, the team page
+   * hides "Send email" and viaEmail answers 501.
+   */
+  invitationEmail?: InvitationEmail;
+}
+
+export interface InvitationEmail {
+  /** The invitation's link as Coolify builds it: base_url() (the console) + route('team.invitation.show'). */
+  link(invitationPublicId: string): string;
+  /** Sends the email; false when the hosted email service did not take it. */
+  send(input: { orgId: string; invitationId: string; team: string; email: string; link: string }): Promise<boolean>;
 }
 
 function randomHex(bytes: number): string {
@@ -287,6 +306,36 @@ function liveDeps(env: Env, actor: ActorContext, requestId: string): TeamDeps | 
     },
     now: () => new Date(),
     id: () => crypto.randomUUID(),
+    ...(env.NOTIFICATIONS_WORKER && env.DEPLOY_CONSOLE_URL ? { invitationEmail: hostedInvitationEmail(env, env.DEPLOY_CONSOLE_URL, actor, requestId) } : {}),
+  };
+}
+
+/** DP-200: the invitation email on notifications-worker's hosted email service (from no-reply@mail.freeploy.io). */
+export function hostedInvitationEmail(
+  env: { NOTIFICATIONS_WORKER?: Fetcher },
+  consoleUrl: string,
+  actor: ActorContext,
+  requestId: string,
+  enqueue: typeof enqueueNotification = enqueueNotification,
+): InvitationEmail {
+  return {
+    link: (id) => `${consoleUrl.replace(/\/+$/, "")}/invitations/${id}`,
+    async send({ orgId, invitationId, team, email, link }) {
+      const r = await enqueue(
+        env,
+        { internalActor: "membership-worker", actorSubjectType: actor.subjectType, actorSubjectId: actor.subjectId, requestId },
+        {
+          orgId,
+          category: "invitation",
+          templateKey: "team.invitation_link",
+          templateData: { team, invitation_link: link },
+          recipient: { channel: "email", address: email },
+          idempotencyKey: buildIdempotencyKey("team.invitation_link", invitationId),
+          correlationId: requestId,
+        },
+      );
+      return r.ok && r.status !== "failed";
+    },
   };
 }
 
@@ -304,8 +353,8 @@ function publicInvitation(inv: TeamInvitationRecord, now: Date) {
     id,
     email: inv.email,
     role: coolifyRole([inv.role]),
-    // The only way Freeploy invites until email is delivered (InviteLink::viaLink).
-    via: "link",
+    // InviteLink::viaLink writes "link", viaEmail "email" (migration 800, DP-200).
+    via: inv.via ?? "link",
     // routes/web.php team.invitation.show; the console puts its own origin in front (Coolify: base_url()).
     path: `/invitations/${id}`,
     createdAt: inv.createdAt.toISOString(),
@@ -346,9 +395,11 @@ export async function handleTeam(
   if (rest.length) return notFound();
   const fail = (message: string, status = 422) => new Answer(errorResponse("precondition_failed", message, status, requestId));
 
+  // DP-200: the invitation email, sent once the invitation is committed (send_user_an_email after firstOrCreate).
+  let afterCommit: (() => Promise<Response | null>) | null = null;
   try {
     const body = method === "PATCH" || method === "POST" ? await readBody(request, requestId) : {};
-    return await deps.run(async (store) => {
+    const response = await deps.run(async (store) => {
       const roles = await store.roleAssignments(orgId, actor.subjectId);
       if (!roles || !roles.some((r) => r.scopeKind === "organization")) throw new Answer(notFound());
       const can = (action: string) => deps.authorize(action, orgId, roles);
@@ -475,6 +526,8 @@ export async function handleTeam(
               role: actorRole,
               canManageMembers: manageMembers,
               canManageInvitations: manageInvitations,
+              // is_transactional_emails_enabled() (DP-200): invite-link.blade.php shows "Send email" only then.
+              emailEnabled: deps.invitationEmail !== undefined,
               members: members.map((m) => ({
                 id: memberPublicId(m.memberId),
                 name: m.displayName?.trim() || m.email || m.subjectId,
@@ -540,8 +593,10 @@ export async function handleTeam(
           await need("organization.invitation.create");
           const v = validateInvite(body);
           if (!v.ok) return validationError(requestId, v.errors);
-          // viaEmail(): Freeploy delivers no email yet (WAITING W5); Coolify hides its button until mail is set up.
-          if (body.via !== undefined && body.via !== "link") throw fail(TEAM_TEXT.emailNotConfigured, 501);
+          if (body.via !== undefined && body.via !== "link" && body.via !== "email") return validationError(requestId, { via: ["The selected via is invalid."] });
+          const viaEmail = body.via === "email";
+          // viaEmail() without email delivery: Coolify hides its button while transactional email is off.
+          if (viaEmail && !deps.invitationEmail) throw fail(TEAM_TEXT.emailNotConfigured, 501);
           // Prevent privilege escalation: users cannot invite someone with higher privileges.
           // Role::tryFrom() is null for Freeploy's own roles, which Coolify answers as it answers a member.
           if (!(actorRole in RANK) || (actorRole === "member" && rank(v.role) > RANK.member!)) throw fail(TEAM_TEXT.membersCannotInvite);
@@ -565,6 +620,7 @@ export async function handleTeam(
             role: storedRole(v.role),
             tokenHash: token.hash,
             invitedBy: actor.subjectId,
+            via: viaEmail ? "email" : "link",
             createdAt: now,
             expiresAt: new Date(now.getTime() + INVITATION_EXPIRATION_DAYS * 86_400_000),
           });
@@ -572,9 +628,18 @@ export async function handleTeam(
             type: "invite.created",
             subjectKind: "invitation",
             subjectId: invitation.id,
-            payload: { invitationId: invitationPublicId(invitation.id), role: invitation.role, via: "link" },
+            payload: { invitationId: invitationPublicId(invitation.id), role: invitation.role, via: viaEmail ? "email" : "link" },
             description: `Invitation ${invitationPublicId(invitation.id)} created`,
           });
+          if (viaEmail) {
+            const mailer = deps.invitationEmail!;
+            const publicId = invitationPublicId(invitation.id);
+            afterCommit = async () =>
+              (await mailer.send({ orgId, invitationId: publicId, team: team.name, email, link: mailer.link(publicId) }))
+                ? null
+                : errorResponse("internal_error", TEAM_TEXT.emailFailed, 502, requestId);
+            return successResponse({ invitation: publicInvitation(invitation, now), message: TEAM_TEXT.sentViaEmail }, requestId, 201);
+          }
           return successResponse({ invitation: publicInvitation(invitation, now), message: TEAM_TEXT.linkGenerated }, requestId, 201);
         }
         if (id !== undefined && method === "DELETE") {
@@ -595,6 +660,8 @@ export async function handleTeam(
       }
       throw new Answer(notFound());
     });
+    const sent = afterCommit as (() => Promise<Response | null>) | null;
+    return (sent && response.ok ? await sent() : null) ?? response;
   } catch (e) {
     if (e instanceof Answer) return e.response;
     return errorResponse("internal_error", "An unexpected error occurred", 500, requestId);

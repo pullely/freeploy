@@ -1,0 +1,42 @@
+{
+    "plain": {
+        "input": {
+            "team": "Acme",
+            "invitation_link": "https://app.example.com/invitations/0123456789abcdef0123456789abcdef"
+        },
+        "subject": "You have been invited to Acme on Coolify.",
+        "html": "Hello,\n<p>You have been invited to &quot;Acme&quot; on &quot;Coolify&quot;.</p>\n<p>Please <a href=\"https://app.example.com/invitations/0123456789abcdef0123456789abcdef\">click here</a> to accept the invitation.</p>\n<p>If you have any questions, please contact the team owner.<br><br></p>\n<p>If it was not you who requested this invitation, please ignore this email.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "magic-link": {
+        "input": {
+            "team": "Root Team",
+            "invitation_link": "https://app.example.com/auth/link?token=eyJpdiI6IkFCQyIsInZhbHVlIjoiWFlaIn0%3D"
+        },
+        "subject": "You have been invited to Root Team on Coolify.",
+        "html": "Hello,\n<p>You have been invited to &quot;Root Team&quot; on &quot;Coolify&quot;.</p>\n<p>Please <a href=\"https://app.example.com/auth/link?token=eyJpdiI6IkFCQyIsInZhbHVlIjoiWFlaIn0%3D\">click here</a> to accept the invitation.</p>\n<p>If you have any questions, please contact the team owner.<br><br></p>\n<p>If it was not you who requested this invitation, please ignore this email.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "escaped": {
+        "input": {
+            "team": "Tom & Jerry's <b>\"Team\"</b>",
+            "invitation_link": "https://app.example.com/invitations/a?x=1&y=2"
+        },
+        "subject": "You have been invited to Tom & Jerry's <b>\"Team\"</b> on Coolify.",
+        "html": "Hello,\n<p>You have been invited to &quot;Tom &amp; Jerry's &lt;b&gt;&quot;Team&quot;&lt;/b&gt;&quot; on &quot;Coolify&quot;.</p>\n<p>Please <a href=\"https://app.example.com/invitations/a?x=1&amp;y=2\">click here</a> to accept the invitation.</p>\n<p>If you have any questions, please contact the team owner.<br><br></p>\n<p>If it was not you who requested this invitation, please ignore this email.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "markdown": {
+        "input": {
+            "team": "*Stars* _and_ [links](https://evil.example) `code`",
+            "invitation_link": "https://app.example.com/invitations/b"
+        },
+        "subject": "You have been invited to *Stars* _and_ [links](https://evil.example) `code` on Coolify.",
+        "html": "Hello,\n<p>You have been invited to &quot;<em>Stars</em> <em>and</em> <a href=\"https://evil.example\">links</a> <code>code</code>&quot; on &quot;Coolify&quot;.</p>\n<p>Please <a href=\"https://app.example.com/invitations/b\">click here</a> to accept the invitation.</p>\n<p>If you have any questions, please contact the team owner.<br><br></p>\n<p>If it was not you who requested this invitation, please ignore this email.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    },
+    "unicode": {
+        "input": {
+            "team": "Équipe ünïcode 日本",
+            "invitation_link": "https://app.example.com/invitations/c"
+        },
+        "subject": "You have been invited to Équipe ünïcode 日本 on Coolify.",
+        "html": "Hello,\n<p>You have been invited to &quot;Équipe ünïcode 日本&quot; on &quot;Coolify&quot;.</p>\n<p>Please <a href=\"https://app.example.com/invitations/c\">click here</a> to accept the invitation.</p>\n<p>If you have any questions, please contact the team owner.<br><br></p>\n<p>If it was not you who requested this invitation, please ignore this email.</p>\n\n<hr />\n\n\nThank you,<br>\nCoolify\n\n<p><a href=\"https://coolify.io/docs/contact\">Contact Support</a></p>\n\n"
+    }
+}

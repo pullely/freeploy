@@ -25,7 +25,9 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "stage",
-        "DEBUG_DELIVERY": "true"
+        "DEBUG_DELIVERY": "true",
+        // The console's URL for the links of team invitation emails (base_url(), DP-200).
+        "DEPLOY_CONSOLE_URL": "https://stage.freeploy.io"
       },
       "hyperdrive": [
         {
@@ -52,7 +54,9 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "prod",
-        "DEBUG_DELIVERY": "false"
+        "DEBUG_DELIVERY": "false",
+        // The console's URL for the links of team invitation emails (base_url(), DP-200).
+        "DEPLOY_CONSOLE_URL": "https://app.freeploy.io"
       },
       "hyperdrive": [
         {
