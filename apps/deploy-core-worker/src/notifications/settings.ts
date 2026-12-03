@@ -572,6 +572,29 @@ export async function runEmailAction(
       state[property] = !isTrue(propsFromRow(row)[property]);
       return saveModel();
     }
+    case "addSmtpServer":
+    case "switchSmtpServer":
+    case "renameSmtpServer":
+    case "deleteSmtpServer":
+      return runSmtpServerAction(row, action, body, (changes) => store.save("email", changes), newId);
+  }
+}
+
+export type SmtpServerAction = "addSmtpServer" | "switchSmtpServer" | "renameSmtpServer" | "deleteSmtpServer";
+
+/**
+ * ManagesSmtpServers' actions on an email settings row (DP-239: the team's; DP-253: also the instance's
+ * SettingsEmail): `save` stores the changed columns and answers the saved row.
+ */
+export async function runSmtpServerAction(
+  row: SettingsRow,
+  action: SmtpServerAction,
+  body: Props,
+  save: (changes: SettingsRow) => Promise<SettingsRow>,
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<ActionResult & { saved: boolean; draft?: Props }> {
+  const isNewSmtpServer = isTrue(body.isNewSmtpServer);
+  switch (action) {
     case "addSmtpServer": {
       // Nothing is saved: the page shows the new server's fields; the server in use stays saved until Save.
       const { rules: addRules, names } = withMessages({
@@ -588,7 +611,7 @@ export async function runEmailAction(
       if (id === "active") return { row, message: null, saved: false };
       const changes = switchToSmtpServer(row, id, newId);
       if (!changes) throw new SettingsError(SMTP_SERVER_MESSAGES.gone);
-      const saved = await store.save("email", changes);
+      const saved = await save(changes);
       return { row: saved, message: SMTP_SERVER_MESSAGES.switched(smtpServerName(saved)), saved: true };
     }
     case "renameSmtpServer": {
@@ -597,7 +620,7 @@ export async function runEmailAction(
       const input: Props = { renamedSmtpServerName: body.renamedSmtpServerName ?? null };
       validate(input, renameRules, { "renamedSmtpServerName.required": SMTP_SERVER_MESSAGES.nameRequired }, names);
       const name = String(input.renamedSmtpServerName);
-      const saved = Object.is(row.smtp_server_name, name) ? row : await store.save("email", { smtp_server_name: name });
+      const saved = Object.is(row.smtp_server_name, name) ? row : await save({ smtp_server_name: name });
       return { row: saved, message: SMTP_SERVER_MESSAGES.renamed, saved: true };
     }
     case "deleteSmtpServer": {
@@ -606,7 +629,7 @@ export async function runEmailAction(
       const name = smtpServerName(row);
       const changes = deleteActiveSmtpServer(row);
       if (!changes) throw new SettingsError(SMTP_SERVER_MESSAGES.onlyServer);
-      const saved = await store.save("email", changes);
+      const saved = await save(changes);
       return { row: saved, message: SMTP_SERVER_MESSAGES.deleted(name, smtpServerName(saved)), saved: true };
     }
   }

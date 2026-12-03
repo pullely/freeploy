@@ -53,6 +53,14 @@ function stateOf(row: SettingsRow): Step["state"] {
   return { smtp_server_name: (row.smtp_server_name as string | null) ?? null, name: smtpServerName(row), columns, smtp_servers: (row.smtp_servers as unknown[] | null) ?? null, saved: savedSmtpServers(row) };
 }
 
+describe("HasSmtpServers on the instance's settings (DP-253)", () => {
+  it("InstanceSettings' trait answers every step as EmailNotificationSettings' does, so the team's port holds for the instance", () => {
+    const instance = JSON.parse(readFileSync(join(process.cwd(), "fixtures", "notifications", "smtp-servers-instance-goldens.json"), "utf8")) as typeof goldens;
+    expect(instance.steps.length).toBe(goldens.steps.length);
+    expect(instance).toEqual(goldens);
+  });
+});
+
 describe("HasSmtpServers, held to Coolify's PHP", () => {
   it("replays every step of smtp-servers-goldens.json", () => {
     const newId = uuids();

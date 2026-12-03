@@ -79,16 +79,22 @@ export function sqlPlatformMoreStore(tx: SqlExecutor, secret: string | undefined
   const key = () => (dek ??= loadKek(secret).then((kek) => orgDek(tx, PLATFORM_SETTINGS_ORG_ID, kek)));
   const open = async (column: string, v: unknown) => (typeof v === "string" && isEncrypted(v) ? decryptField(await key(), column, v) : v);
   const seal = async (column: string, v: unknown) => (typeof v === "string" && v !== "" ? encryptField(await key(), column, v) : v);
+  // DP-253: HasSmtpServers' `encrypted:array` (mergeCasts()), which the generated list of encrypted columns does not hold.
+  const encrypted = (k: string): boolean => isEncryptedColumn("instance_settings", k) || k === "smtp_servers";
   const decryptRow = async (row: Record<string, unknown>): Promise<SettingsRow> => {
     const out: SettingsRow = {};
-    for (const [k, v] of Object.entries(row)) out[k] = isEncryptedColumn("instance_settings", k) ? await open(`instance_settings.${k}`, v) : v;
+    for (const [k, v] of Object.entries(row)) out[k] = encrypted(k) ? await open(`instance_settings.${k}`, v) : v;
     return out;
   };
   const section = (s: PlatformSettingsMoreSection) => ({
     load: async () => decryptRow(await readPlatformSettingsMore(tx, s)),
     save: async (changes: Props) => {
       const stored: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(changes)) stored[k] = isEncryptedColumn("instance_settings", k) ? await seal(`instance_settings.${k}`, v) : v;
+      for (const [k, raw] of Object.entries(changes)) {
+        // The saved SMTP servers are a list: json_encode() before the encryption.
+        const v = k === "smtp_servers" && raw !== null && typeof raw !== "string" ? JSON.stringify(raw) : raw;
+        stored[k] = encrypted(k) ? await seal(`instance_settings.${k}`, v) : v;
+      }
       return decryptRow(await updatePlatformSettingsMore(tx, s, stored));
     },
   });
@@ -206,7 +212,7 @@ export async function handlePlatformMore(
           return failure(e, requestId);
         }
       }
-      return successResponse({ settings: emailSettingsView(r.value.row, canUpdate, testEmailAddress), canUpdate, message, saved: r.value.saved }, requestId);
+      return successResponse({ settings: emailSettingsView(r.value.row, canUpdate, testEmailAddress), canUpdate, message, saved: r.value.saved, ...(r.value.draft ? { draft: r.value.draft } : {}) }, requestId);
     }
 
     // oauth

@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-253
+  title: "The instance's named SMTP servers; logCompressorInDevelopment() is development-only"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ManagesSmtpServers on the instance's Transactional Email page (SettingsEmail over
+    InstanceSettings' HasSmtpServers), as DP-239 ported it for the team's email page: add from a template, keep the
+    server in use on Save, switch, rename, delete, the list stored encrypted. VolumeBackupJob's
+    logCompressorInDevelopment() only runs where isDev() (APP_ENV local): noted as development-only and removed
+    from the gaps.
+  affects:
+    - apps/deploy-core-worker/src/platform/email.ts
+    - apps/deploy-core-worker/src/notifications/settings.ts
+    - apps/deploy-core-worker/src/handlers/platform-settings-more.ts
+    - apps/deploy-web/src/components/SmtpServerPicker.tsx
+    - apps/deploy-web/src/pages/PlatformSettingsMore.tsx
+    - packages/db/src/deploy/platform-settings-more.ts
+    - tests/db/src/platform-settings-more.test.ts
+    - tests/deploy-core-worker/fixtures/notifications/smtp-servers-emit.php
+    - tests/deploy-core-worker/fixtures/notifications/smtp-servers-instance-goldens.json
+    - tests/deploy-core-worker/src/smtp-servers.test.ts
+    - tests/deploy-core-worker/src/platform-settings-more.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "HasSmtpServers' steps run on an InstanceSettings model (smtp-servers-emit.php instance) give the team goldens' answers and states, so DP-239's port holds for the instance (smtp-servers.test.ts)"
+    - "the instance's email page adds a server from a template, keeps the server in use on Save, switches, renames and deletes with Coolify's messages, and stores the list as one fp1 ciphertext (platform-settings-more.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an operator adds a second SMTP server on Settings → Transactional Email, switches between them and sends a test with each"
+  gates: []

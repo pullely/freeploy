@@ -9,22 +9,28 @@
 // the smtp_* columns and smtp_servers as the cast would store them (decrypted). Ids: Str::createUuidsUsingSequence.
 // Also SmtpPresets::options() and PRESETS, which the Add server modal offers.
 
+//
+// DP-253: with a second argument `instance` the same steps run on an InstanceSettings model (SettingsEmail, the
+// instance's Transactional Email page, uses the same trait) and print smtp-servers-instance-goldens.json.
+
 use App\Models\EmailNotificationSettings;
+use App\Models\InstanceSettings;
 use App\Support\SmtpPresets;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
 $root = $argv[1];
+$modelClass = ($argv[2] ?? '') === 'instance' ? InstanceSettings::class : EmailNotificationSettings::class;
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
 Str::createUuidsUsingSequence(array_map(fn (int $i) => Uuid::fromString(sprintf('00000000-0000-4000-8000-%012d', $i)), range(1, 20)));
 
-function state(EmailNotificationSettings $s): array
+function state($s): array
 {
     $columns = [];
-    foreach (EmailNotificationSettings::SMTP_SERVER_COLUMNS as $column) {
+    foreach ($s::SMTP_SERVER_COLUMNS as $column) {
         $columns[$column] = $s->{$column};
     }
 
@@ -53,7 +59,7 @@ function server(string $host, int $port, string $user): array
 }
 
 $out = ['steps' => []];
-$s = new EmailNotificationSettings;
+$s = new $modelClass;
 $step = function (string $id, mixed $answer) use (&$out, $s) {
     $out['steps'][] = ['id' => $id, 'answer' => $answer, 'state' => state($s)];
 };

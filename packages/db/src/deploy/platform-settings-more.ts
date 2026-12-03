@@ -17,10 +17,11 @@ import { PLATFORM_SETTINGS_ORG_ID, readPlatformSettings } from "./platform-setti
 export const PLATFORM_SETTINGS_MORE_COLUMNS = {
   /** Settings\Updates (docker_registry_url is the deployment's configuration, DP-79). */
   updates: ["is_auto_update_enabled", "auto_update_frequency", "update_check_frequency", "update_channel", "update_custom_tag", "previous_update_channel", "new_version_available"],
-  /** SettingsEmail (the named SMTP servers, smtp_servers, are not ported). */
+  /** SettingsEmail; DP-253: with the named SMTP servers (smtp_servers, HasSmtpServers' encrypted:array). */
   email: [
     "smtp_enabled",
     "smtp_server_name",
+    "smtp_servers",
     "smtp_from_address",
     "smtp_from_name",
     "smtp_host",
