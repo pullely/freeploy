@@ -1,0 +1,26 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-234
+  title: "Volume backups: the S3 connection test before an upload, and a schedule whose volume is gone"
+spec:
+  goal: >-
+    DP-220 left out two parts of Coolify 91b7e3e's volume backups. VolumeBackupJob tests each S3 storage's connection
+    (testConnection(shouldSave: true)) before it uploads or streams to it, saving the storage's status; the scheduler
+    deletes a schedule whose volume or directory is gone (DeleteScheduledVolumeBackup::run()), skipping one with a
+    stopped-container recovery pending and leaving one whose local archives cannot be reached for the next tick.
+  affects:
+    - apps/deploy-core-worker/src/volume-backups/job.ts
+    - apps/deploy-core-worker/src/volume-backups/schedule.ts
+    - packages/db/src/deploy/volume-backup-runs.ts
+    - tests/deploy-core-worker/src/volume-backup-job.test.ts
+    - tests/deploy-core-worker/src/volume-backup-actions.test.ts
+    - tests/deploy-core-worker/fixtures/volume-backups/README.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the volume backup goldens compare every S3 request, the connection test's listings included; a failing listing uploads nothing, records the error and marks the storage unusable (volume-backup-job.test.ts)"
+    - "a schedule whose volume is gone is listed and deleted with its S3 copies, refused while local archives are left, counted by the cron (volume-backup-actions.test.ts); the SQL runs on Postgres 16"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, deleting the volume of a schedule whose archives are on S3 removes the schedule within two minutes"
+  gates: []

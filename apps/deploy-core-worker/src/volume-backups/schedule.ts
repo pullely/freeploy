@@ -11,11 +11,14 @@
 //     per tick;
 //   - the schedules: each enabled schedule whose target and server exist and whose frequency is due on the server's
 //     wall clock starts one run per occurrence (DP-145's dueCronOccurrence() and instance ids); a schedule with a
-//     stopped-container recovery pending, or on a server that is not functional, is skipped.
+//     stopped-container recovery pending, or on a server that is not functional, is skipped;
+//   - DP-234: a schedule whose volume or directory is gone is deleted (DeleteScheduledVolumeBackup::run() with its
+//     archives: the S3 copies; local ones cannot be reached without the resource's server, so a schedule that still has
+//     some fails there and is tried again at the next tick, as Coolify's logs the error and tries again).
 // And CheckMissingVolumeBackupsJob on the first tick of each hour (DP-194's isHourlyTick()), where PLATFORM_DB is bound:
 // each enabled schedule with "notify when no backup for N days" whose last activity is N or more days old sends
 // BackupMissing once for each period without activity (NotificationThrottle::sendOnce()).
-import { asPlatformAdmin, claimNotificationThrottleSentBefore, listMissingVolumeBackups, listPendingVolumeBackupRecoveries, listScheduledVolumeBackupsToRun, releaseNotificationThrottle, withOrg, type MissingVolumeBackupRow, type PendingVolumeBackupRecoveryRow, type ScheduledVolumeBackupToRunRow } from "@saas/db/deploy";
+import { asPlatformAdmin, claimNotificationThrottleSentBefore, listMissingVolumeBackups, listOrphanedVolumeBackupSchedules, listPendingVolumeBackupRecoveries, listScheduledVolumeBackupsToRun, releaseNotificationThrottle, withOrg, type MissingVolumeBackupRow, type OrphanedVolumeBackupScheduleRow, type PendingVolumeBackupRecoveryRow, type ScheduledVolumeBackupToRunRow } from "@saas/db/deploy";
 import { createSqlExecutor, type SqlExecutor, type TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { dueCronOccurrence } from "../helpers/cron.js";
@@ -26,6 +29,7 @@ import type { PayloadContext } from "../notifications/messages.js";
 import type { Channel, Notification } from "../notifications/notification.js";
 import { buildNotification } from "../notifications/payloads.js";
 import { freeployContext, loadOrgChannelSettings, notifyOrg, runNotificationsInOrg } from "../handlers/notifications.js";
+import { deleteVolumeBackupScheduleWithArchives, volumeBackupFileDeps } from "./files.js";
 import { resourceUrl, targetName, targetType, volumeBackupJobInstanceId, volumeBackupRecoveryInstanceId, type VolumeBackupJobParams, type VolumeBackupRecoveryJobParams } from "./job.js";
 
 /** ScheduledJobManager::VOLUME_BACKUP_RECOVERY_MAX_DISPATCHES */
@@ -38,6 +42,10 @@ export interface VolumeBackupDispatchDeps {
   backups(): Promise<ScheduledVolumeBackupToRunRow[]>;
   recoveries(): Promise<PendingVolumeBackupRecoveryRow[]>;
   create(options: { id: string; params: VolumeBackupJobParams | VolumeBackupRecoveryJobParams }): Promise<unknown>;
+  /** DP-234: the enabled schedules whose volume or directory is gone. Absent: none is deleted. */
+  orphans?(): Promise<OrphanedVolumeBackupScheduleRow[]>;
+  /** DP-234: DeleteScheduledVolumeBackup::run($backup, $server) of one of them; throws what it refuses. */
+  deleteOrphan?(schedule: OrphanedVolumeBackupScheduleRow): Promise<void>;
 }
 
 export interface VolumeBackupDispatchSummary {
@@ -48,11 +56,13 @@ export interface VolumeBackupDispatchSummary {
   /** server_not_functional or stopped_container_recovery_pending. */
   skipped: number;
   recoveries: number;
+  /** DP-234: schedules deleted because their volume or directory is gone. */
+  deleted: number;
 }
 
 /** recoverStoppedVolumeBackupContainers() then processScheduledVolumeBackups(). */
 export async function dispatchScheduledVolumeBackups(deps: VolumeBackupDispatchDeps, at: Date): Promise<VolumeBackupDispatchSummary> {
-  const summary: VolumeBackupDispatchSummary = { due: 0, dispatched: 0, failed: 0, skipped: 0, recoveries: 0 };
+  const summary: VolumeBackupDispatchSummary = { due: 0, dispatched: 0, failed: 0, skipped: 0, recoveries: 0, deleted: 0 };
   for (const x of await deps.recoveries()) {
     if (summary.recoveries >= VOLUME_BACKUP_RECOVERY_MAX_DISPATCHES) break;
     if (x.stop_recovery_pending && x.server_functional === false) continue;
@@ -61,6 +71,18 @@ export async function dispatchScheduledVolumeBackups(deps: VolumeBackupDispatchD
       summary.recoveries++;
     } catch {
       // Cache::add() failed: dispatched within the interval already.
+    }
+  }
+  // DP-234: `! $backup->backupable` — DeleteScheduledVolumeBackup::run(), the schedule skipped ('resource_deleted').
+  if (deps.orphans && deps.deleteOrphan) {
+    for (const o of await deps.orphans()) {
+      summary.skipped++;
+      try {
+        await deps.deleteOrphan(o);
+        summary.deleted++;
+      } catch {
+        // The lock, a running backup or local archives without a server: tried again at the next tick.
+      }
     }
   }
   for (const b of await deps.backups()) {
@@ -96,6 +118,13 @@ export async function runVolumeBackupCron(env: Env, at: Date): Promise<VolumeBac
         backups: () => asPlatformAdmin(db, (tx) => listScheduledVolumeBackupsToRun(tx)),
         recoveries: () => asPlatformAdmin(db, (tx) => listPendingVolumeBackupRecoveries(tx)),
         create: (options) => workflow.create(options),
+        orphans: () => asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx)),
+        deleteOrphan: (o) =>
+          deleteVolumeBackupScheduleWithArchives(
+            volumeBackupFileDeps(env, o.org_id, o.uuid, (fn) => withOrg(db, o.org_id, fn)),
+            { id: o.id, timeout: o.timeout },
+            { local: true, s3: true },
+          ),
       },
       at,
     );
