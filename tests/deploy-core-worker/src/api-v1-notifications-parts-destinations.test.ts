@@ -177,6 +177,29 @@ describe("what a write leaves behind (DP-85)", () => {
   });
 });
 
+describe("a service database's TCP proxy where the Workflow and the SSH executor are bound (DP-250)", () => {
+  it.each([
+    ["service databases: make public, a port another database of the same id has", "proxy-start"],
+    ["service databases: make private", "proxy-stop"],
+  ] as const)("%s: Coolify's answer and rows, and the proxy job queued once the transaction committed", async (name, job) => {
+    const c = caseNamed(name);
+    const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+    const bound = { ...env, SSH_SESSION: {}, DEPLOYMENT_WORKFLOW: { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } } as unknown as Env;
+    const got = await fixture.inCase(async (db) => {
+      for (const sql of c.setup ?? []) await query(db, sql);
+      const req = forwarded(c);
+      const path = new URL(req.url).pathname.replace(`/v1/internal/api-v1/${ORG_PUBLIC}`, "");
+      const res = await handleApiV1(req, bound, "req_test", { subjectId: userPublic(tokenOf(c.token!).user), subjectType: "user" }, ORG_UUID[T1]!, ORG_PUBLIC, path, runners(db));
+      return { status: res.status, body: await res.text(), after: await afterRows(db, c) };
+    });
+    const g = golden(name);
+    expect(got.status).toBe(g.status);
+    if (g.body.json !== undefined) expect(maskedJson(got.body)).toBe(maskedJson(g.body.json));
+    if (c.after) expect(got.after).toEqual(g.after);
+    expect(created.map((o) => o.params)).toEqual([expect.objectContaining({ resource: "service", job, part: expect.any(String) as string, pullLatestImages: false })]);
+  });
+});
+
 describe("authorization and the other team (DP-85)", () => {
   it("answers the exception handler's 403 (DP-93) when policy-worker denies the token's user, after the 404 of an unknown resource, and writes nothing", async () => {
     const out = await fixture.inCase(async (db) => {

@@ -46,6 +46,8 @@ export const SERVICE_CONFIGURATION_MESSAGES = {
   publicPortRequired: "Public port is required.",
   mustBeStarted: "Database must be started to be publicly accessible.",
   publicAccessUnavailable: needsExecutor("Stopping the database's public proxy"),
+  nowPublic: "Database is now publicly accessible.",
+  noLongerPublic: "Database is no longer publicly accessible.",
   /** Index::submitDatabase(), submitApplication(), instantSaveApplicationSettings(), saveMaxRestartCount() */
   databaseSaved: "Database saved.",
   serviceSaved: "Service saved.",
@@ -429,7 +431,9 @@ export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 
 /** DP-141: a job of the deployment Workflow the console queues for the service (resource-jobs.ts's ServiceJobParams, less the org and the uuid). */
 export interface QueuedServiceJob {
-  job: "start" | "restart" | "stop" | "delete";
+  /** DP-250: proxy-start and proxy-stop of the service's database `part`. */
+  job: "start" | "restart" | "stop" | "delete" | "proxy-start" | "proxy-stop";
+  part?: string;
   pullLatestImages: boolean;
   dockerCleanup: boolean;
   delete?: { deleteVolumes: boolean; deleteConnectedNetworks: boolean; deleteConfigurations: boolean; dockerCleanup: boolean };
@@ -577,11 +581,12 @@ function integerRule(errors: FieldErrors, field: string, value: unknown, min: nu
  *   exclude         instantSaveExclude(): a database's exclude from status
  *   logDrain        instantSaveLogDrain() / instantSaveApplicationAdvanced()
  *   maxRestartCount saveMaxRestartCount()
- *   publicAccess    instantSave(): a database's public port, which needs the database running
+ *   publicAccess    instantSave(): a database's public port, which needs the database running; DP-250: then
+ *                   StartDatabaseProxy / StopDatabaseProxy as a job of the deployment Workflow (`queue`)
  *   restart         ResourceCard::restart(): needs the server (501)
  * Null when the service or the part is not the org's.
  */
-export async function saveServicePart(ctx: ServiceConfigurationContext, uuid: string, partUuid: string, body: Body): Promise<ServicePartSaved | null> {
+export async function saveServicePart(ctx: ServiceConfigurationContext, uuid: string, partUuid: string, body: Body, queue?: ServiceJobQueue): Promise<ServicePartSaved | null> {
   const found = await loadPart(ctx, uuid, partUuid);
   if (!found) return null;
   const { l, kind, row } = found;
@@ -643,9 +648,11 @@ export async function saveServicePart(ctx: ServiceConfigurationContext, uuid: st
         if (!publicPort) throw new ServiceConfigurationError(SERVICE_CONFIGURATION_MESSAGES.publicPortRequired, 422);
         if (!row.status.startsWith("running")) throw new ServiceConfigurationError(SERVICE_CONFIGURATION_MESSAGES.mustBeStarted, 422);
       }
-      // Turning it off stops the proxy on the server (StopDatabaseProxy) once the row is saved.
+      // persistPublicAccess(), then StartDatabaseProxy / StopDatabaseProxy once the row is saved (DP-250: queued).
       await ctx.store.update(kind, serviceId, row.id, { is_public: isPublic, public_port: publicPort || null, public_port_timeout: (timeout === undefined ? row.public_port_timeout : timeout) || null });
-      return done(null, { unavailable: SERVICE_CONFIGURATION_MESSAGES.publicAccessUnavailable });
+      if (!queue) return done(null, { unavailable: SERVICE_CONFIGURATION_MESSAGES.publicAccessUnavailable });
+      queue({ job: isPublic ? "proxy-start" : "proxy-stop", part: row.uuid, pullLatestImages: false, dockerCleanup: false });
+      return done(isPublic ? SERVICE_CONFIGURATION_MESSAGES.nowPublic : SERVICE_CONFIGURATION_MESSAGES.noLongerPublic);
     }
     case "submit":
       break;

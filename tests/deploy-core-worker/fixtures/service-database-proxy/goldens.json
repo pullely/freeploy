@@ -1,0 +1,633 @@
+{
+    "start.postgres": {
+        "case": {
+            "id": "start.postgres",
+            "run": "start",
+            "database": {
+                "image": "postgres:16-alpine"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.postgis": {
+        "case": {
+            "id": "start.postgis",
+            "run": "start",
+            "database": {
+                "image": "postgis/postgis:16-3.4"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.supabase": {
+        "case": {
+            "id": "start.supabase",
+            "run": "start",
+            "database": {
+                "image": "supabase/postgres:15.8.1.048"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.timescale": {
+        "case": {
+            "id": "start.timescale",
+            "run": "start",
+            "database": {
+                "image": "timescale/timescaledb:latest-pg16"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.mysql-timeout-ipv6": {
+        "case": {
+            "id": "start.mysql-timeout-ipv6",
+            "run": "start",
+            "database": {
+                "image": "mysql:8",
+                "public_port_timeout": 120
+            },
+            "responses": [
+                {
+                    "match": "--format '{{.EnableIPv6}}'",
+                    "output": "true"
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgbGlzdGVuIFs6Ol06NTQzMzsKICAgICAgICBzZXQgJHVwc3RyZWFtIGRiLXN2YzAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6MzMwNjsKICAgICAgICBwcm94eV9wYXNzICR1cHN0cmVhbTsKICAgICAgICBwcm94eV90aW1lb3V0IDEyMHM7CiAgIH0KfQ==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.mariadb-zero-timeout": {
+        "case": {
+            "id": "start.mariadb-zero-timeout",
+            "run": "start",
+            "database": {
+                "image": "mariadb:11",
+                "public_port_timeout": 0
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjMzMDY7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.redis": {
+        "case": {
+            "id": "start.redis",
+            "run": "start",
+            "database": {
+                "image": "redis:7.2"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjYzNzk7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.keydb-custom-type": {
+        "case": {
+            "id": "start.keydb-custom-type",
+            "run": "start",
+            "database": {
+                "image": "eqalpha/keydb:latest",
+                "custom_type": "keydb"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjYzNzk7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.dragonfly-custom-type": {
+        "case": {
+            "id": "start.dragonfly-custom-type",
+            "run": "start",
+            "database": {
+                "image": "docker.dragonflydb.io/dragonflydb/dragonfly",
+                "custom_type": "dragonfly"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjYzNzk7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.clickhouse-custom-type": {
+        "case": {
+            "id": "start.clickhouse-custom-type",
+            "run": "start",
+            "database": {
+                "image": "clickhouse/clickhouse-server:24",
+                "custom_type": "clickhouse"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjkwMDA7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.mongodb-custom-type": {
+        "case": {
+            "id": "start.mongodb-custom-type",
+            "run": "start",
+            "database": {
+                "image": "mongo:7",
+                "custom_type": "mongodb"
+            }
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjI3MDE3OwogICAgICAgIHByb3h5X3Bhc3MgJHVwc3RyZWFtOwogICAgICAgIHByb3h5X3RpbWVvdXQgMzYwMHM7CiAgIH0KfQ==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.mongo-unsupported": {
+        "case": {
+            "id": "start.mongo-unsupported",
+            "run": "start",
+            "database": {
+                "image": "mongo:7"
+            }
+        },
+        "processes": [],
+        "thrown": "Exception: Unsupported database type: standalone-mongo",
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.clickhouse-unsupported": {
+        "case": {
+            "id": "start.clickhouse-unsupported",
+            "run": "start",
+            "database": {
+                "image": "clickhouse/clickhouse-server:24"
+            }
+        },
+        "processes": [],
+        "thrown": "Exception: Unsupported database type: standalone-clickhouse/clickhouse-server",
+        "isPublic": true,
+        "notifications": []
+    },
+    "start.port-taken": {
+        "case": {
+            "id": "start.port-taken",
+            "run": "start",
+            "database": {
+                "image": "postgres:16"
+            },
+            "responses": [
+                {
+                    "match": "up -d",
+                    "errorOutput": "Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:5433 failed: port is already allocated",
+                    "exitCode": 1
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": false,
+        "notifications": [
+            "TCP Proxy for db database has been disabled due to error: Error response from daemon: driver failed programming external connectivity: Bind for 0.0.0.0:5433 failed: port is already allocated"
+        ]
+    },
+    "start.pull-fails": {
+        "case": {
+            "id": "start.pull-fails",
+            "run": "start",
+            "database": {
+                "image": "postgres:16"
+            },
+            "responses": [
+                {
+                    "match": "up -d",
+                    "errorOutput": "Error response from daemon: manifest unknown",
+                    "exitCode": 1
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": "RuntimeException: Error response from daemon: manifest unknown",
+        "isPublic": true,
+        "notifications": []
+    },
+    "stop.plain": {
+        "case": {
+            "id": "stop.plain",
+            "run": "stop",
+            "database": {
+                "image": "postgres:16",
+                "is_public": false
+            }
+        },
+        "processes": [
+            "bash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+        ],
+        "thrown": null,
+        "isPublic": false,
+        "notifications": []
+    },
+    "stop.fails": {
+        "case": {
+            "id": "stop.fails",
+            "run": "stop",
+            "database": {
+                "image": "postgres:16",
+                "is_public": false
+            },
+            "responses": [
+                {
+                    "match": "docker rm",
+                    "errorOutput": "permission denied",
+                    "exitCode": 1
+                }
+            ]
+        },
+        "processes": [
+            "bash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+        ],
+        "thrown": "RuntimeException: permission denied",
+        "isPublic": false,
+        "notifications": []
+    },
+    "status.missing": {
+        "case": {
+            "id": "status.missing",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.found": {
+        "case": {
+            "id": "status.found",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                },
+                {
+                    "name": "sdb0000000000000000000001-proxy",
+                    "labels": {
+                        "coolify.databaseProxyConfigVersion": "2"
+                    }
+                }
+            ]
+        },
+        "processes": [],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.outdated": {
+        "case": {
+            "id": "status.outdated",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                },
+                {
+                    "name": "sdb0000000000000000000001-proxy",
+                    "labels": []
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.orphan": {
+        "case": {
+            "id": "status.orphan",
+            "run": "status",
+            "database": {
+                "image": "postgres:16",
+                "is_public": false
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                },
+                {
+                    "name": "sdb0000000000000000000001-proxy",
+                    "labels": {
+                        "coolify.databaseProxyConfigVersion": "2"
+                    }
+                }
+            ]
+        },
+        "processes": [
+            "bash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+        ],
+        "thrown": null,
+        "isPublic": false,
+        "notifications": []
+    },
+    "status.private": {
+        "case": {
+            "id": "status.private",
+            "run": "status",
+            "database": {
+                "image": "postgres:16",
+                "is_public": false
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                }
+            ]
+        },
+        "processes": [],
+        "thrown": null,
+        "isPublic": false,
+        "notifications": []
+    },
+    "status.by-name": {
+        "case": {
+            "id": "status.by-name",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "com.docker.compose.service": "db"
+                    }
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.no-compose-service": {
+        "case": {
+            "id": "status.no-compose-service",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001"
+                    }
+                }
+            ]
+        },
+        "processes": [],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.application": {
+        "case": {
+            "id": "status.application",
+            "run": "status",
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "db-svc0000000000000000000001",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "application",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                }
+            ]
+        },
+        "processes": [],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.swarm.missing": {
+        "case": {
+            "id": "status.swarm.missing",
+            "run": "status",
+            "swarm": true,
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "svc0000000000000000000001_db",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                }
+            ]
+        },
+        "processes": [
+            "docker network inspect 'svc0000000000000000000001' --format '{{.EnableIPv6}}'",
+            "mkdir -p /data/coolify/databases/sdb0000000000000000000001/proxy\necho 'dXNlciAgbmdpbng7Cndvcmtlcl9wcm9jZXNzZXMgIGF1dG87CgplcnJvcl9sb2cgIC92YXIvbG9nL25naW54L2Vycm9yLmxvZzsKCmV2ZW50cyB7CiAgICB3b3JrZXJfY29ubmVjdGlvbnMgIDEwMjQ7Cn0Kc3RyZWFtIHsKICAgcmVzb2x2ZXIgMTI3LjAuMC4xMSB2YWxpZD0xMHM7CiAgIHNlcnZlciB7CiAgICAgICAgbGlzdGVuIDU0MzM7CiAgICAgICAgc2V0ICR1cHN0cmVhbSBkYi1zdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxOjU0MzI7CiAgICAgICAgcHJveHlfcGFzcyAkdXBzdHJlYW07CiAgICAgICAgcHJveHlfdGltZW91dCAzNjAwczsKICAgfQp9' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/nginx.conf > /dev/null\necho 'c2VydmljZXM6CiAgc2RiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMS1wcm94eToKICAgIGltYWdlOiAnbmdpbng6c3RhYmxlLWFscGluZScKICAgIGNvbnRhaW5lcl9uYW1lOiBzZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxLXByb3h5CiAgICByZXN0YXJ0OiB1bmxlc3Mtc3RvcHBlZAogICAgbGFiZWxzOgogICAgICBjb29saWZ5LmRhdGFiYXNlUHJveHlDb25maWdWZXJzaW9uOiAnMicKICAgIHBvcnRzOgogICAgICAtICc1NDMzOjU0MzMnCiAgICBuZXR3b3JrczoKICAgICAgLSBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICB2b2x1bWVzOgogICAgICAtIHsgdHlwZTogYmluZCwgc291cmNlOiAvZGF0YS9jb29saWZ5L2RhdGFiYXNlcy9zZGIwMDAwMDAwMDAwMDAwMDAwMDAwMDAxL3Byb3h5L25naW54LmNvbmYsIHRhcmdldDogL2V0Yy9uZ2lueC9uZ2lueC5jb25mIH0KICAgIGhlYWx0aGNoZWNrOgogICAgICB0ZXN0OiBbQ01ELCBzdGF0LCAvZXRjL25naW54L25naW54LmNvbmZdCiAgICAgIGludGVydmFsOiA1cwogICAgICB0aW1lb3V0OiA1cwogICAgICByZXRyaWVzOiAzCiAgICAgIHN0YXJ0X3BlcmlvZDogMXMKbmV0d29ya3M6CiAgc3ZjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMToKICAgIGV4dGVybmFsOiB0cnVlCiAgICBuYW1lOiBzdmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAxCiAgICBhdHRhY2hhYmxlOiB0cnVlCg==' | base64 -d | tee /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml > /dev/null\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml pull\nbash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'\ndocker compose --project-directory /data/coolify/databases/sdb0000000000000000000001/proxy -f /data/coolify/databases/sdb0000000000000000000001/proxy/docker-compose.yaml up -d"
+        ],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.swarm.found": {
+        "case": {
+            "id": "status.swarm.found",
+            "run": "status",
+            "swarm": true,
+            "database": {
+                "image": "postgres:16"
+            },
+            "containers": [
+                {
+                    "name": "svc0000000000000000000001_db",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                },
+                {
+                    "name": "coolify-proxy_sdb0000000000000000000001",
+                    "labels": []
+                }
+            ]
+        },
+        "processes": [],
+        "thrown": null,
+        "isPublic": true,
+        "notifications": []
+    },
+    "status.swarm.orphan": {
+        "case": {
+            "id": "status.swarm.orphan",
+            "run": "status",
+            "swarm": true,
+            "database": {
+                "image": "postgres:16",
+                "is_public": false
+            },
+            "containers": [
+                {
+                    "name": "svc0000000000000000000001_db",
+                    "labels": {
+                        "coolify.managed": "true",
+                        "coolify.type": "service",
+                        "coolify.serviceUuid": "svc0000000000000000000001",
+                        "coolify.service.subType": "database",
+                        "coolify.service.subUuid": "sdb0000000000000000000001",
+                        "com.docker.compose.service": "db"
+                    }
+                },
+                {
+                    "name": "coolify-proxy_sdb0000000000000000000001",
+                    "labels": []
+                }
+            ]
+        },
+        "processes": [
+            "bash -c 'output=$(docker rm -f '\\''sdb0000000000000000000001-proxy'\\'' 2>&1); exit_code=$?; if [ \"$exit_code\" -ne 0 ] && printf '\\''%s'\\'' \"$output\" | grep -Eq '\\''No such container:'\\''; then exit 0; fi; if [ \"$exit_code\" -ne 0 ]; then printf '\\''%s\\n'\\'' \"$output\" >&2; else printf '\\''%s\\n'\\'' \"$output\"; fi; exit $exit_code'"
+        ],
+        "thrown": null,
+        "isPublic": false,
+        "notifications": []
+    }
+}

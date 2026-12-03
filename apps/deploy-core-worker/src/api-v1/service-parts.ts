@@ -12,8 +12,9 @@
 // domains), set as setEditableUrls() sets it, the noindex flags, the redirect, the switches — then saved (the saving hook's
 // port overrides and flags) and written into the Compose file and the part's variables (updateCompose(), DP-74's port).
 // What runs on the server answers 501 in Coolify's envelope after Coolify's own refusals and before anything is stored:
-// starting, restarting and stopping a part of a functional server, its container logs, and the TCP proxy a database's
-// is_public starts or stops. A service database's imports are database-imports.ts' (DP-88).
+// starting, restarting and stopping a part of a functional server and its container logs. The TCP proxy a database's
+// is_public starts or stops is queued after the save where the Workflow and SSH_SESSION are bound (DP-250), else 501.
+// A service database's imports are database-imports.ts' (DP-88).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { ApiRow } from "@saas/db/deploy";
 import { databasePublicPortTaken } from "@saas/db/deploy";
@@ -21,6 +22,7 @@ import { COOLIFY_API, coolifyJson, obj, serializeApiResponse, type CoolifyAnswer
 import { serviceResourcesContext } from "../handlers/service-configuration.js";
 import { applicationDomainList, normalizeDomainPortOverrides, syncNoindexDomains, validateApplicationDomains } from "../applications/domains.js";
 import { needsExecutor } from "../applications/resources.js";
+import { canRunResourceJobs, dispatchResourceJob, type ServiceJobParams } from "../deployments/resource-jobs.js";
 import { partUrl, serviceParserContext } from "../services/configuration.js";
 import { updateServiceCompose } from "../services/parser.js";
 import { loadServiceRows, writeServiceRows } from "../services/rows.js";
@@ -349,7 +351,8 @@ async function updateDatabase(c: ApiV1Context, serviceUuid: string, partUuid: st
   const body = await readApiBody(c.request);
   if (body.incomingError) return body.incomingError;
   const payload = body.all;
-  return inTransaction(c, async (tx) => {
+  let proxyJob: ServiceJobParams | null = null;
+  const answer = await inTransaction(c, async (tx) => {
     const found = await lookup(tx, "database", serviceUuid, partUuid);
     if (isAnswer(found)) return found;
     const no = await denied(c, true);
@@ -366,9 +369,12 @@ async function updateDatabase(c: ApiV1Context, serviceUuid: string, partUuid: st
     if (phpBool(isPublic) && server && (await databasePublicPortTaken(tx, rowValue(server, "id") as string | number, Number(publicPort), rowValue(found.part, "id") as string | number))) {
       return message(SERVICE_PARTS_API_MESSAGES.publicPortUsed, 400);
     }
-    // StartDatabaseProxy / StopDatabaseProxy run on the server: Freeploy refuses before anything is stored.
-    if (payload.is_public === true && !wasPublic) return unavailable(SERVICE_PARTS_API_MESSAGES.proxyStart);
-    if (payload.is_public === false && wasPublic) return unavailable(SERVICE_PARTS_API_MESSAGES.proxyStop);
+    // StartDatabaseProxy::dispatch() / StopDatabaseProxy::dispatch() after the save (DP-250: a resource job of the
+    // deployment Workflow, handed over once the transaction commits). Without the Workflow and the SSH executor,
+    // Freeploy refuses before anything is stored.
+    const proxy = payload.is_public === true && !wasPublic ? "proxy-start" : payload.is_public === false && wasPublic ? "proxy-stop" : null;
+    if (proxy !== null && !canRunResourceJobs(c.env)) return unavailable(proxy === "proxy-start" ? SERVICE_PARTS_API_MESSAGES.proxyStart : SERVICE_PARTS_API_MESSAGES.proxyStop);
+    if (proxy !== null) proxyJob = { orgId: c.orgId, resource: "service", job: proxy, uuid: String(rowValue(found.service, "uuid")), part: String(rowValue(found.part, "uuid")), pullLatestImages: false, dockerCleanup: false };
 
     // fill($payload)->save(), then updateCompose($serviceDatabase).
     const parts = await loadParts(tx, c, found.service);
@@ -391,4 +397,6 @@ async function updateDatabase(c: ApiV1Context, serviceUuid: string, partUuid: st
     const refreshed = (await partRows(rowsOf(tx), "database", rowValue(found.service, "id"), partUuid))[0]!;
     return coolifyJson(serialize("database", refreshed));
   });
+  if (proxyJob && answer.status < 300) await dispatchResourceJob(c.env, proxyJob);
+  return answer;
 }

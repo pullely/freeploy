@@ -524,6 +524,22 @@ describe("an application's and a database's settings", () => {
     expect((await call("PATCH", `svc1/parts/${uuid}`, { action: "restart" })).status).toBe(501);
   });
 
+  it("makes a running database public or private, queuing its TCP proxy's start or stop (DP-250)", async () => {
+    const { call, db, created } = setup({ jobs: true });
+    const part = db.databases[0]!;
+    part.status = "running:healthy";
+    const made = await call("PATCH", `svc1/parts/${part.uuid}`, { action: "publicAccess", isPublic: true, publicPort: 15432, publicPortTimeout: 600 });
+    expect(data<Body>(made).message).toBe("Database is now publicly accessible.");
+    expect(db.databases[0]).toMatchObject({ is_public: true, public_port: 15432, public_port_timeout: 600 });
+    const off = await call("PATCH", `svc1/parts/${part.uuid}`, { action: "publicAccess", isPublic: false });
+    expect(data<Body>(off).message).toBe("Database is no longer publicly accessible.");
+    expect(db.databases[0]).toMatchObject({ is_public: false, public_port: 15432 });
+    expect(created.map((o) => o.params)).toEqual([
+      { orgId: ORG_UUID, resource: "service", uuid: "svc1", job: "proxy-start", part: part.uuid, pullLatestImages: false, dockerCleanup: false },
+      { orgId: ORG_UUID, resource: "service", uuid: "svc1", job: "proxy-stop", part: part.uuid, pullLatestImages: false, dockerCleanup: false },
+    ]);
+  });
+
   it("deletes a part of a service that never ran, and answers 501 once one ran", async () => {
     const { call, db } = setup();
     const deleted = await call("DELETE", `svc1/parts/${db.databases[0]!.uuid}`);

@@ -50,6 +50,7 @@ import {
 import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type OrgRun } from "../databases/start-sql.js";
 import { holdForRun, sqlReservations, START_OPERATION_SECONDS } from "../databases/operation-reservation.js";
 import { serviceParserContext, serviceServerIsFunctional, serviceStatus } from "../services/configuration.js";
+import { startServiceDatabaseProxy, stopServiceDatabaseProxy } from "../services/database-proxy.js";
 import { escapeshellarg } from "./php.js";
 import { parseService } from "../services/parser.js";
 import { loadServiceRows, writeServiceRows } from "../services/rows.js";
@@ -99,9 +100,12 @@ export interface DatabaseJobParams {
 export interface ServiceJobParams {
   orgId: string;
   resource: "service";
-  job: "start" | "restart" | "stop" | "delete";
+  /** DP-250: proxy-start and proxy-stop are StartDatabaseProxy / StopDatabaseProxy of the service's database `part`. */
+  job: "start" | "restart" | "stop" | "delete" | "proxy-start" | "proxy-stop";
   /** The service's uuid. */
   uuid: string;
+  /** DP-250: the uuid of the service's database whose TCP proxy a proxy job starts or stops. */
+  part?: string;
   /** StartService's $pullLatestImages (the API's start: true; an instant deploy: false; restart: `latest`). */
   pullLatestImages: boolean;
   dockerCleanup: boolean;
@@ -524,8 +528,43 @@ async function cleanupServiceOnServer(deps: ResourceJobDeps, params: ServiceJobP
   }
 }
 
+/**
+ * DP-250: StartDatabaseProxy::dispatch() / StopDatabaseProxy::dispatch() of a ServiceDatabase (`params.part`) on its
+ * service's server. A taken port makes the part private again, tells the team (ContainerRestarted) and answers
+ * StartDatabaseProxy's message as the error.
+ */
+async function serviceDatabaseProxyJob(deps: ResourceJobDeps, params: ServiceJobParams): Promise<ResourceJobResult> {
+  try {
+    const read = await inOrg(deps, params.orgId, async (tx) => {
+      const ctx = serviceResourcesContext(tx, params.orgId, deps.secret);
+      const row = await ctx.configuration.store.find(params.uuid);
+      if (!row) return null;
+      const part = (await ctx.configuration.store.parts("database", row.id)).find((p) => p.uuid === params.part);
+      if (!part) return null;
+      const custom = await tx.execute<{ custom_type: string | null }>("SELECT custom_type FROM deploy.service_databases WHERE id = $1", [part.id]);
+      return { row, part, customType: custom.rows[0]?.custom_type ?? null, server: await serviceServer(deps, tx, params.orgId, row) };
+    });
+    if (!read) return { error: null };
+    if (typeof read.server === "string") return { error: read.server };
+    if (params.job === "proxy-stop") {
+      await stopServiceDatabaseProxy(read.server.executor, read.part.uuid);
+      return { error: null };
+    }
+    const target = { uuid: read.part.uuid, name: read.part.name, image: read.part.image, customType: read.customType, publicPort: read.part.public_port, publicPortTimeout: read.part.public_port_timeout, serviceUuid: read.row.uuid };
+    const disabled = await startServiceDatabaseProxy(read.server.executor, target, () =>
+      inOrg(deps, params.orgId, async (tx) => void (await serviceResourcesContext(tx, params.orgId, deps.secret).configuration.store.update("database", read.row.id, read.part.id, { is_public: false }))),
+    );
+    // $team?->notify(new ContainerRestarted(<the message>, $server)): never fails the job.
+    if (disabled !== null) await deps.notify?.(params.orgId, { class: "ContainerRestarted", input: { name: disabled, server: { uuid: read.row.server_uuid ?? "", name: read.row.server_name ?? "" }, url: null } }).catch(() => undefined);
+    return { error: disabled };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
 async function runServiceJob(steps: DeploymentSteps, deps: ResourceJobDeps, params: ServiceJobParams): Promise<ResourceJobResult> {
   const json = async (name: string, fn: () => Promise<ResourceJobResult>): Promise<ResourceJobResult> => JSON.parse(await steps.do(name, async () => JSON.stringify(await fn()))) as ResourceJobResult;
+  if (params.job === "proxy-start" || params.job === "proxy-stop") return json(`service database ${params.job}`, () => serviceDatabaseProxyJob(deps, params));
   if (params.job === "start" || params.job === "restart") {
     // RestartService: StartService with stopBeforeStart.
     const started = await json(`service ${params.job}`, () => startService(deps, params, params.job === "restart"));

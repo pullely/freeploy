@@ -407,7 +407,7 @@ export interface ServerCheckDeps {
    * GetContainersStatus runs when the TCP proxy of a public database is missing or outdated (`refresh`: claimed once in
    * ten minutes), or a private database's is still there. Absent: the proxies are not checked.
    */
-  databaseProxy?(orgId: string, action: { job: "proxy-start" | "proxy-stop"; uuid: string; refresh: boolean }): Promise<void>;
+  databaseProxy?(orgId: string, action: { job: "proxy-start" | "proxy-stop"; uuid: string; refresh: boolean; service?: string | null }): Promise<void>;
   /** DP-179: ServerCheckJob::checkLogDrainContainer() — coolify-log-drain as this check read it (null without one). */
   checkLogDrain?(orgId: string, serverId: string, container: Pick<ServerContainer, "state" | "labels"> | null): Promise<void>;
   now?: () => Date;
@@ -526,7 +526,8 @@ export async function checkServerOnce(deps: ServerCheckDeps, params: Pick<Server
   // DP-208: StartDatabaseProxy / StopDatabaseProxy for the TCP proxies the read found missing, outdated or orphaned.
   for (const action of changes.proxies) {
     try {
-      await deps.databaseProxy?.(orgId, { job: action.job, uuid: action.database.uuid, refresh: action.refresh === true });
+      // DP-250: a service's database is its service's job.
+      await deps.databaseProxy?.(orgId, { job: action.job, uuid: action.database.uuid, refresh: action.refresh === true, ...(action.database.kind === "service_database" ? { service: action.database.service_uuid } : {}) });
     } catch {
       // Asked again at the next check.
     }

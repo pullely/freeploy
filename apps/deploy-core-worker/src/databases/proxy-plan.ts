@@ -6,7 +6,8 @@
 // compose file and the commands that start it, and the one command that removes it. Byte-equal to Coolify's PHP
 // for the proxy runs of tests/deploy-core-worker/fixtures/database-start.
 //
-// Only a standalone database's proxy is here; a service's database (ServiceDatabase) comes with services.
+// DP-250: a service's database (ServiceDatabase) has the same proxy, with its upstream on the service's network
+// (`upstream`, serviceDatabaseInternalPort()).
 import type { DatabaseEngine } from "@saas/db/deploy";
 import { RESTART_MODE } from "../deployments/compose.js";
 import { base64Encode, escapeshellarg } from "../deployments/php.js";
@@ -43,6 +44,32 @@ export function databaseInternalPort(engine: DatabaseEngine, enableSsl: boolean)
   }
 }
 
+/**
+ * DP-250: StartDatabaseProxy's port of a ServiceDatabase — its databaseType() (`standalone-<custom type or image>`)
+ * matched as Coolify matches it; any other type throws Coolify's "Unsupported database type". A ServiceDatabase has
+ * no enable_ssl, so the SSL ports never apply.
+ */
+export function serviceDatabaseInternalPort(databaseType: string): number {
+  switch (databaseType) {
+    case "standalone-mariadb":
+    case "standalone-mysql":
+      return 3306;
+    case "standalone-postgresql":
+    case "standalone-supabase/postgres":
+      return 5432;
+    case "standalone-redis":
+    case "standalone-keydb":
+    case "standalone-dragonfly":
+      return 6379;
+    case "standalone-clickhouse":
+      return 9000;
+    case "standalone-mongodb":
+      return 27017;
+    default:
+      throw new Error(`Unsupported database type: ${databaseType}`);
+  }
+}
+
 /** database_proxy_dir() */
 export const databaseProxyDir = (uuid: string): string => `${databaseWorkdir(uuid)}/proxy`;
 export const databaseProxyContainer = (uuid: string): string => `${uuid}-proxy`;
@@ -51,7 +78,9 @@ export const databaseProxyContainer = (uuid: string): string => `${uuid}-proxy`;
 export const networkIpv6Command = (network: string): string => `docker network inspect ${escapeshellarg(network)} --format '{{.EnableIPv6}}'`;
 
 export interface ProxyPlanInput {
-  engine: DatabaseEngine;
+  engine?: DatabaseEngine;
+  /** DP-250: a ServiceDatabase's upstream — the container `<name>-<service uuid>` and its databaseType()'s port. */
+  upstream?: { host: string; port: number };
   uuid: string;
   /** $database->destination->network */
   network: string;
@@ -81,7 +110,8 @@ export function buildProxyPlan(input: ProxyPlanInput): ProxyPlan {
   // buildListenConfig()
   const listen = input.ipv6Enabled ? `listen ${port};\n        listen [::]:${port};` : `listen ${port};`;
   // buildUpstreamConfig(): the upstream is a variable so nginx resolves it through Docker's DNS on new connections.
-  const upstream = `set $upstream ${input.uuid}:${databaseInternalPort(input.engine, input.enableSsl)};\n        proxy_pass $upstream;`;
+  const target = input.upstream ?? { host: input.uuid, port: databaseInternalPort(input.engine!, input.enableSsl) };
+  const upstream = `set $upstream ${target.host}:${target.port};\n        proxy_pass $upstream;`;
   const nginxConf = [
     "user  nginx;",
     "worker_processes  auto;",
