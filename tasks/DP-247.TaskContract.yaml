@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-247
+  title: "One webhook URL for every tenant: the Freeploy GitHub App's deliveries relayed to deploy-core-worker"
+spec:
+  goal: >-
+    The platform App's webhook lands at integrations-worker's /ingress/github/webhook, where the signature is checked
+    once with the platform webhook secret and a new push, pull_request or workflow_job is routed by installation id to
+    the owning org's connection (DP-245). api-edge, which binds both workers, relays the delivery's bytes with the route
+    to deploy-core-worker's internal POST /v1/internal/webhooks/platform/github and answers GitHub with deploy-core's
+    answer. There the delivery runs Github::normal() after its signature check — deployments, previews, pull request
+    cleanup and the runner demand — for the org's source of that connection. Under the Solo profile the App's ingress
+    and the org's connect, read and disconnect stay reachable.
+  affects:
+    - apps/api-edge/src/integrations-facade.ts
+    - apps/api-edge/src/solo-mode.ts
+    - apps/deploy-core-worker/src/sources/github-webhook.ts
+    - apps/deploy-core-worker/src/handlers/platform-webhooks.ts
+    - apps/deploy-core-worker/src/router.ts
+    - tests/api-edge/src/integrations-facade.test.ts
+    - tests/api-edge/src/solo-mode.test.ts
+    - tests/deploy-core-worker/src/sources-webhooks.test.ts
+    - tasks/**
+  doneWhen:
+    - "every verified App case of fixtures/sources, relayed, gives the same answer, previews, skipped and queued deployments, started Workflows, cleanups and GitHub calls as a team's own App, with and without the executor, each GitHub call with the minted token"
+    - "api-edge relays only a delivery integrations-worker routed, strips the relay headers from what GitHub sees, never forwards a caller's relay headers, and answers integrations-worker's ack when deploy-core fails"
+    - "the internal endpoint answers 'not routed' without a valid route and 'No GitHub App found' for a connection with no source"
+    - "pnpm typecheck, lint and test pass for apps/api-edge, apps/deploy-core-worker, tests/api-edge and tests/deploy-core-worker"
+  gates:
+    - "WAITING W9 before a delivery reaches stage"

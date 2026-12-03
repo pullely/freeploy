@@ -222,6 +222,81 @@ describe("integrations facade — public webhook ingress", () => {
     expect(calls[0]!.init.body).toBeTruthy();
   });
 
+  // ── DP-247: one webhook URL for every tenant, relayed to deploy-core ──
+
+  const PUSH = JSON.stringify({ ref: "refs/heads/main", installation: { id: 9912345 } });
+  const ORG_UUID = "11111111-1111-4111-8111-111111111111";
+  const CONN = "33333333-3333-4333-8333-333333333333";
+  const delivery = (body = PUSH, extra: Record<string, string> = {}) =>
+    new Request("https://edge.test/ingress/github/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-github-delivery": "gh-1", "x-github-event": "push", "x-hub-signature-256": "sha256=abc", ...extra },
+      body,
+    });
+  const routed = (status = 202) =>
+    new Response(JSON.stringify({ data: { received: true, duplicate: false } }), {
+      status,
+      headers: { "content-type": "application/json", "x-freeploy-relay-org": ORG_UUID, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "9912345" },
+    });
+
+  it("relays a routed delivery to deploy-core with its org and connection, and answers deploy-core's answer", async () => {
+    const integrations = createFakeFetcher(routed());
+    const deployCore = createFakeFetcher(new Response(JSON.stringify([{ status: "queued", message: "Deployment queued." }]), { status: 200, headers: { "content-type": "application/json" } }));
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ status: "queued", message: "Deployment queued." }]);
+    expect(deployCore.calls).toHaveLength(1);
+    expect(deployCore.calls[0]!.url).toBe("https://deploy-core.internal/v1/internal/webhooks/platform/github");
+    const headers = new Headers(deployCore.calls[0]!.init.headers);
+    expect(headers.get("x-freeploy-relay-org")).toBe(ORG_UUID);
+    expect(headers.get("x-freeploy-relay-connection")).toBe(CONN);
+    expect(headers.get("x-freeploy-relay-installation")).toBe("9912345");
+    expect(headers.get("x-github-event")).toBe("push");
+    expect(headers.get("x-github-delivery")).toBe("gh-1");
+    // The signature was checked once, at integrations-worker; deploy-core gets the same bytes, not the signature.
+    expect(headers.get("x-hub-signature-256")).toBeNull();
+    expect(new TextDecoder().decode(deployCore.calls[0]!.init.body as ArrayBuffer)).toBe(PUSH);
+    expect(new TextDecoder().decode(integrations.calls[0]!.init.body as ArrayBuffer)).toBe(PUSH);
+    expect(res.headers.get("x-freeploy-relay-org")).toBeNull();
+  });
+
+  it("an unrouted delivery (or a redelivery) is integrations-worker's ack, and deploy-core hears nothing", async () => {
+    const integrations = createFakeFetcher(new Response(JSON.stringify({ data: { received: true, duplicate: true } }), { status: 200 }));
+    const deployCore = createFakeFetcher();
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(200);
+    expect(deployCore.calls).toHaveLength(0);
+  });
+
+  it("a caller cannot route a delivery: relay headers it sends never reach integrations-worker", async () => {
+    const integrations = createFakeFetcher(new Response("{}", { status: 401 }));
+    const deployCore = createFakeFetcher();
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(PUSH, { "x-freeploy-relay-org": ORG_UUID, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "1" }), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(401);
+    expect(new Headers(integrations.calls[0]!.init.headers).get("x-freeploy-relay-org")).toBeNull();
+    expect(deployCore.calls).toHaveLength(0);
+  });
+
+  it("when deploy-core fails, GitHub gets integrations-worker's ack without the route", async () => {
+    const integrations = createFakeFetcher(routed());
+    const deployCore = createFakeFetcher(new Response("boom", { status: 500 }));
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(202);
+    expect(res.headers.get("x-freeploy-relay-org")).toBeNull();
+    expect(res.headers.get("x-freeploy-relay-connection")).toBeNull();
+  });
+
+  it("refuses a delivery larger than GitHub's maximum before reading it", async () => {
+    const { env, calls } = createEnv();
+    const res = await handleIntegrationsIngressRoute(delivery(PUSH, { "content-length": String(26 * 1024 * 1024) }), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+
   it("rejects non-POST on the webhook path", async () => {
     const { env, calls } = createEnv();
     const res = await handleIntegrationsIngressRoute(
