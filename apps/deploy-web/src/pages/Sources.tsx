@@ -6,7 +6,10 @@
 // "New GitHub App" dialog, which goes on to the App's page (/source/github/{uuid}) to register it with GitHub.
 // DP-103: the New source menu also offers a GitLab App and a Gitea / Forgejo App (SourceOauth.tsx's dialogs), which go
 // on to their pages. Freeploy is a hosted service, so the dialogs have no "System wide" option and no GitHub Actions runners.
-import { useEffect, useState, type FormEvent } from "react";
+// DP-248: the New source menu opens with the Freeploy GitHub App — one App, installed on the account or organization the
+// person picks, connected to the org through integrations-worker (lib/platform-github.ts) — and the team's own GitHub
+// App (Coolify's manifest flow) stays as the alternative.
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
@@ -14,6 +17,7 @@ import { showSourceFlash } from "../lib/source-flash";
 import { Reicon } from "../components/Reicon";
 import { Checkbox, Collapsible, DangerCallout, Empty, FormInput, ListSearchControls, ListSearchEmpty, ModalInput, StatusBadge, type ListViewMode } from "../components/Coolify";
 import { OauthCreateForm } from "./SourceOauth";
+import { connectErrorMessage, platformConnectApi, popupFeatures, PLATFORM_GITHUB } from "../lib/platform-github";
 
 export interface SourceItem {
   kind: "github" | "gitlab" | "gitea";
@@ -24,6 +28,8 @@ export interface SourceItem {
   connected: boolean;
   htmlUrl: string;
   registered: boolean;
+  /** DP-246: the org's connection to the Freeploy GitHub App. */
+  platform?: boolean;
 }
 
 export const sourcesApi = (orgId: string | undefined) => `/v1/organizations/${orgId ?? ""}/deploy/sources`;
@@ -48,6 +54,40 @@ export function apiUrlFromHtmlUrl(htmlUrl: string): string {
   if (host === "github.com") return "https://api.github.com";
   if (host.endsWith(".ghe.com") && !host.startsWith("api.")) return `https://api.${host}`;
   return `${origin}/api/v3`;
+}
+
+/**
+ * DP-248: Connect GitHub — the Freeploy GitHub App's install, in a popup (opened at once so a pop-up blocker lets it
+ * through, then sent to the install URL integrations-worker signed). `onDone` runs when the popup closes.
+ */
+export function ConnectGithubButton({ onDone, className = "button button-highlighted", label = PLATFORM_GITHUB.connectLabel }: { onDone: () => void; className?: string; label?: string }) {
+  const { me } = useSignedIn();
+  const [waiting, setWaiting] = useState(false);
+  async function connect() {
+    if (waiting) return;
+    const popup = window.open("about:blank", "freeploy-github-connect", popupFeatures(window.screen));
+    if (!popup) return notify.error(PLATFORM_GITHUB.popupBlocked);
+    setWaiting(true);
+    const r = await postJson<{ installUrl: string }>(platformConnectApi(me.team?.id), {});
+    if (!r.ok) {
+      popup.close();
+      setWaiting(false);
+      return notify.error(connectErrorMessage(r.error));
+    }
+    popup.location.href = r.data.installUrl;
+    const timer = window.setInterval(() => {
+      if (!popup.closed) return;
+      window.clearInterval(timer);
+      setWaiting(false);
+      onDone();
+    }, 700);
+  }
+  return (
+    <button type="button" className={className} disabled={waiting} onClick={() => void connect()}>
+      <Reicon name="sources" className="size-3.5 shrink-0 opacity-70" />
+      {waiting ? "Waiting for GitHub…" : label}
+    </button>
+  );
 }
 
 /** <livewire:source.github.create>: the New GitHub App dialog. */
@@ -139,14 +179,15 @@ function SourcesContent() {
   const [openGitlab, setOpenGitlab] = useState(false);
   const [openGitea, setOpenGitea] = useState(false);
 
+  const load = useCallback(async () => {
+    const r = await getJson<{ sources: SourceItem[]; canCreate: boolean; defaultName: string }>(sourcesApi(me.team?.id));
+    if (!r.data && r.status !== 401) notify.error("Failed to load sources.");
+    setData(r.data ?? { sources: [], canCreate: false, defaultName: "" });
+  }, [me.team?.id]);
   useEffect(() => {
     showSourceFlash();
-    void (async () => {
-      const r = await getJson<{ sources: SourceItem[]; canCreate: boolean; defaultName: string }>(sourcesApi(me.team?.id));
-      if (!r.data && r.status !== 401) notify.error("Failed to load sources.");
-      setData(r.data ?? { sources: [], canCreate: false, defaultName: "" });
-    })();
-  }, [me.team?.id]);
+    void load();
+  }, [load]);
 
   function changeView(mode: ListViewMode) {
     setViewMode(mode);
@@ -163,7 +204,8 @@ function SourcesContent() {
   const matches = (s: SourceItem) => !q || [s.name, s.provider, s.account ?? "", statusLabel(s)].some((v) => v.toLowerCase().includes(q));
   const filtered = sources.filter(matches);
   const badge = (s: SourceItem) => <StatusBadge label={statusLabel(s)} type={s.connected ? "success" : "warning"} />;
-  const providerLine = (s: SourceItem) => (s.account ? `${s.kind === "gitea" ? "Gitea" : s.provider} · ${s.account}` : s.kind === "gitea" ? "Gitea" : s.provider);
+  const providerName = (s: SourceItem) => (s.platform ? PLATFORM_GITHUB.name : s.kind === "gitea" ? "Gitea" : s.provider);
+  const providerLine = (s: SourceItem) => (s.account ? `${providerName(s)} · ${s.account}` : providerName(s));
 
   return (
     <div className="application-settings-form w-full">
@@ -182,7 +224,15 @@ function SourcesContent() {
               <Reicon name="chevron-down" className="size-3 opacity-55" />
             </button>
             {menu ? (
-              <div role="menu" className="listbox-panel left-auto! right-0! z-[90]! w-52! min-w-52!">
+              <div role="menu" className="listbox-panel left-auto! right-0! z-[90]! w-60! min-w-60!">
+                <ConnectGithubButton
+                  className="listbox-option justify-start! gap-2.5!"
+                  label={PLATFORM_GITHUB.menuLabel}
+                  onDone={() => {
+                    setMenu(false);
+                    void load();
+                  }}
+                />
                 <ModalInput
                   title="New GitHub App"
                   open={open}
@@ -191,7 +241,7 @@ function SourcesContent() {
                   trigger={
                     <button type="button" className="listbox-option justify-start! gap-2.5!" role="menuitem" onClick={() => setMenu(false)}>
                       <Reicon name="sources" className="size-3.5 shrink-0 opacity-70" />
-                      GitHub App
+                      {PLATFORM_GITHUB.ownAppLabel}
                     </button>
                   }
                 >
@@ -232,7 +282,9 @@ function SourcesContent() {
       </header>
 
       {sources.length === 0 ? (
-        <Empty title="No sources yet" description="Connect a Git provider to deploy applications directly from your repositories." iconName="sources" />
+        <Empty title="No sources yet" description={`Connect a Git provider to deploy applications directly from your repositories. ${PLATFORM_GITHUB.description}`} iconName="sources">
+          {data.canCreate ? <ConnectGithubButton onDone={() => void load()} /> : null}
+        </Empty>
       ) : (
         <div>
           <ListSearchControls placeholder="Search sources" search={search} onSearch={setSearch} viewMode={viewMode} onViewMode={changeView} />
@@ -271,7 +323,7 @@ function SourcesContent() {
                   className={`grid min-h-14 min-w-[620px] ${COLUMNS} items-center border-b border-neutral-200 px-4 py-2.5 text-[12px] transition-colors last:border-b-0 hover:bg-neutral-50 hover:no-underline dark:border-white/[0.07] dark:hover:bg-white/[0.025]`}
                 >
                   <div className="truncate font-semibold text-black dark:text-fg">{s.name}</div>
-                  <div className="truncate text-neutral-500 dark:text-fg-dim">{s.account ? `${s.kind === "gitea" ? "Gitea" : s.provider} · ${s.account}` : s.kind === "gitea" ? "Gitea" : s.provider}</div>
+                  <div className="truncate text-neutral-500 dark:text-fg-dim">{providerLine(s)}</div>
                   <div>
                     <StatusBadge label={s.connected ? "Connected" : "Setup incomplete"} type={s.connected ? "success" : "warning"} />
                   </div>

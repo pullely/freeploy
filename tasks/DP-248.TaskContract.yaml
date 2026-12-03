@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-248
+  title: "The console's Connect GitHub: the Freeploy GitHub App first in Sources and the new-application GitHub flow"
+spec:
+  goal: >-
+    deploy-web's Sources page opens its New source menu with "GitHub (Freeploy GitHub App)", which starts
+    integrations-worker's connect and opens the App's install in a popup, reloading the sources when it closes; the
+    team's own GitHub App stays as "Your own GitHub App". The empty state and the new-application private repository
+    flow offer Connect GitHub, list the platform source first and open it when it is the only one. A platform source's
+    page shows its installation (managed on GitHub), Test connection, permissions, resources and Disconnect.
+  affects:
+    - apps/deploy-web/src/lib/platform-github.ts
+    - apps/deploy-web/src/pages/Sources.tsx
+    - apps/deploy-web/src/pages/SourceGithub.tsx
+    - apps/deploy-web/src/pages/ResourceCreatePrivate.tsx
+    - apps/deploy-web/test/platform-github.test.ts
+    - tasks/**
+  doneWhen:
+    - "apps/deploy-web/test/platform-github.test.ts: the connect and disconnect endpoints, the picker's order and default, the refusal messages, the popup"
+    - "pnpm typecheck, lint, test and build pass for apps/deploy-web"
+    - "after W9, on stage: New source → GitHub (Freeploy GitHub App) installs on a test account and the source appears connected"
+  gates:
+    - "WAITING W9"
