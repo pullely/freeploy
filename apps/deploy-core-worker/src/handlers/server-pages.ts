@@ -39,6 +39,11 @@
 //   POST  /security/patches/reboot        rebootServer — DP-237: RebootServer over SSH, the check five minutes later
 //   POST  /security/patches/remove-unused removeUnusedPackages — DP-237: a "packages-update" instance
 //                                         (each 501 without SSH_SESSION and SERVER_INSTALL_WORKFLOW)
+//   POST  /security/patches/settings      submit { frequency, time } — DP-251: the check frequency and the time of the
+//                                         automatic security updates (a changed time of switched-on updates applied first)
+//   POST  /security/patches/auto-security-updates   toggleAutomaticSecurityUpdates { time } — DP-251:
+//                                         ConfigureAutomaticSecurityUpdates over SSH (501 without SSH_SESSION), then stored
+//   POST  /security/patches/test-email    sendTestEmail — development only in Coolify: its error toast
 //   GET   /cloudflare-tunnel              CloudflareTunnel
 //   POST  /cloudflare-tunnel/manual       CloudflareTunnel::manualCloudflareConfig
 //   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels
@@ -58,7 +63,19 @@
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
-import { findServerByUuid, getImageScanCacheMany, withOrg, type ApiRow, type DeployServerRow } from "@saas/db/deploy";
+import { findServerByUuid, getImageScanCacheMany, saveAutomaticSecurityUpdates, savePatchSettings, withOrg, type ApiRow, type DeployServerRow } from "@saas/db/deploy";
+import {
+  autoSecurityUpdatesSupported,
+  PATCH_SETTINGS_MESSAGES,
+  PatchSettingsError,
+  submitPatchSettings,
+  toggleAutomaticSecurityUpdates,
+  type PatchSettingsDeps,
+  type PatchSettingsServer,
+} from "../servers/patch-settings.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import { sessionFetch } from "../deployments/session-executor.js";
+import { instantRemoteProcess } from "../executor.js";
 import { spaceship } from "../image-scan/php.js";
 import { FULL_UPGRADE_ONLY, RISK_LABELS } from "../image-scan/server-scanning.js";
 import { HELD_REASON_LABELS, removeUnusedSupported } from "../servers/package-updates.js";
@@ -247,6 +264,9 @@ export async function handleServerPages(
     "security/patches/update": { POST: { write: true, run: () => packageAction("update") } },
     "security/patches/reboot": { POST: { write: true, run: () => packageAction("reboot") } },
     "security/patches/remove-unused": { POST: { write: true, run: () => packageAction("remove-unused") } },
+    "security/patches/settings": { POST: { write: true, run: () => patchSettings("submit") } },
+    "security/patches/auto-security-updates": { POST: { write: true, run: () => patchSettings("toggle") } },
+    "security/patches/test-email": { POST: { write: true, run: patchTestEmail } },
     "cloudflare-tunnel": { GET: { write: false, run: tunnelPage } },
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
@@ -471,6 +491,10 @@ export async function handleServerPages(
             rebootRequired: result.reboot_required === true,
             packageManager,
             frequency: (setting(l.f, "patch_check_frequency") as string | null) ?? "",
+            // DP-251: syncSettings()'s automatic security updates and their time.
+            autoSecurityUpdates: setting(l.f, "is_auto_security_updates_enabled") === true,
+            autoSecurityUpdatesTime: (setting(l.f, "auto_security_updates_time") as string | null) ?? "03:00",
+            autoSecurityUpdatesSupported: autoSecurityUpdatesSupported(packageManager),
             // DP-237: Cache::has(ServerPatchCheckJob::runningCacheKey($server)), the updates and the held updates.
             checking: cached.has(patchCheckRunningKey(l.row.uuid)),
             updates: updates.map((u) => ({
@@ -549,6 +573,54 @@ export async function handleServerPages(
     const pending = after as (() => Promise<void>) | null;
     if (pending) await pending();
     return successResponse(answer, requestId);
+  }
+
+  /**
+   * DP-251: Patches::submit() and toggleAutomaticSecurityUpdates() (servers/patch-settings.ts): Coolify's checks and
+   * toasts; ConfigureAutomaticSecurityUpdates' commands run over the SSH executor in the request (501 without it), and
+   * nothing is stored when they fail.
+   */
+  async function patchSettings(action: "submit" | "toggle"): Promise<Response> {
+    const body = await readJson(request);
+    const answer = await page(async (l, tx) => {
+      const serverId = String(rowValue(l.f.server, "id"));
+      const result = asObject(setting(l.f, "patch_check_result"));
+      const server: PatchSettingsServer = {
+        transferredAway: transferredAway(l.f),
+        frequency: (setting(l.f, "patch_check_frequency") as string | null) ?? null,
+        autoSecurityUpdates: setting(l.f, "is_auto_security_updates_enabled") === true,
+        time: (setting(l.f, "auto_security_updates_time") as string | null) ?? "03:00",
+        packageManager: result.package_manager,
+      };
+      const ssh = env.SSH_SESSION;
+      const deps: PatchSettingsDeps = {
+        run: ssh
+          ? async (commands) => {
+              const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, serverId);
+              if (connection === null) throw new PatchSettingsError("The server has no private key.");
+              await instantRemoteProcess(sessionFetch(ssh, connection.serverUuid), connection.conn, commands, { throwError: true });
+            }
+          : null,
+        saveSettings: (frequency, time) => savePatchSettings(tx, serverId, frequency, time),
+        saveAutomaticSecurityUpdates: (enabled, time) => saveAutomaticSecurityUpdates(tx, serverId, enabled, time),
+      };
+      try {
+        if (action === "submit") return { message: await submitPatchSettings(deps, server, { frequency: body.frequency, time: body.time }) };
+        const toggled = await toggleAutomaticSecurityUpdates(deps, server, { time: body.time });
+        return { message: toggled.message, autoSecurityUpdates: toggled.enabled };
+      } catch (e) {
+        if (e instanceof PatchSettingsError) throw new PageError(e.message, e.unavailable ? 501 : 422);
+        throw new PageError(e instanceof Error ? e.message : String(e));
+      }
+    });
+    return ok(answer);
+  }
+
+  /** sendTestEmail(): only in development (isDev()), which Freeploy never is: Coolify's error toast. */
+  async function patchTestEmail(): Promise<Response> {
+    const found = await page(async () => true);
+    if (!found) return notFound();
+    throw new PageError(PATCH_SETTINGS_MESSAGES.testEmailDevOnly);
   }
 
   async function tunnelPage(canWrite: boolean): Promise<Response> {

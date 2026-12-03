@@ -26,6 +26,9 @@ import {
   recordServerHostScanFailure,
   findServerPatchState,
   saveServerPatchCheck,
+  listServersForPatchCheck,
+  savePatchSettings,
+  saveAutomaticSecurityUpdates,
   updateApplicationImageTag,
   updateDatabaseImage,
   findServiceComposeRaw,
@@ -185,6 +188,26 @@ describe("the patch check's SQL (DP-237)", () => {
     expect(await withOrg(ex, B, (tx) => findServerPatchState(tx, ids.server!))).toBeNull();
     await withOrg(ex, B, (tx) => saveServerPatchCheck(tx, ids.server!, "{}", "other org"));
     expect((await withOrg(ex, A, (tx) => findServerPatchState(tx, ids.server!)))!.patch_check_error).toBe("Server is not reachable or not ready.");
+  });
+});
+
+describe("the scheduled patch check and the Patching page's settings (DP-251)", () => {
+  it("lists every server with an address, its time zone and check frequency, as the platform operator", async () => {
+    const rows = await asPlatformAdmin(ex, (tx) => listServersForPatchCheck(tx));
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ id: String(ids.server), uuid: "srva", org_id: A, server_timezone: "UTC", patch_check_frequency: null }]);
+  });
+
+  it("stores the frequency, the time and the switch, in the org only", async () => {
+    const read = () => admin<Record<string, unknown>>("SELECT patch_check_frequency, auto_security_updates_time, is_auto_security_updates_enabled FROM deploy.server_settings WHERE server_id = $1", [ids.server]);
+    await withOrg(ex, A, (tx) => savePatchSettings(tx, ids.server!, "daily", "04:30"));
+    expect(await read()).toEqual([{ patch_check_frequency: "daily", auto_security_updates_time: "04:30", is_auto_security_updates_enabled: false }]);
+    await withOrg(ex, A, (tx) => saveAutomaticSecurityUpdates(tx, ids.server!, true, "05:00"));
+    expect(await read()).toEqual([{ patch_check_frequency: "daily", auto_security_updates_time: "05:00", is_auto_security_updates_enabled: true }]);
+    expect((await asPlatformAdmin(ex, (tx) => listServersForPatchCheck(tx)))[0]!.patch_check_frequency).toBe("daily");
+    await withOrg(ex, B, (tx) => savePatchSettings(tx, ids.server!, null, "01:00"));
+    await withOrg(ex, A, (tx) => savePatchSettings(tx, ids.server!, null, "03:00"));
+    await withOrg(ex, A, (tx) => saveAutomaticSecurityUpdates(tx, ids.server!, false, "03:00"));
+    expect(await read()).toEqual([{ patch_check_frequency: null, auto_security_updates_time: "03:00", is_auto_security_updates_enabled: false }]);
   });
 });
 

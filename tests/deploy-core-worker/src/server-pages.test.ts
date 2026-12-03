@@ -288,6 +288,34 @@ describe("Security", () => {
     }
     const CHECK = `'{"total_updates":3,"updates":[{"package":"openssl","new_version":"3.0.2","current_version":"3.0.1","security":true,"risk":null},{"package":"curl","new_version":"8.1","risk":null,"security":false},{"package":"docker-ce","new_version":"27.5","risk":"docker","security":false}],"held_updates":[{"package":"nginx","new_version":"1.24.1","current_version":"1.24.0","held_reason":"held"}],"security_updates":1,"reboot_required":true,"osId":"ubuntu","package_manager":"apt"}'::json`;
 
+    it("the settings (DP-251): the frequency and the time, automatic security updates over SSH, Send test email", async () => {
+      await fixture.inCase(async (db) => {
+        const c = withExecutor(db);
+        const settings = async () => (await db.execute<Record<string, unknown>>("SELECT patch_check_frequency, is_auto_security_updates_enabled, auto_security_updates_time FROM deploy.server_settings ORDER BY server_id LIMIT 1")).rows[0];
+        const bad = await c.call("POST", "security/patches/settings", { frequency: "*/5 * * * *", time: "03:00" });
+        expect([bad.status, bad.body.error?.message]).toEqual([422, "Invalid check frequency. Use a cron expression or a preset (daily, weekly, monthly) that runs at most once per hour."]);
+        const saved = await c.call("POST", "security/patches/settings", { frequency: "daily", time: "04:30" });
+        expect([saved.status, saved.body.data]).toEqual([200, { message: "Patch settings saved." }]);
+        expect(await settings()).toEqual({ patch_check_frequency: "daily", is_auto_security_updates_enabled: false, auto_security_updates_time: "04:30" });
+        // No check yet: the package manager is not known.
+        const unknown = await c.call("POST", "security/patches/auto-security-updates", { time: "04:30" });
+        expect([unknown.status, unknown.body.error?.message]).toEqual([422, 'Automatic security updates are supported only on Debian, Ubuntu, and RHEL-family servers. Run "Check for updates" first, so Coolify knows the package manager.']);
+        await setSettings(db, `patch_check_result = ${CHECK}`);
+        const on = await c.call("POST", "security/patches/auto-security-updates", { time: "04:30" });
+        expect([on.status, on.body.data]).toEqual([200, { message: "Automatic security updates turned on.", autoSecurityUpdates: true }]);
+        expect(c.scripts).toHaveLength(1);
+        expect(c.scripts[0]).toContain("unattended-upgrades");
+        expect(await settings()).toMatchObject({ is_auto_security_updates_enabled: true });
+        expect((await c.call("GET", "security/patches")).body.data).toMatchObject({ patches: { frequency: "daily", autoSecurityUpdates: true, autoSecurityUpdatesTime: "04:30", autoSecurityUpdatesSupported: true } });
+        const mail = await c.call("POST", "security/patches/test-email");
+        expect([mail.status, mail.body.error?.message]).toEqual([422, "Test email functionality is only available in development mode."]);
+        // Without the SSH executor the switch answers 501 and stores nothing.
+        const none = await client(db).call("POST", "security/patches/auto-security-updates", { time: "04:30" });
+        expect(none.status).toBe(501);
+        expect(await settings()).toMatchObject({ is_auto_security_updates_enabled: true });
+      });
+    });
+
     it("Check for updates: the running mark, then a manual patch check instance", async () => {
       await fixture.inCase(async (db) => {
         const c = withExecutor(db);

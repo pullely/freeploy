@@ -26,3 +26,37 @@ export async function findServerPatchState(tx: SqlExecutor, serverId: string | n
 export async function saveServerPatchCheck(tx: SqlExecutor, serverId: string | number, resultJson: string, error: string | null): Promise<void> {
   await tx.execute(`UPDATE deploy.server_settings SET patch_check_result = $2::json, patch_check_error = $3, patch_checked_at = ${NOW}, updated_at = ${NOW} WHERE server_id = $1`, [serverId, resultJson, error]);
 }
+
+// ── DP-251: ServerManagerJob's scheduled patch check ─────────────────────────
+
+const PLACEHOLDER_IP = "1.2.3.4";
+
+export interface ServerForPatchCheckRow extends SqlRow {
+  id: string;
+  uuid: string;
+  org_id: string;
+  server_timezone: string | null;
+  patch_check_frequency: string | null;
+}
+
+/** ServerManagerJob::getServerIds() less the placeholder addresses, with what patchCheckCron() reads. Read as the platform operator. */
+export async function listServersForPatchCheck(tx: SqlExecutor): Promise<ServerForPatchCheckRow[]> {
+  const r = await tx.execute<ServerForPatchCheckRow>(
+    `SELECT s.id::text AS id, s.uuid, s.org_id::text AS org_id, st.server_timezone, st.patch_check_frequency
+       FROM deploy.servers s JOIN deploy.server_settings st ON st.server_id = s.id
+      WHERE s.deleted_at IS NULL AND s.ip IS NOT NULL AND s.ip <> '' AND s.ip <> $1
+      ORDER BY s.id`,
+    [PLACEHOLDER_IP],
+  );
+  return r.rows;
+}
+
+/** Patches::submit(): the check frequency (null for the default) and the time of the automatic security updates. */
+export async function savePatchSettings(tx: SqlExecutor, serverId: string | number, frequency: string | null, time: string): Promise<void> {
+  await tx.execute(`UPDATE deploy.server_settings SET patch_check_frequency = $2, auto_security_updates_time = $3, updated_at = ${NOW} WHERE server_id = $1`, [serverId, frequency, time]);
+}
+
+/** Patches::toggleAutomaticSecurityUpdates(): the switch and its time. */
+export async function saveAutomaticSecurityUpdates(tx: SqlExecutor, serverId: string | number, enabled: boolean, time: string): Promise<void> {
+  await tx.execute(`UPDATE deploy.server_settings SET is_auto_security_updates_enabled = $2, auto_security_updates_time = $3, updated_at = ${NOW} WHERE server_id = $1`, [serverId, enabled, time]);
+}
