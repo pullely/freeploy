@@ -39,14 +39,15 @@ the code departed from `design.md`.
 
 ## Remaining gaps
 
-What is still not ported at #177, drawn from the notes' *Not ported*, *Left out*, *Cut* and *Left 501* lines (later notes win over earlier ones). Most of what is ported is held to Coolify's PHP by goldens but not yet checked on stage.
+What is still not ported at #195 (DP-242 brought this list up to date after DP-184..DP-241), drawn from the notes' *Not ported*, *Left out*, *Cut* and *Left 501* lines (later notes win over earlier ones). Most of what is ported is held to Coolify's PHP by goldens but not yet checked on stage.
 
 **Engine**
 - Swarm: building on a build server for a Swarm server stays refused (DP-182, DP-231: Coolify 91b7e3e's job checks `isSwarm()` on the build server it switched to, so it would `docker compose up` on the Swarm manager instead of `docker stack deploy`).
 
 **Servers**
 - Terminal (DP-192, DP-193): on stage, the idle-terminal measurement of risk DP-B.
-- Revealing a private key: needs a password confirmation deploy-core-worker cannot check — an owner decision (WAITING W7).
+- Revealing a private key: needs a password confirmation deploy-core-worker cannot check — an owner decision (WAITING W7). DP-235 added an `IDENTITY_WORKER` binding to deploy-core-worker, so option A no longer needs a new binding.
+- The scheduled weekly patch check (`ServerManagerJob::patchCheckCron`) and the Patching page's settings (check frequency, automatic security updates, Send test email) (DP-237).
 - GitHub runners: the page's audit log entries and the Sysbox installation's activity log (DP-222); goldens from Coolify's PHP for the page, the demand and the jobs (DP-222, DP-223).
 
 **Databases**
@@ -59,7 +60,8 @@ What is still not ported at #177, drawn from the notes' *Not ported*, *Left out*
 - Named SMTP servers (`ManagesSmtpServers`) on the instance's Transactional Email page (DP-239).
 
 **Console**
-- A member's access scopes (`Team/Member/Access`, `AccessGrant`, the `VisibleThroughAccessGrants` scope on every resource query) and the team avatar in the team switcher (DP-69, DP-214).
+- A member's access scopes (`Team/Member/Access`, `AccessGrant`, the `VisibleThroughAccessGrants` scope on every resource query) and the team avatar in the team switcher (DP-69, DP-214) — access scopes wait on an owner decision (WAITING W8).
+- A team's required two-factor authentication is enforced by the console only; the API does not refuse a member without two factors (DP-214) — an owner decision (WAITING W8).
 
 **Platform**
 - The audit log lines of the `ui.*` and `api.*` actions beyond the deploy actions DP-241 lists, and their field changes.
