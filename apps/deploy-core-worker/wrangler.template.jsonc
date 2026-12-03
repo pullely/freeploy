@@ -91,6 +91,13 @@
         {
           "binding": "IDENTITY_WORKER",
           "service": "freeploy-identity-worker-stage"
+        },
+        // DP-246: the Freeploy GitHub App — the org's connections and their installation tokens. A one-way edge:
+        // integrations binds membership, policy, billing and projects, never deploy-core, so no loop forms (webhook
+        // deliveries reach deploy-core through api-edge, which binds both).
+        {
+          "binding": "INTEGRATIONS_WORKER",
+          "service": "freeploy-integrations-worker-stage"
         }
       ]
     },
@@ -154,6 +161,11 @@
         {
           "binding": "IDENTITY_WORKER",
           "service": "freeploy-identity-worker-prod"
+        },
+        // DP-246: the Freeploy GitHub App, as on stage.
+        {
+          "binding": "INTEGRATIONS_WORKER",
+          "service": "freeploy-integrations-worker-prod"
         }
       ]
     }

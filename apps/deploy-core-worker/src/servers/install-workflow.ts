@@ -32,6 +32,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
+import { bindPlatformGithub } from "../sources/platform-github.js";
 import { INSTALL_TIMEOUT_SECONDS, runInstallJob } from "./install.js";
 import { runProxyJob } from "./proxy.js";
 import { perStatement, sqlInstallJobOps, sqlProxyJobOps, type ServerInstallParams, type ServerWorkflowParams } from "./install-sql.js";
@@ -148,6 +149,8 @@ const STEP = { retries: { limit: 0, delay: 1000 }, timeout: `${Math.ceil(INSTALL
 
 export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflowParams> {
   async run(event: WorkflowEvent<ServerWorkflowParams>, step: WorkflowStep): Promise<void> {
+    // DP-246: runner jobs of a Freeploy GitHub App source mint its installation token through integrations-worker.
+    bindPlatformGithub(this.env);
     if (!this.env.PLATFORM_DB) throw new Error("The installation Workflow needs PLATFORM_DB.");
     const db = createSqlExecutor(this.env.PLATFORM_DB);
     const steps = {

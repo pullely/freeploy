@@ -6,7 +6,7 @@
 // org's GitHub Apps — in one org's transaction (row-level security), and the runner API over an App's decrypted private
 // key (sources/service.ts credentialsOf) and installation token.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { findGithubAppById, findGithubAppPrivateKey } from "@saas/db/deploy";
+import { findGithubAppById, findGithubAppPrivateKey, findPlatformGithubSource } from "@saas/db/deploy";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { credentialsOf, type SourceContext } from "../sources/service.js";
 import { githubInstallationToken, type SourceHttp } from "../sources/github.js";
@@ -121,7 +121,7 @@ export function sqlRunnerApi(tx: SqlExecutor, orgId: string, secret: string | un
       const row = await findGithubAppById(tx, appId);
       if (!row) return null;
       const cipher = (column: string) => columnCipher(tx, orgId, secret, column);
-      const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceContext["store"], cipher }, row);
+      const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id), platformSource: (appId: string | number) => findPlatformGithubSource(tx, appId) } as SourceContext["store"], cipher }, row);
       const app: RunnerApiApp = { ...credentials, id: row.id, uuid: row.uuid, runner_group_id: row.runner_group_id };
       return new GithubRunnerApi(app, {
         http,

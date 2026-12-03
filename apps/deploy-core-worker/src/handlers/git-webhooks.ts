@@ -35,6 +35,7 @@ import {
   deleteApplicationPreview,
   insertSkippedDeployment,
   findGithubAppPrivateKey,
+  findPlatformGithubSource,
   findOauthSourceById,
   findOauthSourceWebhookTargets,
   listOauthSourceWebhookApplications,
@@ -83,7 +84,7 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
     decrypt: (column, stored) => cipher(column).decrypt(stored),
     applications: (ids) => listWebhookApplications(tx, ids),
     githubAppApplications: (appId, repositoryProjectId, branch) => listGithubAppWebhookApplications(tx, appId, repositoryProjectId, branch),
-    credentials: async (app) => credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceContext["store"], cipher }, app),
+    credentials: async (app) => credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id), platformSource: (appId: string | number) => findPlatformGithubSource(tx, appId) } as SourceContext["store"], cipher }, app),
     findPreview: (applicationId, pullRequestId) => findApplicationPreview(tx, applicationId, pullRequestId),
     insertPreview: (preview) => insertApplicationPreview(tx, { ...preview, orgId }),
     updatePreview: (id, changes) => updateApplicationPreview(tx, id, changes),
@@ -106,7 +107,7 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
             return {
               store: sqlWorkflowJobStore(tx, orgId),
               workflowRunEvent: async (repository, runId) => {
-                const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceContext["store"], cipher }, app);
+                const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id), platformSource: (appId: string | number) => findPlatformGithubSource(tx, appId) } as SourceContext["store"], cipher }, app);
                 const api = new GithubRunnerApi({ ...credentials, id: app.id, uuid: app.uuid, runner_group_id: app.runner_group_id }, { http: deps.http, token: (a) => githubInstallationToken(deps.http, a), saveRunnerGroup: async () => undefined });
                 return api.workflowRunEvent(repository, runId);
               },

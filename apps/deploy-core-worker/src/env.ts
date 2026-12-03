@@ -9,6 +9,11 @@ export interface Env {
   NOTIFICATIONS_WORKER?: Fetcher;
   /** DP-235: identity-worker, for the terminal's session check (GET /v1/internal/sessions/{ses_…}). Stage and prod. */
   IDENTITY_WORKER?: Fetcher;
+  /**
+   * DP-246: integrations-worker — the org's connections to the Freeploy GitHub App and their installation tokens
+   * (/v1/internal/organizations/{org}/github/…). Stage and prod.
+   */
+  INTEGRATIONS_WORKER?: Fetcher;
   /** Platform KEK (base64, 32 bytes) wrapping each org's data key. A Worker secret. */
   DEPLOY_ENCRYPTION_KEY?: string;
   /** One SshSession (Container-backed Durable Object) per server; stage and prod (DP4, DP-133). */

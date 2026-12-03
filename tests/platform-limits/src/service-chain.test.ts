@@ -34,8 +34,14 @@ const MAX_WORKER_INVOCATIONS = 32;
  */
 const CHAIN_BUDGET = 12;
 
-/** Measured today. Named so growth is a visible edit, not a silent drift. */
-const DEEPEST = { entry: "api-edge", depth: 8 };
+/**
+ * Measured today. Named so growth is a visible edit, not a silent drift.
+ * DP-246: 8 → 9 — deploy-core-worker binds integrations-worker (the Freeploy
+ * GitHub App's connections and installation tokens). The graph counts every
+ * binding; the calls deploy-core makes over it (/v1/internal/…/github/…) end
+ * in integrations-worker's own database and call no further worker.
+ */
+const DEEPEST = { entry: "api-edge", depth: 9 };
 
 /**
  * Cycles in the binding graph, reviewed and accepted.

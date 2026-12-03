@@ -231,19 +231,22 @@ export interface DeploySourceListRow extends SqlRow {
   html_url: string;
   /** A GitHub App with an App id (the private repository flow lists only these); GitLab and Gitea false. */
   registered: boolean;
+  /** DP-246: the source is an org's connection to the Freeploy GitHub App (deploy.platform_github_sources). */
+  platform: boolean;
 }
 
 /** Team::sources() as source/all.blade.php lists them: the GitHub Apps, then GitLab's, then Gitea's; never a public one. */
 export async function listSourcesPage(tx: SqlExecutor): Promise<DeploySourceListRow[]> {
   const r = await tx.execute<DeploySourceListRow>(
-    `SELECT kind, uuid, name, account, connected, html_url, registered FROM (
+    `SELECT kind, uuid, name, account, connected, html_url, registered, platform FROM (
        SELECT 1 AS k, id, 'github' AS kind, uuid, name, COALESCE(NULLIF(installation_account, ''), NULLIF(btrim(organization, E'/ \\t\\n\\r'), '')) AS account,
-              (app_id IS NOT NULL AND installation_id IS NOT NULL) AS connected, html_url, (app_id IS NOT NULL) AS registered FROM deploy.github_apps WHERE is_public = false
+              (app_id IS NOT NULL AND installation_id IS NOT NULL) AS connected, html_url, (app_id IS NOT NULL) AS registered,
+              EXISTS (SELECT 1 FROM deploy.platform_github_sources p WHERE p.github_app_id = github_apps.id) AS platform FROM deploy.github_apps WHERE is_public = false
        UNION ALL
-       SELECT 2, id, 'gitlab', uuid, name, group_name, (COALESCE(access_token, '') <> '' AND COALESCE(refresh_token, '') <> ''), html_url, false FROM deploy.gitlab_apps WHERE is_public = false
+       SELECT 2, id, 'gitlab', uuid, name, group_name, (COALESCE(access_token, '') <> '' AND COALESCE(refresh_token, '') <> ''), html_url, false, false FROM deploy.gitlab_apps WHERE is_public = false
        UNION ALL
-       SELECT 3, id, 'gitea', uuid, name, organization, (COALESCE(access_token, '') <> '' AND COALESCE(refresh_token, '') <> ''), html_url, false FROM deploy.gitea_apps WHERE is_public = false
-     ) s ORDER BY k, id`,
+       SELECT 3, id, 'gitea', uuid, name, organization, (COALESCE(access_token, '') <> '' AND COALESCE(refresh_token, '') <> ''), html_url, false, false FROM deploy.gitea_apps WHERE is_public = false
+     ) s ORDER BY platform DESC, k, id`,
   );
   return r.rows;
 }

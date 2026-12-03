@@ -1,0 +1,54 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-246
+  title: "The Freeploy GitHub App as a Git source in deploy-core-worker: per-org sources, and every installation token from integrations-worker"
+spec:
+  goal: >-
+    Each active connection of an org to the Freeploy GitHub App appears in deploy-core-worker as a GitHub App source (a
+    deploy.github_apps row with the platform App's id, the installation, its account and granted permissions, linked to
+    its connection in deploy.platform_github_sources, migration 960), synced whenever the org's sources are read. Such a
+    source has no private key: githubInstallationToken() — used by the repository picker, the branches, the clone in the
+    deployment Workflow, pull request comments, GitHub Deployments and runner registration — asks integrations-worker
+    for a fresh installation token over a new INTEGRATIONS_WORKER service binding, inside the step that uses it, never
+    storing, logging or returning it from a step. The team's own GitHub App keeps working unchanged.
+  affects:
+    - packages/db/src/migrations/960_deploy_platform_github_sources/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/platform-github-sources.ts
+    - packages/db/src/deploy/git-sources.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-core-worker/src/sources/platform-github.ts
+    - apps/deploy-core-worker/src/sources/platform-sync.ts
+    - apps/deploy-core-worker/src/sources/github.ts
+    - apps/deploy-core-worker/src/sources/service.ts
+    - apps/deploy-core-worker/src/handlers/sources.ts
+    - apps/deploy-core-worker/src/handlers/git-webhooks.ts
+    - apps/deploy-core-worker/src/handlers/application-more.ts
+    - apps/deploy-core-worker/src/handlers/application-previews.ts
+    - apps/deploy-core-worker/src/servers/github-runners-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/deployments/sql.ts
+    - apps/deploy-core-worker/src/deployments/workflow.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-core-worker/component.yaml
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - tests/db/src/deploy-platform-github-sources.test.ts
+    - tests/db/src/deploy-git-sources.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - tests/deploy-core-worker/src/platform-github-source.test.ts
+    - tests/deploy-core-worker/src/sources-api.test.ts
+    - tests/platform-limits/src/service-chain.test.ts
+    - tasks/**
+  doneWhen:
+    - "the Sources list syncs and shows the org's connection first as 'Freeploy GitHub App (<account>)', connected and registered; a revoked connection clears its source's installation and a reconnect of the same account relinks it"
+    - "the repositories, branches, Test connection, a pull request comment and githubApi() of a platform source use a token minted by integrations-worker for that connection; no App JWT is signed and /access_tokens is never called"
+    - "the form, manifest, manual setup, Sync name and delete of a platform source answer 403"
+    - "960 applies on PGlite (tests/db) and on Postgres; deploy-schema-parity lists platform_github_sources as Freeploy-only and schema-diff.md is regenerated"
+    - "deploy-core-worker binds INTEGRATIONS_WORKER on stage and prod with dependsOn integrations-worker; integrations-worker binds nothing of deploy-core; tests/config-worker passes and tests/platform-limits records the chain depth 9"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/db and tests/deploy-core-worker"
+  gates:
+    - "WAITING W9 (the App registered and seeded) before a platform source can exist on stage"

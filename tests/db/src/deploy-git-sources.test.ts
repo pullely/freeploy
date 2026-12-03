@@ -111,8 +111,8 @@ describe("deploy.github_apps", () => {
       await tx.execute("INSERT INTO deploy.github_apps (uuid, name, api_url, html_url, is_public, org_id) VALUES ('ghpub', 'public', 'x', 'y', true, $1)", [A]);
     });
     expect(await withOrg(ex, A, (tx) => listSourcesPage(tx))).toEqual([
-      { kind: "github", uuid: "ghaa", name: "app-a", account: "acme", connected: true, html_url: "https://github.com", registered: true },
-      { kind: "gitlab", uuid: "gla", name: "lab", account: "grp", connected: true, html_url: "https://gitlab.com", registered: false },
+      { kind: "github", uuid: "ghaa", name: "app-a", account: "acme", connected: true, html_url: "https://github.com", registered: true, platform: false },
+      { kind: "gitlab", uuid: "gla", name: "lab", account: "grp", connected: true, html_url: "https://gitlab.com", registered: false, platform: false },
     ]);
   });
 
