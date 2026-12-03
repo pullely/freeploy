@@ -5,6 +5,7 @@
 // its own transaction confined to the org: the application's scans with their data, the servers' scan settings, the scan
 // rows and cache entries of a scan (image-scan/scan-jobs.ts' store), the deployment's gate columns, the start pins, and the
 // "image-scan" instance of the server's Workflow that scans the started images.
+import { DEPLOY_ANYWAY_MEMBER } from "./service.js";
 import {
   findApplicationScanSettings,
   findDeploymentGate,
@@ -70,6 +71,9 @@ export function sqlImageScanGateDeps(
         const hasParent = row.parent_deployment_uuid !== null && row.parent_deployment_uuid !== "";
         return { bypassedBy: number(row.scan_gate_bypassed_by), result: row.scan_gate_result, hasParent, parentBypassedBy: number(row.parent_scan_gate_bypassed_by), parentResult: row.parent_scan_gate_result };
       }),
+    // DP-229: "Deploy anyway" from the console stores DEPLOY_ANYWAY_MEMBER (Freeploy's users are not deploy rows); any other
+    // id is not a user Freeploy knows, so the log reads "a deleted user", as Coolify's does for a user that is gone.
+    userName: async (userId) => (userId === DEPLOY_ANYWAY_MEMBER ? "a member of the team" : null),
     saveGateResult: (json) => run((tx) => saveDeploymentGateResult(tx, deployment.id, json)),
     deploymentStatus: () => run((tx) => deploymentStatus(tx, deployment.id)),
     linkScans: (scanIds) => run((tx) => linkImageScansToDeployment(tx, MORPH.application, applicationId, scanIds, deployment.id)),

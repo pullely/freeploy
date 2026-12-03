@@ -1,0 +1,26 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-232
+  title: "GitHub runners on team and GitHub App deletion"
+spec:
+  goal: >-
+    DP-224 left out the runner rows on team and GitHub App deletion. As Coolify 91b7e3e does: a GitHub App's deletion is
+    refused while an enabled runner configuration or an execution that occupies a runner uses it (GithubApp's deleting
+    hook), in the console and in /api/v1 (the exception handler's 500), and its other runner rows cascade with it. A
+    team's deletion needs no change: its blockers (servers, Git sources) leave no runner row behind, and Coolify calls no
+    deleteAndDeregister() there.
+  affects:
+    - packages/db/src/deploy/git-sources.ts
+    - apps/deploy-core-worker/src/sources/service.ts
+    - apps/deploy-core-worker/src/handlers/sources.ts
+    - apps/deploy-core-worker/src/api-v1/github-apps.ts
+    - tests/deploy-core-worker/src/sources-api.test.ts
+    - tests/deploy-core-worker/src/api-v1-github-apps-hostinger.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a GitHub App with an enabled runner configuration or an occupying execution is not deleted (the console's toast, the API's 500), one without is deleted with its runner rows (sources-api.test.ts, api-v1-github-apps-hostinger.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, deleting a GitHub App that a server's runners use shows the refusal"
+  gates: []

@@ -152,3 +152,37 @@ describe("Freeploy answers and asks GitHub as Coolify does (DP-93)", () => {
     }
   });
 });
+
+// DP-232: GithubApp's deleting hook — no golden (the API emitter needs a PostgreSQL database of its own): the hook throws while
+// servers use the App for runners, which DELETE /github-apps/{id} does not catch (500 from the exception handler); otherwise
+// the App's runner rows cascade with it (Coolify's foreign keys).
+describe("deleting a GitHub App that servers use for GitHub Actions runners (DP-232)", () => {
+  const base = CASES.cases.find((c) => c.name === "github apps: delete")!;
+  const config = (enabled: boolean) =>
+    `insert into github_runner_configs (uuid, server_id, github_app_id, labels, is_enabled, org_id) values ('runnercfg0000000000000001', 1, 2, '["self-hosted"]', ${enabled}, deploy.current_org())`;
+  const execution = (status: string) =>
+    `insert into github_runner_executions (uuid, github_app_id, server_id, status, trigger_workflow_job_id, org_id) values ('runnerexe0000000000000001', 2, 1, '${status}', 77, deploy.current_org())`;
+  const after = {
+    apps: "select id::int as id from github_apps where id = 2",
+    runners: "select (select count(*) from github_runner_configs where github_app_id = 2)::int as configs, (select count(*) from github_runner_executions where github_app_id = 2)::int as executions",
+  };
+  const run = (setup: string[]) => replay({ ...base, setupFreeploy: [...(base.setupFreeploy ?? []), ...setup], after });
+
+  it("answers 500 and keeps the App and its runners while a configuration is enabled or an execution occupies a runner", async () => {
+    for (const [setup, runners] of [
+      [[config(true)], { configs: 1, executions: 0 }],
+      [[config(false), execution("running")], { configs: 1, executions: 1 }],
+      [[execution("idle")], { configs: 0, executions: 1 }],
+    ] as const) {
+      const got = await run([...setup]);
+      expect([got.status, got.body]).toEqual([500, '{\n    "message": "Server Error"\n}']);
+      expect(got.after).toEqual({ apps: [{ id: 2 }], runners: [runners] });
+    }
+  });
+
+  it("deletes the App with its disabled configuration and ended executions", async () => {
+    const got = await run([config(false), execution("completed")]);
+    expect([got.status, got.body]).toEqual([200, '{"message":"GitHub app deleted successfully"}']);
+    expect(got.after).toEqual({ apps: [], runners: [{ configs: 0, executions: 0 }] });
+  });
+});

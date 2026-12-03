@@ -26,6 +26,7 @@ import { columnCipher } from "@deploy-core-worker/handlers/cloud-tokens";
 import { orgPublicId } from "@deploy-core-worker/ids";
 import type { Env } from "@deploy-core-worker/env";
 import type { ExecutorFetch } from "@deploy-core-worker/executor";
+import { testS3Connection } from "@deploy-core-worker/s3-storages/connection";
 import type { Notification } from "@deploy-core-worker/notifications/notification";
 import { acquireCacheLock, insertS3Storage, syncScheduleS3Storages, volumeBackupLockKey, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
@@ -204,8 +205,18 @@ function depsOf(db: TransactionalSqlExecutor, fetch: ExecutorFetch) {
     s3Http: async (url, init) => {
       const u = new URL(url);
       s3.push({ method: init.method, uri: u.pathname + u.search });
+      // DP-234: the connection test's ListObjectsV2 lists nothing.
+      if (init.method === "GET") return { status: 200, headers: new Headers({ "content-type": "application/xml" }), body: '<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>' };
       return { status: 204, headers: new Headers(), body: "" };
     },
+    // DP-234: the real connection test, with the fake storage's localhost (which the endpoint rules refuse, as Coolify's
+    // do unless the instance allows it — the emitter did) read as a public host.
+    testConnection: (storage) =>
+      testS3Connection(
+        { endpoint: (storage.endpoint ?? "").replace("//localhost:", "//s3.example.com:"), bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint },
+        async () => ["93.184.216.34"],
+        { http: deps.s3Http!, now: () => NOW, sleep: async () => undefined },
+      ),
     now: () => NOW,
     sleep: async (ms) => void sleeps.push(ms),
   };
@@ -294,8 +305,8 @@ describe("VolumeBackupJob and VolumeBackupRecoveryJob, replayed against Coolify'
       expect(throttles.map((t) => String(t.notification).replace("App\\Notifications\\", ""))).toEqual(golden.throttles);
       expect(sleeps).toEqual(golden.sleeps);
       expect(queued).toEqual(golden.queued);
-      // The connection test's listing is not ported (Freeploy uploads without it); the deletes are.
-      expect(s3.map((r) => ({ method: r.method, uri: mask(r.uri) }))).toEqual(golden.s3.filter((r) => r.method === "DELETE"));
+      // DP-234: the connection test's listing before each upload or stream, and the deletes.
+      expect(s3.map((r) => ({ method: r.method, uri: mask(r.uri) }))).toEqual(golden.s3);
     });
   });
 });
@@ -352,6 +363,27 @@ describe("the job's own rules", () => {
       expect(await runVolumeBackupJob(steps(), deps, { orgId: ORG, volumeBackup: backupUuid, trigger: "manual" })).toEqual({ ran: false, ok: false });
       expect(server.processes).toEqual([]);
       expect(sent.map((n) => n.kind)).toEqual(["VolumeBackupFailed"]);
+    });
+  });
+
+  it("DP-234: a storage whose connection test fails gets no upload: the replica records the error, the storage is unusable", async () => {
+    const c = caseOf("volume.s3");
+    await fixture.inCase(async (db) => {
+      const { backupUuid } = await world(db, c);
+      const server = fakeServer(c.responses);
+      const { deps, s3 } = depsOf(db, server.fetch);
+      const http = deps.s3Http!;
+      deps.s3Http = async (url, init) =>
+        init.method === "GET" ? (s3.push({ method: "GET", uri: new URL(url).pathname }), { status: 403, headers: new Headers({ "content-type": "application/xml" }), body: '<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>' }) : http(url, init);
+      expect(await runVolumeBackupJob(steps(), deps, { orgId: ORG, volumeBackup: backupUuid, trigger: "manual" })).toEqual({ ran: true, ok: true });
+      // The upload's failure is the execution's warning (Coolify's), not the backup's failure; no helper was started for
+      // the upload, and no `mc cp` ran.
+      expect(server.processes.some((p) => p.script.includes("volume-upload-") || p.script.includes("mc cp"))).toBe(false);
+      const replicas = await rows(db, "SELECT r.s3_uploaded, r.message FROM deploy.volume_backup_s3_replicas r ORDER BY r.id");
+      expect(replicas).toHaveLength(1);
+      expect(replicas[0]).toMatchObject({ s3_uploaded: false });
+      expect(String(replicas[0]!.message)).toContain("Access Denied");
+      expect(await rows(db, "SELECT is_usable FROM deploy.s3_storages WHERE uuid = 'st0000000000000000000001'")).toEqual([{ is_usable: false }]);
     });
   });
 

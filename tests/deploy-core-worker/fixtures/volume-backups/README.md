@@ -38,8 +38,9 @@ stopped containers, with the server unreachable (exit 255), with a failing start
 the recovery) over an executor that answers what the case scripts. Compared: the processes byte for byte, every
 execution and replica, the notifications' classes, the throttles, the retry sleeps, the queued recoveries and the S3
 deletes. Read with a rule: Coolify's `--resolve '<host>:<port>=<ip>'` option of `mc` (also inside the stream's script)
-and curl's `resolve` line are removed (Freeploy does not pin the endpoint's address); of the S3 requests only the
-DELETEs are compared (Freeploy does not test the connection first); SshRetryHandler's second and third attempt of a
+and curl's `resolve` line are removed (Freeploy does not pin the endpoint's address); every S3 request is compared
+(the connection test's listing before each upload and stream since DP-234, with the fake storage's localhost read as a
+public host, and the deletes); SshRetryHandler's second and third attempt of a
 command that ended with exit 255 are not repeated (the executor has its own connection handling); the presigned URL's
 signature is a placeholder.
 

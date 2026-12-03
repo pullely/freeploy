@@ -329,6 +329,11 @@ export interface DeploymentContext {
   /** DP-207: $this->is_this_additional_server — the deployment's server is one of the application's additional servers. */
   isThisAdditionalServer?: boolean;
   /**
+   * DP-230: the query of Application::otherApplicationBuildingSameImage() — another application of the org that builds and
+   * pushes the application's Docker image name (not a Docker image or Compose application), first by id. Without it, none.
+   */
+  otherApplicationBuildingSameImage?: { name: string } | null;
+  /**
    * DP-207: the application's own server and network, when the deployment runs on another server (the row's columns
    * are then that server's, onDeploymentServer()): where the proxy labels and the Compose parse come from.
    */
@@ -1812,6 +1817,8 @@ class Job {
         await this.warnAboutPreviewVariablesNotPassed();
         // DP-207
         this.ensureRegistryImageForMultipleServers();
+        // DP-230
+        this.ensureRegistryImageIsNotShared();
         await this.warnAboutVolumesOnMultipleServers();
         await this.warnAboutMixedProxiesOnMultipleServers();
       } catch (e) {
@@ -1941,6 +1948,26 @@ class Job {
     if (this.additionalDestinations.length === 0) return;
     if (filled(this.app.docker_registry_image_name)) return;
     throw deploymentException("Before deploying to multiple servers, you must set a Docker image in the General tab. More information: https://coolify.io/docs/knowledge-base/server/multiple-servers");
+  }
+
+  /**
+   * DP-230: ensureRegistryImageIsNotShared() — two applications that build the same Docker image name overwrite each
+   * other's image tags. A restart and an additional server's deployment build nothing. otherApplicationBuildingSameImage():
+   * none for an application without an image name, or one that builds no image it pushes (a Docker image, Compose).
+   */
+  private ensureRegistryImageIsNotShared(): void {
+    if (this.state.restartOnly || this.isThisAdditionalServer) return;
+    const own = this.ctx.primary?.application ?? this.ctx.application;
+    if (!filled(own.docker_registry_image_name) || own.build_pack === "dockerimage" || own.build_pack === "dockercompose") return;
+    const other = this.ctx.otherApplicationBuildingSameImage ?? null;
+    if (other === null) return;
+    // Application::sharedImageNameMessage(), "Coolify" reading "Freeploy".
+    throw deploymentException(
+      `The application ${other.name} also builds the Docker image ${own.docker_registry_image_name}. ` +
+        "Freeploy tags each build with the commit SHA (latest for a Dockerfile set in Freeploy, pr-<id>-<commit> for previews) and pushes the Docker image tag only in addition. " +
+        "A different Docker image tag does not keep the images apart, so one application can run the image of the other. " +
+        `Set a different Docker image name for each application in the General settings, for example ${own.docker_registry_image_name}-staging.`,
+    );
   }
 
   /** warnAboutPreviewVariablesNotPassed(): what a preview deployment does not get, so users know what to add. */

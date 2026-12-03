@@ -54,6 +54,8 @@ export const SOURCE_MESSAGES = {
   nameSynchronized: "GitHub App name and private key name synchronized successfully.",
   slugNotFound: "Could not find App Name (slug) in GitHub response.",
   inUse: "This source is being used by an application. Please delete all applications first.",
+  /** DP-232: GithubApp's deleting hook. */
+  runnersInUse: "You cannot delete this GitHub App because servers use it for GitHub Actions runners. Disable the runners on these servers and wait for running jobs to finish first.",
   organizationRequired: "GitHub Actions runners are registered at organization level. Enter the organization.",
   missingCode: "Missing GitHub App manifest code.",
   credentialsConfigured: "GitHub App credentials are already configured.",
@@ -98,6 +100,8 @@ export interface SourceStore {
   privateKeyUsedElsewhere(privateKeyId: string | number, appId: string | number): Promise<boolean>;
   deletePrivateKey(id: string | number): Promise<void>;
   applications(appId: string | number): Promise<DeploySourceApplicationRow[]>;
+  /** DP-232: an enabled runner configuration of the App, or an execution that occupies a runner. */
+  hasLiveRunners(appId: string | number): Promise<boolean>;
 }
 
 export interface SourceContext {
@@ -628,14 +632,17 @@ export async function syncGithubAppNameAction(ctx: SourceContext, uuid: string, 
 }
 
 /**
- * Change::delete() and the deleting hook: refused while an application uses the App; its private key goes
- * with it unless anything else uses that key.
+ * Change::delete() and the deleting hook: refused while an application uses the App, or (DP-232) while servers use it
+ * for GitHub Actions runners; its private key goes with it unless anything else uses that key.
  */
 export async function deleteGithubApp(ctx: SourceContext, uuid: string): Promise<boolean> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return false;
   const applications = await ctx.store.applications(app.id);
   if (applications.length > 0) throw new SourceError(SOURCE_MESSAGES.inUse);
+  // DP-232: the deleting hook — runner rows cascade with the App, so live runner containers would lose their cleanup
+  // and keep taking jobs. The rows that are left (disabled configurations, ended executions) go with it (deleteGithubApp()).
+  if (await ctx.store.hasLiveRunners(app.id)) throw new SourceError(SOURCE_MESSAGES.runnersInUse);
   const key = await ctx.store.privateKey(app.private_key_id);
   if (key && !(await ctx.store.privateKeyUsedElsewhere(key.id, app.id))) {
     await ctx.store.delete(app.id);

@@ -38,6 +38,7 @@ import {
   replicateGithubApp,
   updateGithubApp as updateGithubAppRow,
   deleteGithubApp as deleteGithubAppRow,
+  githubAppHasLiveRunners,
   findGithubAppInstallation,
   findGithubAppByInstallationId,
   findGithubAppPrivateKey,
@@ -100,6 +101,7 @@ export function sqlSourceStore(tx: SqlExecutor, orgId: string): SourceStore {
     privateKeyUsedElsewhere: (keyId, appId) => privateKeyUsedOutsideGithubApp(tx, keyId, appId),
     deletePrivateKey: (id) => deletePrivateKeyRow(tx, id),
     applications: (appId) => listSourceApplications(tx, appId),
+    hasLiveRunners: (appId) => githubAppHasLiveRunners(tx, appId),
   };
 }
 

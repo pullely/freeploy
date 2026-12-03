@@ -55,6 +55,7 @@ import {
   enqueueDeployment,
   findDeploymentServer,
   isAdditionalServerOf,
+  findOtherApplicationBuildingImage,
   listAdditionalDestinations,
   listChildDeployments,
   multiServerDeploymentQueued,
@@ -187,6 +188,11 @@ export async function loadDeploymentContext(tx: SqlExecutor, orgId: string, secr
     primary,
     additionalDestinations: additional.map((d) => ({ destinationId: d.id, serverId: d.server_id, serverName: d.server_name, serverProxy: d.server_proxy })),
     isThisAdditionalServer: application.server_id !== null && (await isAdditionalServerOf(tx, own.id, application.server_id)),
+    // DP-230: ensureRegistryImageIsNotShared()'s query, only where it can matter.
+    otherApplicationBuildingSameImage:
+      (own.docker_registry_image_name ?? "").trim() !== "" && own.build_pack !== "dockerimage" && own.build_pack !== "dockercompose"
+        ? await findOtherApplicationBuildingImage(tx, own.id, own.docker_registry_image_name!)
+        : null,
     variables: await loadDeploymentVariables(tx, orgId, secret, application),
     persistentStorages: await listApplicationPersistentStorages(tx, application.id),
     fileStorages: await listApplicationFileStorages(tx, application.id),

@@ -17,7 +17,7 @@ import {
   type SentinelStartInput,
 } from "@deploy-core-worker/servers/sentinel";
 import { CANVAS_USAGE_MINUTES, CANVAS_USAGE_TYPES, canvasUsage, chartSeries, metricRows, metricsCommand, RESOURCE_METRIC_TYPES, resourceSeries, SERVER_METRIC_TYPES } from "@deploy-core-worker/servers/sentinel-metrics";
-import { pushedContainers, sentinelOutdated, sentinelPush, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
+import { pushedContainers, pushExtras, sentinelOutdated, sentinelPush, storageCheckAction, type SentinelPushDeps, type SentinelPushOrgStore } from "@deploy-core-worker/servers/sentinel-push";
 import { handleSentinelPush, sqlSentinelPushDeps } from "@deploy-core-worker/handlers/sentinel-push";
 import { dispatchSentinel, runSentinelJob, sentinelInstanceId } from "@deploy-core-worker/servers/sentinel-job";
 import { sudoCommands } from "@deploy-core-worker/executor";
@@ -219,6 +219,8 @@ function serverRow(over: Partial<SentinelServerRow> = {}): SentinelServerRow {
     sentinel_token: "sealed", sentinel_custom_url: null, sentinel_metrics_refresh_rate_seconds: 10, sentinel_metrics_history_days: 7, sentinel_push_interval_seconds: 60,
     is_traffic_analytics_enabled: false, traffic_topn: 50, traffic_sample_threshold: 0, traffic_retention_1h_days: 30, traffic_retention_1d_days: 395, is_geoip_enabled: true,
     geoip_refresh_days: 30, geoip_maxmind_license_key: null, traffic_ip_mode: "full",
+    server_disk_usage_notification_threshold: 80, server_disk_usage_notification_interval_hours: 24, is_logdrain_newrelic_enabled: false, is_logdrain_axiom_enabled: false,
+    is_logdrain_custom_enabled: false,
     ...over,
   };
 }
@@ -381,5 +383,157 @@ describe("POST /api/v1/sentinel/push (SentinelController::push)", () => {
     expect(invalid.status).toBe(401);
     expect(invalid.headers.get("retry-after")).toBe("3600");
     expect((await handleSentinelPush(new Request("https://x/v1/internal/sentinel/push", { method: "POST" }), env)).status).toBe(503);
+  });
+});
+
+// ── DP-233: the push's extras ───────────────────────────────────────────────
+
+describe("the push's storage check, proxy, log drain and TCP proxies (DP-233)", () => {
+  let token: string;
+  beforeAll(async () => {
+    token = await generateSentinelToken(SECRET, SERVER_UUID);
+  });
+  const proxyContainer = (state = "running") => ({ name: "coolify-proxy", state, labels: { "coolify.managed": "true", "coolify.proxy": "true" } });
+  const database = (over: Partial<MonitoredResourceRow> = {}) =>
+    application({ kind: "database", table: "standalone_postgresqls", morph_class: "App\\Models\\StandalonePostgresql", id: "20", uuid: "dbaaaaaaaaaaaaaaaaaaaaaa", name: "pg", status: "running:healthy", is_public: true, ...over });
+  const dbContainer = (state = "running", labels: Record<string, string> = {}) => ({
+    name: "dbaaaaaaaaaaaaaaaaaaaaaa",
+    state,
+    health_status: "healthy",
+    labels: { "coolify.managed": "true", "coolify.type": "database", "com.docker.compose.service": "dbaaaaaaaaaaaaaaaaaaaaaa", ...labels },
+  });
+  const tcpProxy = (version = "2", state = "running") => ({ name: "dbaaaaaaaaaaaaaaaaaaaaaa-proxy", state, labels: { "coolify.databaseProxyConfigVersion": version } });
+
+  /** A push whose extras' deps are recorded, with the storage-check entries in memory. */
+  function extrasWorld(over: { server?: SentinelServerRow; resources?: MonitoredResourceRow[]; proxyQueued?: boolean } = {}) {
+    const w = pushWorld(token, { resources: over.resources ?? [] });
+    const asked: string[] = [];
+    const cache = { last: null as string | null, high: false };
+    w.deps.inOrg = async (_org, fn) =>
+      fn({
+        server: async () => over.server ?? serverRow(),
+        decryptToken: async () => token,
+        recordPush: async () => ({ wasLive: true }),
+        resources: async () => over.resources ?? [],
+        update: async () => undefined,
+        storageCheck: {
+          last: async () => cache.last,
+          put: async (_id, p) => {
+            cache.last = p;
+            cache.high = true;
+            asked.push(`put ${p}`);
+          },
+          forget: async () => {
+            cache.last = null;
+            asked.push("forget");
+          },
+          pullHigh: async () => {
+            const was = cache.high;
+            cache.high = false;
+            return was;
+          },
+          releaseThrottle: async () => void asked.push("release HighDiskUsage"),
+        },
+        setProxyRunning: async () => void asked.push("proxy status running"),
+      });
+    w.deps.storageCheckJob = async (_org, _server, p) => void asked.push(`ServerStorageCheckJob ${p}`);
+    w.deps.startProxy = async () => void asked.push("CheckProxy+StartProxy");
+    w.deps.startLogDrain = async (_org, _server, refresh) => void asked.push(`StartLogDrain${refresh ? " (refresh)" : ""}`);
+    w.deps.databaseProxy = async (_org, a) => (asked.push(`${a.job} ${a.uuid}${a.refresh ? " (refresh)" : ""}`), over.proxyQueued ?? true);
+    w.deps.containerRestarted = async (_org, name) => void asked.push(`ContainerRestarted ${name}`);
+    return { ...w, asked };
+  }
+  const push = (w: ReturnType<typeof extrasWorld>, body: Record<string, unknown>) => sentinelPush(w.deps, `Bearer ${token}`, body);
+  const runningProxy = { proxy: { type: "TRAEFIK", status: "running" } };
+
+  it("storageCheckAction(): at or above the threshold once per percentage, below it the recovery", () => {
+    expect(storageCheckAction(85, 80, null)).toEqual({ kind: "check", percentage: 85, key: "85" });
+    expect(storageCheckAction(85, 80, "85")).toBeNull();
+    expect(storageCheckAction(80, 80, null)).toEqual({ kind: "check", percentage: 80, key: "80" });
+    expect(storageCheckAction(85.5, 80, "85")).toEqual({ kind: "check", percentage: 85.5, key: "85.5" });
+    expect(storageCheckAction(79, 80, "85")).toEqual({ kind: "below", percentage: 79 });
+    expect(storageCheckAction(null, 80, null)).toBeNull();
+    expect(storageCheckAction("x", 80, null)).toBeNull();
+  });
+
+  it("runs ServerStorageCheckJob once per high percentage, and releases the throttle once the usage recovers by 5 points", async () => {
+    const w = extrasWorld({ server: serverRow(runningProxy) });
+    const body = (used: number) => ({ containers: [proxyContainer()], filesystem_usage_root: { used_percentage: used } });
+    for (const used of [90, 90, 91, 77, 74, 74]) await push(w, body(used));
+    expect(w.asked).toEqual(["put 90", "ServerStorageCheckJob 90", "put 91", "ServerStorageCheckJob 91", "forget", "forget", "release HighDiskUsage", "forget"]);
+  });
+
+  it("starts the proxy when its container is not running, and stores its status when it runs; nothing for a build server or no proxy", async () => {
+    const missing = extrasWorld();
+    await push(missing, { containers: [proxyContainer("exited")] });
+    expect(missing.asked).toEqual(["CheckProxy+StartProxy"]);
+    const stale = extrasWorld({ server: serverRow({ proxy: { type: "TRAEFIK", status: "exited" } }) });
+    await push(stale, { containers: [proxyContainer()] });
+    expect(stale.asked).toEqual(["proxy status running"]);
+    const running = extrasWorld({ server: serverRow(runningProxy) });
+    await push(running, { containers: [proxyContainer()] });
+    expect(running.asked).toEqual([]);
+    for (const server of [serverRow({ proxy: { type: "NONE" } }), serverRow({ server_role: "build" })]) {
+      const none = extrasWorld({ server });
+      await push(none, { containers: [] });
+      expect(none.asked).toEqual([]);
+    }
+    // A partial snapshot changes nothing of it.
+    const partial = extrasWorld({ resources: [database()] });
+    await push(partial, { containers: [dbContainer()], snapshot: { complete: false } });
+    expect(partial.asked).toEqual([]);
+  });
+
+  it("starts the log drain when coolify-log-drain is missing, refreshes an outdated one, and leaves it without a Fluent Bit drain", async () => {
+    const drain = (version: string) => ({ name: "coolify-log-drain", state: "running", labels: { "coolify.managed": "true", "coolify.logDrainConfigVersion": version } });
+    const cases: Array<[unknown[], string[]]> = [
+      [[proxyContainer()], ["StartLogDrain"]],
+      [[proxyContainer(), drain("3")], ["StartLogDrain (refresh)"]],
+      [[proxyContainer(), drain("4")], []],
+    ];
+    for (const [containers, asked] of cases) {
+      const w = extrasWorld({ server: serverRow({ ...runningProxy, is_logdrain_axiom_enabled: true }) });
+      await push(w, { containers });
+      expect(w.asked).toEqual(asked);
+    }
+    const off = extrasWorld({ server: serverRow(runningProxy) });
+    await push(off, { containers: [proxyContainer()] });
+    expect(off.asked).toEqual([]);
+  });
+
+  it("a public database's missing TCP proxy is started (ContainerRestarted), an outdated one refreshed, a private one's removed", async () => {
+    const cases: Array<[Partial<MonitoredResourceRow>, unknown[], string[]]> = [
+      [{}, [dbContainer()], ["proxy-start dbaaaaaaaaaaaaaaaaaaaaaa", "ContainerRestarted TCP Proxy for pg"]],
+      [{}, [dbContainer(), tcpProxy("1")], ["proxy-start dbaaaaaaaaaaaaaaaaaaaaaa (refresh)"]],
+      [{}, [dbContainer(), tcpProxy("2")], []],
+      // A proxy container that is not running is not found.
+      [{}, [dbContainer(), tcpProxy("2", "exited")], ["proxy-start dbaaaaaaaaaaaaaaaaaaaaaa", "ContainerRestarted TCP Proxy for pg"]],
+      [{ is_public: false }, [dbContainer(), tcpProxy("2")], ["proxy-stop dbaaaaaaaaaaaaaaaaaaaaaa"]],
+      [{ is_public: false }, [dbContainer()], []],
+      // A database that is not running gets no proxy.
+      [{}, [dbContainer("exited")], []],
+    ];
+    for (const [db, containers, asked] of cases) {
+      const w = extrasWorld({ server: serverRow(runningProxy), resources: [database(db)] });
+      await push(w, { containers: [proxyContainer(), ...containers] });
+      expect(w.asked).toEqual(asked);
+    }
+    // A start that was not queued sends no notification.
+    const notQueued = extrasWorld({ server: serverRow(runningProxy), resources: [database()], proxyQueued: false });
+    await push(notQueued, { containers: [proxyContainer(), dbContainer()] });
+    expect(notQueued.asked).toEqual(["proxy-start dbaaaaaaaaaaaaaaaaaaaaaa"]);
+  });
+
+  it("pushExtras() leaves out service and application containers", () => {
+    const extras = pushExtras(serverRow(runningProxy), [proxyContainer(), dbContainer("running", { "coolify.serviceId": "3" }), dbContainer("running", { "coolify.applicationId": "3" })], [database()]);
+    expect(extras).toEqual({ startProxy: false, proxyRunning: false, logDrain: null, databaseProxies: [] });
+  });
+
+  it("a failing extra does not fail the push", async () => {
+    const w = extrasWorld({ resources: [database()] });
+    w.deps.startProxy = async () => Promise.reject(new Error("workflow down"));
+    w.deps.databaseProxy = async () => Promise.reject(new Error("workflow down"));
+    w.deps.storageCheckJob = async () => Promise.reject(new Error("notifications down"));
+    expect(await push(w, { containers: [dbContainer()], filesystem_usage_root: { used_percentage: 95 } })).toEqual({ status: 200, body: { message: "ok" } });
   });
 });

@@ -551,6 +551,44 @@ const APP_UUID = "a1parityimageapp00000001";
 const MAINTENANCE_CLEANUP = `mkdir -p /data/coolify/proxy/error-pages\nfind /data/coolify/proxy/error-pages -maxdepth 1 -name 'maintenance-*.html' ! -name 'maintenance-${APP_UUID}.html' -delete`;
 const REDIRECT_WRITTEN = "| base64 -d | tee /data/coolify/proxy//dynamic/default_redirect_503.yaml > /dev/null";
 
+describe("DP-233: a push's proxy restart (updateProxyStatus: CheckProxy, StartProxy, ContainerRestarted)", () => {
+  const checkStart = (db: TransactionalSqlExecutor, fake: FakeServer, batches: string[][], notified: unknown[]) => {
+    const run = steps();
+    const ops = sqlProxyJobOps(db, { SSH_SESSION: binding(fakeExecutor(fake, batches)), DEPLOY_ENCRYPTION_KEY: TEST_KEK }, { kind: "proxy", orgId: ORG, serverId: "1", action: "check-start" }, undefined, async (orgId, name, server) =>
+      void notified.push({ orgId, name, server: server.uuid }),
+    );
+    return { run, done: runProxyJob(run.s, ops, "check-start") };
+  };
+
+  it("starts a proxy CheckProxy finds missing, then tells the team", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db);
+      const batches: string[][] = [];
+      const notified: unknown[] = [];
+      const { run, done } = checkStart(db, fakeServer(), batches, notified);
+      await done;
+      expect(run.names.slice(0, 2)).toEqual(["check proxy", "start proxy"]);
+      expect(run.names).toContain("proxy restarted");
+      expect(notified).toEqual([{ orgId: ORG, name: "coolify-proxy", server: "s1parityserveruuid000001" }]);
+    });
+  });
+
+  it("starts nothing, and tells no one, when the proxy runs or was stopped on purpose", async () => {
+    await fixture.inCase(async (db) => {
+      await traefikServer(db);
+      const notified: unknown[] = [];
+      const running = checkStart(db, fakeServer({ container: "running" }), [], notified);
+      await running.done;
+      expect(running.run.names).toEqual(["check proxy"]);
+      await set(db, `UPDATE deploy.servers SET proxy = '{"type":"TRAEFIK","status":"exited","force_stop":true}' WHERE id = 1`);
+      const stopped = checkStart(db, fakeServer(), [], notified);
+      await stopped.done;
+      expect(stopped.run.names).toEqual(["check proxy"]);
+      expect(notified).toEqual([]);
+    });
+  });
+});
+
 describe("DP-209: the proxy once it runs", () => {
   it("the start's ProxyStatusChanged writes the default redirect, the maintenance pages and the dynamic configuration, then checks the Traefik version", async () => {
     await fixture.inCase(async (db) => {

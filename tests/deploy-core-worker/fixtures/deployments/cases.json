@@ -29016,6 +29016,193 @@
           }
         }
       }
+    },
+    {
+      "id": "sharedimage.dockerfile",
+      "about": "a shared Docker image name: another Dockerfile application builds the same image: refused",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "otherApplications": [
+        {
+          "name": "app-staging",
+          "build_pack": "dockerfile",
+          "docker_registry_image_name": "ghcr.io/acme/app"
+        }
+      ]
+    },
+    {
+      "id": "sharedimage.nixpacks",
+      "about": "a shared Docker image name: a Nixpacks application builds the same image: refused",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "otherApplications": [
+        {
+          "name": "worker",
+          "build_pack": "nixpacks",
+          "docker_registry_image_name": "ghcr.io/acme/app"
+        }
+      ]
+    },
+    {
+      "id": "sharedimage.dockerimage",
+      "about": "a shared Docker image name: a Docker image application that runs the same image builds nothing: deployed",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "otherApplications": [
+        {
+          "name": "mirror",
+          "build_pack": "dockerimage",
+          "docker_registry_image_name": "ghcr.io/acme/app",
+          "docker_registry_image_tag": "1"
+        }
+      ]
+    },
+    {
+      "id": "sharedimage.other-name",
+      "about": "a shared Docker image name: another image name: deployed",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "otherApplications": [
+        {
+          "name": "app-staging",
+          "build_pack": "dockerfile",
+          "docker_registry_image_name": "ghcr.io/acme/app-staging"
+        }
+      ]
+    },
+    {
+      "id": "sharedimage.self-dockerimage",
+      "about": "a shared Docker image name: this application runs a Docker image: it pushes nothing, so it is not refused",
+      "otherApplications": [
+        {
+          "name": "app-staging",
+          "build_pack": "dockerfile",
+          "docker_registry_image_name": "nginx"
+        }
+      ]
+    },
+    {
+      "id": "sharedimage.restart",
+      "about": "a shared Docker image name: a restart builds nothing: not refused",
+      "application": {
+        "docker_registry_image_name": "ghcr.io/acme/app",
+        "docker_registry_image_tag": null,
+        "source_id": 0,
+        "source_type": "App\\Models\\GithubApp",
+        "git_repository": "coollabsio/coolify-examples",
+        "git_branch": "main",
+        "ports_exposes": "3000",
+        "build_pack": "dockerfile"
+      },
+      "responses": [
+        {
+          "match": "docker images -q",
+          "output": "sha256:1f2e3d4c5b6a\n"
+        },
+        {
+          "match": "docker ps -a --filter",
+          "output": "{\"ID\":\"old1\",\"Names\":\"app0000000000000000000001-20261119T090000\",\"State\":\"running\",\"Labels\":\"coolify.managed=true,coolify.pullRequestId=0\",\"Image\":\"app0000000000000000000001:old\"}\n"
+        },
+        {
+          "match": "ls-remote",
+          "output": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b\trefs/heads/main\n"
+        },
+        {
+          "match": "cat /artifacts/dep0000000000000000000001/Dockerfile",
+          "output": "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN npm ci\nCMD [\"node\", \"server.js\"]\n"
+        }
+      ],
+      "earlierDeployments": [
+        {
+          "deployment_uuid": "dep0000000000000000000000",
+          "status": "finished",
+          "commit": "4a3c2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+          "configuration_snapshot": "current",
+          "commit_message": "feat: an earlier deployment"
+        }
+      ],
+      "deployment": {
+        "restart_only": true
+      },
+      "otherApplications": [
+        {
+          "name": "app-staging",
+          "build_pack": "dockerfile",
+          "docker_registry_image_name": "ghcr.io/acme/app"
+        }
+      ]
     }
   ],
   "functions": [

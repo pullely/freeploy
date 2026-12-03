@@ -237,6 +237,19 @@ function run(array $case): array
         'destination_type' => $destination->getMorphClass(),
     ] + $case['application']);
     $application->settings->forceFill($case['settings'])->save();
+    // DP-230: other applications of the team in the same environment and on the same network (the application's
+    // otherApplicationBuildingSameImage() looks for them), made after it.
+    foreach ($case['otherApplications'] ?? [] as $number => $other) {
+        make(Application::class, [
+            'uuid' => 'appo'.str_pad((string) ($number + 1), 21, '0', STR_PAD_LEFT),
+            'environment_id' => $environment->id,
+            'destination_id' => $destination->id,
+            'destination_type' => $destination->getMorphClass(),
+            'git_repository' => 'coollabsio/coolify-examples',
+            'git_branch' => 'main',
+            'ports_exposes' => '3000',
+        ] + $other);
+    }
     // DP-207: the application's additional destinations (additional_networks): each a server of the team, an SSH host of
     // its own, with the network its created hook made, and the pivot row. A process that ran there records its name.
     foreach ($case['additionalServers'] ?? [] as $number => $extra) {

@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-229
+  title: "Image scanning: Deploy anyway — the deployment page's gate popover and its action"
+spec:
+  goal: >-
+    DP-219 ported the image scan gate of a deployment, which reads scan_gate_bypassed_by, but nothing set it. Ported from
+    Coolify 91b7e3e's Deployment\Show: getImageScanGateProperty() on the deployment page (the gate-status popover beside
+    the status: Blocked or Not scanned, the headline, the stored fixing action, Open Security, Deploy anyway or "Ask
+    someone with write access to deploy anyway.") and deployAnyway() (the update policy; "This deployment was not
+    blocked."; "A newer deployment exists."; queue_application_deployment() of the same commit, pull request, git type,
+    image tag, server and network (deploymentServer()), only-this-server, with scan_gate_bypassed_by and — a Docker image —
+    the blocked repo digest; "Deploy did not start." with the queue's message; "Deploy started." and the new deployment's
+    page).
+  affects:
+    - packages/db/src/deploy/deployments.ts
+    - packages/db/src/deploy/image-scan-gate.ts
+    - apps/deploy-core-worker/src/deployments/service.ts
+    - apps/deploy-core-worker/src/deployments/image-scan-gate-sql.ts
+    - apps/deploy-core-worker/src/handlers/deployments.ts
+    - apps/deploy-web/src/pages/ApplicationDeployment.tsx
+    - tests/deploy-core-worker/src/deployments-api.test.ts
+    - tests/db/src/deploy-image-scan-gate.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the deployment page shows the gate of a blocked or unscanned deployment, none when it passed; Deploy anyway queues the blocked commit with the gate bypassed (a Docker image pinned to the blocked digest, an additional server kept), refuses one that was not blocked or that a newer deployment follows, answers a full queue with 'Deploy did not start.', needs deploy.resource.write and the SSH executor (deployments-api.test.ts)"
+    - "the new SQL (the newest unskipped deployment, the deployment's server and network, the stored bypass and digest) holds in tests/db and runs on Postgres 16"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker, tests/db and apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a deployment blocked by the gate shows Blocked; Deploy anyway starts a deployment whose log reads 'Deploy anyway by a member of the team.' and that deploys"
+  gates: []

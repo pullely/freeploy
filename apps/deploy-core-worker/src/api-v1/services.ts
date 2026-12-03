@@ -197,10 +197,12 @@ async function serviceSerialization(tx: SqlExecutor, c: ApiV1Context, row: ApiRo
   // The server server_status loaded: another instance than the destination's, whose secrets exposeNestedServerSecrets() made visible.
   if (!resource) extra.push(["server", own.server ? nestedServer({ ...c, canReadSensitive: false }, own.server, own.settings) : null]);
   if (sensitive && !resource) {
-    // 'destination.server.settings', loaded for a token that may read the server's secrets (Swarm is not loaded: Freeploy makes none).
-    const destination = rowValue(row, "destination_type") === SWARM_DOCKER ? null : ((await rows("standalone_dockers", "t.id = $1", [rowValue(row, "destination_id")]))[0] ?? null);
+    // 'destination.server.settings', loaded for a token that may read the server's secrets. DP-231: the morphTo's
+    // StandaloneDocker or SwarmDocker.
+    const destinationTable = rowValue(row, "destination_type") === SWARM_DOCKER ? "swarm_dockers" : "standalone_dockers";
+    const destination = (await rows(destinationTable, "t.id = $1", [rowValue(row, "destination_id")]))[0] ?? null;
     const its = destination ? await serverOf(rowValue(destination, "server_id")) : { server: null, settings: undefined };
-    extra.push(["destination", destination ? toModel(inCoolifyOrder(destination, "standalone_dockers"), DESTINATION, { extra: [["server", its.server ? nestedServer(c, its.server, its.settings) : null]] }) : null]);
+    extra.push(["destination", destination ? toModel(inCoolifyOrder(destination, destinationTable), DESTINATION, { extra: [["server", its.server ? nestedServer(c, its.server, its.settings) : null]] }) : null]);
   }
   const base = inCoolifyOrder(row, "services").filter(([k]) => resource || k !== "id");
   const model = toModel(base, SERVICE, { visible: sensitive ? ["docker_compose_raw", "docker_compose"] : [], extra });

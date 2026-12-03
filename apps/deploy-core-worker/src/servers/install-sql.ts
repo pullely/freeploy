@@ -118,7 +118,16 @@ export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "S
  * What the Workflow's proxy steps run (DP-129), each over fresh rows of the org, statement by statement. DP-209: once
  * the proxy runs, ProxyStatusChanged's files, and CheckTraefikVersionForServerJob (its notification by `notifyTraefik`).
  */
-export function sqlProxyJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">, params: ServerProxyParams, notifyTraefik?: TraefikNotifier): ProxyJobOps {
+/** DP-233: ContainerRestarted to the org's channels (`status_change`). */
+export type ContainerRestartedNotifier = (orgId: string, name: string, server: { uuid: string; name: string }) => Promise<void>;
+
+export function sqlProxyJobOps(
+  db: TransactionalSqlExecutor,
+  env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY">,
+  params: ServerProxyParams,
+  notifyTraefik?: TraefikNotifier,
+  notifyRestarted?: ContainerRestartedNotifier,
+): ProxyJobOps {
   const { orgId, serverId } = params;
   const namespace = env.SSH_SESSION;
   if (!namespace) throw new Error("The proxy Workflow needs SSH_SESSION.");
@@ -130,6 +139,15 @@ export function sqlProxyJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "SSH
     {
       afterRunning: (deps) => afterProxyRunning(proxyFilesDepsOf(deps, perStatement(db, orgId), serverId)),
       traefikVersion: (deps) => checkTraefikVersionForServer(deps, sqlTraefikVersionStore(perStatement(db, orgId), serverId), (server) => notifyTraefik?.(orgId, server) ?? Promise.resolve()),
+      ...(notifyRestarted
+        ? {
+            restarted: async () => {
+              const r = await perStatement(db, orgId).execute<{ uuid: string; name: string }>("SELECT uuid, name FROM deploy.servers WHERE id = $1", [serverId]);
+              const server = r.rows[0];
+              if (server) await notifyRestarted(orgId, "coolify-proxy", { uuid: server.uuid, name: server.name });
+            },
+          }
+        : {}),
     },
   );
 }

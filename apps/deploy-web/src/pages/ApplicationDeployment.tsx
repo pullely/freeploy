@@ -9,6 +9,9 @@
 // Find in logs, the View and Export menus). Like the view it reloads every
 // two seconds until the deployment is over. The history beside the logs
 // (the embedded index) is not ported: the Deployment Logs page lists it.
+// DP-229: the image scan gate's popover beside the status
+// (resources/views/components/image-scan/gate-status.blade.php) with its
+// "Deploy anyway" (Show::deployAnyway()).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Layout } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
@@ -36,6 +39,69 @@ interface Show {
   isKeepAliveOn: boolean;
   canUpdate: boolean;
   canDeploy: boolean;
+  /** getImageScanGateProperty(): a blocked or unscanned deployment's gate result; null when it passed or did not run. */
+  imageScanGate: { result: { headline?: string; blocked?: unknown; error?: unknown }; blocked: boolean; action: string | null } | null;
+}
+
+/**
+ * <x-image-scan.gate-status>: the "Blocked" or "Not scanned" badge, a button that opens the popover with the headline,
+ * the fixing action, Open Security and — on the deployment page, for who may update — Deploy anyway.
+ */
+function GateStatus({ gate, vulnerabilitiesUrl, canDeployAnyway, busy, onDeployAnyway }: { gate: NonNullable<Show["imageScanGate"]>; vulnerabilitiesUrl: string; canDeployAnyway: boolean; busy: boolean; onDeployAnyway: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // @click.outside and @keydown.escape.window close it.
+    const onClick = (e: MouseEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const blocked = gate.blocked;
+  const headline = typeof gate.result.headline === "string" ? gate.result.headline : "";
+  const link = "inline-flex items-center gap-0.5 font-semibold normal-case text-coollabs transition-colors hover:text-coollabs-100 dark:text-brand-light dark:hover:text-brand-light/80";
+  return (
+    <div data-image-scan-gate className="relative shrink-0" ref={root}>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex items-center gap-1.5 rounded px-1 text-[13px] hover:bg-neutral-200 dark:hover:bg-white/[0.12]">
+        <span className={`size-1.5 shrink-0 rounded-full ${blocked ? "bg-red-500" : "bg-warning"}`} />
+        <span>{blocked ? "Blocked" : "Not scanned"}</span>
+      </button>
+      {open ? (
+        <div role="dialog" aria-label={blocked ? "Deploy blocked" : "Image not scanned"} className="surface-popover absolute left-0 top-full z-[1100] mt-1.5 w-[calc(100vw-2rem)] max-w-sm rounded-lg p-3 text-left">
+          <div className="flex items-start gap-2.5">
+            <span className={`flex size-7 shrink-0 items-center justify-center rounded-md ${blocked ? "bg-red-100 text-red-700 dark:bg-error/10 dark:text-error" : "bg-amber-100 text-amber-700 dark:bg-warning/10 dark:text-warning"}`}>
+              <Reicon name="shield-alert" className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1 whitespace-normal">
+              <p className="text-[13px] font-semibold leading-4 text-neutral-950 dark:text-fg">{headline}</p>
+              {blocked && gate.action ? <p className="mt-1 text-[11px] leading-4 text-neutral-600 dark:text-fg-dim">{gate.action}</p> : null}
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] leading-4">
+                <a href={vulnerabilitiesUrl} className={link}>
+                  Open Security
+                  <Reicon name="arrow-right" className="size-2.5" />
+                </a>
+                {blocked && canDeployAnyway ? (
+                  <button type="button" className="button normal-case!" disabled={busy} onClick={onDeployAnyway}>
+                    Deploy anyway
+                  </button>
+                ) : null}
+              </div>
+              {blocked && !canDeployAnyway ? <p className="mt-2 text-[11px] leading-4 text-neutral-600 dark:text-fg-dim">Ask someone with write access to deploy anyway.</p> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 const DOT: Record<Tone, string> = { success: "bg-emerald-500", warning: "bg-warning motion-safe:animate-pulse", error: "bg-red-500", neutral: "bg-neutral-400 dark:bg-neutral-500" };
@@ -215,6 +281,19 @@ function ApplicationDeploymentContent() {
     void reloadFrame();
   };
 
+  /** Show::deployAnyway(): the toast, then the new deployment's page. */
+  const deployAnyway = async () => {
+    setBusy(true);
+    const r = await postJson<{ message?: string; redirect?: string }>(`${api}/deploy-anyway`, {});
+    setBusy(false);
+    if (!r.ok) {
+      notify.error(summarize(r.error.messages));
+      return;
+    }
+    notify.success(r.data.message ?? "Deploy started.");
+    if (r.data.redirect) window.location.assign(r.data.redirect);
+  };
+
   const toggleFollow = () => {
     followManuallyDisabled.current = follow;
     setFollow(!follow);
@@ -272,6 +351,15 @@ function ApplicationDeploymentContent() {
                     )}
                     {deployment.statusLabel}
                   </span>
+                  {show.imageScanGate ? (
+                    <GateStatus
+                      gate={show.imageScanGate}
+                      vulnerabilitiesUrl={`/project/${encodeURIComponent(projectUuidFromPath())}/environment/${encodeURIComponent(environmentUuidFromPath())}/application/${encodeURIComponent(application.uuid)}/vulnerabilities`}
+                      canDeployAnyway={show.canUpdate}
+                      busy={busy}
+                      onDeployAnyway={() => void deployAnyway()}
+                    />
+                  ) : null}
                 </div>
                 <div className="logs-viewer-end">
                   <div className={`logs-viewer-deployment-actions${running ? "" : " hidden"}`}>

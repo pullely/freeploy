@@ -359,6 +359,15 @@ passed and blocked, and a Compose application passed, blocked by its second imag
   after the ordered ones, SQLite before. The engine does what Postgres does, and the cases keep away
   from the difference (`nixpacks.laravel.own` sorts its variables by name).
 
+## A shared Docker image name (DP-230)
+
+`sharedimage-cases.py` writes the `sharedimage.*` runs (`python3 sharedimage-cases.py cases.json`, then a partial emit with
+the prefix `sharedimage.` merged with `merge.php`): `ensureRegistryImageIsNotShared()` — another application of the team
+(`otherApplications`, made by the emitter in the same environment after the application) that builds and pushes the same
+Docker image name refuses the deployment before anything runs (a Dockerfile and a Nixpacks application); a Docker image
+application with that name, another name, a Docker image application of its own, and a Dockerfile restart (which
+rebuilds, so it is refused too: the job's constructor turns its restart_only off) are the other runs.
+
 ## Not covered
 
 Only what `ApplicationDeploymentJob` does for a `dockerimage`, `dockerfile`, `nixpacks`, `static` or `railpack` (DP-177)

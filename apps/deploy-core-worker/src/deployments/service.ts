@@ -54,6 +54,10 @@ export interface DeploymentServiceStore {
   variables(application: Application): Promise<RuntimeVariable[]>;
   setDebug(applicationId: Id, enabled: boolean): Promise<void>;
   runningDeploymentUrl(applicationId: Id): Promise<string | null>;
+  /** DP-229: the newest deployment of the application and pull request that was not skipped (its id). */
+  latestUnskippedDeploymentId(applicationId: Id, pullRequestId: number): Promise<string | null>;
+  /** DP-229: $application->deploymentServer($deployment) and the deployment's standalone network on it. */
+  deployAnywayTarget(application: Application, deployment: DeployDeploymentRow): Promise<{ serverId: string; serverName: string; destinationId: string | null } | null>;
 }
 
 export interface DeploymentServiceContext {
@@ -146,6 +150,9 @@ export async function queueDeployment(
     /** DP-225: queue_application_deployment's $server and $destination (the Servers page's redeploy()), and $only_this_server. */
     target?: { serverId: string | number; serverName: string; destinationId: string | number };
     onlyThisServer?: boolean;
+    /** DP-229: $scan_gate_bypassed_by and $scan_gate_pinned_image ("Deploy anyway"). */
+    scanGateBypassedBy?: number | null;
+    scanGatePinnedImage?: string | null;
   },
 ): Promise<QueueOutcome | null> {
   const application = await ctx.store.findApplication(applicationUuid);
@@ -185,6 +192,8 @@ export async function queueDeployment(
     gitType: options.gitType ?? null,
     dockerRegistryImageTag: options.dockerRegistryImageTag ?? null,
     isWebhook: options.isWebhook ?? false,
+    ...(options.scanGateBypassedBy === undefined || options.scanGateBypassedBy === null ? {} : { scanGateBypassedBy: options.scanGateBypassedBy }),
+    ...(options.scanGatePinnedImage === undefined || options.scanGatePinnedImage === null ? {} : { scanGatePinnedImage: options.scanGatePinnedImage }),
   });
   if (result.status === "queue_full") throw new DeploymentError(DEPLOYMENT_MESSAGES.queueFull, 409, DEPLOYMENT_MESSAGES.queueFullTitle);
   if (result.status === "skipped") return { status: "skipped", title: DEPLOYMENT_MESSAGES.skippedTitle, message: DEPLOYMENT_MESSAGES.skipped, deploymentUuid: result.deploymentUuid };
@@ -381,6 +390,48 @@ export interface DeploymentShow {
   isDebugEnabled: boolean;
   /** isKeepAliveOn(): the page polls until the deployment is finished, failed or skipped. */
   isKeepAliveOn: boolean;
+  /** DP-229: getImageScanGateProperty() — null when the gate passed or did not run. */
+  imageScanGate: ImageScanGateView | null;
+}
+
+/** Show::getImageScanGateProperty(): the gate result of a blocked or unscanned deployment, for the toolbar's popover. */
+export interface ImageScanGateView {
+  result: Record<string, unknown>;
+  blocked: boolean;
+  /** SecurityCard::gateAction()'s sentence: the action that fixes the blocked image, as the gate stored it. */
+  action: string | null;
+}
+
+/** The stored JSONB, parsed when it arrives as text. */
+function gateResultOf(value: unknown): Record<string, unknown> | null {
+  let parsed = value;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return null;
+    }
+  }
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+}
+
+/** PHP's filled() of a decoded JSON value. */
+const filled = (value: unknown): boolean => !(value === null || value === undefined || (typeof value === "string" && phpTrim(value) === "") || (Array.isArray(value) && value.length === 0));
+
+/** ApplicationDeploymentQueue::isImageScanBlocked(): (bool) data_get($scan_gate_result, 'blocked', false). */
+export function isImageScanBlocked(result: Record<string, unknown> | null): boolean {
+  const v = result?.blocked;
+  return !(v === undefined || v === null || v === false || v === 0 || v === "" || v === "0" || (Array.isArray(v) && v.length === 0));
+}
+
+/** getImageScanGateProperty(): blocked, or skipped (isImageScanSkipped(): not blocked, with an error). */
+export function imageScanGateView(value: unknown): ImageScanGateView | null {
+  const result = gateResultOf(value);
+  const blocked = isImageScanBlocked(result);
+  if (result === null || (!blocked && !filled(result.error))) return null;
+  const stored = result.action;
+  const sentence = stored !== null && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>).sentence : null;
+  return { result, blocked, action: blocked && typeof sentence === "string" && filled(sentence) ? sentence : null };
 }
 
 const KEEP_ALIVE_OFF: readonly string[] = [DEPLOYMENT_STATUS.finished, DEPLOYMENT_STATUS.failed, DEPLOYMENT_STATUS.skipped];
@@ -413,7 +464,59 @@ export async function deploymentShow(ctx: DeploymentServiceContext, applicationU
     lines: decodeDeploymentLogLines(decodeDeploymentLogs(deployment.logs), { includeHidden: isDebugEnabled, timezone: application.server_timezone }),
     isDebugEnabled,
     isKeepAliveOn: !KEEP_ALIVE_OFF.includes(status),
+    imageScanGate: imageScanGateView(deployment.scan_gate_result ?? null),
   };
+}
+
+export const DEPLOY_ANYWAY_MESSAGES = {
+  notBlocked: "This deployment was not blocked.",
+  newer: "A newer deployment exists.",
+  didNotStart: "Deploy did not start.",
+  started: "Deploy started.",
+} as const;
+
+/**
+ * Freeploy's scan_gate_bypassed_by: Coolify stores auth()->id(), a users row; Freeploy's users are not deploy rows, so
+ * "Deploy anyway" stores this marker, which the gate reads as "a member of the team" (image-scan-gate-sql.ts).
+ */
+export const DEPLOY_ANYWAY_MEMBER = 0;
+
+/**
+ * Deployment\Show::deployAnyway(): queue the blocked deployment again — the same commit, pull request, server and
+ * network, and (a Docker image) the image it blocked — with the image scan gate bypassed. Only the blocked deployment
+ * that is the newest of its application and pull request (skipped ones aside). Null when it is not the application's.
+ */
+export async function deployAnyway(ctx: DeploymentServiceContext, applicationUuid: string, deploymentUuid: string): Promise<QueueOutcome | null> {
+  const found = await load(ctx, applicationUuid, deploymentUuid);
+  if (!found) return null;
+  const { application, deployment } = found;
+  const result = gateResultOf(deployment.scan_gate_result ?? null);
+  if (!isImageScanBlocked(result)) throw new DeploymentError(DEPLOY_ANYWAY_MESSAGES.notBlocked);
+  const latest = await ctx.store.latestUnskippedDeploymentId(application.id, deployment.pull_request_id);
+  if (latest === null || Number(latest) !== Number(deployment.id)) throw new DeploymentError(DEPLOY_ANYWAY_MESSAGES.newer);
+  // The same server and destination as the blocked deployment, and the image it blocked.
+  const target = await ctx.store.deployAnywayTarget(application, deployment);
+  const pinned = result?.repo_digest;
+  let outcome: QueueOutcome;
+  try {
+    outcome = (await queueDeployment(ctx, applicationUuid, {
+      pullRequestId: deployment.pull_request_id,
+      commit: deployment.commit,
+      forceRebuild: false,
+      gitType: deployment.git_type,
+      ...(target === null ? {} : { target: { serverId: target.serverId, serverName: target.serverName, destinationId: target.destinationId ?? application.destination_id! } }),
+      onlyThisServer: deployment.only_this_server === true,
+      dockerRegistryImageTag: deployment.docker_registry_image_tag,
+      scanGateBypassedBy: DEPLOY_ANYWAY_MEMBER,
+      scanGatePinnedImage: application.build_pack === "dockerimage" && typeof pinned === "string" ? pinned : null,
+    }))!;
+  } catch (e) {
+    // $result['status'] !== 'queued': 'Deploy did not start.' with the queue's message.
+    if (e instanceof DeploymentError && e.status === 409) throw new DeploymentError(e.message, 409, DEPLOY_ANYWAY_MESSAGES.didNotStart);
+    throw e;
+  }
+  if (outcome.status !== "queued") throw new DeploymentError(outcome.message, 422, DEPLOY_ANYWAY_MESSAGES.didNotStart);
+  return { ...outcome, message: DEPLOY_ANYWAY_MESSAGES.started };
 }
 
 /**

@@ -412,6 +412,31 @@ export async function listScheduledVolumeBackupsToRun(tx: SqlExecutor): Promise<
   return r.rows;
 }
 
+export interface OrphanedVolumeBackupScheduleRow extends SqlRow {
+  id: string;
+  uuid: string;
+  org_id: string;
+  timeout: number | null;
+}
+
+/**
+ * DP-234: processScheduledVolumeBackup()'s `! $backup->backupable` — the enabled schedules whose volume or directory is
+ * gone (none with a stopped-container recovery pending: those are skipped first), oldest first, across orgs (the
+ * caller is the platform's cron).
+ */
+export async function listOrphanedVolumeBackupSchedules(tx: SqlExecutor): Promise<OrphanedVolumeBackupScheduleRow[]> {
+  const r = await tx.execute<OrphanedVolumeBackupScheduleRow>(
+    `SELECT b.id::text AS id, b.uuid, b.org_id::text AS org_id, b.timeout
+       FROM deploy.scheduled_volume_backups b
+       LEFT JOIN deploy.local_persistent_volumes v ON b.backupable_type = E'${PERSISTENT}' AND v.id = b.backupable_id
+       LEFT JOIN deploy.local_file_volumes f ON b.backupable_type = E'${FILE}' AND f.id = b.backupable_id
+      WHERE b.enabled AND v.id IS NULL AND f.id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM deploy.scheduled_volume_backup_executions x WHERE x.scheduled_volume_backup_id = b.id AND x.stop_recovery_pending)
+      ORDER BY b.id`,
+  );
+  return r.rows;
+}
+
 export interface PendingVolumeBackupRecoveryRow extends SqlRow {
   id: string;
   uuid: string;

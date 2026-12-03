@@ -189,8 +189,32 @@ export async function updateGithubApp(tx: SqlExecutor, id: string | number, chan
   return r.rows[0] ?? null;
 }
 
+/**
+ * DP-232: $github_app->delete() — the runner rows go with the App, as Coolify's foreign keys cascade
+ * (github_runner_configs.github_app_id and github_runner_executions.github_app_id, cascadeOnDelete).
+ */
 export async function deleteGithubApp(tx: SqlExecutor, id: string | number): Promise<boolean> {
+  await deleteGithubAppRunnerRows(tx, id);
   const r = await tx.execute("DELETE FROM deploy.github_apps WHERE id = $1 RETURNING id", [id]);
+  return r.rows.length > 0;
+}
+
+/** DP-232: the cascade of a GitHub App's runner configurations and executions (Coolify's foreign keys). */
+export async function deleteGithubAppRunnerRows(tx: SqlExecutor, appId: string | number): Promise<void> {
+  await tx.execute("DELETE FROM deploy.github_runner_executions WHERE github_app_id = $1", [appId]);
+  await tx.execute("DELETE FROM deploy.github_runner_configs WHERE github_app_id = $1", [appId]);
+}
+
+/**
+ * DP-232: GithubApp's deleting hook — runConfigs()->where('is_enabled', true)->exists() or an execution of the App whose
+ * status occupies a runner (GithubRunnerStatus::occupying(): provisioning, idle, running).
+ */
+export async function githubAppHasLiveRunners(tx: SqlExecutor, appId: string | number): Promise<boolean> {
+  const r = await tx.execute(
+    `SELECT 1 FROM deploy.github_runner_configs WHERE github_app_id = $1 AND is_enabled
+     UNION ALL SELECT 1 FROM deploy.github_runner_executions WHERE github_app_id = $1 AND status IN ('provisioning', 'idle', 'running') LIMIT 1`,
+    [appId],
+  );
   return r.rows.length > 0;
 }
 

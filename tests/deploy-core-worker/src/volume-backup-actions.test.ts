@@ -11,11 +11,12 @@ import { fileURLToPath } from "node:url";
 import { handleVolumeBackupPages, type VolumeBackupPagesRunner } from "@deploy-core-worker/handlers/volume-backup-pages";
 import { checkMissingVolumeBackups, dispatchScheduledVolumeBackups } from "@deploy-core-worker/volume-backups/schedule";
 import { volumeBackupJobInstanceId, volumeBackupRecoveryInstanceId } from "@deploy-core-worker/volume-backups/job";
+import { deleteVolumeBackupScheduleWithArchives, volumeBackupFileDeps } from "@deploy-core-worker/volume-backups/files";
 import { freeployContext } from "@deploy-core-worker/handlers/notifications";
 import { columnCipher } from "@deploy-core-worker/handlers/cloud-tokens";
 import type { Env } from "@deploy-core-worker/env";
 import type { Notification } from "@deploy-core-worker/notifications/notification";
-import { asPlatformAdmin, insertS3Storage, listMissingVolumeBackups, listPendingVolumeBackupRecoveries, listScheduledVolumeBackupsToRun, withOrg } from "@saas/db/deploy";
+import { asPlatformAdmin, insertS3Storage, listMissingVolumeBackups, listOrphanedVolumeBackupSchedules, listPendingVolumeBackupRecoveries, listScheduledVolumeBackupsToRun, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
@@ -222,6 +223,65 @@ describe("the cron's volume backups", () => {
       volumeBackupJobInstanceId("vb1", ticks[0]!, "scheduled"),
       volumeBackupRecoveryInstanceId("x8", ticks[3]!, false),
     ]);
+  });
+});
+
+describe("a schedule whose volume is gone (DP-234)", () => {
+  const deps = (db: TransactionalSqlExecutor, s3: string[]) => ({
+    ...volumeBackupFileDeps({ DEPLOY_ENCRYPTION_KEY: TEST_KEK } as Env, ORG, BACKUP, (fn) => withOrg(db, ORG, fn)),
+    s3Http: async (url: string, init: { method: string }) => (s3.push(`${init.method} ${new URL(url).pathname}`), { status: 204, headers: new Headers(), body: "" }),
+  });
+
+  it("is listed once its volume is gone, unless a stopped-container recovery is pending", async () => {
+    await fixture.inCase(async (db) => {
+      await world(db);
+      expect(await asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx))).toEqual([]);
+      await rows(db, "DELETE FROM deploy.local_persistent_volumes WHERE uuid = 'vol000000000000000000001'");
+      expect((await asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx))).map((o) => [o.uuid, o.org_id])).toEqual([[BACKUP, ORG]]);
+      await rows(db, "UPDATE deploy.scheduled_volume_backup_executions SET stop_recovery_pending = true");
+      expect(await asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx))).toEqual([]);
+    });
+  });
+
+  it("is deleted with its S3 copies when no local archive is left; one with a local archive is refused (no server to delete it on)", async () => {
+    await fixture.inCase(async (db) => {
+      const { backupId } = await world(db, { local: false });
+      await rows(db, "DELETE FROM deploy.local_persistent_volumes WHERE uuid = 'vol000000000000000000001'");
+      const s3: string[] = [];
+      const [orphan] = await asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx));
+      await deleteVolumeBackupScheduleWithArchives(deps(db, s3), { id: orphan!.id, timeout: orphan!.timeout }, { local: true, s3: true });
+      expect(s3).toEqual([`DELETE /freeploy-backups${ARCHIVE}`]);
+      expect(await rows(db, "SELECT id FROM deploy.scheduled_volume_backups WHERE id = $1", [backupId])).toEqual([]);
+    });
+    await fixture.inCase(async (db) => {
+      await world(db);
+      await rows(db, "DELETE FROM deploy.local_persistent_volumes WHERE uuid = 'vol000000000000000000001'");
+      const [orphan] = await asPlatformAdmin(db, (tx) => listOrphanedVolumeBackupSchedules(tx));
+      await expect(deleteVolumeBackupScheduleWithArchives(deps(db, []), { id: orphan!.id, timeout: orphan!.timeout }, { local: true, s3: true })).rejects.toThrow("The server is unavailable, so local backup archives cannot be deleted.");
+      expect(await rows(db, "SELECT uuid FROM deploy.scheduled_volume_backups")).toEqual([{ uuid: BACKUP }]);
+    });
+  });
+
+  it("the cron deletes each before it dispatches, counting the schedule as skipped; a refusal is tried again at the next tick", async () => {
+    const asked: string[] = [];
+    const summary = await dispatchScheduledVolumeBackups(
+      {
+        backups: async () => [],
+        recoveries: async () => [],
+        create: async () => undefined,
+        orphans: async () => [
+          { id: "1", uuid: "vb1", org_id: ORG, timeout: null },
+          { id: "2", uuid: "vb2", org_id: ORG, timeout: null },
+        ],
+        deleteOrphan: async (o) => {
+          asked.push(o.uuid);
+          if (o.uuid === "vb2") throw new Error("The server is unavailable, so local backup archives cannot be deleted.");
+        },
+      },
+      new Date(Date.UTC(2026, 10, 20, 0, 0)),
+    );
+    expect(asked).toEqual(["vb1", "vb2"]);
+    expect([summary.deleted, summary.skipped, summary.dispatched]).toEqual([1, 2, 0]);
   });
 });
 

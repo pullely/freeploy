@@ -12,7 +12,7 @@
 // as the loaded model (Coolify's column order) with the values the request set, not cast.
 // The repositories and branches routes ask GitHub: github-repositories.ts (DP-93).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import type { ApiRow } from "@saas/db/deploy";
+import { deleteGithubAppRunnerRows, githubAppHasLiveRunners, type ApiRow } from "@saas/db/deploy";
 import { COOLIFY_API, coolifyJson, laravelDate, obj, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { githubApiUrlFromHtmlUrl, normalizeGithubOrganization } from "../sources/github.js";
@@ -23,7 +23,7 @@ import { rowValue, toModel, type ModelShape } from "./models.js";
 import { errorsObject, extraFields, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules, type Rule } from "./rules.js";
 import { safeExternalUrlMessage } from "./server-settings.js";
-import { githubRepositoriesApi } from "./github-repositories.js";
+import { GITHUB_SERVER_ERROR as GITHUB_APP_SERVER_ERROR, githubRepositoriesApi } from "./github-repositories.js";
 
 const GITHUB_APP: ModelShape = { hidden: ["client_secret", "webhook_secret"], dates: ["created_at", "updated_at"] };
 const ENCRYPTED = ["client_secret", "webhook_secret"];
@@ -208,6 +208,11 @@ async function destroy(c: ApiV1Context, id: string): Promise<CoolifyAnswer> {
     const used = await tx.execute<{ n: number }>("SELECT count(*)::int AS n FROM deploy.applications WHERE deleted_at IS NULL AND source_type = 'App\\Models\\GithubApp' AND source_id = $1", [rowValue(row, "id")]);
     const n = used.rows[0]?.n ?? 0;
     if (n > 0) return message(`This GitHub app is being used by ${n} application(s). Please delete all applications first.`, 409);
+    // DP-232: GithubApp's deleting hook throws while servers use the App for runners; the controller catches only
+    // ModelNotFoundException, so the exception handler answers it (500 "Server Error", APP_DEBUG off).
+    if (await githubAppHasLiveRunners(tx, rowValue(row, "id") as string | number)) return GITHUB_APP_SERVER_ERROR;
+    // The runner rows cascade with the App (Coolify's foreign keys).
+    await deleteGithubAppRunnerRows(tx, rowValue(row, "id") as string | number);
     await tx.execute("DELETE FROM deploy.github_apps WHERE id = $1", [rowValue(row, "id")]);
     return message("GitHub app deleted successfully", 200);
   });

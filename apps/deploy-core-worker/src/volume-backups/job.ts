@@ -45,6 +45,7 @@ import {
   updateVolumeBackupReplica,
   updateVolumeBackupReplicasOf,
   backupStorageById,
+  updateS3StorageColumns,
   volumeBackupExecutionCleanupPending,
   volumeBackupLockKey,
   volumeBackupReplicas,
@@ -67,7 +68,8 @@ import { slug } from "../labels/labels.js";
 import { orgPublicId } from "../ids.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
 import { prepareCurlUpload, usesCurlTransfer } from "../s3-storages/curl-transfer.js";
-import type { S3Http } from "../s3-storages/connection.js";
+import { S3ConnectionError, s3Fetch, testS3Connection, type S3Http } from "../s3-storages/connection.js";
+import { dohResolver } from "../s3-storages/safe-url.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import type { VolumeBackupData } from "../notifications/payloads-backups.js";
 import type { PayloadContext } from "../notifications/messages.js";
@@ -348,6 +350,12 @@ export interface VolumeBackupJobDeps {
   /** VolumeBackupRecoveryJob::dispatch() of an execution whose recovery failed. */
   dispatchRecovery?(orgId: string, executionUuid: string): Promise<void>;
   s3Http?: S3Http;
+  /**
+   * DP-234: S3Storage::testConnection()'s check of the endpoint and listing — the endpoint and bucket rules (through DNS
+   * over HTTPS), then ListObjectsV2 with the path-style fallback; answers the style that worked or throws
+   * S3ConnectionError. Replaceable for tests (their fake storage is on localhost, which the endpoint rules refuse).
+   */
+  testConnection?: (storage: BackupStorageRow) => Promise<{ usePathStyleEndpoint: boolean }>;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   helperImage?: string;
@@ -505,6 +513,8 @@ async function backup(deps: VolumeBackupJobDeps, params: VolumeBackupJobParams, 
     let archive: string;
     if (streamToS3) {
       await update({ local_storage_deleted: true });
+      // DP-234: $streamS3->testConnection(shouldSave: true) before the stream.
+      await testStorageConnection(deps, orgId, first!);
       archive = streamToS3Command(first!.bucket, script, location, container);
       await update({ s3_cleanup_pending: true });
     } else {
@@ -613,7 +623,7 @@ async function uploadToDestinations(deps: VolumeBackupJobDeps, orgId: string, p:
     const storage = storages.find((s) => s.id === r.s3_storage_id) ?? null;
     try {
       if (!storage) throw new Error(VOLUME_BACKUP_JOB_MESSAGES.storageGone);
-      await uploadToS3(deps, remote, storage, p, size, helperImage);
+      await uploadToS3(deps, orgId, remote, storage, p, size, helperImage);
       await inOrg(deps, orgId, (tx) => updateVolumeBackupReplica(tx, r.id, { s3_uploaded: true, message: null }));
     } catch (e) {
       const text = redact(message(e));
@@ -625,9 +635,47 @@ async function uploadToDestinations(deps: VolumeBackupJobDeps, orgId: string, p:
   return errors;
 }
 
+/**
+ * DP-234: $s3->testConnection(shouldSave: true) before an upload or a stream — the storage usable again (and its URL
+ * style saved) when the listing works; marked unusable and the error thrown when it does not. Coolify's email to the
+ * team about an unusable storage is not sent (Freeploy's notifications have no storage alert), so unusable_email_sent
+ * stays as it is. Only what changed is written, as Eloquent's save() of dirty attributes.
+ */
+async function testStorageConnection(deps: VolumeBackupJobDeps, orgId: string, s3: BackupStorageRow): Promise<void> {
+  const test =
+    deps.testConnection ??
+    ((storage: BackupStorageRow) =>
+      testS3Connection(
+        { endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint },
+        dohResolver,
+        { http: deps.s3Http ?? s3Fetch, ...(deps.now ? { now: deps.now } : {}), ...(deps.sleep ? { sleep: deps.sleep } : {}) },
+      ));
+  try {
+    const tested = await test(s3);
+    await saveStorageStatus(deps, orgId, s3.id, { use_path_style_endpoint: tested.usePathStyleEndpoint, is_usable: true, unusable_email_sent: false });
+    s3.use_path_style_endpoint = tested.usePathStyleEndpoint;
+  } catch (e) {
+    if (e instanceof S3ConnectionError) await saveStorageStatus(deps, orgId, s3.id, { is_usable: false });
+    throw e;
+  }
+}
+
+/** testConnection()'s $this->save() in its finally: the attributes that changed, and updated_at only then. */
+async function saveStorageStatus(deps: VolumeBackupJobDeps, orgId: string, id: string, wanted: { use_path_style_endpoint?: boolean; is_usable: boolean; unusable_email_sent?: boolean }): Promise<void> {
+  await inOrg(deps, orgId, async (tx) => {
+    const r = await tx.execute<{ use_path_style_endpoint: boolean; is_usable: boolean; unusable_email_sent: boolean }>("SELECT use_path_style_endpoint, is_usable, unusable_email_sent FROM deploy.s3_storages WHERE id = $1", [id]);
+    const current = r.rows[0];
+    if (!current) return;
+    const dirty = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => current[k as keyof typeof current] !== v));
+    await updateS3StorageColumns(tx, id, dirty);
+  });
+}
+
 /** uploadToS3(): the helper with the archive mounted, the alias (or curl's config), `mc cp` with its retries, the helper removed. */
-async function uploadToS3(deps: VolumeBackupJobDeps, remote: Remote, s3: BackupStorageRow, p: Required<Omit<Prepared, "error">>, size: number, helperImage: string): Promise<void> {
+async function uploadToS3(deps: VolumeBackupJobDeps, orgId: string, remote: Remote, s3: BackupStorageRow, p: Required<Omit<Prepared, "error">>, size: number, helperImage: string): Promise<void> {
   if (s3.type !== "s3") throw new Error(VOLUME_BACKUP_JOB_MESSAGES.notS3);
+  // DP-234: $s3->testConnection(shouldSave: true) first.
+  await testStorageConnection(deps, orgId, s3);
   const container = `volume-upload-${p.executionUuid}`;
   try {
     await remote(uploadHelperCommands(container, s3, p.backupLocation, helperImage), true, p.timeout);

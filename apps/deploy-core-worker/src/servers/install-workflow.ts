@@ -92,6 +92,11 @@ export function githubRunnerJobDeps(env: Env): GithubRunnerJobDeps {
   };
 }
 
+/** DP-233: ContainerRestarted to the org's channels (`status_change`): the proxy or a database's TCP proxy a push restarted. */
+export function containerRestartedNotifier(env: Env): (orgId: string, name: string, server: { uuid: string; name: string }) => Promise<void> {
+  return async (orgId, name, server) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), { class: "ContainerRestarted", input: { name, server, url: null } })));
+}
+
 /** DP-209: TraefikVersionOutdated to the org's channels (`traefik_outdated`). */
 export function traefikNotifier(env: Env): TraefikNotifier {
   return async (orgId, server) => void (await notifyOrg(env, orgId, buildNotification(freeployContext(env), { class: "TraefikVersionOutdated", input: { servers: [server] } })));
@@ -153,7 +158,7 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       const params = event.payload;
       if (params.kind === "check") await runServerCheckJob(steps, this.checkDeps(), params);
       else if (params.kind === "cleanup") await runDockerCleanupJob(steps, dockerCleanupDeps(this.env), params);
-      else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params, traefikNotifier(this.env)), params.action);
+      else if (params.kind === "proxy") await runProxyJob(steps, sqlProxyJobOps(db, this.env, params, traefikNotifier(this.env), containerRestartedNotifier(this.env)), params.action);
       else if (params.kind === "traefik-check") await runTraefikCheckJob(steps, traefikCheckDeps(this.env, traefikNotifier(this.env)));
       else if (params.kind === "cloud") {
         const { orgId, serverId } = params;

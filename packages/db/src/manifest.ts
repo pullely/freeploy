@@ -417,5 +417,14 @@ export const manifest: MigrationManifest = {
       description:
         "A deployment to several servers (freeploy-coolify-parity DP4, DP-207) — deploy.multi_server_deployments, Coolify's cache entries multi-server-deployment-queued:{uuid} and multi-server-deployment-notified:{uuid} as one row per parent deployment and kind with its expiry, confined to the org by forced row-level security",
     },
+    {
+      id: "920_deploy_server_storage_checks",
+      context: "deploy",
+      path: "920_deploy_server_storage_checks/up.sql",
+      checksum:
+        "c0cc3ee0d0d73dcca0ab73fec2a37328b9dda6d148be3c56a5cc244bcc3042d9",
+      description:
+        "The disk usage a server's Sentinel pushed (freeploy-coolify-parity DP4, DP-233) — deploy.server_storage_checks, Coolify's cache entries storage-check:{server_id} (the usage ServerStorageCheckJob last ran for, ten minutes) and storage-high:{server_id} as one row per server, confined to the org by forced row-level security",
+    },
   ],
 };

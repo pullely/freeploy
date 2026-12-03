@@ -74,6 +74,8 @@ export interface DeployDeploymentRow extends SqlRow {
 /** … with its log: the stored JSON text. */
 export interface DeployDeploymentWithLogsRow extends DeployDeploymentRow {
   logs: string | null;
+  /** DP-229: the image scan gate's result (findDeploymentByUuid() reads it; the JSONB, parsed). */
+  scan_gate_result?: unknown;
 }
 
 const COLUMNS = [
@@ -113,6 +115,9 @@ export interface NewDeployment {
   noQuestionsAsked?: boolean;
   /** DP-207: the main deployment that queued this one on an additional server. */
   parentDeploymentUuid?: string | null;
+  /** DP-229: "Deploy anyway" — who chose it (scan_gate_bypassed_by), and the blocked image's digest it starts (scan_gate_result's repo_digest). */
+  scanGateBypassedBy?: number | null;
+  scanGatePinnedImage?: string | null;
 }
 
 export type EnqueueResult =
@@ -211,8 +216,8 @@ export async function enqueueDeployment(tx: SqlExecutor, input: NewDeployment): 
     `INSERT INTO deploy.application_deployment_queues
        (application_id, application_name, server_id, server_name, destination_id, deployment_uuid, deployment_url, pull_request_id,
         docker_registry_image_tag, force_rebuild, is_webhook, is_api, is_mcp, restart_only, "commit", rollback, git_type, only_this_server,
-        status, org_id, parent_deployment_uuid, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${NOW}, ${NOW})
+        status, org_id, parent_deployment_uuid, scan_gate_bypassed_by, scan_gate_result, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, ${NOW}, ${NOW})
      RETURNING ${COLUMNS}`,
     [
       String(input.applicationId),
@@ -236,6 +241,9 @@ export async function enqueueDeployment(tx: SqlExecutor, input: NewDeployment): 
       DEPLOYMENT_STATUS.queued,
       input.orgId,
       input.parentDeploymentUuid ?? null,
+      input.scanGateBypassedBy ?? null,
+      // "Deploy anyway" of a Docker image starts the blocked image by its digest.
+      input.scanGatePinnedImage !== undefined && input.scanGatePinnedImage !== null ? JSON.stringify({ repo_digest: input.scanGatePinnedImage }) : null,
     ],
   );
   let deployment = inserted.rows[0]!;
@@ -423,7 +431,7 @@ export async function appendDeploymentLogs(tx: SqlExecutor, id: string | number,
 
 /** ApplicationDeploymentQueue::where('deployment_uuid', …)->where('application_id', …)->first(), with its log. */
 export async function findDeploymentByUuid(tx: SqlExecutor, applicationId: string | number, deploymentUuid: string): Promise<DeployDeploymentWithLogsRow | null> {
-  const r = await tx.execute<DeployDeploymentWithLogsRow>(`SELECT ${COLUMNS}, logs FROM deploy.application_deployment_queues WHERE deployment_uuid = $1 AND application_id = $2`, [
+  const r = await tx.execute<DeployDeploymentWithLogsRow>(`SELECT ${COLUMNS}, logs, scan_gate_result FROM deploy.application_deployment_queues WHERE deployment_uuid = $1 AND application_id = $2`, [
     deploymentUuid,
     String(applicationId),
   ]);

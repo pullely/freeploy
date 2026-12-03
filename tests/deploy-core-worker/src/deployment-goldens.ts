@@ -51,6 +51,8 @@ export interface RunCase {
   buildServers?: Array<Json & { name: string; settings?: Json }>;
   /** DP-207: the application's additional servers (name, ip, user, proxy, `settings`, and their network's `destination`). */
   additionalServers?: Array<Json & { name: string; ip: string; settings?: Json; destination?: Json }>;
+  /** DP-230: other applications of the team the emitter makes (name, build pack, Docker image name). */
+  otherApplications?: Array<Json & { name: string; build_pack: string; docker_registry_image_name?: string | null }>;
   /** DP-219: image scanning — the scan rules by level, the application's stored scans, start pins, the "Deploy anyway" user. */
   imageScan?: { policies?: Record<string, Json>; scans?: Json[]; startPins?: Array<{ ref: string; digest: string }>; bypassedBy?: string };
 }
