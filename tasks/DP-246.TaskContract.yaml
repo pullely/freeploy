@@ -26,6 +26,8 @@ spec:
     - apps/deploy-core-worker/src/handlers/git-webhooks.ts
     - apps/deploy-core-worker/src/handlers/application-more.ts
     - apps/deploy-core-worker/src/handlers/application-previews.ts
+    - apps/deploy-core-worker/src/api-v1/github-repositories.ts
+    - apps/deploy-core-worker/src/api-v1/github-apps.ts
     - apps/deploy-core-worker/src/servers/github-runners-sql.ts
     - apps/deploy-core-worker/src/servers/install-workflow.ts
     - apps/deploy-core-worker/src/deployments/sql.ts
@@ -41,12 +43,13 @@ spec:
     - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
     - tests/deploy-core-worker/src/platform-github-source.test.ts
     - tests/deploy-core-worker/src/sources-api.test.ts
+    - tests/deploy-core-worker/src/api-v1-github-apps-hostinger.test.ts
     - tests/platform-limits/src/service-chain.test.ts
     - tasks/**
   doneWhen:
     - "the Sources list syncs and shows the org's connection first as 'Freeploy GitHub App (<account>)', connected and registered; a revoked connection clears its source's installation and a reconnect of the same account relinks it"
     - "the repositories, branches, Test connection, a pull request comment and githubApi() of a platform source use a token minted by integrations-worker for that connection; no App JWT is signed and /access_tokens is never called"
-    - "the form, manifest, manual setup, Sync name and delete of a platform source answer 403"
+    - "the form, manifest, manual setup, Sync name and delete of a platform source answer 403, and so do PATCH and DELETE /api/v1/github-apps/{id}; /api/v1's repositories and branches use the minted token"
     - "960 applies on PGlite (tests/db) and on Postgres; deploy-schema-parity lists platform_github_sources as Freeploy-only and schema-diff.md is regenerated"
     - "deploy-core-worker binds INTEGRATIONS_WORKER on stage and prod with dependsOn integrations-worker; integrations-worker binds nothing of deploy-core; tests/config-worker passes and tests/platform-limits records the chain depth 9"
     - "pnpm typecheck, lint and test pass for packages/db, apps/deploy-core-worker, tests/db and tests/deploy-core-worker"

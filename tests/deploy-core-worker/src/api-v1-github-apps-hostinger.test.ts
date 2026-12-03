@@ -17,6 +17,7 @@ import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
 import { CASES, golden, maskedJson, type Case, type FixtureToken, type HttpRequestRecord } from "./api-v1-goldens.js";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+import { bindPlatformGithub, PLATFORM_GITHUB_MESSAGES } from "@deploy-core-worker/sources/platform-github";
 
 const ORG_PUBLIC = "org_" + "0".repeat(31) + "a";
 const env = { ENVIRONMENT: "test", DEPLOY_ENCRYPTION_KEY: TEST_KEK, DEPLOY_CONSOLE_URL: "http://localhost" } as Env;
@@ -184,5 +185,43 @@ describe("deleting a GitHub App that servers use for GitHub Actions runners (DP-
     const got = await run([config(false), execution("completed")]);
     expect([got.status, got.body]).toEqual([200, '{"message":"GitHub app deleted successfully"}']);
     expect(got.after).toEqual({ apps: [], runners: [{ configs: 0, executions: 0 }] });
+  });
+});
+
+// DP-246: an App row that is the org's connection to the Freeploy GitHub App (deploy.platform_github_sources) — its token
+// comes from integrations-worker, never from a JWT signed here, and the API cannot change or delete it.
+describe("the Freeploy GitHub App's source through /api/v1 (DP-246)", () => {
+  const CONN = "33333333-3333-4333-8333-333333333333";
+  const link = (appId: number) => `insert into platform_github_sources (org_id, github_app_id, integration_connection_id) values (deploy.current_org(), ${appId}, '${CONN}')`;
+  afterEach(() => bindPlatformGithub({}));
+
+  it("lists the installation's repositories with a token minted by integrations-worker for the connection", async () => {
+    const base = CASES.cases.find((c) => c.name === "github repositories: list")!;
+    const minted: unknown[] = [];
+    bindPlatformGithub({
+      INTEGRATIONS_WORKER: {
+        fetch: async (input: string, init?: RequestInit) => {
+          minted.push([new URL(input).pathname, JSON.parse(String(init?.body))]);
+          return new Response(JSON.stringify({ data: { token: "ghs_platform", expiresAt: "2026-01-01T01:00:00Z" } }), { status: 201 });
+        },
+      },
+    });
+    const got = await replay({ ...base, setupFreeploy: [...(base.setupFreeploy ?? []), link(3)] });
+    const g = golden(base.name);
+    expect(got.status).toBe(g.status);
+    expect(maskedJson(got.body)).toBe(maskedJson(g.body.json!));
+    expect(minted).toEqual([[`/v1/internal/organizations/${ORG_UUID[T1]}/github/installation-token`, { connectionId: CONN }]]);
+    expect(got.requests.some((r) => r.url.endsWith("/access_tokens"))).toBe(false);
+    expect(got.requests.every((r) => r.authorization === "Bearer ghs_platform")).toBe(true);
+  });
+
+  it("refuses to update or delete it", async () => {
+    for (const name of ["github apps: delete", "github apps: update"]) {
+      const base = CASES.cases.find((c) => c.name === name)!;
+      const id = Number(/github-apps\/(\d+)/.exec(base.path)![1]);
+      const got = await replay({ ...base, setupFreeploy: [...(base.setupFreeploy ?? []), link(id)], after: { apps: `select id::int as id from github_apps where id = ${id}` } });
+      expect([got.status, JSON.parse(got.body)]).toEqual([403, { message: PLATFORM_GITHUB_MESSAGES.managed }]);
+      expect(got.after).toEqual({ apps: [{ id }] });
+    }
   });
 });

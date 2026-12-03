@@ -12,7 +12,8 @@
 // as the loaded model (Coolify's column order) with the values the request set, not cast.
 // The repositories and branches routes ask GitHub: github-repositories.ts (DP-93).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { deleteGithubAppRunnerRows, githubAppHasLiveRunners, type ApiRow } from "@saas/db/deploy";
+import { deleteGithubAppRunnerRows, findPlatformGithubSource, githubAppHasLiveRunners, type ApiRow } from "@saas/db/deploy";
+import { PLATFORM_GITHUB_MESSAGES } from "../sources/platform-github.js";
 import { COOLIFY_API, coolifyJson, laravelDate, obj, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { githubApiUrlFromHtmlUrl, normalizeGithubOrganization } from "../sources/github.js";
@@ -149,6 +150,8 @@ async function update(c: ApiV1Context, id: string): Promise<CoolifyAnswer> {
     if (!row) return message("GitHub app not found", 404);
     const no = await denied(c, true);
     if (no) return no;
+    // DP-246: the Freeploy GitHub App's source is the org's connection, managed on GitHub and from Sources.
+    if (await findPlatformGithubSource(tx, rowValue(row, "id") as string | number)) return message(PLATFORM_GITHUB_MESSAGES.managed, 403);
     // $request->only($allowedFields): on Coolify Cloud is_system_wide is not one of them.
     const allowed = ["name", "organization", "api_url", "html_url", "custom_user", "custom_port", "app_id", "installation_id", "client_id", "client_secret", "webhook_secret", "private_key_uuid"];
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(all).filter(([k]) => allowed.includes(k)));
@@ -204,6 +207,8 @@ async function destroy(c: ApiV1Context, id: string): Promise<CoolifyAnswer> {
     if (!row) return message("GitHub app not found", 404);
     const no = await denied(c, true);
     if (no) return no;
+    // DP-246: the Freeploy GitHub App's source is the org's connection, managed on GitHub and from Sources.
+    if (await findPlatformGithubSource(tx, rowValue(row, "id") as string | number)) return message(PLATFORM_GITHUB_MESSAGES.managed, 403);
     // $githubApp->applications: the applications whose source it is (morphMany on source).
     const used = await tx.execute<{ n: number }>("SELECT count(*)::int AS n FROM deploy.applications WHERE deleted_at IS NULL AND source_type = 'App\\Models\\GithubApp' AND source_id = $1", [rowValue(row, "id")]);
     const n = used.rows[0]?.n ?? 0;
