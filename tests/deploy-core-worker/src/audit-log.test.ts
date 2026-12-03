@@ -277,7 +277,7 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
   });
 
   it("covers the lines the goldens added after DP-241's", () => {
-    const added = goldens.slice(28).map((g) => g.event).filter((e) => e !== "api.auth.policy_denied");
+    const added = goldens.slice(28).map((g) => g.event).filter((e) => e !== "api.auth.policy_denied" && e !== "ui.application.image_scan_gate_bypassed");
     expect(added.filter((e) => !CASES.some(([c]) => c === e))).toEqual(["api.application.env_deleted", "api.s3_storage.validated"]);
   });
 
@@ -290,5 +290,18 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     await withPolicyDenialAudit(json({ message: "This action is unauthorized." }, 403), audit("x"), sink);
     await withPolicyDenialAudit(json({ message: "Not found." }, 404), audit("x"), sink);
     expect(lines).toEqual([{ event: "api.auth.policy_denied", context: golden("api.auth.policy_denied").context, level: "warning" }]);
+  });
+
+  it("DP-254: Deploy anyway writes ui.application.image_scan_gate_bypassed with the new deployment and the request's actor", async () => {
+    const lines: Array<{ event: string; context: AuditContext }> = [];
+    const path = `applications/${APP}/deployments/dpl0000000000000000000003/deploy-anyway`;
+    await withRequestAudit(
+      new Request(`https://x/${path}`, { method: "POST", headers: { "x-actor-email": "dev@example.com" } }),
+      { routes: UI_AUDIT_ROUTES, path, orgId: actor.orgId, actor: { subjectId: "usr_1", subjectType: "user" }, requestId: "req_1" },
+      async (_a, event, context) => (lines.push({ event, context }), true),
+      async () => null,
+      async () => json({ data: { status: "queued", message: "Deploy started.", deploymentUuid: "dpl0000000000000000000004", redirect: "/x" } }),
+    );
+    expect(lines).toEqual([{ event: "ui.application.image_scan_gate_bypassed", context: golden("ui.application.image_scan_gate_bypassed").context }]);
   });
 });

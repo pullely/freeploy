@@ -62,6 +62,9 @@ export interface TerminalActor {
   subjectType: string;
   /** DP-235: the sign-in session the page was opened with; the session check ends the terminal when it is revoked. */
   sessionId?: string;
+  /** DP-254: issue()'s client_ip() and userAgent(): the browser's, kept for the audit lines. */
+  clientIp?: string;
+  userAgent?: string;
 }
 
 /** Keeps a grant in the server's SshSession (POST /__terminal/issue); replaceable for tests. */
@@ -214,6 +217,8 @@ async function issue(issuer: GrantIssuer, ctx: TerminalContext, actor: TerminalA
     container,
     mode,
     expiresAt: now + TERMINAL_TOKEN_TTL_SECONDS * 1000,
+    ...(actor.clientIp ? { clientIp: actor.clientIp } : {}),
+    ...(actor.userAgent ? { userAgent: actor.userAgent } : {}),
   });
   return token;
 }

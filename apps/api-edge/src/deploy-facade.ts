@@ -11,6 +11,14 @@ const ORG_DEPLOY_RE = /^\/v1\/organizations\/[^/]+\/deploy(\/.*)?$/;
 const METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
 const FORWARDED_HEADERS = ["content-type", "traceparent", "idempotency-key"];
 
+/** DP-254: Cloudflare's CF-Connecting-IP when it is an IPv4 or IPv6 address (client_ip()'s FILTER_VALIDATE_IP), else null. */
+export function actorIpOf(value: string | null): string | null {
+  const v = (value ?? "").trim();
+  if (/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v)) return v;
+  if (v.includes(":") && /^[0-9a-fA-F:.]+$/.test(v) && v.length <= 45) return v;
+  return null;
+}
+
 /** `ses_<hex>` of a session bearer (`sps_ses_<hex>.<secret>`): the part before the secret; null for anything else. */
 export function sessionPublicIdOf(authorization: string | null): string | null {
   const m = /^Bearer\s+sps_ses_([0-9a-f]{32})\./i.exec(authorization ?? "");
@@ -38,6 +46,12 @@ export async function handleDeployRoute(request: Request, env: Env, requestId: s
     // DP-235: the sign-in session's public id (never its secret), so a terminal opened from it ends when it is revoked.
     const sessionId = sessionPublicIdOf(request.headers.get("authorization"));
     if (session.subjectType === "user" && sessionId) headers.set("x-actor-session", sessionId);
+    // DP-254: the browser's address and user agent, which the Terminal page keeps with the token it issues
+    // (TerminalSessionService::issue()'s client_ip() and userAgent()) for the terminal's audit lines.
+    const clientIp = actorIpOf(request.headers.get("cf-connecting-ip"));
+    if (clientIp) headers.set("x-actor-ip", clientIp);
+    const userAgent = (request.headers.get("user-agent") ?? "").slice(0, 200);
+    if (userAgent !== "") headers.set("x-actor-user-agent", userAgent);
     for (const name of FORWARDED_HEADERS) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);

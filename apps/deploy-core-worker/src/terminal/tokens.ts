@@ -20,6 +20,9 @@ export interface TerminalGrant {
   mode: TerminalMode;
   /** Epoch milliseconds. */
   expiresAt: number;
+  /** DP-254: the browser's address and user agent on the page's request (issue()'s client_ip and user_agent). */
+  clientIp?: string;
+  userAgent?: string;
 }
 
 /** The part of DurableObjectStorage the store uses (a Map in tests). */

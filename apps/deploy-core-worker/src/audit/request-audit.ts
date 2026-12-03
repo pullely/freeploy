@@ -100,6 +100,8 @@ export interface AuditMore {
   before: AuditContext;
   /** The answer when it is a list (a bulk upsert's variables). */
   list: unknown[] | null;
+  /** DP-254: who asked (the request's actor) and their address as api-edge forwards it (x-actor-email). */
+  actor: { subjectId: string; subjectType: string; email: string | null };
 }
 
 const U = "([^/]+)";
@@ -134,6 +136,19 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
   { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "ui.cloud_token.updated", kind: "cloud_token", uuid: 1 },
   { method: "DELETE", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "ui.cloud_token.deleted", kind: "cloud_token", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^cloud-tokens/${U}/validate$`), event: "ui.cloud_token.validated", kind: "cloud_token", uuid: 1, extra: (_m, a) => ("valid" in a ? { valid: Boolean(a.valid) } : {}) },
+  // DP-254: the scan gate's Deploy anyway (DeploymentImageScan::logGateBypass()). Coolify writes it when the queued
+  // deployment settles the gate, with the user stored as scan_gate_bypassed_by; Freeploy stores no user there (its
+  // users are not deploy rows, DEPLOY_ANYWAY_MEMBER), so the line is written once the request queued the deployment,
+  // with the request's actor and the new deployment's uuid. The actor's name is not known to deploy-core-worker.
+  {
+    method: "POST",
+    pattern: new RegExp(`^applications/${U}/deployments/${U}/deploy-anyway$`),
+    event: "ui.application.image_scan_gate_bypassed",
+    kind: "application",
+    uuid: 1,
+    name: false,
+    extra: (_m, a, _u, { actor }) => ({ deployment_uuid: str(a.deploymentUuid), user_id: actor.subjectId, actor_id: actor.subjectId, actor_name: null, actor_email: actor.email }),
+  },
   // DP-252: the Patching page (ManagesServerPackageUpdates::auditPatchAction(): the server's uuid and name).
   {
     method: "POST",
@@ -564,7 +579,7 @@ export async function withRequestAudit(
     // DatabasesController's lines name the engine ($database->type(): "standalone-postgresql").
     if (event.startsWith("api.database.") && row) context.database_type = row.type.replace(/_/g, "-");
     if (row?.provider !== undefined) context.provider = row.provider;
-    Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list }) ?? {});
+    Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list, actor: { subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, email: request.headers.get("x-actor-email") } }) ?? {});
     await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, event, context);
   } catch {
     // Audit failures must not interrupt the action.

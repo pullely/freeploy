@@ -89,6 +89,8 @@ $cases = [
     ['ui.server.patch_settings_updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
     ['ui.server.auto_security_updates_updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'enabled' => true, 'time' => '04:30', 'result' => 'success']],
     ['api.auth.policy_denied', ['reason' => 'This action is unauthorized.', 'route' => 'api/v1/applications/app0000000000000000000001']],
+    // DP-254: the scan gate's Deploy anyway (DeploymentImageScan::logGateBypass()).
+    ['ui.application.image_scan_gate_bypassed', ['application_uuid' => 'app0000000000000000000001', 'deployment_uuid' => 'dpl0000000000000000000004', 'user_id' => 'usr_1', 'actor_id' => 'usr_1', 'actor_name' => null, 'actor_email' => 'dev@example.com']],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');

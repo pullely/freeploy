@@ -7,8 +7,12 @@
 // container, the mode and "Terminal session started on {server} ({container or host})". Freeploy's audit sink is the
 // organization's events.audit_entries (with its events.event_log row), which identity-worker and admin-worker write
 // through @saas/db/events and the team's Audit Log page reads (events-worker); deploy-core-worker writes these two
-// the same way. Not written: the browser's IP and user agent (actor_ip, actor_user_agent): the WebSocket's redeem has
-// neither, as api-edge passes only the upgrade's headers on.
+// the same way. DP-254: with the browser's address and user agent (auditContext()'s actor_ip and actor_user_agent):
+// Coolify keeps them with the token issue() makes on the Terminal page's request (client_ip(), userAgent()), because
+// redeem and end are later requests of its terminal server; here api-edge forwards them on the page's request
+// (x-actor-ip from CF-Connecting-IP, x-actor-user-agent cut to 200 characters), the grant and the live session keep
+// them, and each line has the address as the event's actor_ip and the user agent in its payload (`userAgent`: the
+// event log has no column for it).
 import { createEventsRepository, type AppendEventWithAuditInput } from "@saas/db/events";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { hexToUuid } from "@saas/db/ids";
@@ -40,6 +44,8 @@ export function terminalAuditInput(entry: TerminalAuditEntry, requestId: string,
     container: live.container,
     mode: live.mode,
   };
+  // DP-254: auditContext()'s actor_user_agent (the event log keeps the address as actor_ip).
+  if (live.userAgent) payload.userAgent = live.userAgent;
   if (entry.action === "ended") {
     payload.reason = entry.reason;
     payload.durationSeconds = Math.max(0, Math.floor((entry.at - live.startedAt) / 1000));
@@ -55,6 +61,7 @@ export function terminalAuditInput(entry: TerminalAuditEntry, requestId: string,
       actorType: live.subjectType,
       actorId: live.subjectId,
       actorSessionId: sessionUuid,
+      actorIp: live.clientIp ?? null,
       orgId: live.orgId,
       subjectKind: "server",
       subjectId: live.serverUuid,

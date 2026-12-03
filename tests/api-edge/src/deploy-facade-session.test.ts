@@ -1,6 +1,6 @@
 // DP-235: the deploy facade forwards the sign-in session's public id (never its secret), so a terminal opened from
 // the session ends within a minute of a logout.
-import { handleDeployRoute, sessionPublicIdOf } from "@api-edge/deploy-facade";
+import { actorIpOf, handleDeployRoute, sessionPublicIdOf } from "@api-edge/deploy-facade";
 import type { Env } from "@api-edge/env";
 
 const HEX = "0123456789abcdef0123456789abcdef";
@@ -54,5 +54,28 @@ describe("handleDeployRoute's x-actor-session", () => {
   });
   it("an API key: none", async () => {
     expect((await forwarded(`Bearer sps_key_${HEX}`, "service_principal")).get("x-actor-session")).toBeNull();
+  });
+});
+
+describe("handleDeployRoute's x-actor-ip and x-actor-user-agent (DP-254)", () => {
+  async function forwarded(headers: Record<string, string>): Promise<Headers> {
+    const deploy = fetcher(() => Response.json({ data: {} }));
+    const env = { IDENTITY_WORKER: identity("user").fetcher, DEPLOY_CORE_WORKER: deploy.fetcher } as unknown as Env;
+    const path = "/v1/organizations/org_1/deploy/servers";
+    await handleDeployRoute(new Request(`https://api.test${path}`, { headers: { authorization: `Bearer sps_ses_${HEX}.s`, ...headers } }), env, "req_1", path);
+    return new Headers(deploy.calls[0]!.init.headers);
+  }
+  it("the browser's CF-Connecting-IP and User-Agent (200 characters) go on; a caller's own x-actor-ip does not", async () => {
+    const h = await forwarded({ "cf-connecting-ip": "203.0.113.7", "user-agent": `Mozilla/5.0 ${"x".repeat(300)}`, "x-actor-ip": "10.0.0.1" });
+    expect(h.get("x-actor-ip")).toBe("203.0.113.7");
+    expect(h.get("x-actor-user-agent")).toHaveLength(200);
+    const none = await forwarded({ "cf-connecting-ip": "not an ip", "x-actor-ip": "10.0.0.1", "x-actor-user-agent": "spoofed" });
+    expect(none.get("x-actor-ip")).toBeNull();
+    expect(none.get("x-actor-user-agent")).toBeNull();
+  });
+  it("actorIpOf(): IPv4 and IPv6 only", () => {
+    expect(actorIpOf("2001:db8::1")).toBe("2001:db8::1");
+    expect(actorIpOf("256.1.1.1")).toBeNull();
+    expect(actorIpOf(null)).toBeNull();
   });
 });

@@ -42,6 +42,10 @@ export interface ActorContext {
   subjectType: string;
   /** DP-235: the sign-in session's public id (`ses_<hex>`, api-edge's x-actor-session), when the actor used one. */
   sessionId?: string;
+  /** DP-254: the browser's address (api-edge's x-actor-ip, from CF-Connecting-IP). */
+  clientIp?: string;
+  /** DP-254: the browser's user agent (api-edge's x-actor-user-agent, 200 characters at most). */
+  userAgent?: string;
 }
 
 const SESSION_ID_RE = /^ses_[0-9a-f]{32}$/;
@@ -56,7 +60,13 @@ function resolveActor(request: Request): ActorContext | null {
   const subjectType = request.headers.get("x-actor-subject-type");
   if (!subjectId || !subjectType) return null;
   const sessionId = request.headers.get("x-actor-session");
-  return sessionId && SESSION_ID_RE.test(sessionId) ? { subjectId, subjectType, sessionId } : { subjectId, subjectType };
+  const actor: ActorContext = sessionId && SESSION_ID_RE.test(sessionId) ? { subjectId, subjectType, sessionId } : { subjectId, subjectType };
+  // DP-254: the browser's address and user agent, as api-edge forwards them (the terminal's audit lines).
+  const clientIp = request.headers.get("x-actor-ip");
+  if (clientIp && /^[0-9a-fA-F:.]{2,45}$/.test(clientIp)) actor.clientIp = clientIp;
+  const userAgent = request.headers.get("x-actor-user-agent");
+  if (userAgent) actor.userAgent = userAgent.slice(0, 200);
+  return actor;
 }
 
 /** Projects: the collection and up to four segments below it (a page of a project's environment), six for the environment canvas's save actions (DP-92). */
