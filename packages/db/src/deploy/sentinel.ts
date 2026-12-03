@@ -12,6 +12,46 @@ type Id = string | number;
 /** Laravel's timestamps are UTC wall-clock times in TIMESTAMP(0) WITHOUT TIME ZONE columns. */
 const NOW = "date_trunc('second', timezone('UTC', now()))";
 
+// ── DP-233: the pushed disk usage (PushServerUpdateJob's storage-check:{id} and storage-high:{id}) ──────────────────────
+
+/** Cache::get("storage-check:{id}"): the percentage the storage check last ran for, null when none or expired. */
+export async function lastServerStorageCheck(tx: SqlExecutor, serverId: Id): Promise<string | null> {
+  const r = await tx.execute<{ last_percentage: string | null }>(
+    "SELECT last_percentage FROM deploy.server_storage_checks WHERE server_id = $1 AND last_percentage_expires_at > now()",
+    [serverId],
+  );
+  return r.rows[0]?.last_percentage ?? null;
+}
+
+/** Cache::put("storage-check:{id}", $percentage, 600) and Cache::forever("storage-high:{id}", true). */
+export async function putServerStorageCheck(tx: SqlExecutor, orgId: string, serverId: Id, percentage: string, ttlSeconds = 600): Promise<void> {
+  await tx.execute(
+    `INSERT INTO deploy.server_storage_checks (org_id, server_id, last_percentage, last_percentage_expires_at, high_usage)
+     VALUES ($1, $2, $3, now() + make_interval(secs => $4), true)
+     ON CONFLICT (org_id, server_id) DO UPDATE SET last_percentage = EXCLUDED.last_percentage, last_percentage_expires_at = EXCLUDED.last_percentage_expires_at, high_usage = true`,
+    [orgId, serverId, percentage, ttlSeconds],
+  );
+}
+
+/** Cache::forget("storage-check:{id}") */
+export async function forgetServerStorageCheck(tx: SqlExecutor, serverId: Id): Promise<void> {
+  await tx.execute("UPDATE deploy.server_storage_checks SET last_percentage = NULL, last_percentage_expires_at = NULL WHERE server_id = $1", [serverId]);
+}
+
+/** Cache::pull("storage-high:{id}"): whether it was set; it is cleared. */
+export async function pullServerStorageHigh(tx: SqlExecutor, serverId: Id): Promise<boolean> {
+  const r = await tx.execute("UPDATE deploy.server_storage_checks SET high_usage = false WHERE server_id = $1 AND high_usage RETURNING server_id", [serverId]);
+  return r.rows.length > 0;
+}
+
+/** updateProxyStatus(): $server->proxy->set('status', 'running'); $server->save(). */
+export async function setServerProxyRunning(tx: SqlExecutor, serverId: Id): Promise<void> {
+  await tx.execute(
+    `UPDATE deploy.servers SET proxy = (COALESCE(NULLIF(proxy::text, 'null'), '{}')::jsonb || '{"status":"running"}'::jsonb)::json, updated_at = ${NOW} WHERE id = $1`,
+    [serverId],
+  );
+}
+
 /** SentinelController::push(): Server::where('uuid', $server_uuid)->first() across orgs — its org and id only. */
 export async function findSentinelServerOrg(admin: SqlExecutor, uuid: string): Promise<{ org_id: string; id: string } | null> {
   const r = await admin.execute<{ org_id: string; id: string }>(`SELECT org_id::text AS org_id, id::text AS id FROM deploy.servers WHERE uuid = $1 AND deleted_at IS NULL ORDER BY id LIMIT 1`, [uuid]);
@@ -53,6 +93,12 @@ export interface SentinelServerRow extends SqlRow {
   geoip_refresh_days: number | null;
   geoip_maxmind_license_key: string | null;
   traffic_ip_mode: string | null;
+  /** DP-233: the push's storage check and log drain check. */
+  server_disk_usage_notification_threshold: number | null;
+  server_disk_usage_notification_interval_hours: number | null;
+  is_logdrain_newrelic_enabled: boolean;
+  is_logdrain_axiom_enabled: boolean;
+  is_logdrain_custom_enabled: boolean;
 }
 
 const SETTINGS = [
@@ -60,6 +106,8 @@ const SETTINGS = [
   "is_metrics_enabled", "is_sentinel_debug_enabled", "sentinel_token", "sentinel_custom_url", "sentinel_metrics_refresh_rate_seconds",
   "sentinel_metrics_history_days", "sentinel_push_interval_seconds", "is_traffic_analytics_enabled", "traffic_topn", "traffic_sample_threshold",
   "traffic_retention_1h_days", "traffic_retention_1d_days", "is_geoip_enabled", "geoip_refresh_days", "geoip_maxmind_license_key", "traffic_ip_mode",
+  "server_disk_usage_notification_threshold", "server_disk_usage_notification_interval_hours", "is_logdrain_newrelic_enabled", "is_logdrain_axiom_enabled",
+  "is_logdrain_custom_enabled",
 ].map((c) => `st."${c}"`);
 
 /** $server->refresh() with its settings; null when it is gone. */

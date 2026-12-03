@@ -1029,7 +1029,7 @@ export async function startProxyAfterValidation(deps: ProxyDeps, dispatch: () =>
  * What the server's Workflow runs for the proxy: "start" is StartProxy::dispatch() (after a validation), "run" the
  * remote_process of a start the request prepared (the proxy page's Start), "restart" RestartProxyJob, "stop" StopProxy.
  */
-export type ProxyAction = "start" | "run" | "restart" | "stop";
+export type ProxyAction = "start" | "run" | "restart" | "stop" | "check-start";
 
 export interface ProxySteps {
   do<T>(name: string, fn: () => Promise<T>): Promise<T>;
@@ -1039,6 +1039,13 @@ export interface ProxySteps {
 export interface ProxyJobOps {
   /** StartProxy::handle(): whether something starts (errors end the job, as a failed queued action does). */
   prepareStart(): Promise<boolean>;
+  /**
+   * DP-233: PushServerUpdateJob::updateProxyStatus() — CheckProxy::run() over SSH, then StartProxy's preparation when it
+   * says the proxy should start ("check-start").
+   */
+  prepareCheckStart?(): Promise<boolean>;
+  /** DP-233: ContainerRestarted('coolify-proxy') to the team after that start. */
+  restarted?(): Promise<void>;
   prepareRestart(): Promise<boolean>;
   run(): Promise<void>;
   stop(): Promise<void>;
@@ -1056,12 +1063,25 @@ export async function runProxyJob(steps: ProxySteps, ops: ProxyJobOps, action: P
       return null;
     });
   } else {
-    const ready = action === "start" ? await steps.do("prepare start", () => ops.prepareStart()) : action === "restart" ? await steps.do("prepare restart", () => ops.prepareRestart()) : true;
+    const ready =
+      action === "start"
+        ? await steps.do("prepare start", () => ops.prepareStart())
+        : action === "check-start"
+          ? await steps.do("check proxy", () => (ops.prepareCheckStart ? ops.prepareCheckStart() : Promise.resolve(false)))
+          : action === "restart"
+            ? await steps.do("prepare restart", () => ops.prepareRestart())
+            : true;
     if (!ready) return;
     await steps.do("start proxy", async () => {
       await ops.run();
       return null;
     });
+    if (action === "check-start" && ops.restarted) {
+      await steps.do("proxy restarted", async () => {
+        await ops.restarted!();
+        return null;
+      });
+    }
   }
   const checkVersion = await steps.do("proxy status", async () => (await ops.statusChanged()) === true);
   if (checkVersion && ops.traefikVersion) {
@@ -1078,6 +1098,8 @@ export interface ProxyJobHooks {
   afterRunning?(deps: ProxyDeps): Promise<void>;
   /** CheckTraefikVersionForServerJob */
   traefikVersion?(deps: ProxyDeps): Promise<void>;
+  /** DP-233: ContainerRestarted('coolify-proxy') after a push's restart. */
+  restarted?(deps: ProxyDeps): Promise<void>;
 }
 
 /** The proxy job's steps over one server's ProxyDeps (fresh for each step). */
@@ -1096,6 +1118,17 @@ export function proxyJobOps(depsOf: () => Promise<ProxyDeps | null>, hooks: Prox
     }
   };
   return {
+    prepareCheckStart: () =>
+      withDeps(async (deps) => {
+        try {
+          // CheckProxy::run($this->server): false (or an error, which updateProxyStatus() swallows) starts nothing.
+          if (!(await checkProxy(deps))) return false;
+          return (await prepareStartProxy(deps)) !== null;
+        } catch {
+          return false;
+        }
+      }, false),
+    ...(hooks.restarted ? { restarted: () => withDeps((deps) => hooks.restarted!(deps), undefined) } : {}),
     prepareStart: () =>
       withDeps(async (deps) => {
         try {

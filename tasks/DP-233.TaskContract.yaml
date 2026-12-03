@@ -1,0 +1,38 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-233
+  title: "Sentinel push extras: the storage check, the proxy, the log drain and the TCP proxies"
+spec:
+  goal: >-
+    What PushServerUpdateJob of Coolify 91b7e3e does beside the statuses, which DP-178, DP-208 and DP-228 left out: the
+    storage check from the pushed disk usage (ServerStorageCheckJob and HighDiskUsage's throttle, its two cache entries
+    as migration 920_deploy_server_storage_checks), and from a complete snapshot the TCP proxies of public standalone
+    databases (StartDatabaseProxy with ContainerRestarted, a refresh, StopDatabaseProxy of an orphan), updateProxyStatus()
+    (CheckProxy and StartProxy as the proxy job's check-start, or the status set to running) and
+    checkLogDrainContainer() (StartLogDrain). The TCP proxy of a service database stays out: StartDatabaseProxy of a
+    ServiceDatabase is not ported.
+  affects:
+    - packages/db/src/migrations/920_deploy_server_storage_checks/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/sentinel.ts
+    - apps/deploy-core-worker/src/servers/sentinel-push.ts
+    - apps/deploy-core-worker/src/handlers/sentinel-push.ts
+    - apps/deploy-core-worker/src/servers/proxy.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - tests/deploy-core-worker/src/sentinel.test.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - tests/db/src/deploy-sentinel.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a push runs the storage check once per high percentage and releases the throttle once the usage recovers; from a complete snapshot it starts a missing proxy, stores a running one's status, starts or refreshes the log drain, and starts, refreshes or removes the TCP proxies of standalone databases; a failing extra does not fail the push (sentinel.test.ts)"
+    - "the proxy job's check-start runs CheckProxy, then StartProxy and ContainerRestarted, and nothing for a running or force-stopped proxy (server-proxy.test.ts)"
+    - "migration 920 and its SQL hold in tests/db (the schema parity lists the Freeploy-only table) and run on Postgres 16"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, removing coolify-proxy on a server with Sentinel brings it back within two minutes, with the team's ContainerRestarted"
+  gates: []

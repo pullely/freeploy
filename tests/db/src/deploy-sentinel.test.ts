@@ -16,6 +16,11 @@ import {
   markSentinelDisabled,
   recordSentinelPush,
   updateSentinelMetricsSettings,
+  lastServerStorageCheck,
+  putServerStorageCheck,
+  forgetServerStorageCheck,
+  pullServerStorageHigh,
+  setServerProxyRunning,
 } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { deployDatabase, executor } from "./deploy-schema.js";
@@ -59,6 +64,35 @@ describe("Sentinel's rows", () => {
     const s = await withOrg(ex, A, (tx) => findSentinelServer(tx, servers.a!));
     expect(s).toMatchObject({ uuid: "srva", user: "root", is_sentinel_enabled: true, is_metrics_enabled: false, sentinel_push_interval_seconds: 60, traffic_ip_mode: "full", traffic_topn: 50, is_geoip_enabled: true });
     expect(await withOrg(ex, B, (tx) => findSentinelServer(tx, servers.a!))).toBeNull();
+  });
+
+  it("DP-233: reads the push's storage and log drain settings", async () => {
+    const s = await withOrg(ex, A, (tx) => findSentinelServer(tx, servers.a!));
+    expect(s).toMatchObject({ server_disk_usage_notification_threshold: 80, server_disk_usage_notification_interval_hours: 24, is_logdrain_newrelic_enabled: false, is_logdrain_axiom_enabled: false, is_logdrain_custom_enabled: false });
+  });
+
+  it("DP-233: the storage-check entry (ten minutes) and the high-usage mark (pulled once), in the server's org only", async () => {
+    expect(await withOrg(ex, A, (tx) => lastServerStorageCheck(tx, servers.a!))).toBeNull();
+    await withOrg(ex, A, (tx) => putServerStorageCheck(tx, A, servers.a!, "85.5"));
+    expect(await withOrg(ex, A, (tx) => lastServerStorageCheck(tx, servers.a!))).toBe("85.5");
+    expect(await withOrg(ex, B, (tx) => lastServerStorageCheck(tx, servers.a!))).toBeNull();
+    await withOrg(ex, A, (tx) => putServerStorageCheck(tx, A, servers.a!, "90"));
+    expect(await withOrg(ex, A, (tx) => lastServerStorageCheck(tx, servers.a!))).toBe("90");
+    await withOrg(ex, A, (tx) => forgetServerStorageCheck(tx, servers.a!));
+    expect(await withOrg(ex, A, (tx) => lastServerStorageCheck(tx, servers.a!))).toBeNull();
+    expect(await withOrg(ex, B, (tx) => pullServerStorageHigh(tx, servers.a!))).toBe(false);
+    expect(await withOrg(ex, A, (tx) => pullServerStorageHigh(tx, servers.a!))).toBe(true);
+    expect(await withOrg(ex, A, (tx) => pullServerStorageHigh(tx, servers.a!))).toBe(false);
+    // An expired entry reads as none.
+    await withOrg(ex, A, (tx) => putServerStorageCheck(tx, A, servers.a!, "95", -1));
+    expect(await withOrg(ex, A, (tx) => lastServerStorageCheck(tx, servers.a!))).toBeNull();
+  });
+
+  it("DP-233: the proxy's status set to running, its other keys kept", async () => {
+    await withOrg(ex, A, (tx) => setServerProxyRunning(tx, servers.a!));
+    const r = await withOrg(ex, A, (tx) => tx.execute<{ proxy: unknown }>("SELECT proxy FROM deploy.servers WHERE id = $1", [servers.a]));
+    const proxy = typeof r.rows[0]!.proxy === "string" ? JSON.parse(r.rows[0]!.proxy as string) : r.rows[0]!.proxy;
+    expect(proxy).toMatchObject({ type: "TRAEFIK", status: "running" });
   });
 
   it("a start resets the heartbeat and waits; a push records it and answers whether Sentinel was live", async () => {
