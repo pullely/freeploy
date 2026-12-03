@@ -23,6 +23,7 @@
 //   POST   /servers/{network_id}/redeploy   redeploy { server_id }: a deployment on that server only (DP-225; needs SSH
 //                                           and the deployment Workflow: 501)
 //   DELETE /servers/{network_id}?server_id= removeServer: StopApplicationOneServer where SSH is bound, then the row
+//                                           (DP-244: after the password confirmation; 423 without one)
 //   GET    /webhooks                        Webhooks: the URLs' paths and, for who may update, the secrets
 //   PATCH  /webhooks                        Webhooks::submit { githubManualWebhookSecret, … }
 //   POST   /webhooks/{provider}/generate    generateSecret
@@ -87,6 +88,7 @@ import { findGithubAppById, findGithubAppPrivateKey } from "@saas/db/deploy";
 import { credentialsOf, type SourceStore } from "../sources/service.js";
 import { githubApi, InstallationTokens } from "../sources/github.js";
 import { sourceFetch } from "./sources.js";
+import { passwordConfirmationDeps, requirePasswordConfirmation, type PasswordConfirmationDeps } from "../password-confirmation.js";
 import { addServer, promoteServer, redeployOnServer, refreshServers, removeServer, showServers, stopOnServer, type ServersSaved } from "../applications/additional-servers.js";
 import type { ServersOnServer } from "../applications/more.js";
 import { stopApplicationOnServer } from "../applications/additional-server-stop.js";
@@ -232,6 +234,8 @@ export async function handleApplicationMore(
   runner: ApplicationMoreRunner = runApplicationMoreInOrg,
   /** DP-225: ApplicationDeploymentJob::dispatch() of a deployment redeploy() started; answers why it could not start, or null. */
   start: (env: Env, orgId: string, deployment: DeployDeploymentRow) => Promise<string | null> = (e, o, d) => startDeployment(e, o, d, sqlDeploymentDeps),
+  /** DP-244: removeServer()'s verifyPasswordConfirmation(); replaceable for tests. */
+  confirmation: PasswordConfirmationDeps = passwordConfirmationDeps(env, requestId),
 ): Promise<Response> {
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   const [uuid, section, third, fourth] = segments;
@@ -243,7 +247,7 @@ export async function handleApplicationMore(
 
   type Body = Record<string, unknown>;
   /** What the route does once authorized, or null for a method it does not have; undefined for a path that does not exist. */
-  let op: { write: boolean; status?: number; run: (canWrite: boolean, body: Body) => Promise<object | null> } | null | undefined;
+  let op: { write: boolean; status?: number; confirmPassword?: boolean; run: (canWrite: boolean, body: Body) => Promise<object | null> } | null | undefined;
   const depth = segments.length;
   const read = (show: (ctx: ApplicationMoreContext, canWrite: boolean) => Promise<object | null>): typeof op => (method === "GET" ? { write: false, run: (w) => run((c) => show(c, w)) } : null);
   const write = (on: string, save: (ctx: ApplicationMoreContext, body: Body) => Promise<object | null>, status = 200): typeof op =>
@@ -279,7 +283,11 @@ export async function handleApplicationMore(
     else if (depth === 3 && third === "stop") op = write("POST", (c, body) => stopOnServer(c, uuid, body));
     // DP-225: refreshServers(), a public method of the component.
     else if (depth === 3 && third === "refresh") op = write("POST", (c) => refreshServers(c, uuid));
-    else if (depth === 3 && networkId !== null) op = write("DELETE", (c) => removeServer(c, uuid, networkId, query.get("server_id")));
+    // DP-244: removeServer($network_id, $server_id, $password) checks the password confirmation first.
+    else if (depth === 3 && networkId !== null) {
+      const remove = write("DELETE", (c) => removeServer(c, uuid, networkId, query.get("server_id")));
+      op = remove ? { ...remove, confirmPassword: true } : remove;
+    }
     else if (depth === 4 && networkId !== null && fourth === "promote") {
       // DP-225: refreshServers() in a transaction of its own, once the promotion is stored.
       op = method === "POST" ? { write: true, run: async (_w, body) => refreshAfter(await run((c) => promoteServer(c, uuid, networkId, body))) } : null;
@@ -312,6 +320,10 @@ export async function handleApplicationMore(
   // $this->authorize('view' | 'update' | 'deploy' | 'delete', $application)
   const auth = await authorizeDeploy(env, requestId, actor, orgId, op.write);
   if (!auth.ok) return auth.response;
+  if (op.confirmPassword) {
+    const refused = await requirePasswordConfirmation(actor, requestId, confirmation);
+    if (refused) return refused;
+  }
   try {
     const data = await op.run(auth.canWrite, method === "POST" || method === "PATCH" ? await readJson(request) : {});
     if (!data) return notFound();

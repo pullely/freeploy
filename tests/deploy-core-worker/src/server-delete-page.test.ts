@@ -176,13 +176,21 @@ describe("the console routes", () => {
         POLICY_WORKER: { fetch: async () => json({ data: { decision: "allow", allow: true } }) } as unknown as Fetcher,
       } as Env;
       const runner: ServerRunner = (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e)));
+      // DP-244: the session's password confirmation, which Delete::delete() checks first.
+      let confirmed = false;
+      const confirmation = { twoStepConfirmationDisabled: async () => false, session: async () => ({ active: true, required: true, confirmed }) };
+      const actor = { subjectId: "usr_1", subjectType: "user", sessionId: "ses_0123456789abcdef0123456789abcdef" };
       const call = async (method: string, path: string) => {
         const segments = path.split("?")[0]!.split("/").filter(Boolean);
-        const res = await handleServers(env, "req_1", { subjectId: "usr_1", subjectType: "user" }, ORG, segments, new Request(`https://x/v1/organizations/o/deploy/servers/${path}`, { method }), runner);
+        const res = await handleServers(env, "req_1", actor, ORG, segments, new Request(`https://x/v1/organizations/o/deploy/servers/${path}`, { method }), runner, undefined, undefined, confirmation);
         return { status: res.status, body: (await res.json()) as { data?: Record<string, unknown>; error?: { message: string } } };
       };
       const shown = await call("GET", `${S_MAIN}/delete`);
       expect([shown.status, (shown.body.data!.checkboxes as unknown[]).length]).toEqual([200, 2]);
+      const unconfirmed = await call("DELETE", `${S_MAIN}?actions=force_delete_resources,remove_resources_from_server`);
+      expect([unconfirmed.status, unconfirmed.body.error?.message]).toEqual([423, "Password confirmation required."]);
+      expect(created).toHaveLength(0);
+      confirmed = true;
       const refusedDelete = await call("DELETE", S_MAIN);
       expect([refusedDelete.status, refusedDelete.body.error?.message]).toEqual([422, DELETE_PAGE_MESSAGES.hasResources]);
       const deleted = await call("DELETE", `${S_MAIN}?actions=force_delete_resources,remove_resources_from_server`);

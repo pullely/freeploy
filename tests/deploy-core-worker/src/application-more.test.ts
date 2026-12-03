@@ -29,11 +29,15 @@ import type {
 } from "@saas/db/deploy";
 import { DEPLOY_UNIQUE_INDEXES } from "@saas/db/deploy";
 import { DUPLICATE_ENTRY, refusedBy } from "./unique-violation.js";
+import type { PasswordConfirmationDeps } from "@deploy-core-worker/password-confirmation";
+
+/** A session whose password was confirmed (DP-244). */
+const CONFIRMED: PasswordConfirmationDeps = { twoStepConfirmationDisabled: async () => false, session: async () => ({ active: true, required: true, confirmed: true }) };
 
 const ORG = "org_" + "0".repeat(31) + "a";
 const ORG_UUID = "00000000-0000-0000-0000-00000000000a";
 const BASE = `https://x/v1/organizations/${ORG}/deploy`;
-const actor = { subjectId: "usr_1", subjectType: "user" };
+const actor = { subjectId: "usr_1", subjectType: "user", sessionId: "ses_0123456789abcdef0123456789abcdef" };
 const UNAVAILABLE = (what: string) => `${what} needs the SSH executor, which is not available yet.`;
 const GITHUB = "App\\Models\\GithubApp";
 const GITLAB = "App\\Models\\GitlabApp";
@@ -292,7 +296,7 @@ interface Answer {
   error: { code: string; message: string; details: { fields?: Record<string, string[]>; description?: string } };
 }
 
-function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: string; params: unknown }>; servers?: ServersOnServer; start?: (deployment: DeployDeploymentRow) => Promise<string | null> } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: string; params: unknown }>; servers?: ServersOnServer; start?: (deployment: DeployDeploymentRow) => Promise<string | null>; confirmation?: PasswordConfirmationDeps } = {}) {
   const store = new MemoryStore();
   const asked: string[] = [];
   const created = opts.workflow;
@@ -332,7 +336,7 @@ function setup(opts: { write?: boolean; read?: boolean; workflow?: Array<{ id: s
     if (body !== undefined && method !== "GET" && method !== "DELETE") init.body = JSON.stringify(body);
     const segments = path.split("?")[0]!.split("/").filter(Boolean);
     const start = opts.start;
-    const res = await handleApplicationMore(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}/applications/${path}`, init), runner, start ? (_e, _o, d) => start(d) : undefined);
+    const res = await handleApplicationMore(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}/applications/${path}`, init), runner, start ? (_e, _o, d) => start(d) : undefined, opts.confirmation ?? CONFIRMED);
     const parsed = (await res.json()) as { data?: Record<string, unknown>; error?: Answer["error"] };
     return { status: res.status, data: parsed.data ?? {}, error: parsed.error ?? { code: "", message: "", details: {} } };
   };
@@ -709,6 +713,27 @@ describe("the Servers page (Destination)", () => {
     t.store.app.status = "exited";
     const removed = await t.del("servers/22?server_id=8");
     expect([removed.status, removed.data.additional, t.store.pivots]).toEqual([200, [], []]);
+  });
+
+  it("DP-244: removing a server waits for the session's password confirmation (removeServer's verifyPasswordConfirmation)", async () => {
+    let state = { active: true, required: true, confirmed: false };
+    let disabled = false;
+    const asked: string[] = [];
+    const t = setup({ confirmation: { twoStepConfirmationDisabled: async () => disabled, session: async (id) => (asked.push(id), state) } });
+    await t.post("servers", { network_id: 22, server_id: 8 });
+    const first = await t.del("servers/22?server_id=8");
+    expect([first.status, first.error.code, first.error.message]).toEqual([423, "password_confirmation_required", "Password confirmation required."]);
+    expect(t.store.pivots).toHaveLength(1);
+    // Before the main-server check, as in Coolify.
+    expect((await t.del("servers/21?server_id=7")).status).toBe(423);
+    expect(asked).toEqual(["ses_0123456789abcdef0123456789abcdef", "ses_0123456789abcdef0123456789abcdef"]);
+    // The instance's "disable two-step confirmation" skips it.
+    disabled = true;
+    expect(t.refused(await t.del("servers/21?server_id=7"))).toEqual([422, "You are trying to remove the main server."]);
+    disabled = false;
+    state = { active: true, required: true, confirmed: true };
+    const removed = await t.del("servers/22?server_id=8");
+    expect([removed.status, t.store.pivots]).toEqual([200, []]);
   });
 
   it("stopping and deploying on one server need the SSH executor, after Coolify's own checks", async () => {
