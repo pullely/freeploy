@@ -25,6 +25,7 @@ import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Checkbox, DangerCallout, Empty, FormInput, Listbox, ModalInput, SettingsSection, UnsavedBar } from "../components/Coolify";
 import { PlatformNotFound } from "./PlatformAdmin";
+import { SmtpServerPicker } from "../components/SmtpServerPicker";
 import { SettingsLayout } from "./PlatformSettings";
 import {
   channelCallout,
@@ -232,6 +233,8 @@ interface EmailPage {
   canUpdate: boolean;
   message?: string | null;
   saved?: boolean;
+  /** DP-253: addSmtpServer's new server (isNewSmtpServer and its fields), not saved yet. */
+  draft?: Props;
 }
 const EMAIL_FIELDS = [
   "smtpFromName",
@@ -262,10 +265,13 @@ function Email() {
   const [testOpen, setTestOpen] = useState(false);
   const [testAddress, setTestAddress] = useState("");
   const [withSender, setWithSender] = useState(false);
+  // DP-253: the new SMTP server (isNewSmtpServer, smtpServerName) until it is saved.
+  const [newServer, setNewServer] = useState<string | null>(null);
   useEffect(() => {
     if (!data) return;
     setFields(Object.fromEntries(EMAIL_FIELDS.map((k) => [k, withDefault(k, data.settings[k])])));
     setProvider(data.settings.emailProvider);
+    setNewServer(null);
   }, [data]);
   useEffect(() => {
     if (data?.settings.testEmailAddress) setTestAddress(data.settings.testEmailAddress);
@@ -273,7 +279,7 @@ function Email() {
   const run = useCallback(
     async (action: string, over: Props = {}): Promise<EmailPage | null> => {
       setBusy(true);
-      const r = await runAction<EmailPage>(INSTANCE_SETTINGS_API.email, { action, ...fields, emailProvider: provider, ...over });
+      const r = await runAction<EmailPage>(INSTANCE_SETTINGS_API.email, { action, ...fields, emailProvider: provider, ...(newServer !== null ? { isNewSmtpServer: true, smtpServerName: newServer } : {}), ...over });
       setBusy(false);
       if (!r.ok) {
         setErrors(r.fields);
@@ -281,10 +287,20 @@ function Email() {
       }
       setErrors({});
       if (r.data.saved) setData(r.data);
+      const draft = r.data.draft;
+      if (draft && typeof draft.smtpServerName === "string") {
+        // addSmtpServer(): the new server's fields on the page; the server in use stays saved until Save.
+        setFields((f) => ({ ...f, ...Object.fromEntries(Object.entries(draft).filter(([k]) => EMAIL_FIELDS.includes(k))) }));
+        setNewServer(draft.smtpServerName);
+      } else if (action === "deleteSmtpServer" && over.isNewSmtpServer === true && data) {
+        // cancelNewSmtpServer(): the saved settings again.
+        setFields(Object.fromEntries(EMAIL_FIELDS.map((k) => [k, withDefault(k, data.settings[k])])));
+        setNewServer(null);
+      }
       if (r.data.message) notify.success(r.data.message);
       return r.data;
     },
-    [fields, provider, setData],
+    [fields, provider, setData, newServer, data],
   );
   if (missing) return <PlatformNotFound />;
   if (!data) return null;
@@ -385,6 +401,16 @@ function Email() {
               ) : null}
               {provider === "smtp" ? (
                 <>
+                  <SmtpServerPicker
+                    serverName={str(settings.smtpServerName) || "Default"}
+                    serverOptions={(settings.smtpServerOptions as Array<{ value: string; label: string }> | undefined) ?? [{ value: "active", label: str(settings.smtpServerName) || "Default" }]}
+                    templateOptions={(settings.smtpTemplateOptions as Array<{ value: string; label: string }> | undefined) ?? []}
+                    savedCount={Number(settings.savedSmtpServerCount ?? 0)}
+                    canUpdate={canUpdate}
+                    newServer={newServer}
+                    errors={errors}
+                    run={run}
+                  />
                   <div className={SMTP_GROUP}>
                     <h4 className={SMTP_GROUP_TITLE}>Sender</h4>
                     <div className="grid gap-4 lg:grid-cols-2">

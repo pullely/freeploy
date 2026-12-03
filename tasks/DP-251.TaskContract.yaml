@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-251
+  title: "The scheduled patch check and the Patching page's settings"
+spec:
+  goal: >-
+    Coolify 91b7e3e's ServerManagerJob::patchCheckCron() and its scheduled ServerPatchCheckJob on deploy-core-worker's
+    scheduled tick, and the Patching page's settings: the check frequency and the automatic security updates' time
+    (Patches::submit()), the automatic security updates switch over SSH (ConfigureAutomaticSecurityUpdates), and
+    Send test email (development only in Coolify).
+  affects:
+    - apps/deploy-core-worker/src/servers/patch-settings.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-web/src/pages/ServerSecurity.tsx
+    - packages/db/src/deploy/server-patch-check.ts
+    - tests/db/src/deploy-image-rescan.test.ts
+    - tests/deploy-core-worker/fixtures/patch-settings/**
+    - tests/deploy-core-worker/src/patch-settings.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "every case of fixtures/patch-settings/goldens.json (patchCheckCron, shouldRunCronNow, isValidPatchCheckFrequency, TIME_PATTERN, ConfigureAutomaticSecurityUpdates' commands and refusals, run by emit.php) gives the same answer (patch-settings.test.ts)"
+    - "the scheduled tick starts one scheduled patch-check instance per server and due occurrence (patch-settings.test.ts)"
+    - "the Patching page saves the frequency and the time with Coolify's checks and toasts, turns automatic security updates on and off over SSH (501 without it, nothing stored), and answers Send test email's development-only toast (server-pages.test.ts)"
+    - "the new SQL runs on PGlite and Postgres 16 (tests/db)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web, tests/deploy-core-worker and tests/db; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, turning on automatic security updates on an Ubuntu server writes Coolify's unattended-upgrades file, and a frequency set to the next minute runs a check"
+  gates: []

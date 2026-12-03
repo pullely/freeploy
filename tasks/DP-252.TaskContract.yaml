@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-252
+  title: "The remaining audit lines"
+spec:
+  goal: >-
+    Coolify 91b7e3e's auditLog() lines of the /api/v1 endpoints DP-241 left (variables, storages, volume backups,
+    scheduled tasks, previews, database backups, tags, shared variables, destinations, S3 storages, a server's proxy,
+    Sentinel, Docker cleanup, log drains and Cloudflare Tunnel), the Patching page's lines, and Handler::render()'s
+    api.auth.policy_denied, through DP-241's audit sink and request wrapper, with goldens from AuditEvent.
+  affects:
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/router.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "every case of fixtures/audit/goldens.json (Coolify's AuditEvent::attributesFor(), emit.php) gives the same source, resource, action, uuid, name, description and metadata (audit-log.test.ts)"
+    - "each new route writes its line with the golden's context after a 2xx answer, reading a deleted sub-resource's key, path or name before the request (audit-log.test.ts)"
+    - "an /api/v1 answer a policy refused writes api.auth.policy_denied at warning level; other answers write nothing (audit-log.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, creating and deleting an application variable with an API token shows both lines on Team → Audit Log"
+  gates: []

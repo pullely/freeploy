@@ -20,6 +20,7 @@ import { runImageScanDigestCron } from "./image-scan/digest-job.js";
 import { runMissingVolumeBackupsCron, runVolumeBackupCron } from "./volume-backups/schedule.js";
 import { runGithubRunnersReconcileCron } from "./servers/github-runner-reconcile.js";
 import { bindPlatformGithub } from "./sources/platform-github.js";
+import { runPatchCheckCron } from "./servers/patch-settings.js";
 
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
@@ -52,7 +53,8 @@ export default {
     // DP-220: and the volume backups with their recoveries (volume-backups/schedule.ts), and
     // CheckMissingVolumeBackupsJob hourly.
     // DP-224: and ReconcileGithubRunnersJob, two passes a minute apart per tick (servers/github-runner-reconcile.ts).
-    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners] = await Promise.allSettled([
+    // DP-251: and each server's scheduled ServerPatchCheckJob at its patchCheckCron() (servers/patch-settings.ts).
+    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks] = await Promise.allSettled([
       runMonitoringCron(env, at),
       runBackupCron(env, at),
       runDockerCleanupCron(env, at, notifyCleanupFailed),
@@ -66,7 +68,10 @@ export default {
       runVolumeBackupCron(env, at),
       runMissingVolumeBackupsCron(env, at),
       runGithubRunnersReconcileCron(env, at),
+      runPatchCheckCron(env, at),
     ]);
+    const pc = patchChecks.status === "fulfilled" ? patchChecks.value : null;
+    if (pc && pc.dispatched > 0) console.warn(`[scheduled] patch checks: ${pc.dispatched} started`);
     const dg = digests.status === "fulfilled" ? digests.value : null;
     if (dg && dg.dispatched > 0) console.warn(`[scheduled] image security digests: ${dg.dispatched} started`);
     const rs = rescans.status === "fulfilled" ? rescans.value : null;
@@ -89,6 +94,6 @@ export default {
     const t = tasks.status === "fulfilled" ? tasks.value : null;
     if (t && (t.dispatched > 0 || t.deleted > 0)) console.warn(`[scheduled] scheduled tasks: ${t.dispatched} started, ${t.skipped} skipped (server not functional or resource not running), ${t.deleted} deleted (server or resource gone)`);
     if (traefik.status === "fulfilled" && traefik.value?.dispatched) console.warn("[scheduled] Traefik version check started");
-    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners]) if (r.status === "rejected") throw r.reason;
+    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks]) if (r.status === "rejected") throw r.reason;
   },
 } satisfies ExportedHandler<Env>;

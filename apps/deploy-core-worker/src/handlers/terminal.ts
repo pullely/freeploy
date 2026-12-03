@@ -245,6 +245,8 @@ export function liveTerminalOf(grant: TerminalGrant, r: RedeemedTerminal, now = 
     mode: grant.container === null ? "host" : grant.mode,
     startedAt: now,
     failures: 0,
+    ...(grant.clientIp ? { clientIp: grant.clientIp } : {}),
+    ...(grant.userAgent ? { userAgent: grant.userAgent } : {}),
   };
 }
 

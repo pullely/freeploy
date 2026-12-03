@@ -1,0 +1,1687 @@
+{
+    "now": "2026-11-20 10:11:12",
+    "cron": [
+        {
+            "id": 1,
+            "frequency": null,
+            "cron": "1 4 * * 0"
+        },
+        {
+            "id": 1,
+            "frequency": "",
+            "cron": "1 4 * * 0"
+        },
+        {
+            "id": 1,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 1,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 1,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 1,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 1,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 2,
+            "frequency": null,
+            "cron": "2 4 * * 0"
+        },
+        {
+            "id": 2,
+            "frequency": "",
+            "cron": "2 4 * * 0"
+        },
+        {
+            "id": 2,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 2,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 2,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 2,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 2,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 59,
+            "frequency": null,
+            "cron": "59 4 * * 0"
+        },
+        {
+            "id": 59,
+            "frequency": "",
+            "cron": "59 4 * * 0"
+        },
+        {
+            "id": 59,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 59,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 59,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 59,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 59,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 60,
+            "frequency": null,
+            "cron": "0 5 * * 0"
+        },
+        {
+            "id": 60,
+            "frequency": "",
+            "cron": "0 5 * * 0"
+        },
+        {
+            "id": 60,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 60,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 60,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 60,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 60,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 61,
+            "frequency": null,
+            "cron": "1 5 * * 0"
+        },
+        {
+            "id": 61,
+            "frequency": "",
+            "cron": "1 5 * * 0"
+        },
+        {
+            "id": 61,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 61,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 61,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 61,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 61,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 119,
+            "frequency": null,
+            "cron": "59 5 * * 0"
+        },
+        {
+            "id": 119,
+            "frequency": "",
+            "cron": "59 5 * * 0"
+        },
+        {
+            "id": 119,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 119,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 119,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 119,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 119,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 1199,
+            "frequency": null,
+            "cron": "59 23 * * 0"
+        },
+        {
+            "id": 1199,
+            "frequency": "",
+            "cron": "59 23 * * 0"
+        },
+        {
+            "id": 1199,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 1199,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 1199,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 1199,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 1199,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 1200,
+            "frequency": null,
+            "cron": "0 4 * * 0"
+        },
+        {
+            "id": 1200,
+            "frequency": "",
+            "cron": "0 4 * * 0"
+        },
+        {
+            "id": 1200,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 1200,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 1200,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 1200,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 1200,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 1201,
+            "frequency": null,
+            "cron": "1 4 * * 0"
+        },
+        {
+            "id": 1201,
+            "frequency": "",
+            "cron": "1 4 * * 0"
+        },
+        {
+            "id": 1201,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 1201,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 1201,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 1201,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 1201,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 1234,
+            "frequency": null,
+            "cron": "34 4 * * 0"
+        },
+        {
+            "id": 1234,
+            "frequency": "",
+            "cron": "34 4 * * 0"
+        },
+        {
+            "id": 1234,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 1234,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 1234,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 1234,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 1234,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        },
+        {
+            "id": 4321,
+            "frequency": null,
+            "cron": "1 16 * * 0"
+        },
+        {
+            "id": 4321,
+            "frequency": "",
+            "cron": "1 16 * * 0"
+        },
+        {
+            "id": 4321,
+            "frequency": "weekly",
+            "cron": "0 0 * * 0"
+        },
+        {
+            "id": 4321,
+            "frequency": "daily",
+            "cron": "0 0 * * *"
+        },
+        {
+            "id": 4321,
+            "frequency": "monthly",
+            "cron": "0 0 1 * *"
+        },
+        {
+            "id": 4321,
+            "frequency": "0 3 * * 1",
+            "cron": "0 3 * * 1"
+        },
+        {
+            "id": 4321,
+            "frequency": "*/90 * * * *",
+            "cron": "*/90 * * * *"
+        }
+    ],
+    "due": [
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "1 4 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "34 5 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "59 23 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 * * 0",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": true
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 0 1 * *",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:01:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 04:00:30",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 05:34:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-22 23:59:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-23 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-20 10:11:12",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-11-21 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "UTC",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "Europe/Berlin",
+            "due": false
+        },
+        {
+            "cron": "0 3 * * 1",
+            "at": "2026-12-01 00:00:00",
+            "timezone": "America/New_York",
+            "due": false
+        }
+    ],
+    "frequencies": [
+        {
+            "frequency": "daily",
+            "valid": true
+        },
+        {
+            "frequency": "weekly",
+            "valid": true
+        },
+        {
+            "frequency": "monthly",
+            "valid": true
+        },
+        {
+            "frequency": "hourly",
+            "valid": true
+        },
+        {
+            "frequency": "yearly",
+            "valid": true
+        },
+        {
+            "frequency": "annually",
+            "valid": false
+        },
+        {
+            "frequency": "every_minute",
+            "valid": false
+        },
+        {
+            "frequency": "0 * * * *",
+            "valid": true
+        },
+        {
+            "frequency": "15 3 * * *",
+            "valid": true
+        },
+        {
+            "frequency": "*/30 * * * *",
+            "valid": false
+        },
+        {
+            "frequency": "0,30 * * * *",
+            "valid": false
+        },
+        {
+            "frequency": "0 */2 * * *",
+            "valid": true
+        },
+        {
+            "frequency": "* 3 * * *",
+            "valid": false
+        },
+        {
+            "frequency": "0 3-4 * * *",
+            "valid": true
+        },
+        {
+            "frequency": "5,10 4 * * 0",
+            "valid": false
+        },
+        {
+            "frequency": "0 0 29 2 *",
+            "valid": true
+        },
+        {
+            "frequency": "59 23 31 12 *",
+            "valid": true
+        },
+        {
+            "frequency": "bogus",
+            "valid": false
+        },
+        {
+            "frequency": "61 * * * *",
+            "valid": false
+        },
+        {
+            "frequency": "0 24 * * *",
+            "valid": false
+        },
+        {
+            "frequency": "0 3 * *",
+            "valid": false
+        },
+        {
+            "frequency": "0 3 * * 7",
+            "valid": true
+        },
+        {
+            "frequency": " 0 3 * * * ",
+            "valid": true
+        }
+    ],
+    "times": [
+        {
+            "time": "03:00",
+            "valid": true
+        },
+        {
+            "time": "00:00",
+            "valid": true
+        },
+        {
+            "time": "23:59",
+            "valid": true
+        },
+        {
+            "time": "24:00",
+            "valid": false
+        },
+        {
+            "time": "3:00",
+            "valid": false
+        },
+        {
+            "time": "03:60",
+            "valid": false
+        },
+        {
+            "time": "12:5",
+            "valid": false
+        },
+        {
+            "time": "ab:cd",
+            "valid": false
+        },
+        {
+            "time": "",
+            "valid": false
+        },
+        {
+            "time": " 03:00",
+            "valid": false
+        },
+        {
+            "time": "03:00 ",
+            "valid": false
+        },
+        {
+            "time": "03:00\n",
+            "valid": true
+        },
+        {
+            "time": "19:30",
+            "valid": true
+        },
+        {
+            "time": "20:00",
+            "valid": true
+        },
+        {
+            "time": "09:09",
+            "valid": true
+        }
+    ],
+    "commands": [
+        {
+            "packageManager": "apt",
+            "enabled": true,
+            "time": "03:00",
+            "commands": [
+                "sh -c 'command -v unattended-upgrade >/dev/null 2>&1 || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades; }'",
+                "mkdir -p /etc/systemd/system/apt-daily-upgrade.timer.d",
+                "echo 'Ly8gTWFuYWdlZCBieSBDb29saWZ5OiBpbnN0YWxsIHNlY3VyaXR5IHVwZGF0ZXMgb25seS4KQVBUOjpQZXJpb2RpYzo6VXBkYXRlLVBhY2thZ2UtTGlzdHMgIjEiOwpBUFQ6OlBlcmlvZGljOjpVbmF0dGVuZGVkLVVwZ3JhZGUgIjEiOwojY2xlYXIgVW5hdHRlbmRlZC1VcGdyYWRlOjpBbGxvd2VkLU9yaWdpbnM7CiNjbGVhciBVbmF0dGVuZGVkLVVwZ3JhZGU6Ok9yaWdpbnMtUGF0dGVybjsKVW5hdHRlbmRlZC1VcGdyYWRlOjpPcmlnaW5zLVBhdHRlcm4gewogICAgIm9yaWdpbj1EZWJpYW4sY29kZW5hbWU9JHtkaXN0cm9fY29kZW5hbWV9LXNlY3VyaXR5LGxhYmVsPURlYmlhbi1TZWN1cml0eSI7CiAgICAib3JpZ2luPURlYmlhbixjb2RlbmFtZT0ke2Rpc3Ryb19jb2RlbmFtZX0sbGFiZWw9RGViaWFuLVNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1LGFyY2hpdmU9JHtkaXN0cm9fY29kZW5hbWV9LXNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1RVNNQXBwcyxhcmNoaXZlPSR7ZGlzdHJvX2NvZGVuYW1lfS1hcHBzLXNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1RVNNLGFyY2hpdmU9JHtkaXN0cm9fY29kZW5hbWV9LWluZnJhLXNlY3VyaXR5IjsKfTsK' | base64 -d | tee /etc/apt/apt.conf.d/52coolify-unattended-upgrades > /dev/null",
+                "echo 'W1RpbWVyXQpPbkNhbGVuZGFyPQpPbkNhbGVuZGFyPSotKi0qIDAzOjAwClJhbmRvbWl6ZWREZWxheVNlYz0wCg==' | base64 -d | tee /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf > /dev/null",
+                "chmod 644 /etc/apt/apt.conf.d/52coolify-unattended-upgrades /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf",
+                "systemctl daemon-reload",
+                "systemctl enable --now apt-daily.timer apt-daily-upgrade.timer"
+            ]
+        },
+        {
+            "packageManager": "apt",
+            "enabled": true,
+            "time": "23:45",
+            "commands": [
+                "sh -c 'command -v unattended-upgrade >/dev/null 2>&1 || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades; }'",
+                "mkdir -p /etc/systemd/system/apt-daily-upgrade.timer.d",
+                "echo 'Ly8gTWFuYWdlZCBieSBDb29saWZ5OiBpbnN0YWxsIHNlY3VyaXR5IHVwZGF0ZXMgb25seS4KQVBUOjpQZXJpb2RpYzo6VXBkYXRlLVBhY2thZ2UtTGlzdHMgIjEiOwpBUFQ6OlBlcmlvZGljOjpVbmF0dGVuZGVkLVVwZ3JhZGUgIjEiOwojY2xlYXIgVW5hdHRlbmRlZC1VcGdyYWRlOjpBbGxvd2VkLU9yaWdpbnM7CiNjbGVhciBVbmF0dGVuZGVkLVVwZ3JhZGU6Ok9yaWdpbnMtUGF0dGVybjsKVW5hdHRlbmRlZC1VcGdyYWRlOjpPcmlnaW5zLVBhdHRlcm4gewogICAgIm9yaWdpbj1EZWJpYW4sY29kZW5hbWU9JHtkaXN0cm9fY29kZW5hbWV9LXNlY3VyaXR5LGxhYmVsPURlYmlhbi1TZWN1cml0eSI7CiAgICAib3JpZ2luPURlYmlhbixjb2RlbmFtZT0ke2Rpc3Ryb19jb2RlbmFtZX0sbGFiZWw9RGViaWFuLVNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1LGFyY2hpdmU9JHtkaXN0cm9fY29kZW5hbWV9LXNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1RVNNQXBwcyxhcmNoaXZlPSR7ZGlzdHJvX2NvZGVuYW1lfS1hcHBzLXNlY3VyaXR5IjsKICAgICJvcmlnaW49VWJ1bnR1RVNNLGFyY2hpdmU9JHtkaXN0cm9fY29kZW5hbWV9LWluZnJhLXNlY3VyaXR5IjsKfTsK' | base64 -d | tee /etc/apt/apt.conf.d/52coolify-unattended-upgrades > /dev/null",
+                "echo 'W1RpbWVyXQpPbkNhbGVuZGFyPQpPbkNhbGVuZGFyPSotKi0qIDIzOjQ1ClJhbmRvbWl6ZWREZWxheVNlYz0wCg==' | base64 -d | tee /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf > /dev/null",
+                "chmod 644 /etc/apt/apt.conf.d/52coolify-unattended-upgrades /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf",
+                "systemctl daemon-reload",
+                "systemctl enable --now apt-daily.timer apt-daily-upgrade.timer"
+            ]
+        },
+        {
+            "packageManager": "apt",
+            "enabled": false,
+            "time": "03:00",
+            "commands": [
+                "rm -f /etc/apt/apt.conf.d/52coolify-unattended-upgrades /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf",
+                "systemctl daemon-reload"
+            ]
+        },
+        {
+            "packageManager": "apt",
+            "enabled": false,
+            "time": "23:45",
+            "commands": [
+                "rm -f /etc/apt/apt.conf.d/52coolify-unattended-upgrades /etc/systemd/system/apt-daily-upgrade.timer.d/coolify.conf",
+                "systemctl daemon-reload"
+            ]
+        },
+        {
+            "packageManager": "dnf",
+            "enabled": true,
+            "time": "03:00",
+            "commands": [
+                "dnf install -y dnf-automatic",
+                "sh -c 'set -e; f=/etc/dnf/automatic.conf; touch $f; sed -i -E \"/^[[:space:]]*(upgrade_type|apply_updates)[[:space:]]*=/d\" $f; grep -q \"^\\[commands\\]\" $f || printf \"\\n[commands]\\n\" >> $f; sed -i -e \"/^\\[commands\\]/a upgrade_type = security\" -e \"/^\\[commands\\]/a apply_updates = yes\" $f; chmod 644 $f'",
+                "sh -c 'set -e; t=dnf-automatic.timer; if [ -e /usr/lib/systemd/system/dnf5-automatic.timer ]; then t=dnf5-automatic.timer; fi; mkdir -p /etc/systemd/system/$t.d; echo W1RpbWVyXQpPbkNhbGVuZGFyPQpPbkNhbGVuZGFyPSotKi0qIDAzOjAwClJhbmRvbWl6ZWREZWxheVNlYz0wCg== | base64 -d > /etc/systemd/system/$t.d/coolify.conf; chmod 644 /etc/systemd/system/$t.d/coolify.conf; systemctl daemon-reload; systemctl enable --now $t'"
+            ]
+        },
+        {
+            "packageManager": "dnf",
+            "enabled": true,
+            "time": "23:45",
+            "commands": [
+                "dnf install -y dnf-automatic",
+                "sh -c 'set -e; f=/etc/dnf/automatic.conf; touch $f; sed -i -E \"/^[[:space:]]*(upgrade_type|apply_updates)[[:space:]]*=/d\" $f; grep -q \"^\\[commands\\]\" $f || printf \"\\n[commands]\\n\" >> $f; sed -i -e \"/^\\[commands\\]/a upgrade_type = security\" -e \"/^\\[commands\\]/a apply_updates = yes\" $f; chmod 644 $f'",
+                "sh -c 'set -e; t=dnf-automatic.timer; if [ -e /usr/lib/systemd/system/dnf5-automatic.timer ]; then t=dnf5-automatic.timer; fi; mkdir -p /etc/systemd/system/$t.d; echo W1RpbWVyXQpPbkNhbGVuZGFyPQpPbkNhbGVuZGFyPSotKi0qIDIzOjQ1ClJhbmRvbWl6ZWREZWxheVNlYz0wCg== | base64 -d > /etc/systemd/system/$t.d/coolify.conf; chmod 644 /etc/systemd/system/$t.d/coolify.conf; systemctl daemon-reload; systemctl enable --now $t'"
+            ]
+        },
+        {
+            "packageManager": "dnf",
+            "enabled": false,
+            "time": "03:00",
+            "commands": [
+                "sh -c 'set -e; t=dnf-automatic.timer; if [ -e /usr/lib/systemd/system/dnf5-automatic.timer ]; then t=dnf5-automatic.timer; fi; if [ -e /usr/lib/systemd/system/$t ]; then systemctl disable --now $t; fi; rm -f /etc/systemd/system/$t.d/coolify.conf; systemctl daemon-reload'"
+            ]
+        },
+        {
+            "packageManager": "dnf",
+            "enabled": false,
+            "time": "23:45",
+            "commands": [
+                "sh -c 'set -e; t=dnf-automatic.timer; if [ -e /usr/lib/systemd/system/dnf5-automatic.timer ]; then t=dnf5-automatic.timer; fi; if [ -e /usr/lib/systemd/system/$t ]; then systemctl disable --now $t; fi; rm -f /etc/systemd/system/$t.d/coolify.conf; systemctl daemon-reload'"
+            ]
+        }
+    ],
+    "supportFor": [
+        {
+            "packageManager": "apt",
+            "supported": true
+        },
+        {
+            "packageManager": "dnf",
+            "supported": true
+        },
+        {
+            "packageManager": "zypper",
+            "supported": false
+        },
+        {
+            "packageManager": "pacman",
+            "supported": false
+        },
+        {
+            "packageManager": "apk",
+            "supported": false
+        },
+        {
+            "packageManager": "",
+            "supported": false
+        },
+        {
+            "packageManager": null,
+            "supported": false
+        }
+    ],
+    "handle": [
+        {
+            "packageManager": "apt",
+            "time": "25:00",
+            "thrown": "InvalidArgumentException: The time must be in HH:MM format (00:00 to 23:59)."
+        },
+        {
+            "packageManager": "zypper",
+            "time": "03:00",
+            "thrown": "RuntimeException: Automatic security updates are not supported for the package manager zypper."
+        },
+        {
+            "packageManager": "",
+            "time": "03:00",
+            "thrown": "RuntimeException: Automatic security updates are not supported for the package manager ."
+        }
+    ]
+}

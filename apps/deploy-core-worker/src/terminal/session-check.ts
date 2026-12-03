@@ -43,6 +43,9 @@ export interface LiveTerminal {
   startedAt: number;
   /** Failed checks in a row. */
   failures: number;
+  /** DP-254: the session record's client_ip and user_agent (the grant's). */
+  clientIp?: string;
+  userAgent?: string;
 }
 
 /** terminalSessionCheckResult(): the session may stay, may not, or the answer could not be had. */

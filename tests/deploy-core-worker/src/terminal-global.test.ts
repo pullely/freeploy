@@ -11,7 +11,7 @@ import type { GrantIssuer, TerminalContext } from "@deploy-core-worker/terminal/
 import { GLOBAL_TERMINAL_MESSAGES, LOAD_ALL_CONTAINERS_COMMAND, issueGlobalTerminal, showGlobalTerminal } from "@deploy-core-worker/terminal/global";
 import { terminalAuditDescription, terminalAuditInput, terminalAuditOf, terminalEndReasonOf } from "@deploy-core-worker/terminal/audit";
 import type { LiveTerminal } from "@deploy-core-worker/terminal/session-check";
-import { handleGlobalTerminal, TERMINAL_PAGE_RE, TERMINAL_WS_RE, type TerminalRunner } from "@deploy-core-worker/handlers/terminal";
+import { handleGlobalTerminal, liveTerminalOf, TERMINAL_PAGE_RE, TERMINAL_WS_RE, type TerminalRunner } from "@deploy-core-worker/handlers/terminal";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -76,6 +76,20 @@ describe("the terminal's audit lines", () => {
     expect(input.event.type).toBe("terminal.session.ended");
     expect(input.event.actorSessionId).toBeNull();
     expect(input.event.payload).toMatchObject({ reason: "idle", durationSeconds: 125 });
+  });
+  it("DP-254: the browser's address and user agent from the page's request (auditContext()'s actor_ip, actor_user_agent)", () => {
+    const grant = { orgId: ORG_UUID[1]!, subjectId: "usr_1", subjectType: "user", sessionId: null, serverUuid: "s1", container: null, mode: "shell" as const, expiresAt: 0, clientIp: "203.0.113.7", userAgent: "Mozilla/5.0" };
+    const record = liveTerminalOf(grant, { serverName: "localhost" } as Parameters<typeof liveTerminalOf>[1], 5);
+    expect(record).toMatchObject({ clientIp: "203.0.113.7", userAgent: "Mozilla/5.0", mode: "host" });
+    const started = terminalAuditInput({ action: "started", live: record, at: 5 }, "req_1");
+    expect(started.event.actorIp).toBe("203.0.113.7");
+    expect(started.event.payload).toMatchObject({ userAgent: "Mozilla/5.0" });
+    const ended = terminalAuditInput({ action: "ended", live: record, at: 6, reason: "exited" }, "req_1");
+    expect([ended.event.actorIp, (ended.event.payload as Record<string, unknown>).userAgent]).toEqual(["203.0.113.7", "Mozilla/5.0"]);
+    // Without them (an API key's page request, or a request api-edge had none for): none.
+    const bare = terminalAuditInput({ action: "started", live: live(), at: 5 }, "req_1");
+    expect(bare.event.actorIp).toBeNull();
+    expect(bare.event.payload).not.toHaveProperty("userAgent");
   });
   it("the reasons are Coolify's; nothing is written without a database", async () => {
     expect(terminalEndReasonOf("max_duration")).toBe("max_duration");
@@ -156,6 +170,10 @@ describe("the global Terminal page over the fixture's database", () => {
     const box = await withCtx((ctx) => issueGlobalTerminal(ctx, issuer, actor, { target: `${SERVER}:alpha-1`, mode: "attach" }, 1_000));
     expect(box).toMatchObject({ server: SERVER, container: "alpha-1", mode: "attach", attachAvailable: true });
     expect(issued[1]).toEqual({ server: SERVER, key: await terminalTokenKey(box!.token), grant: expect.objectContaining({ container: "alpha-1", mode: "attach", sessionId: actor.sessionId }) });
+    // DP-254: issue() keeps the browser's address and user agent of the page's request with the token.
+    await withCtx((ctx) => issueGlobalTerminal(ctx, issuer, { ...actor, clientIp: "203.0.113.7", userAgent: "Mozilla/5.0" }, { target: SERVER }, 1_000));
+    expect(issued[2]!.grant).toMatchObject({ clientIp: "203.0.113.7", userAgent: "Mozilla/5.0" });
+    expect(issued[1]!.grant).not.toHaveProperty("clientIp");
     await expect(withCtx((ctx) => issueGlobalTerminal(ctx, issuer, actor, { target: `${SERVER}:bad name` }))).rejects.toThrow(TERMINAL_MESSAGES.invalidContainer);
     await expect(withCtx((ctx) => issueGlobalTerminal(ctx, issuer, actor, { target: `nosuchserver:alpha-1` }))).rejects.toThrow(TERMINAL_MESSAGES.notAllowed);
     expect(await withCtx((ctx) => issueGlobalTerminal(ctx, issuer, actor, { target: "nosuchserver" }))).toBeNull();

@@ -41,7 +41,8 @@ describe("the platform's Updates, Email and Authentication settings", () => {
     });
     const email = await asPlatformAdmin(executor(db), (tx) => readPlatformSettingsMore(tx, "email"));
     expect(email).toMatchObject({ smtp_enabled: false, resend_enabled: false, smtp_password: null, resend_api_key: null });
-    expect(Object.keys(email)).not.toContain("smtp_servers");
+    // DP-253: the named SMTP servers are read with the page (stored encrypted by deploy-core-worker).
+    expect(email).toMatchObject({ smtp_servers: null, smtp_server_name: null });
     const owner = await db.query<{ id: number; org_id: string }>("SELECT id, org_id FROM deploy.instance_settings");
     expect(owner.rows).toEqual([{ id: 0, org_id: PLATFORM_SETTINGS_ORG_ID }]);
   });

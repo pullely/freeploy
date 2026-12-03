@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-250
+  title: "A service database's TCP proxy"
+spec:
+  goal: >-
+    Coolify 91b7e3e's StartDatabaseProxy and StopDatabaseProxy of a ServiceDatabase as jobs of the deployment
+    Workflow: the service database's public switch on the console's part page and in PATCH
+    /api/v1/services/{uuid}/databases/{uuid} queue them instead of answering 501, and the scheduled status check
+    starts, refreshes or removes a service database's proxy as GetContainersStatus does.
+  affects:
+    - apps/deploy-core-worker/src/databases/proxy-plan.ts
+    - apps/deploy-core-worker/src/services/database-proxy.ts
+    - apps/deploy-core-worker/src/services/configuration.ts
+    - apps/deploy-core-worker/src/handlers/service-configuration.ts
+    - apps/deploy-core-worker/src/api-v1/service-parts.ts
+    - apps/deploy-core-worker/src/deployments/resource-jobs.ts
+    - apps/deploy-core-worker/src/servers/database-proxy-check.ts
+    - apps/deploy-core-worker/src/servers/status-check.ts
+    - tests/deploy-core-worker/fixtures/service-database-proxy/**
+    - tests/deploy-core-worker/src/service-database-proxy.test.ts
+    - tests/deploy-core-worker/src/service-configuration.test.ts
+    - tests/deploy-core-worker/src/api-v1-notifications-parts-destinations.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "every start and stop case of fixtures/service-database-proxy/goldens.json (Coolify's StartDatabaseProxy and StopDatabaseProxy of a ServiceDatabase, run by emit.php) gives the same remote scripts, error, is_public and ContainerRestarted message (service-database-proxy.test.ts)"
+    - "every status case gives the action Coolify's GetContainersStatus ran (start, refresh, stop or none) on a standalone server and a Swarm manager, queued as the service's proxy job (service-database-proxy.test.ts)"
+    - "the console's publicAccess and the API's is_public change queue proxy-start / proxy-stop where the Workflow and SSH_SESSION are bound, with Coolify's answer and rows; without them the 501 stays (service-configuration.test.ts, api-v1-notifications-parts-destinations.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a public PostgreSQL of a one-click service is reachable on its public port, and a removed <uuid>-proxy comes back within a status check"
+  gates: []

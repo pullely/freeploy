@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, DangerCallout, Empty, Listbox, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
 import { limit, ServerWorkspace, useServerPage, type ServerPageData } from "./ServerChrome";
 
 interface SecurityData extends ServerPageData {
@@ -39,6 +39,10 @@ interface PatchesData extends ServerPageData {
     rebootRequired: boolean;
     packageManager: string | null;
     frequency: string;
+    /** DP-251: the automatic security updates, their time, and whether the package manager has them. */
+    autoSecurityUpdates: boolean;
+    autoSecurityUpdatesTime: string;
+    autoSecurityUpdatesSupported: boolean;
     /** DP-237: a check runs (Cache::has(ServerPatchCheckJob::runningCacheKey())). */
     checking: boolean;
     updates: Array<{ package: string; newVersion: string; currentVersion: string | null; architecture: string | null; security: boolean; risk: string | null; riskLabel: string | null }>;
@@ -523,8 +527,77 @@ function ServerPatchesContent() {
             </div>
           </SettingsSection>
         ) : null}
+        {server.isFunctional ? <PatchSettings data={data} run={run} /> : null}
       </div>
     </ServerWorkspace>
+  );
+}
+
+/**
+ * DP-251: Patches' settings — the check frequency (empty: weekly, Sunday) and the time of the automatic security
+ * updates (submit()), the switch (toggleAutomaticSecurityUpdates()) and Send test email (development only in Coolify).
+ */
+function PatchSettings({ data, run }: { data: PatchesData; run: (action: string, body?: unknown) => Promise<void> }) {
+  const { patches: p, canUpdate } = data;
+  const [frequency, setFrequency] = useState(p.frequency);
+  const [time, setTime] = useState(p.autoSecurityUpdatesTime);
+  useEffect(() => {
+    setFrequency(p.frequency);
+    setTime(p.autoSecurityUpdatesTime);
+  }, [p.frequency, p.autoSecurityUpdatesTime]);
+  return (
+    <SettingsSection
+      id="server-patch-settings-section"
+      title="Settings"
+      helper="How often Freeploy checks this server for updates, and whether the server installs security updates by itself."
+      badges={p.autoSecurityUpdates ? <StatusBadge label="Automatic security updates on" type="success" /> : null}
+      actions={
+        canUpdate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => void run("security/patches/settings", { frequency, time })}>Save</Button>
+            <Button onClick={() => void run("security/patches/test-email")}>Send test email</Button>
+          </div>
+        ) : null
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <FormInput
+          id="patchCheckFrequency"
+          label="Check frequency"
+          value={frequency}
+          onChange={setFrequency}
+          placeholder="weekly"
+          disabled={!canUpdate}
+          helper="A cron expression or a preset (daily, weekly, monthly) that runs at most once per hour. Empty: weekly, on Sunday."
+        />
+        <FormInput
+          id="autoSecurityUpdatesTime"
+          label="Automatic security updates time"
+          value={time}
+          onChange={setTime}
+          placeholder="03:00"
+          disabled={!canUpdate}
+          helper="The server's time, in the 24-hour format HH:MM."
+        />
+        {canUpdate ? (
+          <ModalConfirmation
+            title={p.autoSecurityUpdates ? "Turn off automatic security updates?" : "Turn on automatic security updates?"}
+            buttonTitle={p.autoSecurityUpdates ? "Turn off automatic security updates" : "Turn on automatic security updates"}
+            actions={
+              p.autoSecurityUpdates
+                ? ["The server no longer installs security updates by itself."]
+                : ["The server installs security updates every day at the time above (unattended-upgrades or dnf-automatic).", "Other updates are not installed."]
+            }
+            confirmationText={null}
+            step2ButtonText={p.autoSecurityUpdates ? "Turn off" : "Turn on"}
+            onSubmit={async () => {
+              await run("security/patches/auto-security-updates", { time });
+            }}
+          />
+        ) : null}
+        {!p.autoSecurityUpdatesSupported ? <p className="text-xs text-neutral-500 dark:text-fg-faint">Automatic security updates are supported on Debian, Ubuntu and RHEL-family servers. Run "Check for updates" first.</p> : null}
+      </div>
+    </SettingsSection>
   );
 }
 

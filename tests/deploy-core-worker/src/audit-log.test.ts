@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auditAttributes, auditEventInput, writeAuditLine, type AuditContext } from "@deploy-core-worker/audit/audit-log";
-import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, matchAuditRoute, withRequestAudit, type AuditRow } from "@deploy-core-worker/audit/request-audit";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, matchAuditRoute, withPolicyDenialAudit, withRequestAudit, type AuditRow } from "@deploy-core-worker/audit/request-audit";
 import { auditDeps, route } from "@deploy-core-worker/router";
 import type { Env } from "@deploy-core-worker/env";
 
@@ -206,5 +206,102 @@ describe("withRequestAudit()", () => {
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: { ok: true } });
+  });
+});
+
+describe("the lines of the other pages and endpoints (DP-252)", () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const golden = (event: string) => goldens.find((g) => g.event === event)!;
+  const ROWS: Record<string, AuditRow> = { srv000000000000000000001: { type: "server", name: "my-server" } };
+  const FIELDS: Record<string, unknown> = {
+    "environment_variables.key:env0000000000000000000009": "SERVICE_FQDN",
+    "local_persistent_volumes.mount_path:vol0000000000000000000001": "/data",
+    "tags.name:tag0000000000000000000001": "production",
+    "shared_environment_variables.key:4": "API_URL",
+    "scheduled_tasks.name:tsk0000000000000000000001": "nightly",
+    "swarm_dockers.name:dst0000000000000000000001": "net",
+  };
+  async function written(routes: "ui" | "api", method: string, path: string, answer: unknown, body?: unknown) {
+    const lines: Array<{ event: string; context: AuditContext }> = [];
+    await withRequestAudit(
+      new Request(`https://x/${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) }),
+      { routes: routes === "ui" ? UI_AUDIT_ROUTES : API_AUDIT_ROUTES, path, orgId: actor.orgId, actor, requestId: "req_1" },
+      async (_a, event, context) => (lines.push({ event, context }), true),
+      async (_kind, uuid) => ROWS[uuid] ?? null,
+      async () => json(answer),
+      async (table, column, _by, value) => FIELDS[`${table}.${column}:${value}`] ?? null,
+    );
+    return lines;
+  }
+  const APP = "app0000000000000000000001";
+  const SVC = "svc000000000000000000001";
+  const DB = "db00000000000000000000001";
+  const SRV = "srv000000000000000000001";
+  const CASES: Array<[string, () => Promise<Array<{ event: string; context: AuditContext }>>]> = [
+    ["api.application.env_created", () => written("api", "POST", `applications/${APP}/envs`, { uuid: "env0000000000000000000009" }, { key: "DATABASE_URL", value: "x" })],
+    ["api.application.env_updated", () => written("api", "PATCH", `applications/${APP}/envs`, { uuid: "env0000000000000000000009", key: "DATABASE_URL" }, { key: "DATABASE_URL", value: "y", is_preview: true })],
+    ["api.application.env_bulk_upserted", () => written("api", "PATCH", `applications/${APP}/envs/bulk`, [{}, {}, {}], { data: [] })],
+    ["api.database.env_created", () => written("api", "POST", `databases/${DB}/envs`, { uuid: "env0000000000000000000009" }, { key: "PGTZ", value: "UTC" })],
+    ["api.service.env_deleted", () => written("api", "DELETE", `services/${SVC}/envs/env0000000000000000000009`, { message: "Environment variable deleted." })],
+    ["api.application.storage_created", () => written("api", "POST", `applications/${APP}/storages`, { uuid: "vol0000000000000000000001", id: 7, mount_path: "/data" }, { type: "persistent", name: "data", mount_path: "/data" })],
+    ["api.database.storage_updated", () => written("api", "PATCH", `databases/${DB}/storages`, { uuid: "vol0000000000000000000001", id: 7, mount_path: "/etc/conf" }, { type: "file", uuid: "vol0000000000000000000001" })],
+    ["api.service.storage_deleted", () => written("api", "DELETE", `services/${SVC}/storages/vol0000000000000000000001`, { message: "Storage deleted." })],
+    ["api.volume_backup.schedule_set", () => written("api", "PUT", `applications/${APP}/storages/vol0000000000000000000001/backups`, { uuid: "vbk0000000000000000000001" }, { frequency: "daily" })],
+    ["api.volume_backup.run", () => written("api", "POST", `services/${SVC}/storages/vol0000000000000000000001/backups/run`, { backup_uuid: "vbk0000000000000000000001" })],
+    ["api.scheduled_task.created", () => written("api", "POST", `applications/${APP}/scheduled-tasks`, { uuid: "tsk0000000000000000000001", name: "nightly" }, { name: "nightly", command: "ls", frequency: "daily" })],
+    ["api.scheduled_task.executed", () => written("api", "POST", `services/${SVC}/scheduled-tasks/tsk0000000000000000000001/execute`, { message: "queued" })],
+    ["api.application.preview_updated", () => written("api", "PATCH", `applications/${APP}/previews/12`, { uuid: "prv1" }, { domains: "https://pr.example.com" })],
+    ["api.application.preview_deleted", () => written("api", "DELETE", `applications/${APP}/previews/12`, { message: "Preview deletion request queued." })],
+    ["api.database.backup_created", () => written("api", "POST", `databases/${DB}/backups`, { uuid: "bkp0000000000000000000001" }, { frequency: "daily", save_s3: true })],
+    ["api.database.backup_updated", () => written("api", "PATCH", `databases/${DB}/backups/bkp0000000000000000000001`, { message: "ok" }, { frequency: "hourly", backup_now: true })],
+    ["api.database.backup_deleted", () => written("api", "DELETE", `databases/${DB}/backups/bkp0000000000000000000001`, { message: "ok" })],
+    ["api.tag.created", () => written("api", "POST", "tags", { uuid: "tag0000000000000000000001", name: "production" }, { name: "production" })],
+    ["api.tag.deleted", () => written("api", "DELETE", "tags/tag0000000000000000000001", { message: "Tag deleted." })],
+    ["api.shared_env.updated", () => written("api", "PATCH", "projects/prj1/envs/4", { uuid: "x" }, { value: "https://api" })],
+    ["api.destination.created", () => written("api", "POST", `servers/${SRV}/destinations`, { uuid: "dst0000000000000000000001" }, { name: "net", network: "net" })],
+    ["api.destination.deleted", () => written("api", "DELETE", "destinations/dst0000000000000000000001", { message: "Destination deleted." })],
+    ["api.server.proxy.updated", () => written("api", "PATCH", `servers/${SRV}/proxy`, { message: "ok" }, { proxy_type: "traefik" })],
+    ["api.server.proxy.restarted", () => written("api", "POST", `servers/${SRV}/proxy/restart`, { message: "ok" })],
+    ["api.server.sentinel.updated", () => written("api", "PATCH", `servers/${SRV}/sentinel`, { message: "ok" }, { is_sentinel_enabled: true })],
+    ["api.server.docker_cleanup.run", () => written("api", "POST", `servers/${SRV}/docker-cleanup/run`, { message: "ok" }, { delete_unused_volumes: true })],
+    ["api.server.log_drains.updated", () => written("api", "PATCH", `servers/${SRV}/log-drains`, { message: "ok" }, {})],
+    ["api.server.cloudflare_tunnel.enabled", () => written("api", "POST", `servers/${SRV}/cloudflare-tunnel/enable`, { message: "ok" })],
+    ["ui.server.packages_update_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/update`, { data: { packagesUpdateRunning: true } }, { packages: ["curl", "openssl"] })],
+    ["ui.server.reboot_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/reboot`, { data: { message: "Reboot started." } })],
+    ["ui.server.patch_settings_updated", () => written("ui", "POST", `servers/${SRV}/security/patches/settings`, { data: { message: "Patch settings saved." } }, { frequency: "daily", time: "04:30" })],
+    ["ui.server.auto_security_updates_updated", () => written("ui", "POST", `servers/${SRV}/security/patches/auto-security-updates`, { data: { message: "on", autoSecurityUpdates: true } }, { time: " 04:30 " })],
+  ];
+
+  it.each(CASES)("%s: the line Coolify writes, with the context of its golden", async (event, write) => {
+    expect(await write()).toEqual([{ event, context: golden(event).context }]);
+  });
+
+  it("covers the lines the goldens added after DP-241's", () => {
+    const added = goldens.slice(28).map((g) => g.event).filter((e) => e !== "api.auth.policy_denied" && e !== "ui.application.image_scan_gate_bypassed");
+    expect(added.filter((e) => !CASES.some(([c]) => c === e))).toEqual(["api.application.env_deleted", "api.s3_storage.validated"]);
+  });
+
+  it("api.auth.policy_denied: an /api/v1 request a policy refused, with Laravel's message and the path", async () => {
+    const lines: Array<{ event: string; context: AuditContext; level: string }> = [];
+    const sink = async (_a: unknown, event: string, context: AuditContext, level?: string) => (lines.push({ event, context, level: level ?? "info" }), true);
+    const audit = (path: string) => ({ path, orgId: actor.orgId, actor, requestId: "req_1" });
+    const res = await withPolicyDenialAudit(json({ message: "You are not authorized to perform this action.", error: "Unauthorized" }, 403), audit(`applications/${APP}`), sink);
+    expect(res.status).toBe(403);
+    await withPolicyDenialAudit(json({ message: "This action is unauthorized." }, 403), audit("x"), sink);
+    await withPolicyDenialAudit(json({ message: "Not found." }, 404), audit("x"), sink);
+    expect(lines).toEqual([{ event: "api.auth.policy_denied", context: golden("api.auth.policy_denied").context, level: "warning" }]);
+  });
+
+  it("DP-254: Deploy anyway writes ui.application.image_scan_gate_bypassed with the new deployment and the request's actor", async () => {
+    const lines: Array<{ event: string; context: AuditContext }> = [];
+    const path = `applications/${APP}/deployments/dpl0000000000000000000003/deploy-anyway`;
+    await withRequestAudit(
+      new Request(`https://x/${path}`, { method: "POST", headers: { "x-actor-email": "dev@example.com" } }),
+      { routes: UI_AUDIT_ROUTES, path, orgId: actor.orgId, actor: { subjectId: "usr_1", subjectType: "user" }, requestId: "req_1" },
+      async (_a, event, context) => (lines.push({ event, context }), true),
+      async () => null,
+      async () => json({ data: { status: "queued", message: "Deploy started.", deploymentUuid: "dpl0000000000000000000004", redirect: "/x" } }),
+    );
+    expect(lines).toEqual([{ event: "ui.application.image_scan_gate_bypassed", context: golden("ui.application.image_scan_gate_bypassed").context }]);
   });
 });

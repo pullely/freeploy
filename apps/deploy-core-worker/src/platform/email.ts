@@ -8,9 +8,10 @@
 // Coolify's, and so are the SMTP and Resend rules: DP-67's team email page (notifications/settings.ts) holds
 // them, and they are reused here.
 //
-// Not ported, as on DP-67's team page: the named SMTP servers (ManagesSmtpServers' add, switch, rename, delete
-// and templates; smtp_servers) — the server in use is the smtp_* columns, which are ported; toggleSmtp(),
-// toggleResend(), submitSmtp() and submitResend(), which the page does not call. DP-152/DP-158: "Send test" runs
+// DP-253: the named SMTP servers (ManagesSmtpServers' add, switch, rename, delete and templates; smtp_servers), as
+// DP-239 ported them for the team's page (notifications/settings.ts runSmtpServerAction(), smtp-servers.ts): the
+// server in use stays the smtp_* columns, and a new server's Save keeps it in the list (fillSmtpServerSettings()).
+// Not ported: toggleSmtp(), toggleResend(), submitSmtp() and submitResend(), which the page does not call. DP-152/DP-158: "Send test" runs
 // Coolify's checks and saves the page's sender; then the handler sends the Test email with the instance's
 // provider (Resend, or SMTP over Cloudflare's TCP sockets) — the senders of a team's email channel
 // (notifications/email.ts).
@@ -24,6 +25,7 @@ import {
   isTrue,
   isBlank,
   propsFromRow,
+  runSmtpServerAction,
   snake,
   validate,
   validateResendSettings,
@@ -34,6 +36,7 @@ import {
   type SettingsRow,
 } from "../notifications/settings.js";
 import { sendEmail, type EmailTransport } from "../notifications/email.js";
+import { keepActiveSmtpServer, savedSmtpServers, smtpPresetOptions, smtpServerOptions } from "../notifications/smtp-servers.js";
 import { renderMailView } from "../notifications/mail-views.js";
 import type { PayloadContext } from "../notifications/messages.js";
 import { buildNotification } from "../notifications/payloads.js";
@@ -115,6 +118,8 @@ const MODEL_PROPS = [
   "resendApiKey",
   "resendFromAddress",
   "resendFromName",
+  // DP-253: the name of the SMTP server in use (a new server's, from addSmtpServer).
+  "smtpServerName",
 ] as const;
 
 /** The page's fields (and the provider list), as the page may send them. */
@@ -144,11 +149,16 @@ export function emailSettingsView(row: SettingsRow, canUpdate: boolean, testEmai
   props.activeEmailProvider = activeEmailProvider(row);
   props.testEmailAddress = testEmailAddress;
   props.sendTestReason = transactionalEmailsEnabled(row) ? null : EMAIL_MESSAGES.saveProviderFirst;
+  // DP-253: smtp-server-picker's options — never a saved server's settings.
+  props.smtpServerOptions = smtpServerOptions(row);
+  props.savedSmtpServerCount = savedSmtpServers(row).length;
+  props.smtpTemplateOptions = smtpPresetOptions();
   return props;
 }
 
-export type EmailAction = "submit" | "selectEmailProvider" | "sendTestEmail";
-export const isPlatformEmailAction = (a: unknown): a is EmailAction => a === "submit" || a === "selectEmailProvider" || a === "sendTestEmail";
+const PLATFORM_EMAIL_ACTIONS = ["submit", "selectEmailProvider", "sendTestEmail", "addSmtpServer", "switchSmtpServer", "renameSmtpServer", "deleteSmtpServer"] as const;
+export type EmailAction = (typeof PLATFORM_EMAIL_ACTIONS)[number];
+export const isPlatformEmailAction = (a: unknown): a is EmailAction => typeof a === "string" && (PLATFORM_EMAIL_ACTIONS as readonly string[]).includes(a);
 
 /**
  * One of the page's actions with its state (`body`). Answers the saved row and the toast (null: nothing to say,
@@ -164,8 +174,10 @@ export async function runPlatformEmailAction(
   store: EmailStore,
   action: EmailAction,
   body: Props,
-): Promise<{ row: SettingsRow; message: string | null; saved: boolean; test?: PlatformTestEmail }> {
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<{ row: SettingsRow; message: string | null; saved: boolean; test?: PlatformTestEmail; draft?: Props }> {
   const row = await store.load();
+  const isNewSmtpServer = isTrue(body.isNewSmtpServer);
   const state: Props = { ...propsFromRow(row), emailProvider: activeEmailProvider(row), testEmailAddress: null, testUsesNotificationSender: false };
   state.smtpPort = row.smtp_port === null || row.smtp_port === undefined ? null : String(row.smtp_port);
   state.smtpTimeout = row.smtp_timeout === null || row.smtp_timeout === undefined ? null : String(row.smtp_timeout);
@@ -197,11 +209,21 @@ export async function runPlatformEmailAction(
       if (prop === "smtpPort" || prop === "smtpTimeout") value = isBlank(value) ? null : Math.trunc(Number(value));
       if (!Object.is(row[column], value ?? null)) changes[column] = value ?? null;
     }
+    // DP-253: fillSmtpServerSettings(): a new server first keeps the server in use in the saved list.
+    if (isNewSmtpServer) {
+      const kept = keepActiveSmtpServer(row, newId);
+      if (kept) changes.smtp_servers = kept;
+    }
     const saved = Object.keys(changes).length ? await store.save(changes) : row;
     return { row: saved, message: EMAIL_MESSAGES.saved, saved: true };
   };
 
   switch (action) {
+    case "addSmtpServer":
+    case "switchSmtpServer":
+    case "renameSmtpServer":
+    case "deleteSmtpServer":
+      return runSmtpServerAction(row, action, body, (changes) => store.save(changes), newId);
     case "submit":
       return submit();
     case "selectEmailProvider":

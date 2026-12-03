@@ -16,7 +16,8 @@
 //                                         of the deployment Workflow (deployments/resource-jobs.ts) once the request's
 //                                         transaction commits, where it and SSH_SESSION are bound; else 501
 //   GET    /parts/{part_uuid}             Index: one application's or database's settings
-//   PATCH  /parts/{part_uuid}             Index's saves, by `action`
+//   PATCH  /parts/{part_uuid}             Index's saves, by `action` (DP-250: publicAccess queues the TCP proxy's
+//                                         start or stop as a resource job, where it and SSH_SESSION are bound)
 //   DELETE /parts/{part_uuid}             Index::deleteApplication / deleteDatabase
 //   …/environment-variables[/…]           handleEnvironmentVariables with the type 'service'
 //   GET    /storages                      each part's Storage
@@ -277,7 +278,7 @@ export async function handleServiceConfiguration(
   } else if (section === "parts" && depth === 3 && UUID_RE.test(third!)) {
     op =
       read((c) => showServicePart(c.configuration, uuid, third!)) ??
-      write("PATCH", (c, body) => saveServicePart(c.configuration, uuid, third!, body)) ??
+      write("PATCH", (c, body) => saveServicePart(c.configuration, uuid, third!, body, queue)) ??
       write("DELETE", (c) => deletePart(c.configuration, uuid, third!));
   } else if (section === "storages" && depth === 2) {
     op = read((c, w) => showServiceStorages(c, uuid, w));

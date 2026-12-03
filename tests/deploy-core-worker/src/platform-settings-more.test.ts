@@ -370,6 +370,36 @@ describe("Email (SettingsEmail)", () => {
     expect(again.body.error?.message).toBe("Too many messages sent!");
   });
 
+  test("the named SMTP servers (DP-253): add from a template, save, switch, rename, delete; the list encrypted at rest", async () => {
+    const t = setup();
+    const SMTP = { emailProvider: "smtp", smtpHost: "mail.one.example", smtpPort: "587", smtpEncryption: "starttls", smtpFromName: "One", smtpFromAddress: "no-reply@one.example", smtpUsername: "one", smtpPassword: "pass-one" };
+    await t.call(op, "PATCH", "/settings/email", { action: "submit", ...SMTP });
+    const page = await t.call(op, "GET", "/settings/email");
+    expect(page.body.data?.settings).toMatchObject({ smtpServerName: null, savedSmtpServerCount: 0, smtpServerOptions: [{ value: "active", label: "Default" }] });
+    const noName = await t.call(op, "PATCH", "/settings/email", { action: "addSmtpServer", newSmtpServerName: "" });
+    expect(noName.body.error?.details?.fields).toEqual({ newSmtpServerName: ["Server name is required."] });
+    const added = await t.call(op, "PATCH", "/settings/email", { action: "addSmtpServer", newSmtpServerName: "Two", newSmtpServerTemplate: "brevo" });
+    expect(added.body.data).toMatchObject({ saved: false, draft: { isNewSmtpServer: true, smtpServerName: "Two", smtpHost: "smtp-relay.brevo.com", smtpPort: "587", smtpEncryption: "starttls" } });
+    // Save: the server in use joins the list, the new one is used.
+    const saved = await t.call(op, "PATCH", "/settings/email", { action: "submit", ...SMTP, isNewSmtpServer: true, smtpServerName: "Two", smtpHost: "smtp-relay.brevo.com", smtpUsername: "two", smtpPassword: "pass-two", smtpFromName: "Two" });
+    expect(saved.body.data?.settings).toMatchObject({ smtpServerName: "Two", smtpHost: "smtp-relay.brevo.com", savedSmtpServerCount: 1 });
+    const options = (saved.body.data?.settings as { smtpServerOptions: Array<{ value: string; label: string }> }).smtpServerOptions;
+    expect(options.map((o) => o.label)).toEqual(["Two", "Default"]);
+    const stored = await row0();
+    expect(String(stored?.smtp_servers)).toMatch(/^fp1:/);
+    expect(JSON.stringify(stored)).not.toContain("pass-one");
+    const switched = await t.call(op, "PATCH", "/settings/email", { action: "switchSmtpServer", id: options[1]!.value });
+    expect(switched.body.data).toMatchObject({ message: "Switched to SMTP server Default.", settings: { smtpHost: "mail.one.example", smtpServerName: "Default" } });
+    const gone = await t.call(op, "PATCH", "/settings/email", { action: "switchSmtpServer", id: "nope" });
+    expect(gone.body.error?.message).toBe("This SMTP server does not exist anymore. Reload the page.");
+    const renamed = await t.call(op, "PATCH", "/settings/email", { action: "renameSmtpServer", renamedSmtpServerName: "Primary" });
+    expect(renamed.body.data).toMatchObject({ message: "SMTP server renamed.", settings: { smtpServerName: "Primary" } });
+    const deleted = await t.call(op, "PATCH", "/settings/email", { action: "deleteSmtpServer" });
+    expect(deleted.body.data).toMatchObject({ message: "SMTP server Primary deleted. Now using Two.", settings: { smtpHost: "smtp-relay.brevo.com", savedSmtpServerCount: 0 } });
+    const only = await t.call(op, "PATCH", "/settings/email", { action: "deleteSmtpServer" });
+    expect(only.body.error?.message).toBe("This is the only SMTP server. To stop using SMTP, select another provider.");
+  });
+
   test("the SMTP password and Resend API key are not in the view of who cannot update", () => {
     const row = { smtp_password: "p", resend_api_key: "k", smtp_enabled: true, resend_enabled: false };
     expect(emailSettingsView(row, false, null)).toMatchObject({ smtpPassword: null, resendApiKey: null });

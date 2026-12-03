@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-254
+  title: "The terminal audit's IP and user agent; the scan gate's audit line"
+spec:
+  goal: >-
+    Coolify 91b7e3e's terminal.session.started and .ended with the browser's address and user agent of the Terminal
+    page's request (TerminalSessionService::issue() and auditContext()), forwarded by api-edge and kept with the
+    token and the live session; and ui.application.image_scan_gate_bypassed for Deploy anyway, written where the user
+    is known in Freeploy (the console's request), since the deployment Workflow has no user.
+  affects:
+    - apps/api-edge/src/deploy-facade.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/terminal/page.ts
+    - apps/deploy-core-worker/src/terminal/tokens.ts
+    - apps/deploy-core-worker/src/terminal/session-check.ts
+    - apps/deploy-core-worker/src/terminal/audit.ts
+    - apps/deploy-core-worker/src/handlers/terminal.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - tests/api-edge/src/deploy-facade-session.test.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/src/terminal-global.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "api-edge forwards CF-Connecting-IP (an address only) and the User-Agent (200 characters) as x-actor-ip and x-actor-user-agent, never a caller's own (deploy-facade-session.test.ts)"
+    - "a terminal token keeps them, the live session copies them, and both terminal lines carry the address as actor_ip and the user agent in the payload; without them none (terminal-global.test.ts)"
+    - "Deploy anyway writes ui.application.image_scan_gate_bypassed with the golden's context (fixtures/audit, audit-log.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/api-edge, apps/deploy-core-worker and their tests; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a terminal opened in the console shows the operator's address on its audit lines"
+  gates: []
