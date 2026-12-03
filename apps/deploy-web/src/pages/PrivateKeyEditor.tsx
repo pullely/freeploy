@@ -4,11 +4,21 @@
 //
 // The "Edit Private Key" dialog of /security/private-key: name, description,
 // public key, fingerprint, the stored key (reveal / replace), where the key is
-// used, delete, rotate and save. The private key itself is never loaded:
-// Coolify sends it only through revealPrivateKey() after a password, which is
-// not available yet, nor is rotation (it needs the SSH executor).
+// used, delete, rotate and save. The private key itself is never loaded with
+// the page: Coolify sends it only through revealPrivateKey() after a password.
+// DP-243: the password is confirmed with identity (3 hours, as Fortify's
+// password.confirm), then …/reveal answers the key; a session that confirmed
+// recently, or a user without a password, is not asked.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { getJson, postJson, summarize } from "../lib/api";
+import {
+  confirmPasswordError,
+  isPasswordConfirmationRequired,
+  passwordConfirmationPathFor,
+  PASSWORD_CONFIRM_PATH,
+  PASSWORD_MESSAGES,
+  revealNext,
+} from "../lib/password-confirmation";
 import { notify } from "../lib/toast";
 import { FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput } from "../components/Coolify";
 
@@ -147,19 +157,44 @@ function KeyField({ base, data, newKey, setNewKey, error }: { base: string; data
   const [password, setPassword] = useState("");
   const [revealed, setRevealed] = useState("");
   const [revealing, setRevealing] = useState(false);
+  // skipPassword: @js(shouldSkipPasswordConfirmation()) — asked once the field shows (DP-243).
+  const [skipPassword, setSkipPassword] = useState(false);
+  useEffect(() => {
+    const path = data.canUpdate ? passwordConfirmationPathFor(base) : null;
+    if (!path) return;
+    void getJson<{ skip: boolean }>(path).then((r) => setSkipPassword(r.data?.skip === true));
+  }, [base, data.canUpdate]);
   const hide = () => {
     setRevealed("");
     setAskPassword(false);
     setPassword("");
   };
+  /** reveal(): a typed password is confirmed with identity first, then the key is asked for (DP-243). */
   async function reveal() {
     if (replacing) return;
-    if (!password) return setAskPassword(true);
+    const next = revealNext(skipPassword, password);
+    if (next === "ask") return setAskPassword(true);
+    const sentPassword = password;
     setRevealing(true);
-    const r = await postJson<{ privateKey: string }>(`${base}/${data.uuid}/reveal`, { password });
+    if (next === "confirm-then-reveal") {
+      const confirmed = await postJson<{ status: string }>(PASSWORD_CONFIRM_PATH, { password: sentPassword });
+      if (!confirmed.ok) {
+        setRevealing(false);
+        setPassword("");
+        return notify.error(confirmPasswordError(confirmed.error));
+      }
+    }
+    const r = await postJson<{ privateKey: string }>(`${base}/${data.uuid}/reveal`, {});
     setRevealing(false);
     setPassword("");
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) {
+      // The confirmation lapsed since the page was shown: ask for the password (Coolify's `!key && !sentPassword`).
+      if (isPasswordConfirmationRequired(r.error) && !sentPassword) {
+        setSkipPassword(false);
+        return setAskPassword(true);
+      }
+      return notify.error(isPasswordConfirmationRequired(r.error) ? PASSWORD_MESSAGES.incorrect : summarize(r.error.messages));
+    }
     if (!replacing) {
       setRevealed(r.data.privateKey);
       setAskPassword(false);

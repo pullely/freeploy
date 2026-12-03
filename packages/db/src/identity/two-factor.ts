@@ -8,6 +8,16 @@ export interface TwoFactorRow {
   confirmedAt: Date | null;
 }
 
+/** A session's password confirmation facts (DP-243). */
+export interface PasswordConfirmationState {
+  /** Neither revoked nor expired. */
+  active: boolean;
+  /** User::requiresPasswordConfirmation(): the user has a password and no OAuth identity. */
+  required: boolean;
+  /** hasRecentPasswordConfirmation(): the session confirmed the password within the timeout. */
+  confirmed: boolean;
+}
+
 export function createTwoFactorStore(db: SqlExecutor) {
   return {
     async get(userId: string): Promise<TwoFactorRow | null> {
@@ -49,6 +59,24 @@ export function createTwoFactorStore(db: SqlExecutor) {
     },
     async confirmPassword(sessionId: string): Promise<void> {
       await db.execute("UPDATE identity.sessions SET password_confirmed_at = now() WHERE id = $1", [sessionId]);
+    },
+    /**
+     * DP-243: what Coolify's shouldSkipPasswordConfirmation() knows of the session's user, for another worker: whether
+     * the session is live, User::requiresPasswordConfirmation() (a password and no OAuth identity) and
+     * hasRecentPasswordConfirmation() (confirmed less than `timeoutSeconds` ago). Never the hash. null: no such session.
+     */
+    async passwordConfirmationState(sessionId: string, timeoutSeconds: number): Promise<PasswordConfirmationState | null> {
+      const r = await db.execute<{ active: boolean; confirmed: boolean; has_password: boolean; has_sso: boolean }>(
+        `SELECT (s.revoked_at IS NULL AND s.expires_at > now()) AS active,
+                (s.password_confirmed_at IS NOT NULL AND now() - s.password_confirmed_at < $2::int * interval '1 second') AS confirmed,
+                EXISTS (SELECT 1 FROM identity.password_credentials p WHERE p.user_id = s.user_id AND p.password_hash <> '') AS has_password,
+                EXISTS (SELECT 1 FROM identity.auth_identities a WHERE a.user_id = s.user_id AND a.provider <> 'email') AS has_sso
+           FROM identity.sessions s WHERE s.id = $1`,
+        [sessionId, timeoutSeconds],
+      );
+      const row = r.rows[0];
+      if (!row) return null;
+      return { active: row.active === true, required: row.has_password === true && row.has_sso !== true, confirmed: row.confirmed === true };
     },
   };
 }

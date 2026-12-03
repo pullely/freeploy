@@ -16,7 +16,7 @@
 // is verified end-to-end, not just the helper in isolation.
 
 import { handleAuthRoute } from "@api-edge/auth-facade";
-import { replayOrExecute } from "@api-edge/idempotency";
+import { isNoStore, replayOrExecute } from "@api-edge/idempotency";
 
 interface KvPutCall {
   key: string;
@@ -243,6 +243,25 @@ describe("api-edge idempotency replay store (Task 0095)", () => {
       expect(downstreamCalls).toBe(1);
       expect(kv.getCalls.filter(k => k.startsWith("idem:"))).toHaveLength(0);
       expect(kv.putCalls.filter(c => c.key.startsWith("idem:"))).toHaveLength(0);
+    });
+
+    it("DP-243: a no-store response (a revealed private key, a 423) is never stored, so a retry runs again", async () => {
+      const kv = createFakeKv();
+      let downstreamCalls = 0;
+      const post = () =>
+        new Request("https://api.example.com/v1/organizations/o/deploy/private-keys/k/reveal", { method: "POST", headers: { "idempotency-key": VALID_KEY_A }, body: "{}" });
+      const answers = [423, 200];
+      const run = () =>
+        replayOrExecute(post(), "req_test", makeEnv(kv.binding), "deploy", () => {
+          const status = answers[downstreamCalls++]!;
+          return Promise.resolve(Response.json({ data: { privateKey: "secret" } }, { status, headers: { "cache-control": "no-store" } }));
+        });
+      expect((await run()).status).toBe(423);
+      expect((await run()).status).toBe(200);
+      expect(downstreamCalls).toBe(2);
+      expect(kv.putCalls.filter((c) => c.key.startsWith("idem:"))).toHaveLength(0);
+      expect(isNoStore(new Response(null, { headers: { "cache-control": "private, no-store" } }))).toBe(true);
+      expect(isNoStore(new Response(null, { headers: { "cache-control": "max-age=60" } }))).toBe(false);
     });
 
     it("malformed Idempotency-Key on POST → 400 validation_failed, downstream NOT called", async () => {

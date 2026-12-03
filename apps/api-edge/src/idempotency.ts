@@ -96,6 +96,11 @@ const STORED_HEADER_ALLOWLIST: ReadonlySet<string> = new Set([
   "x-saas-replay-source",
 ]);
 
+/** A response the downstream worker forbids storing (`Cache-Control: no-store`): it is never kept for a replay. */
+export function isNoStore(response: Response): boolean {
+  return /(^|,)\s*no-store\s*(,|$)/i.test(response.headers.get("cache-control") ?? "");
+}
+
 interface StoredEnvelopeV1 {
   v: typeof KV_ENVELOPE_VERSION;
   status: number;
@@ -241,8 +246,9 @@ export async function replayOrExecute(
         // --- Cache miss: execute downstream, then store to KV (global) + L1. ---
         const fresh = await downstream();
 
-        // Only cache "successful" final responses (skip 5xx — transient).
-        if (fresh.status < 500) {
+        // Only cache "successful" final responses (skip 5xx — transient). DP-243: never a response the worker marked
+        // `Cache-Control: no-store` — a revealed secret, or an answer that waits for a password confirmation.
+        if (fresh.status < 500 && !isNoStore(fresh)) {
           try {
             const envelope = await buildEnvelope(fresh, requestId);
             // `buildEnvelope` operates on a clone, so `fresh` is still streamable.

@@ -55,7 +55,6 @@ export const PRIVATE_KEY_MESSAGES = {
   generatedDescription: "Created by Freeploy",
   publicKeyError: "Error loading private key",
   rotateUnavailable: "Key rotation needs the SSH executor, which is not available yet.",
-  revealUnavailable: "Revealing the private key needs a password confirmation, which is not available yet.",
 } as const;
 
 /** A failure Coolify reports through ValidationException or dispatch('error'). */

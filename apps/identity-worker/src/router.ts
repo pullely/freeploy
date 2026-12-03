@@ -45,7 +45,7 @@ import { handleOAuthCallback } from "./handlers/oauth-callback.js";
 import { handleCreateApiKey, handleListApiKeys, handleRevokeApiKey } from "./handlers/api-key-admin.js";
 import { API_TOKEN_RESOLVE_PATH, ORG_API_TOKENS_RE, handleApiTokens, handleResolveApiToken } from "./handlers/api-tokens.js";
 import { API_V1_TEAMS_RE, handleApiV1Teams } from "./handlers/api-v1-teams.js";
-import { SESSION_STATUS_RE, handleSessionStatus } from "./handlers/session-status.js";
+import { PASSWORD_CONFIRMATION_RE, SESSION_STATUS_RE, handlePasswordConfirmationStatus, handleSessionStatus } from "./handlers/session-status.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 
 const ORG_API_KEYS_RE = /^\/v1\/organizations\/[^/]+\/api-keys$/;
@@ -248,6 +248,9 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // DP-235: the terminal's session check (deploy-core-worker only, over the service binding).
     const sessionStatus = url.pathname.match(SESSION_STATUS_RE);
     if (sessionStatus) return handleSessionStatus(request, env, requestId, sessionStatus[1]!);
+    // DP-243: whether the session confirmed its password recently (deploy-core-worker only, over the service binding).
+    const passwordConfirmation = url.pathname.match(PASSWORD_CONFIRMATION_RE);
+    if (passwordConfirmation) return handlePasswordConfirmationStatus(request, env, requestId, passwordConfirmation[1]!);
 
     // API-key admin routes (forwarded from api-edge)
     if (ORG_API_KEYS_RE.test(url.pathname)) {
