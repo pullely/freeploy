@@ -17,6 +17,11 @@ export interface ConnectStatePayload {
   o: string;
   /** Expiry, epoch milliseconds (TTL ≤ 10 minutes). */
   exp: number;
+  /**
+   * The installation the state went through the installer's OAuth consent with (H5): set when the setup callback
+   * re-signs the state for the consent round trip, so the callback that comes back without `installation_id` knows it.
+   */
+  i?: number;
 }
 
 export const CONNECT_STATE_TTL_MS = 10 * 60 * 1000;
@@ -82,7 +87,7 @@ export async function verifyConnectState(
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const { n, p, c, o, exp } = parsed as Record<string, unknown>;
+  const { n, p, c, o, exp, i } = parsed as Record<string, unknown>;
   if (
     typeof n !== "string" ||
     typeof p !== "string" ||
@@ -92,9 +97,10 @@ export async function verifyConnectState(
   ) {
     return null;
   }
+  if (i !== undefined && (typeof i !== "number" || !Number.isInteger(i) || i <= 0)) return null;
   if (exp <= nowMs) return null;
 
-  return { n, p, c, o, exp };
+  return i === undefined ? { n, p, c, o, exp } : { n, p, c, o, exp, i };
 }
 
 export function generateStateNonce(): string {

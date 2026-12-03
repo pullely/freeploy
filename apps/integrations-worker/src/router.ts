@@ -6,6 +6,13 @@ import { handleListDeliveries, handleReplayDelivery } from "./handlers/deliverie
 import { handleListRepositories } from "./handlers/repositories.js";
 import { handleIssueGithubToken } from "./handlers/token-broker.js";
 import {
+  handleInternalGithubInstallationToken,
+  handleInternalListGithubConnections,
+  INTERNAL_GITHUB_CONNECTIONS_RE,
+  INTERNAL_GITHUB_TOKEN_RE,
+  parseOrgRef,
+} from "./handlers/internal.js";
+import {
   handleCreateRepoLink,
   handleListRepoLinks,
   handleUnlinkRepoLink,
@@ -89,10 +96,28 @@ export async function route(request: Request, env: Env): Promise<Response> {
     return handleGithubWebhookIngest(request, env, requestId);
   }
 
-  // Everything below is the authenticated org surface.
   if (!env.PLATFORM_DB) {
     return errorResponse("internal_error", "Database not configured", 503, requestId);
   }
+
+  // DP-245: the platform GitHub App for deploy-core-worker, over its service
+  // binding. api-edge never routes /v1/internal/… here.
+  let internal = pathname.match(INTERNAL_GITHUB_CONNECTIONS_RE);
+  if (internal) {
+    const orgId = parseOrgRef(internal[1]!);
+    if (!orgId) return notFound(requestId, pathname);
+    if (request.method !== "GET") return methodNotAllowed(requestId);
+    return handleInternalListGithubConnections(env, requestId, orgId);
+  }
+  internal = pathname.match(INTERNAL_GITHUB_TOKEN_RE);
+  if (internal) {
+    const orgId = parseOrgRef(internal[1]!);
+    if (!orgId) return notFound(requestId, pathname);
+    if (request.method !== "POST") return methodNotAllowed(requestId);
+    return handleInternalGithubInstallationToken(request, env, requestId, orgId);
+  }
+
+  // Everything below is the authenticated org surface.
   if (!env.MEMBERSHIP_WORKER || !env.POLICY_WORKER) {
     return errorResponse("internal_error", "Authorization services not configured", 503, requestId);
   }

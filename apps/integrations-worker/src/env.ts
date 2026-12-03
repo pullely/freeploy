@@ -31,4 +31,9 @@ export interface Env {
   GITHUB_APP_CLIENT_SECRET?: string;
   /** GitHub App slug, used to build the public install URL. */
   GITHUB_APP_SLUG?: string;
+  /**
+   * The public API origin (https://api-stage.freeploy.io, https://api.freeploy.io): the installer's OAuth consent
+   * comes back to `${PUBLIC_API_BASE_URL}/ingress/github/setup`. A var; unset → GitHub uses the App's first callback URL.
+   */
+  PUBLIC_API_BASE_URL?: string;
 }

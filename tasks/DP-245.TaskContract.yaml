@@ -1,0 +1,35 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-245
+  title: "The Freeploy GitHub App in integrations-worker: installer proof, the per-org connection for deploy-core, routing deliveries by installation"
+spec:
+  goal: >-
+    One GitHub App, registered under a GitHub org, installable on any account or org; the connection to it is per
+    Freeploy org (integrations-worker's connections + github_installations). The setup callback binds an installation
+    only when the person who installed it proves, through the App's OAuth consent, that their GitHub account reaches
+    it (H5, ported from orun-cloud). deploy-core-worker reads an org's connections and mints an installation token for
+    one of them over two internal endpoints; the webhook ingress routes each new push, pull_request and workflow_job
+    delivery by installation id to the owning org's active connection and hands the route back to api-edge in headers.
+    The App's id, client id and slug reach the Worker the way its secrets do (orun secrets, the secrets-live step).
+  affects:
+    - apps/integrations-worker/src/installer-check.ts
+    - apps/integrations-worker/src/handlers/setup.ts
+    - apps/integrations-worker/src/handlers/internal.ts
+    - apps/integrations-worker/src/handlers/ingest.ts
+    - apps/integrations-worker/src/router.ts
+    - apps/integrations-worker/src/state.ts
+    - apps/integrations-worker/src/env.ts
+    - apps/integrations-worker/component.yaml
+    - apps/integrations-worker/wrangler.template.jsonc
+    - tests/integrations-worker/src/connect-flow.test.ts
+    - tests/integrations-worker/src/platform-app.test.ts
+    - tasks/**
+  doneWhen:
+    - "a setup callback without a consent code redirects to the App's OAuth consent with the state re-signed for the installation, consuming nothing"
+    - "an installation the installer's GitHub account cannot see is recorded as orphaned and never bound"
+    - "GET /v1/internal/organizations/{org}/github/connections lists only that org's active or suspended connections; POST …/installation-token mints a fresh token for an active connection of that org only, writing nothing"
+    - "a new push, pull_request or workflow_job delivery of a bound, active installation carries the x-freeploy-relay-* route; a redelivery, another event, an orphaned or suspended installation or an inactive connection carries none"
+    - "pnpm typecheck, lint and test pass for apps/integrations-worker and tests/integrations-worker; tests/config-worker and tests/platform-limits pass"
+  gates:
+    - "WAITING W9: the owner registers the Freeploy GitHub App for stage and prod and seeds its eight values with orun secrets set"
