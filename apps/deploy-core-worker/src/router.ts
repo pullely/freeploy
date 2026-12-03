@@ -28,6 +28,7 @@ import { ORG_DEPLOY_CANVAS_RE, handleDeployCanvas } from "./handlers/deploy-canv
 import { handleCanvasApi } from "./handlers/canvas-api.js";
 import { ORG_DEPLOY_TAGS_RE, handleTagPages } from "./handlers/tag-pages.js";
 import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.js";
+import { ORG_DEPLOY_PASSWORD_CONFIRMATION_RE, handlePasswordConfirmation } from "./handlers/password-confirmation.js";
 import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
@@ -247,6 +248,16 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (integrationTokens[2] ?? "").split("/").filter(Boolean);
       return handleIntegrationTokens(env, requestId, actor, orgId, segments, request);
+    }
+
+    // DP-243: shouldSkipPasswordConfirmation() for the console's password steps.
+    const passwordConfirmation = url.pathname.match(ORG_DEPLOY_PASSWORD_CONFIRMATION_RE);
+    if (passwordConfirmation) {
+      const orgId = parseOrgPublicId(passwordConfirmation[1]!);
+      if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
+      const actor = resolveActor(request);
+      if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
+      return handlePasswordConfirmation(env, requestId, actor, orgId, request);
     }
 
     const privateKeys = url.pathname.match(ORG_DEPLOY_PRIVATE_KEYS_RE);

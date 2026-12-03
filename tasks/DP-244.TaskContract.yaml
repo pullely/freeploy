@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-244
+  title: "The password step of Remove server and Delete server"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Destination::removeServer() and Server\Delete::delete() call verifyPasswordConfirmation() before
+    anything else, and their <x-modal-confirmation> dialogs ask for the account password unless
+    shouldSkipPasswordConfirmation(). DP-225 and DP-227 left that step out (WAITING W7). With DP-243's confirmation,
+    both routes answer 423 password_confirmation_required until the session confirmed its password, and the console's
+    ModalConfirmation gets Coolify's step 3 for them.
+  affects:
+    - apps/deploy-core-worker/src/handlers/application-more.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-web/src/components/Coolify.tsx
+    - apps/deploy-web/src/pages/ApplicationServers.tsx
+    - apps/deploy-web/src/pages/ServerDelete.tsx
+    - tests/deploy-core-worker/src/application-more.test.ts
+    - tests/deploy-core-worker/src/servers.test.ts
+    - tests/deploy-core-worker/src/server-delete-page.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "DELETE …/applications/{uuid}/servers/{network_id} and DELETE …/servers/{uuid} answer 423 before any change until the session's password is confirmed, and run as before once it is (tests/deploy-core-worker)"
+    - "the console's Remove server and Delete server dialogs show Coolify's password step unless it is skipped, confirm the password with identity, and reopen the step on a 423"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker"
+    - "after the merge deploys stage, deleting a server from the console asks for the password in the dialog's last step"
+  gates: []

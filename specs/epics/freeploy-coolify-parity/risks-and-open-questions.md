@@ -61,7 +61,8 @@ never logged; per-server rate limits; every command audited; rotation tooling
 ported from `RotatePrivateKeyJob`; a written incident plan in `SECURITY.md`.
 Rotation is in place since DP-170 (`POST /private-keys/{uuid}/rotate`: the new
 key added, tested and moved to, the old key removed after a delay). Revealing
-a stored key stays refused until DP-N is decided.
+a stored key needs the session's fresh password confirmation, which
+identity-worker answers (DP-N, decided; DP-243).
 
 ## DP-D — "Exact UI" in React (RISK)
 
@@ -137,7 +138,7 @@ milestone for them. Revisit after DP13.
 - **Instead:** component parity is measured through the page routes (the visual and DOM gate per route). `x-modal-confirmation`, used for account and passkey deletion, is ported with the first page that needs its full three steps; until then those flows use a simpler confirmation, noted in IMPLEMENTATION-STATUS.
 - **Revisit:** at DP13 certification, if a component never appears on a gated route.
 
-## DP-N — Revealing a private key (OPEN, owner's decision; WAITING W7)
+## DP-N — Revealing a private key (DECIDED: A; done by DP-243; WAITING W7 resolved)
 
 Coolify shows a stored private key only after the user confirms their
 password. Freeploy's password hashes and confirmation stamps live in
@@ -152,5 +153,16 @@ identity-worker, so the reveal answers 501 (DP-36). Two ways:
   role. No new binding; but a second service gains read access to credential
   data and depends on identity's schema.
 
-Recommendation: A, the narrower grant. Decided when the owner records the
-choice here and in WAITING W7.
+Recommendation: A, the narrower grant.
+
+**Decision (2026-12-03): A.** DP-243 used the `IDENTITY_WORKER` binding
+deploy-core-worker already had (DP-235), so the deploy graph did not change.
+identity-worker answers `GET /v1/internal/sessions/{ses_…}/password-confirmation`
+with three booleans (the session is live; the user has a password and no OAuth
+identity; the session confirmed its password within Fortify's 3-hour
+`password_timeout`). The password goes only to identity's
+`/v1/auth/password/confirm` (rate limited by api-edge); deploy-core-worker
+never sees a password or a hash, and reveals the decrypted key (423
+otherwise). DP-244 applies the same check to removing an application's
+additional server and deleting a server. A request without a sign-in session
+(an API token) cannot confirm, so it is never shown a key.

@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Reicon } from "./Reicon";
+import { getJson, postJson } from "../lib/api";
+import { confirmPasswordError, finalStep, passwordConfirmationPath, PASSWORD_CONFIRM_PATH, PASSWORD_MESSAGES, step2ButtonText } from "../lib/password-confirmation";
 
 const HIDDEN = { display: "none" as const };
 const shown = (open: boolean) => (open ? undefined : HIDDEN);
@@ -536,11 +538,18 @@ export interface ConfirmationCheckbox {
   checked?: boolean;
 }
 
+/** What a submit with a password step answers: the action asked for the session's password confirmation (423). */
+export type ConfirmationOutcome = void | { passwordRequired: true };
+
 /**
- * <x-modal-confirmation> without the password step (confirmWithPassword
- * false, as the private key dialogs pass): with `checkboxes`, step 1 chooses
- * among them; then step 2, the actions, optionally the text to type, and the
- * submit, which gets the ids of the checked boxes.
+ * <x-modal-confirmation>: with `checkboxes`, step 1 chooses among them; then
+ * step 2, the actions, optionally the text to type, and the submit, which gets
+ * the ids of the checked boxes. Without `confirmWithPassword` there is no
+ * password step (confirmWithPassword false, as the private key dialogs pass).
+ * DP-244: with it, step 3 asks for the account password unless
+ * shouldSkipPasswordConfirmation() (asked of deploy-core when the dialog
+ * opens); the password is confirmed with identity, then the action runs, and
+ * an action that still asks for it (`{ passwordRequired: true }`) reopens step 3.
  */
 export function ModalConfirmation(props: {
   title: string;
@@ -558,9 +567,12 @@ export function ModalConfirmation(props: {
   warningMessage?: string;
   step2ButtonText?: string;
   checkboxes?: ConfirmationCheckbox[];
-  onSubmit: (selectedActions: string[]) => Promise<void>;
+  onSubmit: (selectedActions: string[]) => Promise<ConfirmationOutcome>;
   /** Opens the dialog from outside ($dispatch('confirm-old-key-deletion')). */
   openRequest?: number;
+  /** DP-244: confirmWithPassword, for the org whose deploy-core answers shouldSkipPasswordConfirmation(). */
+  confirmWithPassword?: { orgId: string };
+  step3ButtonText?: string;
 }) {
   const checkboxes = props.checkboxes ?? [];
   const initialStep = checkboxes.length ? 1 : 2;
@@ -570,15 +582,27 @@ export function ModalConfirmation(props: {
   const [selected, setSelected] = useState<string[]>(initiallySelected);
   const [typed, setTyped] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [skipPassword, setSkipPassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const withPassword = props.confirmWithPassword !== undefined;
   const reset = () => {
     setStep(initialStep);
     setSelected(initiallySelected());
     setTyped("");
     setSubmitting(false);
+    setPassword("");
+    setPasswordError("");
   };
   useEffect(() => {
     if (props.openRequest) setOpen(true);
   }, [props.openRequest]);
+  // $skipPasswordConfirmation = shouldSkipPasswordConfirmation(), asked each time the dialog opens.
+  const orgId = props.confirmWithPassword?.orgId;
+  useEffect(() => {
+    if (!open || orgId === undefined) return;
+    void getJson<{ skip: boolean }>(passwordConfirmationPath(orgId)).then((r) => setSkipPassword(r.data?.skip === true));
+  }, [open, orgId]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -590,15 +614,39 @@ export function ModalConfirmation(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+  /** submitForm(): a typed password is confirmed with identity first; an answer asking for it reopens step 3. */
   async function submit() {
+    const sentPassword = step === 3 ? password : "";
+    if (step === 3 && !sentPassword) return setPasswordError(PASSWORD_MESSAGES.required);
     setSubmitting(true);
     setOpen(false);
+    let reopened = false;
     try {
-      await props.onSubmit(selected);
+      if (sentPassword) {
+        const confirmed = await postJson<{ status: string }>(PASSWORD_CONFIRM_PATH, { password: sentPassword });
+        if (!confirmed.ok) {
+          reopened = true;
+          setPasswordError(confirmPasswordError(confirmed.error));
+          setPassword("");
+          setOpen(true);
+          return;
+        }
+      }
+      const outcome = await props.onSubmit(selected);
+      if (withPassword && outcome && outcome.passwordRequired) {
+        reopened = true;
+        setSkipPassword(false);
+        setStep(3);
+        setPassword("");
+        setPasswordError(sentPassword ? PASSWORD_MESSAGES.incorrect : "");
+        setOpen(true);
+      }
     } finally {
-      reset();
+      if (reopened) setSubmitting(false);
+      else reset();
     }
   }
+  const last = finalStep(withPassword, skipPassword);
   const needsText = props.confirmationText !== null;
   return (
     <div className={`relative h-auto max-w-full inline-flex w-auto${open ? " z-40" : ""}`}>
@@ -707,13 +755,43 @@ export function ModalConfirmation(props: {
                     className="button button-error w-auto"
                     type="button"
                     disabled={submitting || (needsText && typed !== props.confirmationText)}
-                    onClick={() => void submit()}
+                    onClick={() => (last === 3 ? setStep(3) : void submit())}
                   >
                     <LoadingOnButton show={submitting} />
-                    <span>{props.step2ButtonText ?? "Continue"}</span>
+                    <span>{withPassword ? step2ButtonText(props.step2ButtonText ?? "Continue", true, skipPassword) : (props.step2ButtonText ?? "Continue")}</span>
                   </button>
                 </div>
               </div>
+              {withPassword && step === 3 ? (
+                <div>
+                  <DangerCallout title="Final Confirmation">Please enter your password to confirm this destructive action.</DangerCallout>
+                  <div className="flex flex-col gap-2 mb-4">
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Your Password</label>
+                    {/* Added when this step shows, as Coolify does, so password managers see the field. */}
+                    <form onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => (e.key === "Enter" ? e.preventDefault() : undefined)}>
+                      <input
+                        type="password"
+                        className="w-full input"
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        autoFocus
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </form>
+                    {passwordError ? <p className="mt-1 text-sm text-red-500">{passwordError}</p> : null}
+                  </div>
+                  <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 dark:border-white/[0.08]">
+                    <button className="button" type="button" onClick={() => setStep(2)}>
+                      Back
+                    </button>
+                    <button className="button button-error w-auto" type="button" disabled={!password || submitting} onClick={() => void submit()}>
+                      <LoadingOnButton show={submitting} />
+                      <span>{props.step3ButtonText ?? "Confirm"}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>,

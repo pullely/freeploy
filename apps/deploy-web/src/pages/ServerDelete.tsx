@@ -2,8 +2,8 @@
 // app/Livewire/Server/Delete.php (Apache-2.0), modified.
 //
 // /server/{uuid}/danger: delete the server. The confirmation asks for the
-// server's name; Coolify also asks for the account password, which
-// deploy-core cannot check yet, so that step is left out. DP-227: the
+// server's name, then (DP-244) for the account password unless the session
+// confirmed it in the last 3 hours, as Coolify's dialog does. DP-227: the
 // dialog's checkboxes are render()'s (GET …/delete): Delete all resources,
 // remove their containers from the server, remove the SSH key, and delete
 // the cloud server at Hetzner, Vultr, DigitalOcean or Hostinger; the
@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
-import { DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox } from "../components/Coolify";
+import { DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
+import { isPasswordConfirmationRequired } from "../lib/password-confirmation";
 import { limit, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
 
 /** Delete::render()'s data (DP-227). */
@@ -54,11 +55,15 @@ function ServerDeleteContent() {
     if (server) document.title = `${limit(server.name, 10)} > Delete Server | Freeploy`;
   }, [server]);
 
-  /** Delete::delete($password, $selectedActions): then redirectRoute('server.index'). */
-  async function remove(selectedActions: string[]) {
+  /** Delete::delete($password, $selectedActions): then redirectRoute('server.index'). DP-244: 423 asks for the password. */
+  async function remove(selectedActions: string[]): Promise<ConfirmationOutcome> {
     const query = selectedActions.length ? `?actions=${encodeURIComponent(selectedActions.join(","))}` : "";
     const r = await postJson<{ deleted: boolean }>(base + query, {}, "DELETE");
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) {
+      if (isPasswordConfirmationRequired(r.error)) return { passwordRequired: true };
+      notify.error(summarize(r.error.messages));
+      return;
+    }
     window.location.assign("/servers");
   }
 
@@ -97,6 +102,7 @@ function ServerDeleteContent() {
                 confirmationLabel="Please confirm by entering the Server Name below"
                 shortConfirmationLabel="Server Name"
                 onSubmit={remove}
+                {...(me.team?.id ? { confirmWithPassword: { orgId: me.team.id } } : {})}
               />
             }
           >

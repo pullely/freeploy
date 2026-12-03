@@ -11,11 +11,14 @@ import { MESSAGES, validateCreate, validateUpdate } from "@deploy-core-worker/pr
 import { generateRandomName, newPublicId } from "@deploy-core-worker/helpers/names";
 import { fingerprintSha256, formatPrivateKey } from "@deploy-core-worker/keys/ssh-keys";
 import type { DeployPrivateKeyListRow, DeployPrivateKeyWithSecretRow, PrivateKeyChanges } from "@saas/db/deploy";
+import type { PasswordConfirmationDeps } from "@deploy-core-worker/password-confirmation";
+import type { AuditSink } from "@deploy-core-worker/audit/audit-log";
 
 const ORG = "org_" + "0".repeat(31) + "a";
 const ORG_UUID = "00000000-0000-0000-0000-00000000000a";
 const BASE = `https://x/v1/organizations/${ORG}/deploy/private-keys`;
-const actor = { subjectId: "usr_1", subjectType: "user" };
+const SESSION = "ses_0123456789abcdef0123456789abcdef";
+const actor = { subjectId: "usr_1", subjectType: "user", sessionId: SESSION };
 const fixture = (name: string): string => readFileSync(join(process.cwd(), "fixtures", "ssh-keys", name), "utf8");
 const ED25519 = fixture("ed25519.openssh");
 const RSA2048 = fixture("rsa2048.openssh");
@@ -87,6 +90,16 @@ const cipher: KeyCipher = {
 
 function setup(opts: { write?: boolean; read?: boolean } = {}) {
   const store = new MemoryStore();
+  /** DP-243: the session's password confirmation and the audit lines. */
+  const confirmation = { disabled: false, state: { active: true, required: true, confirmed: false }, asked: [] as string[] };
+  const audited: Array<{ event: string; context: Record<string, unknown>; level: string | undefined; subjectId: string }> = [];
+  const deps: { confirmation: PasswordConfirmationDeps; audit: AuditSink } = {
+    confirmation: {
+      twoStepConfirmationDisabled: async () => confirmation.disabled,
+      session: async (id) => (confirmation.asked.push(id), confirmation.state),
+    },
+    audit: async (a, event, context, level) => (audited.push({ event, context, level, subjectId: a.subjectId }), true),
+  };
   const asked: string[] = [];
   const env: Env = {
     ENVIRONMENT: "test",
@@ -108,10 +121,10 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
     const segments = path.split("?")[0]!.split("/").filter(Boolean);
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handlePrivateKeys(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner);
-    return { status: res.status, body: (await res.json()) as { data?: Record<string, unknown>; error?: { message: string; details: { fields?: Record<string, string[]> } } } };
+    const res = await handlePrivateKeys(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner, deps);
+    return { status: res.status, headers: res.headers, body: (await res.json()) as { data?: Record<string, unknown>; error?: { code?: string; message: string; details: { fields?: Record<string, string[]> } } } };
   };
-  return { store, asked, orgs, call, env };
+  return { store, asked, orgs, call, env, confirmation, audited };
 }
 
 describe("Coolify's validation rules and messages", () => {
@@ -330,15 +343,69 @@ describe("private keys", () => {
     expect(t.store.rows.map((k) => k.name)).toEqual(["used"]);
   });
 
-  it("answers rotation and reveal with what is missing", async () => {
+  it("answers rotation with what is missing", async () => {
     const t = setup();
     await t.call("POST", "", { name: "key1", value: ED25519 });
     const uuid = t.store.rows[0]!.uuid;
     const rotate = await t.call("POST", `${uuid}/rotate`, { keyType: "ed25519" });
     expect(rotate.status).toBe(501);
     expect(rotate.body.error?.message).toBe("Key rotation needs the SSH executor, which is not available yet.");
-    expect((await t.call("POST", `${uuid}/reveal`, { password: "x" })).status).toBe(501);
     expect((await t.call("POST", "nosuchkey/rotate")).status).toBe(404);
+  });
+
+  it("DP-243: reveals the stored key only once the session confirmed its password (Show::revealPrivateKey)", async () => {
+    const t = setup();
+    await t.call("POST", "", { name: "key1", value: ED25519 });
+    const uuid = t.store.rows[0]!.uuid;
+    // No confirmation: 423, the reveal_failed audit line, and never the key.
+    const refused = await t.call("POST", `${uuid}/reveal`, { password: "ignored" });
+    expect([refused.status, refused.body.error?.code, refused.body.error?.message]).toEqual([423, "password_confirmation_required", "Password confirmation required."]);
+    expect(JSON.stringify(refused.body)).not.toContain("PRIVATE KEY");
+    expect(t.confirmation.asked).toEqual([SESSION]);
+    expect(t.audited).toEqual([{ event: "ui.private_key.reveal_failed", context: { private_key_uuid: uuid, private_key_name: "key1" }, level: "warning", subjectId: "usr_1" }]);
+    // Confirmed within the timeout: the decrypted key and the revealed audit line, without the key.
+    t.confirmation.state = { active: true, required: true, confirmed: true };
+    const shown = await t.call("POST", `${uuid}/reveal`);
+    expect(shown.status).toBe(200);
+    expect(shown.body.data).toEqual({ privateKey: formatPrivateKey(ED25519) });
+    // Neither the key nor the 423 is kept for an idempotent replay at the edge.
+    expect([shown.headers.get("cache-control"), refused.headers.get("cache-control")]).toEqual(["no-store", "no-store"]);
+    expect(t.audited[1]).toEqual({ event: "ui.private_key.revealed", context: { private_key_uuid: uuid, private_key_name: "key1" }, level: undefined, subjectId: "usr_1" });
+    expect(JSON.stringify(t.audited)).not.toContain("PRIVATE KEY");
+    // A revoked session is never confirmed.
+    t.confirmation.state = { active: false, required: true, confirmed: true };
+    expect((await t.call("POST", `${uuid}/reveal`)).status).toBe(423);
+    // requiresPasswordConfirmation() false (no password, or an OAuth identity): no password asked.
+    t.confirmation.state = { active: true, required: false, confirmed: false };
+    expect((await t.call("POST", `${uuid}/reveal`)).status).toBe(200);
+    // The instance's "disable two-step confirmation" skips it without asking identity.
+    t.confirmation.state = { active: true, required: true, confirmed: false };
+    t.confirmation.disabled = true;
+    t.confirmation.asked.length = 0;
+    expect((await t.call("POST", `${uuid}/reveal`)).status).toBe(200);
+    expect(t.confirmation.asked).toEqual([]);
+    expect((await t.call("POST", "nosuchkey/reveal")).status).toBe(404);
+    expect((await t.call("GET", `${uuid}/reveal`)).status).toBe(405);
+  });
+
+  it("DP-243: the reveal is a write (authorize('update')), and an unanswered question is an outage, never a yes", async () => {
+    const denied = setup({ write: false });
+    expect((await denied.call("POST", "abc/reveal")).status).toBe(404);
+    expect(denied.confirmation.asked).toEqual([]);
+    const t = setup();
+    await t.call("POST", "", { name: "key1", value: ED25519 });
+    const uuid = t.store.rows[0]!.uuid;
+    const down = await handlePrivateKeys(t.env, "req_1", actor, ORG_UUID, [uuid, "reveal"], new Request(`${BASE}/${uuid}/reveal`, { method: "POST" }), async (_e, _o, fn) => fn({ store: t.store, cipher } as never), {
+      confirmation: { twoStepConfirmationDisabled: async () => false, session: async () => Promise.reject(new Error("identity down")) },
+      audit: async () => true,
+    });
+    expect(down.status).toBe(503);
+    // A request without a sign-in session (an API token) cannot hold a confirmation.
+    const token = await handlePrivateKeys(t.env, "req_1", { subjectId: "usr_1", subjectType: "user" }, ORG_UUID, [uuid, "reveal"], new Request(`${BASE}/${uuid}/reveal`, { method: "POST" }), async (_e, _o, fn) => fn({ store: t.store, cipher } as never), {
+      confirmation: { twoStepConfirmationDisabled: async () => false, session: async () => ({ active: true, required: true, confirmed: true }) },
+      audit: async () => true,
+    });
+    expect(token.status).toBe(423);
   });
 
   it("404s writes when policy denies deploy.resource.write, and reports canWrite false on reads", async () => {

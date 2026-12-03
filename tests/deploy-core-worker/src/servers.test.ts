@@ -16,7 +16,7 @@ import type { DeployPrivateKeyWithSecretRow, DeployServerListRow, DeployServerPr
 const ORG = "org_" + "0".repeat(31) + "a";
 const ORG_UUID = "00000000-0000-0000-0000-00000000000a";
 const BASE = `https://x/v1/organizations/${ORG}/deploy/servers`;
-const actor = { subjectId: "usr_1", subjectType: "user" };
+const actor = { subjectId: "usr_1", subjectType: "user", sessionId: "ses_0123456789abcdef0123456789abcdef" };
 const fixture = (name: string): string => readFileSync(join(process.cwd(), "fixtures", "ssh-keys", name), "utf8");
 const ED25519 = fixture("ed25519.openssh");
 const ECDSA = fixture("ecdsa256.openssh");
@@ -157,7 +157,10 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
     const segments = path.split("?")[0]!.split("/").filter(Boolean);
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handleServers(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner);
+    const res = await handleServers(env, "req_1", actor, ORG_UUID, segments, new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner, undefined, undefined, {
+      twoStepConfirmationDisabled: async () => false,
+      session: async () => ({ active: true, required: true, confirmed: true }),
+    });
     return { status: res.status, body: (await res.json()) as Body };
   };
   const add = async (over: Record<string, unknown> = {}) => {

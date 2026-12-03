@@ -1,0 +1,44 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-243
+  title: "Revealing a private key after a password confirmation (WAITING W7, option A)"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Show::revealPrivateKey() behind verifyPasswordConfirmation() and shouldSkipPasswordConfirmation():
+    identity-worker answers whether the actor's sign-in session holds a fresh password confirmation (live session,
+    a password and no OAuth identity, confirmed through /v1/auth/password/confirm within Fortify's 3-hour
+    password_timeout), never a hash; deploy-core-worker asks it over the IDENTITY_WORKER binding with the session's
+    public id (x-actor-session) and reveals the decrypted key only then, else 423 password_confirmation_required;
+    the console's Private Key page asks for the password, confirms it with identity and reveals.
+  affects:
+    - packages/db/src/identity/two-factor.ts
+    - packages/db/src/identity/index.ts
+    - apps/identity-worker/src/handlers/session-status.ts
+    - apps/identity-worker/src/router.ts
+    - apps/deploy-core-worker/src/password-confirmation.ts
+    - apps/deploy-core-worker/src/handlers/password-confirmation.ts
+    - apps/deploy-core-worker/src/handlers/private-keys.ts
+    - apps/deploy-core-worker/src/private-keys/service.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/api-edge/src/idempotency.ts
+    - tests/api-edge/src/idempotency-replay.test.ts
+    - apps/deploy-web/src/lib/password-confirmation.ts
+    - apps/deploy-web/src/pages/PrivateKeyEditor.tsx
+    - apps/deploy-web/test/password-confirmation.test.ts
+    - tests/identity-worker/src/session-status.test.ts
+    - tests/db/src/identity-password-confirmation.test.ts
+    - tests/deploy-core-worker/src/password-confirmation.test.ts
+    - tests/deploy-core-worker/src/private-keys.test.ts
+    - WAITING.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "GET /v1/internal/sessions/{ses_…}/password-confirmation on identity-worker answers { active, required, confirmed } and nothing of the password (tests/identity-worker, and the query on PGlite in tests/db)"
+    - "POST …/deploy/private-keys/{uuid}/reveal answers the decrypted key only for a session with a fresh confirmation (or one that needs none), 423 password_confirmation_required otherwise, 503 when identity cannot answer; the 501 is gone (tests/deploy-core-worker)"
+    - "the console's Reveal key asks for the password unless shouldSkipPasswordConfirmation(), confirms it with identity, then shows the key"
+    - "WAITING W7 and risks DP-N record the decision as resolved; the Remaining gaps line is removed"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/identity-worker, apps/deploy-core-worker, apps/deploy-web and their test suites; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, Reveal key on a private key asks for the password, refuses a wrong one with \"The provided password is incorrect.\", and shows the key after the right one"
+  gates: []

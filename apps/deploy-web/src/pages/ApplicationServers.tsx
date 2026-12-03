@@ -5,11 +5,13 @@
 // (project.application.servers): the application's primary server and
 // network, the servers it is also deployed to, and the servers it can be
 // added to. The status beside a server is <x-status-summary>'s summary as a
-// badge (its popover is the heading's).
+// badge (its popover is the heading's). DP-244: "Remove" asks for the account
+// password, as Coolify's dialog does, unless the session confirmed it recently.
 import { useEffect, useRef, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge, type ConfirmationOutcome } from "../components/Coolify";
+import { isPasswordConfirmationRequired } from "../lib/password-confirmation";
 import { applicationsApi, ApplicationWorkspace, statusSummary } from "./ApplicationChrome";
 import { useApplicationSection, type ApplicationSectionData } from "./ApplicationSection";
 import { sendJson, showError, showSaved } from "./ApplicationResource";
@@ -112,6 +114,17 @@ function ApplicationServersContent() {
     setData({ ...data!, primary: r.data.primary, additional: r.data.additional, available: r.data.available, hasPersistentStorage: r.data.hasPersistentStorage });
     showSaved(r.data);
   }
+  /** removeServer($network_id, $server_id, $password): DP-244, the session's password confirmation first (423). */
+  async function removeServer(card: ServerCard): Promise<ConfirmationOutcome> {
+    const r = await sendJson<Saved>("DELETE", `${base}/${card.networkId}?server_id=${encodeURIComponent(card.serverId)}`);
+    if (!r.ok) {
+      if (isPasswordConfirmationRequired(r.error)) return { passwordRequired: true };
+      showError(r.error);
+      return;
+    }
+    setData({ ...data!, primary: r.data.primary, additional: r.data.additional, available: r.data.available, hasPersistentStorage: r.data.hasPersistentStorage });
+    showSaved(r.data);
+  }
   /** redeploy(): a queued deployment opens its page (redirectRoute); a skipped one says why. */
   async function redeploy(card: ServerCard) {
     const r = await sendJson<{ status?: string; title?: string; message?: string; redirect?: string }>("POST", `${base}/${card.networkId}/redeploy`, { server_id: card.serverId });
@@ -200,7 +213,8 @@ function ApplicationServersContent() {
                           confirmationText={card.serverName}
                           confirmationLabel="Enter the server name to confirm removal"
                           shortConfirmationLabel="Server name"
-                          onSubmit={() => send("DELETE", `/${card.networkId}?server_id=${encodeURIComponent(card.serverId)}`)}
+                          onSubmit={() => removeServer(card)}
+                          {...(me.team?.id ? { confirmWithPassword: { orgId: me.team.id } } : {})}
                           {...(removing?.networkId === card.networkId ? { openRequest: removing.request } : {})}
                         />
                       </div>

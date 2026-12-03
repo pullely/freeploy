@@ -26,7 +26,7 @@
 //                                            the CA Certificate page (DP-48): handleServerCaCertificate in ca-certificate.ts
 //   GET    /servers/{uuid}/delete            Delete::render: the options and lists of the Delete page (DP-227)
 //   DELETE /servers/{uuid}?actions=a,b       Delete::delete with the selected options (DP-227; no body: the edge does not
-//                                            forward one)
+//                                            forward one); DP-244: after the password confirmation (423 without one)
 //   …      /servers/{uuid}/{advanced,docker-cleanup,log-drains,swarm,sentinel}[/{action}]
 //                                            the settings pages (DP-42): see server-settings.ts
 //   …      /servers/{uuid}/destinations[/scan] the server's destinations (DP-44): see destinations.ts
@@ -43,6 +43,7 @@
 // after membership-worker's facts; a denial answers 404 (never leaks).
 import type { Env } from "../env.js";
 import type { ActorContext } from "../router.js";
+import { passwordConfirmationDeps, requirePasswordConfirmation, type PasswordConfirmationDeps } from "../password-confirmation.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import {
@@ -196,6 +197,8 @@ export async function handleServers(
   runner: ServerRunner = runServersInOrg,
   settingsRunner: ServerSettingsRunner = runServerSettingsInOrg,
   destinationsRunner: DestinationRunner = runDestinationsInOrg,
+  /** DP-244: Delete::delete()'s verifyPasswordConfirmation(); replaceable for tests. */
+  confirmation: PasswordConfirmationDeps = passwordConfirmationDeps(env, requestId),
 ): Promise<Response> {
   const method = request.method;
   // The Cloud Token page routes and authorizes itself (DP-45).
@@ -364,8 +367,13 @@ export async function handleServers(
     return data ? successResponse(data, requestId) : notFound();
   }
 
-  /** Delete::delete($password, $selectedActions): the selected options travel as ?actions=a,b (the edge forwards no body). */
+  /**
+   * Delete::delete($password, $selectedActions): the selected options travel as ?actions=a,b (the edge forwards no
+   * body). DP-244: verifyPasswordConfirmation() first — 423 until the session confirmed its password.
+   */
   async function remove(uuid: string): Promise<Response> {
+    const refused = await requirePasswordConfirmation(actor, requestId, confirmation);
+    if (refused) return refused;
     const selected = (new URL(request.url).searchParams.get("actions") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
     const outcome = await runner(env, orgId, async (c) => (c.deletion ? c.deletion.remove(uuid, selected) : (await deleteServer(c, uuid)) ? ({ deleted: true } as const) : null));
     if (!outcome) return notFound();

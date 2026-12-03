@@ -11,7 +11,8 @@
 //   GET    /private-keys/{uuid}              Show (?usage_search=…)
 //   PATCH  /private-keys/{uuid}              Show::changePrivateKey { name, description, newPrivateKey? }
 //   DELETE /private-keys/{uuid}              Show::delete (no body: the edge does not forward one)
-//   POST   /private-keys/{uuid}/reveal       Show::revealPrivateKey — not available yet
+//   POST   /private-keys/{uuid}/reveal       Show::revealPrivateKey (DP-243): { privateKey } once the actor's session
+//                                            confirmed its password (423 password_confirmation_required before)
 //   GET    /private-keys/{uuid}/rotate       Rotate::render (DP-170): the servers' rows, the state, the new key
 //   POST   /private-keys/{uuid}/rotate       Rotate::rotate { keyType: ed25519 | rsa } (DP-170); 501 without the
 //                                            SSH executor and the server's Workflow
@@ -58,6 +59,8 @@ import {
   type PrivateKeyStore,
 } from "../private-keys/service.js";
 import { canRotate, rotationPage, ROTATE_MESSAGES, startRotation } from "../private-keys/rotate.js";
+import { noStore, passwordConfirmationDeps, requirePasswordConfirmation, type PasswordConfirmationDeps } from "../password-confirmation.js";
+import { hyperdriveAuditSink, type AuditSink } from "../audit/audit-log.js";
 
 const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -138,6 +141,8 @@ export async function handlePrivateKeys(
   segments: string[],
   request: Request,
   runner: OrgRunner = runInOrg,
+  /** DP-243: the password confirmation's questions and the audit sink; replaceable for tests. */
+  deps: { confirmation?: PasswordConfirmationDeps; audit?: AuditSink } = {},
 ): Promise<Response> {
   const method = request.method;
   const [first, second] = segments;
@@ -161,8 +166,11 @@ export async function handlePrivateKeys(
     // DP-170: Rotate (its page and rotate()) where the SSH executor and the server's Workflow are bound.
     if (method === "GET") op = { write: true, run: async () => rotation(first!) };
     else if (method === "POST") op = { write: true, run: async () => rotate(first!) };
-  } else if (segments.length === 2 && UUID_RE.test(first!) && (second === "reveal" || second === "rotate")) {
-    if (method === "POST") op = { write: true, run: async () => unavailable(first!, second) };
+  } else if (segments.length === 2 && UUID_RE.test(first!) && second === "reveal") {
+    // DP-243: $this->authorize('update', $this->private_key), then the password confirmation.
+    if (method === "POST") op = { write: true, run: async () => reveal(first!) };
+  } else if (segments.length === 2 && UUID_RE.test(first!) && second === "rotate") {
+    if (method === "POST") op = { write: true, run: async () => unavailable(first!) };
   } else {
     return errorResponse("not_found", "Not found", 404, requestId);
   }
@@ -245,11 +253,35 @@ export async function handlePrivateKeys(
     return successResponse({ message: ROTATE_MESSAGES.started, newKeyUuid: params.newKeyUuid }, requestId);
   }
 
-  async function unavailable(uuid: string, action: "reveal" | "rotate"): Promise<Response> {
+  async function unavailable(uuid: string): Promise<Response> {
     const found = await runner(env, orgId, ({ store }) => store.findByUuid(uuid));
     if (!found) return errorResponse("not_found", "Not found", 404, requestId);
-    const message = action === "rotate" ? PRIVATE_KEY_MESSAGES.rotateUnavailable : PRIVATE_KEY_MESSAGES.revealUnavailable;
-    return errorResponse("unsupported", message, 501, requestId);
+    return errorResponse("unsupported", PRIVATE_KEY_MESSAGES.rotateUnavailable, 501, requestId);
+  }
+
+  /**
+   * Show::revealPrivateKey(): the stored key, decrypted, only after verifyPasswordConfirmation() — here, when the
+   * actor's session holds a fresh password confirmation (identity's, over IDENTITY_WORKER). auditLog()'s
+   * `ui.private_key.reveal_failed` (warning) and `ui.private_key.revealed`; never the key itself.
+   */
+  async function reveal(uuid: string): Promise<Response> {
+    const found = await runner(env, orgId, ({ store }) => store.findByUuid(uuid));
+    if (!found) return errorResponse("not_found", "Not found", 404, requestId);
+    const audit = deps.audit ?? hyperdriveAuditSink(env);
+    const auditActor = { orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId };
+    const context = { private_key_uuid: found.uuid, private_key_name: found.name };
+    const refused = await requirePasswordConfirmation(actor, requestId, deps.confirmation ?? passwordConfirmationDeps(env, requestId));
+    if (refused) {
+      if (refused.status === 423) await audit(auditActor, "ui.private_key.reveal_failed", context, "warning");
+      return refused;
+    }
+    const privateKey = await runner(env, orgId, async ({ store, cipher }) => {
+      const key = await store.findByUuid(uuid);
+      return key ? cipher.decrypt(key.private_key) : null;
+    });
+    if (privateKey === null) return errorResponse("not_found", "Not found", 404, requestId);
+    await audit(auditActor, "ui.private_key.revealed", context);
+    return noStore(successResponse({ privateKey }, requestId));
   }
 
   try {
