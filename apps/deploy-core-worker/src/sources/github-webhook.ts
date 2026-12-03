@@ -542,107 +542,136 @@ export async function githubAppWebhook(deps: WebhookDeps, delivery: WebhookDeliv
         if (dataGet(payload, "action") === "new_permissions_accepted") after.push(() => deps.inOrg(target.org_id, (c) => c.syncPermissions(app)));
         return { answer: text("cool"), after };
       }
-      if (event === "workflow_job") {
-        // DP-223: the demand, where the runner jobs can run; else Coolify's answers for an App without configurations.
-        if (!ctx.runnerDemand) return { answer: workflowJob(app, payload), after };
-        const handled = await handleWorkflowJob(ctx.runnerDemand(app), app, payload);
-        return { answer: text(handled.answer), after: [...after, ...handled.after] };
-      }
-      let id: number | null = null;
-      let branch: string | null = null;
-      let commit: string | null = null;
-      let changedFiles: string[] | null = null;
-      let skip = false;
-      let pr: PullRequestPayload | null = null;
-      let fullName: string | null = null;
-      if (event === "push") {
-        id = webhookPayloadDatabaseId(payload, "repository.id");
-        branch = webhookPushBranch(dataGet(payload, "ref"));
-        commit = webhookCommitSha(payload, "after");
-        changedFiles = webhookPushChangedFiles(payload);
-        skip = shouldSkipDeploy(webhookPushCommitMessages(payload));
-      }
-      if (event === "pull_request") {
-        id = webhookPayloadDatabaseId(payload, "repository.id");
-        pr = readGithubPullRequestPayload(payload);
-        branch = pr.branch;
-        fullName = manualWebhookRepositoryFullName(dataGet(payload, "repository.full_name"));
-        if (fullName === null) return { answer: text("Nothing to do. Invalid repository."), after };
-      }
-      if (event !== "push" && event !== "pull_request") return { answer: text(`Nothing to do. Event '${event}' is not supported.`), after };
-      if (!id || !branch || (event === "pull_request" && pr!.action !== "closed" && !pr!.baseBranch)) return { answer: text("Nothing to do. No id or branch found."), after };
-      if (event === "push" && isWebhookBranchDeletionPush(payload)) return { answer: text("Nothing to do. Branch deleted."), after };
-      let applications: DeployWebhookApplicationRow[];
-      if (event === "push") {
-        applications = await ctx.githubAppApplications(app.id, id, branch);
-        if (applications.length === 0) return { answer: text(`Nothing to do. No applications found with branch '${branch}'.`), after };
-        if (applications.some((a) => a.watch_paths !== null && a.watch_paths.trim() !== "")) {
-          // githubPushComparedFiles(): the net change of the push, from the compare API.
-          const before = webhookCommitSha(payload, "before");
-          const afterSha = webhookCommitSha(payload, "after");
-          const name = manualWebhookRepositoryFullName(dataGet(payload, "repository.full_name"));
-          if (before !== null && afterSha !== null && name !== null && !/^0+$/.test(before)) {
-            const [owner, repo] = [name.slice(0, name.indexOf("/")), name.slice(name.indexOf("/") + 1)];
-            changedFiles = (await githubCommitRangeFiles(deps.http, deps.tokens, await ctx.credentials(app), owner, repo, before, afterSha)) ?? changedFiles;
-          }
-        }
-      } else {
-        applications = await ctx.githubAppApplications(app.id, id, pr!.action !== "closed" ? pr!.baseBranch : null);
-        if (applications.length === 0) return { answer: text(`Nothing to do. No applications found with branch '${pr!.baseBranch ?? ""}'.`), after };
-      }
-      const payloads: Array<Record<string, unknown>> = [];
-      for (const application of byServer(applications)) {
-        if (!serverIsFunctional(application)) {
-          payloads.push({ status: "failed", message: "Server is not functional.", application_uuid: application.uuid, application_name: application.name });
-          continue;
-        }
-        if (event === "push") {
-          if (!application.is_auto_deploy_enabled) {
-            payloads.push({ status: "failed", message: "Deployments disabled.", application_uuid: application.uuid, application_name: application.name });
-          } else if (!webhookPushMatchesWatchPaths(application.watch_paths, changedFiles)) {
-            payloads.push({
-              status: "failed",
-              message: "Changed files do not match watch paths. Ignoring deployment.",
-              application_uuid: application.uuid,
-              application_name: application.name,
-              details: { changed_files: changedFiles, watch_paths: (application.watch_paths ?? "").split("\n") },
-            });
-          } else if (skip) {
-            payloads.push({ application: application.name, status: "skipped", message: "All commits contain [skip cd] or [skip ci]. Skipping deployment.", application_uuid: application.uuid, application_name: application.name });
-          } else if (deps.startDeployment && ctx.queueDeployment) {
-            // DP-144: queue_application_deployment(commit, is_webhook), where it can run.
-            const queued = await queuePush(ctx, application, commit);
-            if (queued.kind === "full") return { answer: queueFull(queued.message), after };
-            if (queued.kind === "refused") payloads.push({ status: "failed", message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: null });
-            else {
-              if (queued.dispatch) {
-                const started = queued.dispatch;
-                after.push(() => deps.startDeployment!(target.org_id, started));
-              }
-              payloads.push({ status: queued.status, message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: queued.deploymentUuid });
-            }
-          } else {
-            void commit;
-            payloads.push(pushUnavailable(application, false));
-          }
-        }
-        if (event === "pull_request") {
-          if (!application.is_preview_deployments_enabled && pr!.action !== "closed") {
-            payloads.push({ application: application.name, status: "failed", message: "Preview deployments disabled." });
-            continue;
-          }
-          const job: PullRequestJob = { application, githubApp: app, pr: pr!, fullName: fullName! };
-          after.push(async () => {
-            const started = await deps.inOrg(target.org_id, (c) => processGithubPullRequest(c, deps, job));
-            if (started) await deps.startDeployment?.(target.org_id, started);
-          });
-          payloads.push({ application: application.name, status: "queued", message: "PR webhook received, processing queued." });
-        }
-      }
-      return { answer: json(payloads), after };
+      return verifiedGithubAppEvent(deps, ctx, target.org_id, app, event, payload, after);
     });
   } catch (e) {
     if (e instanceof InvalidWebhookPayload) return { answer: text(e.message), after: [] };
     throw e;
   }
+}
+
+/**
+ * DP-247: a delivery of the Freeploy GitHub App, relayed by api-edge after integrations-worker checked its signature with
+ * the platform App's webhook secret (once, at the one ingress URL every tenant shares) and routed it by installation id
+ * to the org's connection, whose source row is `githubAppId`. From here it is Github::normal() after its signature check:
+ * the same deployments, previews, pull request cleanup and runner demand as a team's own App.
+ */
+export async function platformGithubAppWebhook(deps: WebhookDeps, delivery: WebhookDelivery, route: { orgId: string; githubAppId: string | number }): Promise<Handled> {
+  const after: AfterAnswer[] = [];
+  try {
+    const event = (delivery.headers.get("X-GitHub-Event") ?? "").toLowerCase();
+    const payload = requestPayload(delivery);
+    if (event === "ping") return { answer: text("pong"), after };
+    return await deps.inOrg(route.orgId, async (ctx): Promise<Handled> => {
+      const app = await ctx.githubApp(route.githubAppId);
+      if (!app) return { answer: text("Nothing to do. No GitHub App found."), after };
+      return verifiedGithubAppEvent(deps, ctx, route.orgId, app, event, payload, after);
+    });
+  } catch (e) {
+    if (e instanceof InvalidWebhookPayload) return { answer: text(e.message), after: [] };
+    throw e;
+  }
+}
+
+/** Github::normal() once the delivery is the App's: workflow_job, push and pull_request. */
+async function verifiedGithubAppEvent(deps: WebhookDeps, ctx: WebhookOrgContext, orgId: string, app: DeployGithubAppRow, event: string, payload: Payload, after: AfterAnswer[]): Promise<Handled> {
+  const target = { org_id: orgId };
+  if (event === "workflow_job") {
+    // DP-223: the demand, where the runner jobs can run; else Coolify's answers for an App without configurations.
+    if (!ctx.runnerDemand) return { answer: workflowJob(app, payload), after };
+    const handled = await handleWorkflowJob(ctx.runnerDemand(app), app, payload);
+    return { answer: text(handled.answer), after: [...after, ...handled.after] };
+  }
+  let id: number | null = null;
+  let branch: string | null = null;
+  let commit: string | null = null;
+  let changedFiles: string[] | null = null;
+  let skip = false;
+  let pr: PullRequestPayload | null = null;
+  let fullName: string | null = null;
+  if (event === "push") {
+    id = webhookPayloadDatabaseId(payload, "repository.id");
+    branch = webhookPushBranch(dataGet(payload, "ref"));
+    commit = webhookCommitSha(payload, "after");
+    changedFiles = webhookPushChangedFiles(payload);
+    skip = shouldSkipDeploy(webhookPushCommitMessages(payload));
+  }
+  if (event === "pull_request") {
+    id = webhookPayloadDatabaseId(payload, "repository.id");
+    pr = readGithubPullRequestPayload(payload);
+    branch = pr.branch;
+    fullName = manualWebhookRepositoryFullName(dataGet(payload, "repository.full_name"));
+    if (fullName === null) return { answer: text("Nothing to do. Invalid repository."), after };
+  }
+  if (event !== "push" && event !== "pull_request") return { answer: text(`Nothing to do. Event '${event}' is not supported.`), after };
+  if (!id || !branch || (event === "pull_request" && pr!.action !== "closed" && !pr!.baseBranch)) return { answer: text("Nothing to do. No id or branch found."), after };
+  if (event === "push" && isWebhookBranchDeletionPush(payload)) return { answer: text("Nothing to do. Branch deleted."), after };
+  let applications: DeployWebhookApplicationRow[];
+  if (event === "push") {
+    applications = await ctx.githubAppApplications(app.id, id, branch);
+    if (applications.length === 0) return { answer: text(`Nothing to do. No applications found with branch '${branch}'.`), after };
+    if (applications.some((a) => a.watch_paths !== null && a.watch_paths.trim() !== "")) {
+      // githubPushComparedFiles(): the net change of the push, from the compare API.
+      const before = webhookCommitSha(payload, "before");
+      const afterSha = webhookCommitSha(payload, "after");
+      const name = manualWebhookRepositoryFullName(dataGet(payload, "repository.full_name"));
+      if (before !== null && afterSha !== null && name !== null && !/^0+$/.test(before)) {
+        const [owner, repo] = [name.slice(0, name.indexOf("/")), name.slice(name.indexOf("/") + 1)];
+        changedFiles = (await githubCommitRangeFiles(deps.http, deps.tokens, await ctx.credentials(app), owner, repo, before, afterSha)) ?? changedFiles;
+      }
+    }
+  } else {
+    applications = await ctx.githubAppApplications(app.id, id, pr!.action !== "closed" ? pr!.baseBranch : null);
+    if (applications.length === 0) return { answer: text(`Nothing to do. No applications found with branch '${pr!.baseBranch ?? ""}'.`), after };
+  }
+  const payloads: Array<Record<string, unknown>> = [];
+  for (const application of byServer(applications)) {
+    if (!serverIsFunctional(application)) {
+      payloads.push({ status: "failed", message: "Server is not functional.", application_uuid: application.uuid, application_name: application.name });
+      continue;
+    }
+    if (event === "push") {
+      if (!application.is_auto_deploy_enabled) {
+        payloads.push({ status: "failed", message: "Deployments disabled.", application_uuid: application.uuid, application_name: application.name });
+      } else if (!webhookPushMatchesWatchPaths(application.watch_paths, changedFiles)) {
+        payloads.push({
+          status: "failed",
+          message: "Changed files do not match watch paths. Ignoring deployment.",
+          application_uuid: application.uuid,
+          application_name: application.name,
+          details: { changed_files: changedFiles, watch_paths: (application.watch_paths ?? "").split("\n") },
+        });
+      } else if (skip) {
+        payloads.push({ application: application.name, status: "skipped", message: "All commits contain [skip cd] or [skip ci]. Skipping deployment.", application_uuid: application.uuid, application_name: application.name });
+      } else if (deps.startDeployment && ctx.queueDeployment) {
+        // DP-144: queue_application_deployment(commit, is_webhook), where it can run.
+        const queued = await queuePush(ctx, application, commit);
+        if (queued.kind === "full") return { answer: queueFull(queued.message), after };
+        if (queued.kind === "refused") payloads.push({ status: "failed", message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: null });
+        else {
+          if (queued.dispatch) {
+            const started = queued.dispatch;
+            after.push(() => deps.startDeployment!(target.org_id, started));
+          }
+          payloads.push({ status: queued.status, message: queued.message, application_uuid: application.uuid, application_name: application.name, deployment_uuid: queued.deploymentUuid });
+        }
+      } else {
+        void commit;
+        payloads.push(pushUnavailable(application, false));
+      }
+    }
+    if (event === "pull_request") {
+      if (!application.is_preview_deployments_enabled && pr!.action !== "closed") {
+        payloads.push({ application: application.name, status: "failed", message: "Preview deployments disabled." });
+        continue;
+      }
+      const job: PullRequestJob = { application, githubApp: app, pr: pr!, fullName: fullName! };
+      after.push(async () => {
+        const started = await deps.inOrg(target.org_id, (c) => processGithubPullRequest(c, deps, job));
+        if (started) await deps.startDeployment?.(target.org_id, started);
+      });
+      payloads.push({ application: application.name, status: "queued", message: "PR webhook received, processing queued." });
+    }
+  }
+  return { answer: json(payloads), after };
 }

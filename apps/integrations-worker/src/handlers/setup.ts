@@ -1,12 +1,19 @@
 // GET /ingress/github/setup — the install-callback half of the tenancy
 // keystone (design §4). GitHub redirects the installing user here with an
 // installation_id and (when the flow started from our console) the signed
-// state. The org binding comes ONLY from our state:
+// state. The org binding comes ONLY from our state, and the installation only
+// from what the person who arrived can prove they reach (H5, ported from
+// orun-cloud — installer-check.ts):
 //
-//   valid single-use state  → resolve pending connection → verify install
-//                             as the App → bind + activate (+ event)
-//   anything else           → record the installation as ORPHANED
-//                             (admin-visible, never auto-bound) — fail closed
+//   valid state, no user code → send the person through the App's OAuth
+//                               consent first (state re-signed with the
+//                               installation id; consent returns here)
+//   valid single-use state    → resolve pending connection → exchange the
+//     + user code               code → the person must see the installation
+//                               in GET /user/installations → verify install
+//                               as the App → bind + activate (+ event)
+//   anything else             → record the installation as ORPHANED
+//                               (admin-visible, never auto-bound) — fail closed
 //
 // The response is a tiny self-contained HTML page: the console opens the
 // install flow in a popup and polls the connection until it activates, so
@@ -22,7 +29,8 @@ import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { asUuid } from "@saas/db/ids";
 import { generateUuid } from "../ids.js";
 import { getConfiguredProvider } from "../providers/registry.js";
-import { hashStateNonce, verifyConnectState } from "../state.js";
+import { hashStateNonce, signConnectState, verifyConnectState } from "../state.js";
+import { buildUserAuthorizeUrl, exchangeUserCode, githubOauthConfig, userCanAccessInstallation } from "../installer-check.js";
 
 function escapeHtml(s: string): string {
   return s
@@ -93,6 +101,9 @@ async function recordOrphan(
 const LINK_FAILED_MESSAGE =
   "We couldn't link this installation to an organization. Start the connection again from your organization's Integrations settings.";
 
+const NOT_VERIFIED_MESSAGE =
+  "GitHub did not confirm that your account can access this installation. Install the app from an account that owns or manages it, then try again.";
+
 /** Test seam: inject a fake executor / GitHub fetch; production omits it. */
 export interface SetupDeps {
   executor?: SqlExecutor;
@@ -110,8 +121,16 @@ export async function handleGithubSetupCallback(
   }
 
   const url = new URL(request.url);
-  const installationIdRaw = url.searchParams.get("installation_id");
   const state = url.searchParams.get("state");
+  const code = url.searchParams.get("code");
+
+  // The consent round trip (H5) comes back here with `code` and the state, but
+  // without `installation_id`: the re-signed state names it.
+  let installationIdRaw = url.searchParams.get("installation_id");
+  if (!installationIdRaw && code && state && env.INTEGRATIONS_STATE_SECRET) {
+    const peek = await verifyConnectState(state, env.INTEGRATIONS_STATE_SECRET, Date.now());
+    if (peek?.i !== undefined) installationIdRaw = String(peek.i);
+  }
 
   const installationId = Number(installationIdRaw);
   if (!installationIdRaw || !Number.isInteger(installationId) || installationId <= 0) {
@@ -136,6 +155,32 @@ export async function handleGithubSetupCallback(
 
     const payload = await verifyConnectState(state, env.INTEGRATIONS_STATE_SECRET, Date.now());
     if (!payload || payload.p !== "github") {
+      return await fail();
+    }
+    // A state that already went through consent names its installation; the
+    // URL must agree.
+    if (payload.i !== undefined && payload.i !== installationId) {
+      return await fail();
+    }
+
+    // H5: nothing so far proves the person can see this installation. Without
+    // a consent code, send them through the App's OAuth consent (silent when
+    // they authorized the App before) before anything is consumed or bound.
+    const oauth = githubOauthConfig(env);
+    if (!code) {
+      if (payload.i !== undefined) return await fail(); // consent came back empty
+      if (!oauth) {
+        await recordOrphan(repo, env, installationId, deps?.fetchImpl);
+        return popupPage(
+          "error",
+          "Not configured",
+          "The GitHub App for this environment has no OAuth client configured, so the installation can't be verified.",
+        );
+      }
+      const consentState = await signConnectState({ ...payload, i: installationId }, env.INTEGRATIONS_STATE_SECRET);
+      return Response.redirect(buildUserAuthorizeUrl(oauth, consentState), 302);
+    }
+    if (!oauth) {
       return await fail();
     }
 
@@ -163,6 +208,14 @@ export async function handleGithubSetupCallback(
         "Not configured",
         "The GitHub App for this environment is not configured yet.",
       );
+    }
+
+    // H5: the person must reach this installation themselves. One exchange
+    // (codes are single-use); the user token is used for this lookup only.
+    const userToken = await exchangeUserCode(oauth, code, deps?.fetchImpl);
+    if (!userToken || !(await userCanAccessInstallation(userToken, installationId, deps?.fetchImpl))) {
+      await recordOrphan(repo, env, installationId, deps?.fetchImpl);
+      return popupPage("error", "Installation not verified", NOT_VERIFIED_MESSAGE);
     }
 
     // Verify the installation with GitHub as the App — never trust the

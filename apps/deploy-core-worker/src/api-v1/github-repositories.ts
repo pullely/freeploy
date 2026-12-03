@@ -12,7 +12,8 @@
 // Coolify does not catch (no installation token, no private key) reaches its exception handler: 500 "Server Error".
 // Neither route asks a policy (Coolify's controller calls none).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import type { ApiRow } from "@saas/db/deploy";
+import { findPlatformGithubSource, type ApiRow } from "@saas/db/deploy";
+import { mintPlatformInstallationToken } from "../sources/platform-github.js";
 import { coolifyJson, isObj, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
 import { githubAppJwt } from "../sources/jwt.js";
 import { compareBytes, githubRateLimitMessage } from "../sources/github.js";
@@ -51,6 +52,15 @@ export async function githubAppById(tx: SqlExecutor, id: string): Promise<ApiRow
  * connection tried three times, a second and then two apart; a refusal is Coolify's RuntimeException.
  */
 export async function githubInstallationTokenOf(tx: SqlExecutor, c: ApiV1Context, app: ApiRow): Promise<string> {
+  // DP-246: the Freeploy GitHub App's source has no key; integrations-worker mints its token, inside this request.
+  const platform = await findPlatformGithubSource(tx, rowValue(app, "id") as string | number);
+  if (platform) {
+    try {
+      return await mintPlatformInstallationToken({ orgId: platform.org_id, connectionId: platform.integration_connection_id });
+    } catch (e) {
+      throw new GithubTokenError(`Failed to get installation token for ${String(rowValue(app, "name"))} with error: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   const keyId = rowValue(app, "private_key_id");
   const key = keyId === null || keyId === undefined ? undefined : (await rowsOf(tx)("private_keys", "t.id = $1", [keyId]))[0];
   const pem = key ? await decryptColumn(tx, c, "private_keys", "private_key", rowValue(key, "private_key")) : null;

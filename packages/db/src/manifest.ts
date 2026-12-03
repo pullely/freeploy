@@ -426,5 +426,14 @@ export const manifest: MigrationManifest = {
       description:
         "The disk usage a server's Sentinel pushed (freeploy-coolify-parity DP4, DP-233) — deploy.server_storage_checks, Coolify's cache entries storage-check:{server_id} (the usage ServerStorageCheckJob last ran for, ten minutes) and storage-high:{server_id} as one row per server, confined to the org by forced row-level security",
     },
+    {
+      id: "960_deploy_platform_github_sources",
+      context: "deploy",
+      path: "960_deploy_platform_github_sources/up.sql",
+      checksum:
+        "700f5789558523174db71836033f6da9c6418f9ac35bdd5066c799f876baa0fa",
+      description:
+        "The Freeploy GitHub App as a Git source (freeploy-coolify-parity DP6, DP-246) — deploy.platform_github_sources, the deploy.github_apps rows that mirror an org's connection to the single platform GitHub App (integrations-worker) and the connection each mirrors, one source per connection, confined to the org by forced row-level security",
+    },
   ],
 };

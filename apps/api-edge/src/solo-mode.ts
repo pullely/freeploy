@@ -38,6 +38,19 @@ const ORG_INVITATIONS_RE = /^\/v1\/organizations\/[^/]+\/invitations(?:\/[^/]+)?
 const ORG_API_KEYS_RE = /^\/v1\/organizations\/[^/]+\/api-keys(?:\/[^/]+)?$/;
 const ORG_COLLECTION = "/v1/organizations";
 
+// DP-247: the Freeploy GitHub App's connection under Solo (see isSoloSuppressed).
+const GITHUB_CONNECT_RE = /^\/v1\/organizations\/[^/]+\/integrations\/github\/connect$/;
+const GITHUB_CONNECTION_RE = /^\/v1\/organizations\/[^/]+\/integrations\/int_[0-9a-f]{32}$/;
+
+/** The Freeploy GitHub App's ingress and the org's connect, read and disconnect: kept under Solo. */
+export function isSoloPlatformGithubRoute(pathname: string, method: string): boolean {
+  const m = method.toUpperCase();
+  if (isIntegrationsIngressRoute(pathname)) return true;
+  if (GITHUB_CONNECT_RE.test(pathname)) return m === "POST";
+  if (GITHUB_CONNECTION_RE.test(pathname)) return m === "GET" || m === "DELETE";
+  return false;
+}
+
 /**
  * Is this (path, method) suppressed under the Solo profile?
  *
@@ -45,7 +58,8 @@ const ORG_COLLECTION = "/v1/organizations";
  *   - projects & environments        — entire bounded context
  *   - metering / quotas              — entire bounded context
  *   - outbound webhooks              — entire bounded context
- *   - integrations + install ingress — entire bounded context
+ *   - integrations + install ingress — entire bounded context, except the
+ *     Freeploy GitHub App's ingress and connect / read / disconnect (DP-247)
  *   - org members & invitations      — collaboration surface
  *   - org-scoped API keys            — credentials (M0-hidden; flag re-enables)
  *   - creating a *second* org        — POST /v1/organizations
@@ -65,6 +79,12 @@ export function isSoloSuppressed(pathname: string, method: string): boolean {
   if (isProjectRoute(pathname)) return true;
   if (isMeteringRoute(pathname)) return true;
   if (isWebhooksRoute(pathname)) return true;
+  // DP-247: except the Freeploy GitHub App — the B2C user's Git source in the
+  // deploy console. Its two public ingress paths (the install callback, the one
+  // webhook URL for every tenant) and the org's connect / read / disconnect stay
+  // open; the rest of the integrations context (list, repo links, deliveries,
+  // the token broker) stays suppressed.
+  if (isSoloPlatformGithubRoute(pathname, method)) return false;
   if (isIntegrationsRoute(pathname) || isIntegrationsIngressRoute(pathname)) return true;
 
   // Org collaboration + credential sub-resources.

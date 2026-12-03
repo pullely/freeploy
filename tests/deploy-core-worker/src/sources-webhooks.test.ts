@@ -13,7 +13,8 @@
 // commit; a pull request's number, head commit and git type) and started, and a closed pull request's cleanup queued.
 import type { DeployApplicationPreviewRow, DeployDeploymentRow, DeployGithubAppRow, DeployWebhookApplicationRow } from "@saas/db/deploy";
 import type { PreviewJobParams } from "@deploy-core-worker/deployments/preview-jobs";
-import { githubAppWebhook, githubManualWebhook, WEBHOOK_MESSAGES, type WebhookDeps, type WebhookOrgContext } from "@deploy-core-worker/sources/github-webhook";
+import { githubAppWebhook, githubManualWebhook, platformGithubAppWebhook, WEBHOOK_MESSAGES, type WebhookDeps, type WebhookOrgContext } from "@deploy-core-worker/sources/github-webhook";
+import { handlePlatformGithubWebhook, PLATFORM_WEBHOOK_MESSAGES } from "@deploy-core-worker/handlers/platform-webhooks";
 import { manualWebhookRepositoryMatches } from "@deploy-core-worker/sources/webhook-payload";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import { handleGitWebhook, webhookResponse } from "@deploy-core-worker/handlers/git-webhooks";
@@ -350,5 +351,77 @@ describe("the receiver's edges", () => {
       const handled = await githubAppWebhook(world(c).deps, { headers: new Headers({ ...c.headers, "X-Hub-Signature-256": signature }), raw: c.body });
       expect(handled.answer.body).toBe("Invalid signature.");
     }
+  });
+});
+
+// ── DP-247: the Freeploy GitHub App's deliveries, relayed by api-edge after integrations-worker verified and routed them ──
+
+describe("a relayed delivery of the Freeploy GitHub App acts as a team's own App's delivery", () => {
+  const CONN = "33333333-3333-4333-8333-333333333333";
+  const eventOf = (c: WebhookCase): string => (Object.entries(c.headers).find(([k]) => k.toLowerCase() === "x-github-event")?.[1] ?? "").toLowerCase();
+  // The App deliveries Coolify verified (a signature check, an App found): what reaches deploy-core through the relay.
+  const relayed = sourceCases.webhooks.filter((c) => !c.path.endsWith("/manual") && ["push", "pull_request", "workflow_job"].includes(eventOf(c)) && !["Invalid signature.", "Nothing to do. No GitHub App found."].includes(sourceGoldens.webhooks[c.id]!.body));
+
+  /** The world of a case whose App is the org's connection to the platform App: no key, its token minted by integrations-worker. */
+  function platformWorld(c: WebhookCase, bound: boolean) {
+    const w = world(c, bound);
+    const minted: string[] = [];
+    w.deps.http.platformToken = async (ref) => {
+      minted.push(ref.connectionId);
+      return "ghs_platform";
+    };
+    const inOrg = w.deps.inOrg;
+    w.deps.inOrg = (orgId, fn) => inOrg(orgId, (ctx) => fn({ ...ctx, credentials: async (app) => ({ ...(await ctx.credentials(app)), privateKey: null, platform: { orgId: ORG, connectionId: CONN } }) }));
+    return { w, minted };
+  }
+
+  it("has the cases", () => expect(relayed.length).toBeGreaterThanOrEqual(15));
+
+  it.each(relayed.flatMap((c) => [[`${c.id}`, c, false], [`${c.id} (with the executor)`, c, true]] as const))("%s", async (_id, c, bound) => {
+    const team = world(c, bound);
+    const teamHandled = await githubAppWebhook(team.deps, { headers: new Headers(c.headers), raw: c.body });
+    for (const job of teamHandled.after) await job();
+
+    const { w, minted } = platformWorld(c, bound);
+    // No signature: it was checked once, at the ingress, with the platform App's webhook secret.
+    const headers = new Headers(c.headers);
+    headers.delete("X-Hub-Signature-256");
+    const handled = await platformGithubAppWebhook(w.deps, { headers, raw: c.body }, { orgId: ORG, githubAppId: 1 });
+    for (const job of handled.after) await job();
+
+    expect(handled.answer).toEqual(teamHandled.answer);
+    expect(w.previews.map((p) => [p.application_id, p.pull_request_id, p.is_same_repository])).toEqual(team.previews.map((p) => [p.application_id, p.pull_request_id, p.is_same_repository]));
+    expect(w.skipped.map((d) => d.commitMessage)).toEqual(team.skipped.map((d) => d.commitMessage));
+    expect(w.queued).toEqual(team.queued);
+    expect(w.started).toEqual(team.started);
+    expect(w.cleanups).toEqual(team.cleanups);
+    // The same GitHub calls (comments, compares, files) — each with the minted token, and no App JWT, no /access_tokens.
+    const calls = (list: World["requests"]) => list.filter((r) => !r.url.endsWith("/access_tokens")).map((r) => `${r.method} ${r.url}`);
+    expect(calls(w.requests)).toEqual(calls(team.requests));
+    expect(w.requests.some((r) => r.url.endsWith("/access_tokens"))).toBe(false);
+    expect(minted.every((m) => m === CONN)).toBe(true);
+    expect(minted.length > 0).toBe(team.requests.some((r) => r.url.endsWith("/access_tokens")));
+  });
+
+  it("the internal endpoint answers only a routed delivery, for the org's source of that connection", async () => {
+    const c = sourceCases.webhooks.find((x) => x.id === "app.push.deploy")!;
+    const { w } = platformWorld(c, true);
+    const asked: Array<[string, string, number]> = [];
+    const deps = { webhook: w.deps, source: async (orgId: string, connectionId: string, installationId: number) => (asked.push([orgId, connectionId, installationId]), connectionId === CONN ? 1 : null) };
+    const post = (route: Record<string, string>) =>
+      handlePlatformGithubWebhook(new Request("https://deploy-core.internal/v1/internal/webhooks/platform/github", { method: "POST", headers: { ...c.headers, ...route }, body: c.body }), { ENVIRONMENT: "test" }, "r1", deps);
+    const route = { "x-freeploy-relay-org": ORG, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "9912345" };
+    const ok = await post(route);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual([{ status: "queued", message: "Deployment queued.", application_uuid: expect.any(String), application_name: expect.any(String), deployment_uuid: expect.any(String) }]);
+    expect(asked).toEqual([[ORG, CONN, 9912345]]);
+    expect(w.started).toHaveLength(1);
+    // Another connection of no source, and a delivery without a route, do nothing.
+    expect(await (await post({ ...route, "x-freeploy-relay-connection": "44444444-4444-4444-8444-444444444444" })).text()).toBe(PLATFORM_WEBHOOK_MESSAGES.noSource);
+    expect(await (await post({})).text()).toBe(PLATFORM_WEBHOOK_MESSAGES.notRouted);
+    expect(await (await post({ ...route, "x-freeploy-relay-org": "not-a-uuid" })).text()).toBe(PLATFORM_WEBHOOK_MESSAGES.notRouted);
+    expect(w.started).toHaveLength(1);
+    const get = await handlePlatformGithubWebhook(new Request("https://deploy-core.internal/v1/internal/webhooks/platform/github"), { ENVIRONMENT: "test" }, "r1", deps);
+    expect(get.status).toBe(405);
   });
 });

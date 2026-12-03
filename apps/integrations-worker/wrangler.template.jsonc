@@ -32,9 +32,14 @@
       "workers_dev": false,
       "vars": {
         "FREE_TIER": "false",
-        "ENVIRONMENT": "stage"
-        // Secrets (set via `wrangler secret put <NAME> --env stage` once the
-        // GitHub App for stage is registered — saas-integrations D1):
+        "ENVIRONMENT": "stage",
+        // DP-245: the installer's OAuth consent returns to <this>/ingress/github/setup.
+        "PUBLIC_API_BASE_URL": "https://api-stage.freeploy.io"
+        // Secrets — NOT `wrangler secret put`: seeded with `orun secrets set
+        // <NAME> --org ws_65T3WPCP --env stage` once the Freeploy GitHub App
+        // for stage is registered (WAITING W9), and pushed to this Worker by
+        // the secrets-live step (component.yaml optionalSecretEnv +
+        // runtimeSecrets):
         //   SECRET_ENCRYPTION_KEY, INTEGRATIONS_STATE_SECRET,
         //   GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_APP_WEBHOOK_SECRET,
         //   GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_SLUG
@@ -73,8 +78,10 @@
       },
       "vars": {
         "FREE_TIER": "false",
-        "ENVIRONMENT": "prod"
-        // Secrets: same set as stage, via `wrangler secret put <NAME> --env prod`
+        "ENVIRONMENT": "prod",
+        // DP-245: the installer's OAuth consent returns to <this>/ingress/github/setup.
+        "PUBLIC_API_BASE_URL": "https://api.freeploy.io"
+        // Secrets: same set as stage, `orun secrets set <NAME> --org ws_65T3WPCP --env prod` (WAITING W9)
       },
       "hyperdrive": [
         {

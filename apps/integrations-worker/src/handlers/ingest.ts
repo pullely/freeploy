@@ -12,7 +12,8 @@
 
 import type { Env } from "../env.js";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { createIntegrationsRepository } from "@saas/db/integrations";
+import { createIntegrationsRepository, type IntegrationsRepository } from "@saas/db/integrations";
+import { asUuid } from "@saas/db/ids";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { errorResponse, successResponse } from "../http.js";
 import { generateUuid } from "../ids.js";
@@ -26,6 +27,44 @@ const EVENT_TYPE_RE = /^[a-z_]{1,64}$/;
 export interface IngestDeps {
   executor?: SqlExecutor;
   fetchImpl?: FetchLike;
+}
+
+/**
+ * DP-247: the events deploy-core-worker's GitHub receiver acts on (sources/github-webhook.ts): a push deploys, a pull
+ * request opens, updates or cleans up a preview, a workflow_job asks for a runner.
+ */
+export const RELAYED_EVENTS = new Set(["push", "pull_request", "workflow_job"]);
+
+/** The headers the route rides back to api-edge in (api-edge strips them before GitHub sees the answer). */
+export const RELAY_HEADERS = {
+  org: "x-freeploy-relay-org",
+  connection: "x-freeploy-relay-connection",
+  installation: "x-freeploy-relay-installation",
+} as const;
+
+export interface DeliveryRoute {
+  orgId: string;
+  connectionId: string;
+  installationId: number;
+}
+
+/**
+ * installation.id → the installation row → its connection → the owning org. Only an ACTIVE connection of an installation
+ * that is bound (not orphaned) and not suspended routes; anything else stays in the inbox only.
+ */
+export async function routeDelivery(repo: IntegrationsRepository, payload: Record<string, unknown>): Promise<DeliveryRoute | null> {
+  const installation = payload.installation as { id?: unknown } | null | undefined;
+  const installationId = installation && typeof installation.id === "number" && Number.isInteger(installation.id) ? installation.id : null;
+  if (installationId === null || installationId <= 0) return null;
+  try {
+    const row = await repo.getGithubInstallationByInstallationId(installationId);
+    if (!row.ok || !row.value.connectionId || row.value.suspendedAt) return null;
+    const connection = await repo.getConnectionById(asUuid(row.value.connectionId));
+    if (!connection.ok || connection.value.status !== "active" || connection.value.provider !== "github") return null;
+    return { orgId: connection.value.orgId, connectionId: connection.value.id, installationId };
+  } catch {
+    return null;
+  }
 }
 
 export async function handleGithubWebhookIngest(
@@ -106,11 +145,25 @@ export async function handleGithubWebhookIngest(
       // Durable-inbox write failed: surface 500 so GitHub redelivers.
       return errorResponse("internal_error", "Service unavailable", 500, requestId);
     }
-    return successResponse(
+    const response = successResponse(
       { received: true, duplicate: !inserted.value.created },
       requestId,
       inserted.value.created ? 202 : 200,
     );
+    // DP-247: a first receipt of an event deploy-core acts on is routed —
+    // installation → its connection → the owning org — and the route rides
+    // back to api-edge in headers, which relays the delivery to
+    // deploy-core-worker and strips them. A redelivery (duplicate) is never
+    // relayed twice.
+    if (inserted.value.created && RELAYED_EVENTS.has(eventType)) {
+      const route = await routeDelivery(repo, payload);
+      if (route) {
+        response.headers.set(RELAY_HEADERS.org, route.orgId);
+        response.headers.set(RELAY_HEADERS.connection, route.connectionId);
+        response.headers.set(RELAY_HEADERS.installation, String(route.installationId));
+      }
+    }
+    return response;
   } catch {
     return errorResponse("internal_error", "Service unavailable", 500, requestId);
   } finally {

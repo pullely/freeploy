@@ -16,6 +16,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
+import { bindPlatformGithub } from "../sources/platform-github.js";
 import { sessionFetcher } from "../ssh-session.js";
 import { runDeploymentJob, type DeploymentWorkflowParams } from "./job.js";
 import { isApplicationJob, runApplicationJob, type ApplicationJobParams, type ApplicationJobResult } from "./application-jobs.js";
@@ -49,6 +50,8 @@ const STEP = { retries: { limit: 0, delay: 1000 }, timeout: "60 minutes" } as co
 export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, DeploymentWorkflowInstanceParams> {
   async run(event: WorkflowEvent<DeploymentWorkflowInstanceParams>, step: WorkflowStep): Promise<{ thrown: string | null } | ApplicationJobResult | ResourceJobResult | BackupJobResult | ImportJobResult | VolumeCloneJobResult | ScheduledTaskJobResult | VolumeBackupJobResult | { recovered: boolean; category: string | null }> {
     const env = this.env;
+    // DP-246: a Freeploy GitHub App source's installation token is minted by integrations-worker, in the step that uses it.
+    bindPlatformGithub(env);
     if (!env.PLATFORM_DB || !env.SSH_SESSION) throw new Error("The deployment Workflow needs PLATFORM_DB and SSH_SESSION.");
     const db = env.PLATFORM_DB;
     const sessions = env.SSH_SESSION;

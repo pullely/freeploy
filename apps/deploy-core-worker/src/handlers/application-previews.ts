@@ -48,6 +48,7 @@ import {
   softDeleteApplicationPreview,
   findGithubAppById,
   findGithubAppPrivateKey,
+  findPlatformGithubSource,
   PUBLIC_GITHUB_SOURCE,
   type DeployPreviewPageRow,
   type DeployWebhookApplicationRow,
@@ -293,7 +294,7 @@ async function loadPullRequests(tx: SqlExecutor, env: Env, orgId: string, l: Loa
   } else {
     const app = await findGithubAppById(tx, l.app.source_id!);
     if (!app) throw new PageError(PREVIEW_PAGE_MESSAGES.githubOnly);
-    credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceStore, cipher: (column) => columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, column) }, app);
+    credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id), platformSource: (appId: string | number) => findPlatformGithubSource(tx, appId) } as SourceStore, cipher: (column) => columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, column) }, app);
   }
   try {
     const answer = await githubApi(http, new InstallationTokens(http), credentials, `/repos/${gitRepositorySlug(l.app.git_repository)}/pulls`);

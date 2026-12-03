@@ -81,6 +81,8 @@ function createEnv(overrides?: Partial<Record<string, unknown>>): Env {
     GITHUB_APP_SLUG: "sourceplane-test",
     GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY_PEM,
     GITHUB_APP_WEBHOOK_SECRET: "whsec",
+    GITHUB_APP_CLIENT_ID: "Iv1.test",
+    GITHUB_APP_CLIENT_SECRET: "client-secret",
     ...overrides,
   } as unknown as Env;
 }
@@ -223,7 +225,7 @@ describe("GET /ingress/github/setup", () => {
     return new Request(url.toString(), { method: "GET" });
   }
 
-  async function mintState(overrides?: Partial<{ n: string; p: string; c: string; o: string; exp: number }>): Promise<{ state: string; nonce: string }> {
+  async function mintState(overrides?: Partial<{ n: string; p: string; c: string; o: string; exp: number; i: number }>): Promise<{ state: string; nonce: string }> {
     const nonce = overrides?.n ?? "f".repeat(32);
     const state = await signConnectState(
       {
@@ -232,14 +234,22 @@ describe("GET /ingress/github/setup", () => {
         c: overrides?.c ?? CONNECTION_UUID,
         o: overrides?.o ?? ORG_UUID,
         exp: overrides?.exp ?? Date.now() + CONNECT_STATE_TTL_MS,
+        ...(overrides?.i !== undefined ? { i: overrides.i } : {}),
       },
       STATE_SECRET,
     );
     return { state, nonce };
   }
 
-  const githubFetch = (facts?: Partial<Record<string, unknown>>) =>
+  /** The installer's user token reaches `visible` installations (H5). */
+  const githubFetch = (facts?: Partial<Record<string, unknown>>, visible: number[] = [9912345]) =>
     ((input: string) => {
+      if (input === "https://github.com/login/oauth/access_token") {
+        return Promise.resolve(Response.json({ access_token: "ghu_user", token_type: "bearer" }));
+      }
+      if (input.startsWith("https://api.github.com/user/installations")) {
+        return Promise.resolve(Response.json({ total_count: visible.length, installations: visible.map((id) => ({ id })) }));
+      }
       if (input.includes("/app/installations/")) {
         return Promise.resolve(
           Response.json({
@@ -293,7 +303,7 @@ describe("GET /ingress/github/setup", () => {
     });
 
     const res = await handleGithubSetupCallback(
-      setupRequest({ installation_id: "9912345", state }),
+      setupRequest({ installation_id: "9912345", state, code: "consent-code" }),
       env,
       "req_1",
       { executor, fetchImpl: githubFetch() },
@@ -317,7 +327,7 @@ describe("GET /ingress/github/setup", () => {
     });
 
     const res = await handleGithubSetupCallback(
-      setupRequest({ installation_id: "9912345", state }),
+      setupRequest({ installation_id: "9912345", state, code: "consent-code" }),
       env,
       "req_1",
       { executor, fetchImpl: githubFetch() },
@@ -370,7 +380,7 @@ describe("GET /ingress/github/setup", () => {
     });
 
     const res = await handleGithubSetupCallback(
-      setupRequest({ installation_id: "9912345", state, setup_action: "install" }),
+      setupRequest({ installation_id: "9912345", state, code: "consent-code", setup_action: "install" }),
       env,
       "req_1",
       { executor, fetchImpl: githubFetch() },
@@ -412,13 +422,88 @@ describe("GET /ingress/github/setup", () => {
     });
 
     const res = await handleGithubSetupCallback(
-      setupRequest({ installation_id: "9912345", state }),
+      setupRequest({ installation_id: "9912345", state, code: "consent-code" }),
       env,
       "req_1",
       { executor, fetchImpl: githubFetch() },
     );
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("Already connected");
+    expect(queries.some((q) => q.text.includes("SET status = 'active'"))).toBe(false);
+  });
+
+  // ── H5: the installer must reach the installation (ported from orun-cloud) ──
+
+  function activatingExecutor(): { executor: SqlExecutor; queries: QueryRecord[] } {
+    return fakeExecutor((text) => {
+      if (text.includes("SET state_nonce_hash = NULL")) return [pendingRow()];
+      if (text.includes("INSERT INTO integrations.github_installations")) {
+        return [{ id: "inst-row", connection_id: CONNECTION_UUID, installation_id: "9912345", account_login: "acme", created_at: NOW.toISOString(), updated_at: NOW.toISOString() }];
+      }
+      if (text.includes("SET status = 'active'")) return [pendingRow({ status: "active", connected_at: NOW.toISOString() })];
+      if (text.includes("INSERT INTO")) return [{ id: "evt" }];
+      return [];
+    });
+  }
+
+  it("without a consent code, redirects to the App's OAuth consent and consumes nothing", async () => {
+    const env = createEnv({ PUBLIC_API_BASE_URL: "https://api-stage.freeploy.io" });
+    const { state } = await mintState();
+    const { executor, queries } = activatingExecutor();
+    const res = await handleGithubSetupCallback(setupRequest({ installation_id: "9912345", state, setup_action: "install" }), env, "req_1", { executor, fetchImpl: githubFetch() });
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(location.searchParams.get("client_id")).toBe("Iv1.test");
+    expect(location.searchParams.get("redirect_uri")).toBe("https://api-stage.freeploy.io/ingress/github/setup");
+    // The re-signed state names the installation; the nonce is untouched.
+    const { verifyConnectState } = await import("@integrations-worker/state");
+    const consent = await verifyConnectState(location.searchParams.get("state")!, STATE_SECRET, Date.now());
+    expect(consent?.i).toBe(9912345);
+    expect(consent?.n).toBe("f".repeat(32));
+    expect(queries.some((q) => q.text.includes("SET state_nonce_hash = NULL"))).toBe(false);
+    expect(queries.some((q) => q.text.includes("SET status = 'active'"))).toBe(false);
+  });
+
+  it("the consent callback (code + state, no installation_id) activates the connection", async () => {
+    const env = createEnv();
+    const { state } = await mintState({ i: 9912345 });
+    const { executor, queries } = activatingExecutor();
+    const res = await handleGithubSetupCallback(setupRequest({ code: "consent-code", state }), env, "req_1", { executor, fetchImpl: githubFetch() });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("GitHub connected");
+    expect(queries.some((q) => q.text.includes("SET status = 'active'"))).toBe(true);
+  });
+
+  it("refuses an installation the installer's GitHub account cannot see (someone else's installation)", async () => {
+    const env = createEnv();
+    const { state } = await mintState();
+    const { executor, queries } = activatingExecutor();
+    const res = await handleGithubSetupCallback(setupRequest({ installation_id: "9912345", state, code: "consent-code" }), env, "req_1", { executor, fetchImpl: githubFetch({}, [111, 222]) });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Installation not verified");
+    expect(queries.some((q) => q.text.includes("SET status = 'active'"))).toBe(false);
+    const orphan = queries.filter((q) => q.text.includes("INSERT INTO integrations.github_installations"));
+    expect(orphan.length).toBe(1);
+    expect(orphan[0]!.params[1]).toBeNull();
+  });
+
+  it("a state that went through consent must name the same installation as the URL", async () => {
+    const env = createEnv();
+    const { state } = await mintState({ i: 777 });
+    const { executor, queries } = activatingExecutor();
+    const res = await handleGithubSetupCallback(setupRequest({ installation_id: "9912345", state, code: "consent-code" }), env, "req_1", { executor, fetchImpl: githubFetch() });
+    expect(res.status).toBe(400);
+    expect(queries.some((q) => q.text.includes("SET state_nonce_hash = NULL"))).toBe(false);
+  });
+
+  it("fails closed without the App's OAuth client", async () => {
+    const env = createEnv({ GITHUB_APP_CLIENT_ID: undefined, GITHUB_APP_CLIENT_SECRET: undefined });
+    const { state } = await mintState();
+    const { executor, queries } = activatingExecutor();
+    const res = await handleGithubSetupCallback(setupRequest({ installation_id: "9912345", state }), env, "req_1", { executor, fetchImpl: githubFetch() });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("no OAuth client configured");
     expect(queries.some((q) => q.text.includes("SET status = 'active'"))).toBe(false);
   });
 });

@@ -96,7 +96,13 @@ describe("isSoloSuppressed — suppressed surfaces", () => {
     ["/v1/organizations/org_x/webhooks/ep_y", "GET"],
     ["/v1/organizations/org_x/integrations", "GET"],
     ["/v1/organizations/org_x/integrations/github", "GET"],
-    ["/ingress/github/webhook", "POST"],
+    // DP-247: the rest of the integrations context stays suppressed under Solo.
+    ["/v1/organizations/org_x/integrations/github/token", "POST"],
+    ["/v1/organizations/org_x/integrations/github/connect", "GET"],
+    ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef/repositories", "GET"],
+    ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef/deliveries", "GET"],
+    ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef", "PATCH"],
+    ["/v1/organizations/org_x/projects/prj_y/repo-links", "POST"],
     ["/v1/organizations", "POST"], // creating a second org
   ];
   it.each(suppressed)("suppresses %s %s", (path, method) => {
@@ -119,6 +125,12 @@ describe("isSoloSuppressed — kept (single-user) surfaces", () => {
     ["/v1/organizations/org_x/audit", "GET"], // silent audit kept
     ["/v1/notifications/preferences", "GET"],
     ["/health", "GET"],
+    // DP-247: the Freeploy GitHub App — the deploy console's Git source — under Solo too.
+    ["/ingress/github/webhook", "POST"],
+    ["/ingress/github/setup", "GET"],
+    ["/v1/organizations/org_x/integrations/github/connect", "POST"],
+    ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef", "GET"],
+    ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef", "DELETE"],
   ];
   it.each(kept)("keeps %s %s", (path, method) => {
     expect(isSoloSuppressed(path, method)).toBe(false);

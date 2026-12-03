@@ -27,7 +27,7 @@ class Store implements SourceStore {
   keys: Array<{ id: number; uuid: string; name: string; private_key: string; fingerprint: string | null }> = [];
   private next = 1;
   async list() {
-    return this.apps.filter((a) => !a.is_public).map((a) => ({ kind: "github" as const, uuid: a.uuid, name: a.name, account: a.installation_account ?? a.organization, connected: a.app_id !== null && a.installation_id !== null, html_url: a.html_url, registered: a.app_id !== null }));
+    return this.apps.filter((a) => !a.is_public).map((a) => ({ kind: "github" as const, uuid: a.uuid, name: a.name, account: a.installation_account ?? a.organization, connected: a.app_id !== null && a.installation_id !== null, html_url: a.html_url, registered: a.app_id !== null, platform: false }));
   }
   async findByUuid(uuid: string) {
     return this.apps.find((a) => a.uuid === uuid) ?? null;
@@ -175,7 +175,7 @@ describe("the Sources page and Create", () => {
     expect(String(r.body.data!.defaultName).length).toBeLessThanOrEqual(30);
     await t.call("POST", "", createForm());
     r = await t.call("GET");
-    expect(r.body.data!.sources).toEqual([{ kind: "github", uuid: expect.any(String), name: "freeploy-app", provider: "GitHub", account: null, connected: false, htmlUrl: "https://github.com", registered: false }]);
+    expect(r.body.data!.sources).toEqual([{ kind: "github", uuid: expect.any(String), name: "freeploy-app", provider: "GitHub", account: null, connected: false, htmlUrl: "https://github.com", registered: false, platform: false }]);
   });
 
   it("creates a GitHub App with Create's rules, normalizing the organization", async () => {

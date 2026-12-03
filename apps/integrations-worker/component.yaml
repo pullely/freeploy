@@ -46,6 +46,12 @@ spec:
     GITHUB_APP_PRIVATE_KEY: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_PRIVATE_KEY"
     GITHUB_APP_WEBHOOK_SECRET: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_WEBHOOK_SECRET"
     GITHUB_APP_CLIENT_SECRET: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_CLIENT_SECRET"
+    # DP-245: the platform App's identity — not secret, but per environment and
+    # only known once the owner registers the App (WAITING W9), so they ride the
+    # same wire-now-seed-later path as identity-worker's client ids (DP-123).
+    GITHUB_APP_ID: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_ID"
+    GITHUB_APP_CLIENT_ID: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_CLIENT_ID"
+    GITHUB_APP_SLUG: "secret://ws_65T3WPCP/freeploy/{{ .environment }}/GITHUB_APP_SLUG"
 
   subscribe:
     environments:
@@ -101,7 +107,7 @@ spec:
 
     # Runtime worker secrets, pushed by the secrets-live step from the
     # values orun resolves for the optionalSecretEnv references below.
-    runtimeSecrets: "SECRET_ENCRYPTION_KEY,INTEGRATIONS_STATE_SECRET,GITHUB_APP_PRIVATE_KEY,GITHUB_APP_WEBHOOK_SECRET,GITHUB_APP_CLIENT_SECRET"
+    runtimeSecrets: "SECRET_ENCRYPTION_KEY,INTEGRATIONS_STATE_SECRET,GITHUB_APP_PRIVATE_KEY,GITHUB_APP_WEBHOOK_SECRET,GITHUB_APP_CLIENT_SECRET,GITHUB_APP_ID,GITHUB_APP_CLIENT_ID,GITHUB_APP_SLUG"
     turboFilter: "@saas/integrations-worker"
     wranglerConfig: wrangler.jsonc
     wranglerTemplate: wrangler.template.jsonc

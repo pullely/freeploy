@@ -84,7 +84,7 @@ import { SettingsError, SettingsFieldErrors } from "../applications/settings.js"
 import { rowId } from "../applications/resources.js";
 import { MORE_SECRET_COLUMNS, type ApplicationMoreContext, type ApplicationMoreStore, type MoreSecretColumn } from "../applications/more.js";
 import { changeSource, fetchHostKeys, removeHostKey, removeHttpsCredentials, saveSource, setPrivateKey, showSource } from "../applications/source.js";
-import { findGithubAppById, findGithubAppPrivateKey } from "@saas/db/deploy";
+import { findGithubAppById, findGithubAppPrivateKey, findPlatformGithubSource } from "@saas/db/deploy";
 import { credentialsOf, type SourceStore } from "../sources/service.js";
 import { githubApi, InstallationTokens } from "../sources/github.js";
 import { sourceFetch } from "./sources.js";
@@ -202,7 +202,7 @@ export const runApplicationMoreInOrg: ApplicationMoreRunner = async (env, orgId,
         githubRepositoryId: async (sourceId, slug) => {
           const app = await findGithubAppById(tx, sourceId);
           if (!app) return null;
-          const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id) } as SourceStore, cipher: (column) => columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, column) }, app);
+          const credentials = await credentialsOf({ store: { privateKey: (id: string | number | null) => findGithubAppPrivateKey(tx, id), platformSource: (appId: string | number) => findPlatformGithubSource(tx, appId) } as SourceStore, cipher: (column) => columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, column) }, app);
           const answer = await githubApi(sourceFetch, new InstallationTokens(sourceFetch), credentials, `repos/${slug}`);
           const id = (answer.data as { id?: unknown } | null)?.id;
           return typeof id === "number" ? id : null;

@@ -40,6 +40,7 @@ import {
   updateDeploymentStatus,
   findGithubAppById,
   findGithubAppPrivateKey,
+  findPlatformGithubSource,
   findOauthSourceById,
   updateOauthSource,
   OAUTH_SOURCE_MORPH_CLASS,
@@ -242,7 +243,9 @@ export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secre
   if (build.source_type === GITHUB_APP_MORPH_CLASS && build.source_id !== null && String(build.source_id) !== String(PUBLIC_GITHUB_SOURCE.id)) {
     const row = await findGithubAppById(tx, build.source_id);
     if (row && !row.is_public) {
-      const key = await findGithubAppPrivateKey(tx, row.private_key_id);
+      // DP-246: a Freeploy GitHub App source carries its connection, not a key; the token is minted in the step that clones.
+      const platform = await findPlatformGithubSource(tx, row.id);
+      const key = platform ? null : await findGithubAppPrivateKey(tx, row.private_key_id);
       githubApp = {
         source: { kind: "github", id: String(row.id), name: row.name, htmlUrl: row.html_url, isPublic: false, account: row.installation_account ?? row.organization, customUser: row.custom_user, customPort: Number(row.custom_port) },
         credentials: {
@@ -254,6 +257,7 @@ export async function loadPrivateGitSource(tx: SqlExecutor, orgId: string, secre
           installation_id: row.installation_id,
           is_public: false,
           privateKey: key ? await keyCipher.decrypt(key.private_key) : null,
+          ...(platform ? { platform: { orgId: platform.org_id, connectionId: platform.integration_connection_id } } : {}),
         },
         canSyncDeployments: row.deployments === "write",
       };

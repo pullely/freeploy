@@ -14,7 +14,8 @@ import { Reicon } from "../components/Reicon";
 import { Callout, Empty, FormInput, Listbox, ModalInput } from "../components/Coolify";
 import { applicationPath, applicationsApi } from "./ApplicationChrome";
 import { BUILD_PACKS, CheckpointItem, RepositoryPaths } from "./ResourceCreateBuilt";
-import { GithubCreateForm, sourcesApi, type SourceItem } from "./Sources";
+import { ConnectGithubButton, GithubCreateForm, sourcesApi, type SourceItem } from "./Sources";
+import { defaultPickerSource, pickerSources, PLATFORM_GITHUB } from "../lib/platform-github";
 
 interface Target {
   orgId: string | undefined;
@@ -183,6 +184,7 @@ export function GithubPrivateRepositoryForm(props: Target) {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
   const state = useBuild();
   const sources = sourcesApi(props.orgId);
 
@@ -190,11 +192,15 @@ export function GithubPrivateRepositoryForm(props: Target) {
     void (async () => {
       const r = await getJson<{ sources: SourceItem[]; canCreate: boolean; defaultName: string }>(sources);
       // GithubApp::ownedByCurrentTeam()->where('is_public', false)->whereNotNull('app_id').
-      setApps((r.data?.sources ?? []).filter((s) => s.kind === "github" && s.registered));
+      // DP-248: the Freeploy GitHub App's source first, and opened at once when it is the only choice.
+      const offered = pickerSources(r.data?.sources ?? []);
+      setApps(offered);
+      const first = defaultPickerSource(offered);
+      if (first) void loadRepositories(first);
       setDefaultName(r.data?.defaultName ?? "");
       setCanCreate(r.data?.canCreate ?? false);
     })();
-  }, [sources]);
+  }, [sources, reload]);
 
   /** loadRepositories($github_app_id) */
   async function loadRepositories(source: SourceItem) {
@@ -256,7 +262,7 @@ export function GithubPrivateRepositoryForm(props: Target) {
       closeOutside={false}
       trigger={
         <button type="button" className="button">
-          + Add GitHub App
+          + {PLATFORM_GITHUB.ownAppLabel}
         </button>
       }
     >
@@ -273,7 +279,8 @@ export function GithubPrivateRepositoryForm(props: Target) {
               <p>Connect a GitHub App before selecting a private repository.</p>
             </div>
           </div>
-          <Empty title="No GitHub Apps" description="Create an app to grant Freeploy access to selected repositories." iconName="sources">
+          <Empty title="No GitHub Apps" description={PLATFORM_GITHUB.description} iconName="sources">
+            {canCreate ? <ConnectGithubButton onDone={() => setReload((n) => n + 1)} /> : null}
             {addApp}
           </Empty>
         </section>

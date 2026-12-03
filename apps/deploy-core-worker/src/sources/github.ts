@@ -15,6 +15,7 @@ import { githubAppJwt } from "./jwt.js";
 import { parseUrl } from "../s3-storages/safe-url.js";
 import { rawurlencode } from "../deployments/php.js";
 import { kebab } from "../helpers/names.js";
+import { mintPlatformInstallationToken, type PlatformGithubRef } from "./platform-github.js";
 
 /** The part of fetch() the GitHub calls need. */
 export type SourceFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
@@ -25,6 +26,11 @@ export interface SourceHttp {
   now?: () => Date;
   /** Waits between retries; replaceable so tests do not wait. */
   sleep?: (milliseconds: number) => Promise<void>;
+  /**
+   * DP-246: how a Freeploy GitHub App source's installation token is minted; integrations-worker over the bound
+   * INTEGRATIONS_WORKER (sources/platform-github.ts) when absent. Replaceable for tests.
+   */
+  platformToken?: (ref: PlatformGithubRef) => Promise<string>;
 }
 
 /** The columns of a github_apps row these calls read. */
@@ -38,6 +44,11 @@ export interface GithubAppCredentials {
   is_public: boolean;
   /** The App's private key (decrypted), from its private_keys row; null when the row is gone or another org's. */
   privateKey: string | null;
+  /**
+   * DP-246: set for an org's connection to the Freeploy GitHub App (deploy.platform_github_sources): its installation
+   * token is minted by integrations-worker for this connection, not signed with a private key here.
+   */
+  platform?: PlatformGithubRef | null;
 }
 
 const defaultSleep = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -225,6 +236,14 @@ export async function githubJwt(app: Pick<GithubAppCredentials, "app_id" | "priv
  * times, a second, then two, apart); a refusal says why in Coolify's words.
  */
 export async function githubInstallationToken(http: SourceHttp, app: GithubAppCredentials): Promise<string> {
+  // DP-246: the Freeploy GitHub App's token comes from integrations-worker, minted inside the step that asks for it.
+  if (app.platform) {
+    try {
+      return await (http.platformToken ?? ((ref: PlatformGithubRef) => mintPlatformInstallationToken(ref)))(app.platform);
+    } catch (e) {
+      throw new GithubSourceError(`Failed to get installation token for ${app.name} with error: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   const now = nowOf(http);
   const jwt = await githubJwt(app, now);
   const url = `${app.api_url}/app/installations/${app.installation_id ?? ""}/access_tokens`;
@@ -253,7 +272,7 @@ export class InstallationTokens {
   private readonly cache = new Map<string, { token: string; expiresAt: number }>();
   constructor(private readonly http: SourceHttp) {}
   async token(app: GithubAppCredentials & { private_key_id?: unknown }): Promise<string> {
-    const key = [app.api_url, app.app_id, app.installation_id, app.private_key_id ?? ""].join("|");
+    const key = app.platform ? ["platform", app.platform.orgId, app.platform.connectionId].join("|") : [app.api_url, app.app_id, app.installation_id, app.private_key_id ?? ""].join("|");
     const now = nowOf(this.http).getTime();
     const hit = this.cache.get(key);
     if (hit && hit.expiresAt > now) return hit.token;

@@ -37,6 +37,8 @@ import {
 } from "./github.js";
 import { GithubKeyError } from "./jwt.js";
 import { createSetupState, readSetupState, type SetupAction } from "./setup-state.js";
+import { listPlatformGithubConnections, PLATFORM_GITHUB_MESSAGES } from "./platform-github.js";
+import { syncPlatformGithubSources, type PlatformSourceStore } from "./platform-sync.js";
 
 export const SOURCE_MESSAGES = {
   updated: "Github App updated.",
@@ -102,6 +104,10 @@ export interface SourceStore {
   applications(appId: string | number): Promise<DeploySourceApplicationRow[]>;
   /** DP-232: an enabled runner configuration of the App, or an execution that occupies a runner. */
   hasLiveRunners(appId: string | number): Promise<boolean>;
+  /** DP-246: the connection a Freeploy GitHub App source mirrors (deploy.platform_github_sources), or null for a team's own App. */
+  platformSource?(appId: string | number): Promise<{ org_id: string; integration_connection_id: string } | null>;
+  /** DP-246: the org's Freeploy GitHub App sources, which the sync keeps in step with its connections. */
+  platform?: PlatformSourceStore;
 }
 
 export interface SourceContext {
@@ -120,6 +126,22 @@ const PRIVATE_KEY_COLUMN = "private_keys.private_key";
 
 /** The App with its private key decrypted, for the GitHub calls. */
 export async function credentialsOf(ctx: Pick<SourceContext, "store" | "cipher">, app: DeployGithubAppRow): Promise<GithubAppCredentials & { private_key_id: string | number | null }> {
+  // DP-246: a Freeploy GitHub App source has no private key; its token is minted by integrations-worker.
+  const link = ctx.store.platformSource ? await ctx.store.platformSource(app.id) : null;
+  if (link) {
+    return {
+      name: app.name,
+      organization: app.organization,
+      api_url: app.api_url,
+      html_url: app.html_url,
+      app_id: app.app_id,
+      installation_id: app.installation_id,
+      is_public: false,
+      privateKey: null,
+      private_key_id: null,
+      platform: { orgId: link.org_id, connectionId: link.integration_connection_id },
+    };
+  }
   const key = await ctx.store.privateKey(app.private_key_id);
   return {
     name: app.name,
@@ -149,13 +171,49 @@ export interface SourceListItem {
   connected: boolean;
   htmlUrl: string;
   registered: boolean;
+  /** DP-246: the org's connection to the Freeploy GitHub App (listed first). */
+  platform: boolean;
 }
 
 const PROVIDER = { github: "GitHub", gitlab: "GitLab", gitea: "Gitea / Forgejo" } as const;
 
 /** routes/web.php /sources: Team::sources(). */
 export async function listSources(ctx: SourceContext): Promise<SourceListItem[]> {
-  return (await ctx.store.list()).map((s) => ({ kind: s.kind, uuid: s.uuid, name: s.name, provider: PROVIDER[s.kind], account: s.account, connected: Boolean(s.connected), htmlUrl: s.html_url, registered: Boolean(s.registered) }));
+  await syncPlatformSources(ctx);
+  return (await ctx.store.list()).map((s) => ({
+    kind: s.kind,
+    uuid: s.uuid,
+    name: s.name,
+    provider: PROVIDER[s.kind],
+    account: s.account,
+    connected: Boolean(s.connected),
+    htmlUrl: s.html_url,
+    registered: Boolean(s.registered),
+    platform: Boolean(s.platform),
+  }));
+}
+
+/**
+ * DP-246: the org's Freeploy GitHub App sources in step with its connections (integrations-worker over the bound
+ * INTEGRATIONS_WORKER). Best effort: an unreachable integrations-worker leaves the sources as they are.
+ */
+export async function syncPlatformSources(ctx: Pick<SourceContext, "store" | "org">): Promise<void> {
+  if (!ctx.store.platform || !ctx.org) return;
+  try {
+    await syncPlatformGithubSources(ctx.store.platform, await listPlatformGithubConnections(ctx.org));
+  } catch {
+    // The list still answers with what is stored.
+  }
+}
+
+/** DP-246: a Freeploy GitHub App source's connection, or null for a team's own App. */
+async function platformLinkOf(ctx: Pick<SourceContext, "store">, app: DeployGithubAppRow): Promise<{ org_id: string; integration_connection_id: string } | null> {
+  return ctx.store.platformSource ? ctx.store.platformSource(app.id) : null;
+}
+
+/** DP-246: what a team's own App can do and the Freeploy GitHub App's source cannot: it is managed on GitHub and in Sources. */
+async function refusePlatform(ctx: Pick<SourceContext, "store">, app: DeployGithubAppRow): Promise<void> {
+  if (await platformLinkOf(ctx, app)) throw new SourceError(PLATFORM_GITHUB_MESSAGES.managed, 403);
 }
 
 // ── Create ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -281,6 +339,12 @@ export interface GithubAppPage {
   installationUrl: string | null;
   settingsUrl: string;
   permissionsUrl: string;
+  /**
+   * DP-246: the org's connection to the Freeploy GitHub App this source mirrors (int_… id), or null for a team's own
+   * App. Such a source has no form, manifest or key: its installation is managed on GitHub, and it is disconnected
+   * from Sources (integrations-worker's DELETE …/integrations/{id}).
+   */
+  platform: { connectionId: string; installationSettingsUrl: string | null } | null;
 }
 
 /** The webhook_events JSON column as a list. */
@@ -308,8 +372,24 @@ function missingRunnerRequirements(app: DeployGithubAppRow): string[] {
 
 /** Change::mount() and what the view reads: the App, its form's values, and the URLs of its buttons. */
 export async function showGithubApp(ctx: SourceContext, uuid: string, canUpdate: boolean): Promise<GithubAppPage | null> {
-  const app = await ctx.store.findByUuid(uuid);
+  let app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
+  const link = await platformLinkOf(ctx, app);
+  if (link) {
+    await syncPlatformSources(ctx);
+    app = (await ctx.store.findByUuid(uuid)) ?? app;
+  }
+  const platform = link
+    ? {
+        connectionId: `int_${link.integration_connection_id.replace(/-/g, "")}`,
+        installationSettingsUrl:
+          app.installation_id === null
+            ? null
+            : app.organization
+              ? `https://github.com/organizations/${encodeURIComponent(app.organization)}/settings/installations/${app.installation_id}`
+              : `https://github.com/settings/installations/${app.installation_id}`,
+      }
+    : null;
   return {
     uuid: app.uuid,
     name: kebab(app.name),
@@ -341,10 +421,11 @@ export async function showGithubApp(ctx: SourceContext, uuid: string, canUpdate:
     isConnected: isGithubAppConnected(app),
     privateKeys: (await ctx.store.privateKeys()).map((k) => ({ id: k.id, name: k.name })),
     applications: await ctx.store.applications(app.id),
-    manifestState: canUpdate ? await createSetupState(ctx.stateSecret, "manifest", app.uuid, ctx.org) : null,
-    installationUrl: canUpdate && app.app_id !== null ? githubAppInstallationUrl(app, await createSetupState(ctx.stateSecret, "install", app.uuid, ctx.org)) : null,
-    settingsUrl: githubAppSettingsUrl(app),
-    permissionsUrl: githubAppPermissionsUrl(app),
+    manifestState: canUpdate && !platform ? await createSetupState(ctx.stateSecret, "manifest", app.uuid, ctx.org) : null,
+    installationUrl: canUpdate && !platform && app.app_id !== null ? githubAppInstallationUrl(app, await createSetupState(ctx.stateSecret, "install", app.uuid, ctx.org)) : null,
+    settingsUrl: platform?.installationSettingsUrl ?? githubAppSettingsUrl(app),
+    permissionsUrl: platform?.installationSettingsUrl ?? githubAppPermissionsUrl(app),
+    platform,
   };
 }
 
@@ -466,6 +547,7 @@ async function changesOf(ctx: SourceContext, form: FormState): Promise<GithubApp
 export async function updateGithubApp(ctx: SourceContext, uuid: string, body: Record<string, unknown>): Promise<DeployGithubAppRow | null> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
+  await refusePlatform(ctx, app);
   const form = await formState(ctx, app, body);
   if (asBool(form.isSystemWide) === true && !app.is_system_wide) throw new SourceError(SOURCE_MESSAGES.systemWide, 403);
   if (body.instantSave === true) {
@@ -491,6 +573,7 @@ export async function updateGithubApp(ctx: SourceContext, uuid: string, body: Re
 export async function createGithubAppManually(ctx: SourceContext, uuid: string): Promise<boolean> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return false;
+  await refusePlatform(ctx, app);
   await ctx.store.update(app.id, { app_id: 1234567890, installation_id: 1234567890 });
   return true;
 }
@@ -573,6 +656,11 @@ async function syncGithubAppName(ctx: SourceContext, app: DeployGithubAppRow, th
 export async function checkGithubAppPermissions(ctx: SourceContext, uuid: string): Promise<{ message: string } | null> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
+  // DP-246: the Freeploy GitHub App's granted permissions are the installation's, read again from integrations-worker.
+  if (await platformLinkOf(ctx, app)) {
+    await syncPlatformSources(ctx);
+    return { message: SOURCE_MESSAGES.permissionsUpdated };
+  }
   const missing = [...(app.app_id === null ? ["App ID"] : []), ...(app.private_key_id === null ? ["Private Key"] : [])];
   if (missing.length) throw new SourceError(SOURCE_MESSAGES.missingPermissionFields(missing.join(", ")));
   if (!(await ctx.store.privateKey(app.private_key_id))) throw new SourceError(SOURCE_MESSAGES.privateKeyNotFound);
@@ -591,6 +679,15 @@ export async function testGithubAppConnection(ctx: SourceContext, uuid: string, 
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
   if (!isGithubAppConnected(app)) throw new SourceError(SOURCE_MESSAGES.notSetUp);
+  // DP-246: the Freeploy GitHub App: an installation token minted by integrations-worker is the test.
+  if (await platformLinkOf(ctx, app)) {
+    try {
+      await tokens.token(await credentialsOf(ctx, app));
+    } catch (e) {
+      throw new SourceError(SOURCE_MESSAGES.connectionFailed(e instanceof Error ? e.message : String(e)));
+    }
+    return { message: SOURCE_MESSAGES.connectionSuccessful(app.name) };
+  }
   if (app.private_key_id === null || !(await ctx.store.privateKey(app.private_key_id))) throw new SourceError(SOURCE_MESSAGES.privateKeyNotFound);
   try {
     const credentials = await credentialsOf(ctx, app);
@@ -613,6 +710,7 @@ export async function testGithubAppConnection(ctx: SourceContext, uuid: string, 
 export async function syncGithubAppNameAction(ctx: SourceContext, uuid: string, body: Record<string, unknown>): Promise<{ message: string; kind: "success" | "info"; name: string } | null> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
+  await refusePlatform(ctx, app);
   const appId = "appId" in body ? intOrNull(body.appId) : app.app_id;
   const privateKeyId = "privateKeyId" in body ? intOrNull(body.privateKeyId) : app.private_key_id === null ? null : Number(app.private_key_id);
   if (appId === null || appId === 0) throw new SourceError(SOURCE_MESSAGES.appIdRequired);
@@ -638,6 +736,7 @@ export async function syncGithubAppNameAction(ctx: SourceContext, uuid: string, 
 export async function deleteGithubApp(ctx: SourceContext, uuid: string): Promise<boolean> {
   const app = await ctx.store.findByUuid(uuid);
   if (!app) return false;
+  await refusePlatform(ctx, app);
   const applications = await ctx.store.applications(app.id);
   if (applications.length > 0) throw new SourceError(SOURCE_MESSAGES.inUse);
   // DP-232: the deleting hook — runner rows cascade with the App, so live runner containers would lose their cleanup
@@ -694,6 +793,7 @@ export async function completeGithubAppManifest(ctx: SourceContext, appUuid: str
   if (typeof code !== "string" || code.trim() === "") throw new SourceError(SOURCE_MESSAGES.missingCode, 422);
   const app = await ctx.store.findByUuid(appUuid);
   if (!app) return null;
+  await refusePlatform(ctx, app);
   if (hasManifestCredentials(app)) throw new SourceError(SOURCE_MESSAGES.credentialsConfigured, 403);
   const data = (await githubManifestConversion(ctx.http, app.api_url, code)) as Record<string, unknown> | null;
   const get = (key: string): unknown => (data !== null && typeof data === "object" ? data[key] : undefined);
@@ -775,6 +875,7 @@ export function checkInstallArguments(setupAction: unknown, installationId: unkn
 export async function completeGithubAppInstallation(ctx: SourceContext, appUuid: string, installationId: string): Promise<{ uuid: string; error: string | null; success: string | null } | null> {
   const app = await ctx.store.findByUuid(appUuid);
   if (!app) return null;
+  await refusePlatform(ctx, app);
   const verified = await verifiedInstallation(ctx, app, installationId);
   if ("error" in verified) return { uuid: app.uuid, error: SOURCE_MESSAGES.notVerified(verified.error), success: null };
   const installation = verified.installation;

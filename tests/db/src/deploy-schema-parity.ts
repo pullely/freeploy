@@ -68,6 +68,7 @@ export const FREEPLOY_ONLY_TABLES: Readonly<Record<string, string>> = {
   database_operation_cache: "a database's operation reservation and its staged import uploads (820_deploy_database_operation_cache); Coolify keeps them in its cache (DatabaseOperationReservation::key(), StartDatabaseImport::lockKey()) and on its disk (CleanupDatabaseImportUploads)",
   multi_server_deployments: "the cache entries of a deployment to several servers (860_deploy_multi_server_deployments); Coolify keeps them in its cache (multi-server-deployment-queued:{uuid}, multi-server-deployment-notified:{uuid})",
   server_storage_checks: "the disk usage a server's Sentinel pushed (920_deploy_server_storage_checks); Coolify keeps it in its cache (storage-check:{server_id}, storage-high:{server_id})",
+  platform_github_sources: "the GitHub App sources that mirror an org's connection to the Freeploy GitHub App (960_deploy_platform_github_sources); Coolify has only each team's own GitHub Apps",
 };
 
 // ── Unique indexes: how each of Coolify's is scoped in a multi-tenant schema ──

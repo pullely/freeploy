@@ -49,7 +49,14 @@ import {
   privateKeyUsedOutsideGithubApp,
   deletePrivateKeyRow,
   listSourceApplications,
+  findPlatformGithubSource,
+  listPlatformGithubSources,
+  insertPlatformGithubApp,
+  linkPlatformGithubSource,
+  updatePlatformGithubApp,
+  clearPlatformGithubInstallation,
 } from "@saas/db/deploy";
+import type { PlatformSourceStore } from "../sources/platform-sync.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { dohResolver, type HostResolver } from "../s3-storages/safe-url.js";
@@ -102,6 +109,20 @@ export function sqlSourceStore(tx: SqlExecutor, orgId: string): SourceStore {
     deletePrivateKey: (id) => deletePrivateKeyRow(tx, id),
     applications: (appId) => listSourceApplications(tx, appId),
     hasLiveRunners: (appId) => githubAppHasLiveRunners(tx, appId),
+    platformSource: (appId) => findPlatformGithubSource(tx, appId),
+    platform: sqlPlatformSourceStore(tx, orgId),
+  };
+}
+
+/** DP-246: the org's Freeploy GitHub App sources (deploy.platform_github_sources and their github_apps rows). */
+export function sqlPlatformSourceStore(tx: SqlExecutor, orgId: string): PlatformSourceStore {
+  return {
+    links: () => listPlatformGithubSources(tx),
+    app: (id) => findGithubAppById(tx, id),
+    insert: (uuid, connectionId, facts) => insertPlatformGithubApp(tx, orgId, uuid, connectionId, facts),
+    link: (githubAppId, connectionId) => linkPlatformGithubSource(tx, orgId, githubAppId, connectionId),
+    update: (githubAppId, facts) => updatePlatformGithubApp(tx, githubAppId, facts),
+    clear: (githubAppId) => clearPlatformGithubInstallation(tx, githubAppId),
   };
 }
 

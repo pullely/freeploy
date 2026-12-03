@@ -51,3 +51,55 @@ The agent re-checks every entry at the start of each loop iteration.
 - **Two-factor requirement in the API (DP-214 departure).** When a team requires two-factor authentication, the console sends a member without it to `/two-factor-required`, but the API still answers that member. Coolify refuses at the request. **Need:** the owner says whether the API (api-edge or policy-worker) should refuse too.
 - **GitHub runner goldens (DP-222..DP-224).** The worktree guard refused the command that runs the PHP emitter (a path naming "github" next to one outside the worktree), so those tests check values read by hand from Coolify's code. The emitter and its cases are ready outside the repository. **Need:** the owner runs the emitter, or allows it, so the goldens can be committed.
 - **Unblocked when:** each answer is recorded here.
+
+## W9 — Register the Freeploy GitHub App
+
+- **Why:** Freeploy's primary GitHub path is now ONE GitHub App that Freeploy registers once per environment and that any user installs on any GitHub account or organization; each Freeploy org's connection to it lives in integrations-worker, and the org's Sources page shows it as "Freeploy GitHub App (<account>)" (DP-245..DP-248). Until the App exists and its values are seeded, integrations-worker answers 412 `not_configured` and the console's **Connect GitHub** says "The Freeploy GitHub App is not available in this environment yet." The team's own GitHub App (Coolify's manifest flow) keeps working meanwhile.
+- **Where:** the GitHub organization that owns Freeploy's other GitHub apps (the one holding identity-worker's "Login with GitHub" OAuth apps, DP-123) → **Settings → Developer settings → GitHub Apps → New GitHub App**. Register two Apps, one per environment:
+
+  | Field | stage | prod |
+  |---|---|---|
+  | GitHub App name | `Freeploy Stage` (slug `freeploy-stage`) | `Freeploy` (slug `freeploy`) |
+  | Homepage URL | `https://stage.freeploy.io` | `https://app.freeploy.io` |
+  | Callback URL (one) | `https://api-stage.freeploy.io/ingress/github/setup` | `https://api.freeploy.io/ingress/github/setup` |
+  | Expire user authorization tokens | on (the installer's token is used once, never stored) | on |
+  | Request user authorization (OAuth) during installation | **off** (Freeploy sends the installer through the consent itself) | **off** |
+  | Enable Device Flow | off | off |
+  | Setup URL | `https://api-stage.freeploy.io/ingress/github/setup` | `https://api.freeploy.io/ingress/github/setup` |
+  | Redirect on update | on | on |
+  | Webhook: Active | on | on |
+  | Webhook URL | `https://api-stage.freeploy.io/ingress/github/webhook` | `https://api.freeploy.io/ingress/github/webhook` |
+  | Webhook secret | a new random value (`openssl rand -hex 32`) → `GITHUB_APP_WEBHOOK_SECRET` | a different one → `GITHUB_APP_WEBHOOK_SECRET` |
+  | SSL verification | enabled | enabled |
+  | Where can this GitHub App be installed? | **Any account** | **Any account** |
+
+  The URLs are api-edge's public routes (`apps/api-edge/src/integrations-facade.ts`): `/ingress/github/setup` (GET, install callback and the installer's consent) and `/ingress/github/webhook` (POST, every tenant's deliveries) go to integrations-worker. If a name is taken on GitHub, pick another; only the slug is configuration (`GITHUB_APP_SLUG`).
+- **Permissions** (what the code asks GitHub for; nothing else):
+  - Repository → **Contents: Read-only** — clone (`x-access-token`), compare and commit lookups of a push or pull request.
+  - Repository → **Metadata: Read-only** — mandatory; the installation's repositories and branches.
+  - Repository → **Pull requests: Read & write** — preview comments (`ApplicationPullRequestUpdateJob`) and a pull request's files.
+  - Repository → **Deployments: Read & write** — GitHub Deployments and their statuses (`SyncGithubDeploymentJob`, DP-201).
+  - Repository → **Actions: Read-only** — a workflow run's details for the GitHub Actions runners (DP-223).
+  - Organization → **Self-hosted runners: Read & write** — registering and removing Freeploy's runners on an organization (DP-222..DP-224).
+  - Account permissions: none.
+- **Subscribe to events:** **Push**, **Pull request**, **Workflow job**. (Installation events come without subscribing; integrations-worker records them.)
+- **After creating each App:**
+  1. Note the **App ID** and the **Client ID** (General page), and the slug from the App's public URL `https://github.com/apps/<slug>`.
+  2. **Generate a client secret** (General → Client secrets).
+  3. **Generate a private key** (General → Private keys) and convert the download to PKCS#8, which the Worker's Web Crypto needs: `openssl pkcs8 -topk8 -nocrypt -in <downloaded>.private-key.pem -out freeploy-<env>.pkcs8.pem`. Delete the downloads once seeded.
+  4. Make two random values for the environment: `openssl rand -hex 32` (→ `SECRET_ENCRYPTION_KEY`, hex, 32 bytes) and `openssl rand -base64 32` (→ `INTEGRATIONS_STATE_SECRET`).
+- **Seed the eight values** in the Orun workspace (not `wrangler secret put`, not the repository, not chat). This repo's CI delivers integrations-worker's runtime secrets from Orun secrets: `apps/integrations-worker/component.yaml` references each as `secret://ws_65T3WPCP/freeploy/{{ .environment }}/<NAME>` (`optionalSecretEnv`) and its `runtimeSecrets` list makes the deploy lane's secrets-live step push them to the Worker, as for `DEPLOY_ENCRYPTION_KEY` and identity-worker's OAuth keys. For each environment (`--env stage`, then `--env prod` with the prod App's values), run `orun secrets set <NAME> --org ws_65T3WPCP --env <env>` for:
+
+  | Name | Value |
+  |---|---|
+  | `GITHUB_APP_ID` | the App ID |
+  | `GITHUB_APP_CLIENT_ID` | the Client ID (`Iv…`) |
+  | `GITHUB_APP_CLIENT_SECRET` | the client secret |
+  | `GITHUB_APP_SLUG` | the slug (`freeploy-stage` / `freeploy`) |
+  | `GITHUB_APP_PRIVATE_KEY` | the whole PKCS#8 PEM (`-----BEGIN PRIVATE KEY-----` …) |
+  | `GITHUB_APP_WEBHOOK_SECRET` | the webhook secret entered above |
+  | `SECRET_ENCRYPTION_KEY` | `openssl rand -hex 32` |
+  | `INTEGRATIONS_STATE_SECRET` | `openssl rand -base64 32` |
+
+  Then redeploy integrations-worker so secrets-live pushes them: re-run its stage (then prod) deploy lane of the latest `main` run, or merge any change under `apps/integrations-worker/`. Check by name only: `orun secrets list --org ws_65T3WPCP --env stage`.
+- **Unblocked when:** on stage, Sources → **New source → GitHub (Freeploy GitHub App)** opens `github.com/apps/freeploy-stage/installations/new`; after installing on a test account and choosing a repository, GitHub's consent screen returns to "GitHub connected", the source **Freeploy GitHub App (<account>)** is listed as Connected, New resource → the private repository with a GitHub App flow opens on that source and lists the repository and its branches, and a push to it shows a delivery answered 2xx under the App's **Advanced → Recent Deliveries**. Then the same on prod.

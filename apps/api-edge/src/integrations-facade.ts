@@ -23,6 +23,20 @@ const GITHUB_SETUP_PATH = "/ingress/github/setup";
 // billing webhook). Allowlist-routed; rate-limited per source.
 const GITHUB_WEBHOOK_PATH = "/ingress/github/webhook";
 
+// DP-247: the Freeploy GitHub App — ONE webhook URL for every tenant. The
+// route integrations-worker found for a delivery (installation → connection →
+// org) comes back in these headers; the edge relays the delivery to
+// deploy-core-worker with them and never lets them reach GitHub. A caller
+// cannot set them: only FORWARDED_WEBHOOK_HEADERS reach integrations-worker.
+export const RELAY_HEADERS = {
+  org: "x-freeploy-relay-org",
+  connection: "x-freeploy-relay-connection",
+  installation: "x-freeploy-relay-installation",
+} as const;
+const PLATFORM_WEBHOOK_TARGET = "https://deploy-core.internal/v1/internal/webhooks/platform/github";
+/** GitHub's largest delivery (integrations-worker keeps its own, lower cap). */
+const PLATFORM_WEBHOOK_MAX_BYTES = 25 * 1024 * 1024;
+
 const FORWARDED_WEBHOOK_HEADERS = [
   "content-type",
   "x-github-delivery",
@@ -71,18 +85,63 @@ export async function handleIntegrationsIngressRoute(
       if (value) headers.set(name, value);
     }
     const target = new URL(pathname, "https://integrations.internal");
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > PLATFORM_WEBHOOK_MAX_BYTES) {
+      return errorResponse("payload_too_large", "Payload too large", 413, requestId);
+    }
     try {
-      // Stream the raw body through unread so the bytes GitHub signed reach
-      // the verifier intact.
+      // The raw bytes, unchanged, so the bytes GitHub signed reach the
+      // verifier intact — read once here because a routed delivery is relayed
+      // to deploy-core-worker too (DP-247).
+      const raw = await request.arrayBuffer();
       const downstream = await env.INTEGRATIONS_WORKER.fetch(target.toString(), {
         method: "POST",
         headers,
-        body: request.body,
+        body: raw,
       });
+      const route = {
+        org: downstream.headers.get(RELAY_HEADERS.org),
+        connection: downstream.headers.get(RELAY_HEADERS.connection),
+        installation: downstream.headers.get(RELAY_HEADERS.installation),
+      };
+      const answer = new Headers(downstream.headers);
+      for (const name of Object.values(RELAY_HEADERS)) answer.delete(name);
+
+      // DP-247: integrations-worker verified the platform App's signature
+      // and routed the delivery by installation id to the owning org's
+      // connection; deploy-core-worker's receiver acts on it (deployments,
+      // previews, PR cleanup, runners) and its answer goes back to GitHub.
+      if (route.org && route.connection && route.installation && env.DEPLOY_CORE_WORKER) {
+        const relay = new Headers();
+        relay.set("x-request-id", requestId);
+        relay.set("x-internal-caller", "api-edge");
+        relay.set(RELAY_HEADERS.org, route.org);
+        relay.set(RELAY_HEADERS.connection, route.connection);
+        relay.set(RELAY_HEADERS.installation, route.installation);
+        for (const name of ["content-type", "x-github-event", "x-github-delivery"]) {
+          const value = request.headers.get(name);
+          if (value) relay.set(name, value);
+        }
+        try {
+          const handled = await env.DEPLOY_CORE_WORKER.fetch(PLATFORM_WEBHOOK_TARGET, {
+            method: "POST",
+            headers: relay,
+            body: raw,
+          });
+          if (handled.status < 500) {
+            return mergeRateLimitHeaders(
+              new Response(handled.body, { status: handled.status, headers: handled.headers }),
+              rateDecision.headers,
+            );
+          }
+        } catch {
+          // The delivery is in integrations-worker's inbox; the ack stands.
+        }
+      }
       return mergeRateLimitHeaders(
         new Response(downstream.body, {
           status: downstream.status,
-          headers: downstream.headers,
+          headers: answer,
         }),
         rateDecision.headers,
       );

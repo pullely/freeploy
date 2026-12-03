@@ -19,6 +19,7 @@ import { runImageRescanCron } from "./image-scan/rescan-job.js";
 import { runImageScanDigestCron } from "./image-scan/digest-job.js";
 import { runMissingVolumeBackupsCron, runVolumeBackupCron } from "./volume-backups/schedule.js";
 import { runGithubRunnersReconcileCron } from "./servers/github-runner-reconcile.js";
+import { bindPlatformGithub } from "./sources/platform-github.js";
 
 export { SshSession } from "./ssh-session.js";
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
@@ -28,6 +29,8 @@ export { ApplicationDeploymentWorkflow } from "./deployments/workflow.js";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // DP-246: the Freeploy GitHub App's installation tokens come from integrations-worker over INTEGRATIONS_WORKER.
+    bindPlatformGithub(env);
     return route(request, env);
   },
   // DP-142: ServerManagerJob — one status check per server, as instances of the server's Workflow
@@ -35,6 +38,7 @@ export default {
   // DP-145: on the same tick, ScheduledJobManager's database backups — one run per schedule and occurrence, as
   // instances of the deployment Workflow (databases/backup-schedule.ts).
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    bindPlatformGithub(env);
     const at = new Date(controller.scheduledTime);
     // DP-146: and the servers' scheduled Docker cleanups (servers/docker-cleanup-cron.ts).
     const notifyCleanupFailed = (orgId: string, server: { id: string; uuid: string; name: string }, error: string) => notifyDockerCleanupFailed(dockerCleanupDeps(env), orgId, server, error);

@@ -8,6 +8,8 @@
 // manual one. Freeploy is a hosted service, so the automated card has no endpoint chooser, as Coolify Cloud's has
 // none: the webhook is api-edge's public origin. /webhooks/source/github/redirect and /install are the pages GitHub
 // returns to; they hand the manifest's code or the installation to the API and go on to the source's page.
+// DP-248: a source that is the org's connection to the Freeploy GitHub App has no form, manifest or key: its page shows
+// the installation (managed on GitHub), Test connection, the permissions it was granted, its resources, and Disconnect.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { edgeBase, getJson, postJson, summarize } from "../lib/api";
@@ -17,6 +19,7 @@ import { Reicon } from "../components/Reicon";
 import { Button, Callout, DangerCallout, DangerZone, DashboardTitle, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { sourcesApi } from "./Sources";
 import { flashSource as flash, showSourceFlash } from "../lib/source-flash";
+import { platformConnectionApi, PLATFORM_GITHUB } from "../lib/platform-github";
 
 export type GithubSourceTab = "general" | "permissions" | "resources" | "danger";
 
@@ -54,6 +57,8 @@ interface GithubAppPage {
   installationUrl: string | null;
   settingsUrl: string;
   permissionsUrl: string;
+  /** DP-246: the org's connection to the Freeploy GitHub App this source mirrors, or null for the team's own App. */
+  platform?: { connectionId: string; installationSettingsUrl: string | null } | null;
   canUpdate: boolean;
   canDelete: boolean;
   canCreate: boolean;
@@ -559,6 +564,90 @@ function Register({ app, api, onChanged }: { app: GithubAppPage; api: string; on
   );
 }
 
+/** DP-248: the Freeploy GitHub App source's General tab: the installation, managed on GitHub. */
+function PlatformGeneral({ app, api, onChanged }: { app: GithubAppPage; api: string; onChanged: () => void }) {
+  async function test() {
+    const r = await postJson<{ message: string }>(`${api}/test`, {});
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    notify.success(r.data.message);
+    onChanged();
+  }
+  const settings = app.platform?.installationSettingsUrl ?? null;
+  return (
+    <div className="application-settings-form">
+      <SettingsSection
+        title={PLATFORM_GITHUB.name}
+        helper={PLATFORM_GITHUB.managedNote}
+        actions={
+          <>
+            {app.isConnected ? <Button onClick={() => void test()}>Test connection</Button> : null}
+            {settings ? (
+              <a href={settings} className="button" target="_blank" rel="noreferrer">
+                Manage repositories on GitHub
+                <ExternalLink />
+              </a>
+            ) : null}
+          </>
+        }
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
+          <FormInput id="account" label="GitHub account" value={app.installationAccount ?? ""} onChange={() => undefined} disabled />
+          <FormInput id="installationId" label="Installation ID" value={app.installationId === null ? "" : String(app.installationId)} onChange={() => undefined} disabled />
+        </div>
+        <div className="mt-4">
+          <StatusBadge label={app.isConnected ? "Connected" : "Not connected"} type={app.isConnected ? "success" : "warning"} />
+        </div>
+        {!app.isConnected ? (
+          <div className="mt-4">
+            <Callout title="GitHub is not connected">The installation was removed or suspended on GitHub. Connect GitHub again from Sources; applications using this source keep it.</Callout>
+          </div>
+        ) : null}
+      </SettingsSection>
+    </div>
+  );
+}
+
+/** DP-248: Disconnect — the org's connection to the Freeploy GitHub App is revoked (integrations-worker). */
+function PlatformDanger({ app }: { app: GithubAppPage }) {
+  const { me } = useSignedIn();
+  const connectionId = app.platform?.connectionId ?? "";
+  return (
+    <div className="application-settings-form">
+      <SettingsSection id="github-app-danger-section" title="Danger zone" helper={PLATFORM_GITHUB.disconnectConfirm}>
+        <DangerZone
+          title="Disconnect GitHub"
+          action={
+            app.canDelete ? (
+              <ModalConfirmation
+                title="Disconnect the Freeploy GitHub App?"
+                buttonTitle="Disconnect"
+                actions={[PLATFORM_GITHUB.disconnectConfirm]}
+                confirmationText={app.storedName}
+                confirmationLabel="Please confirm by entering the source name below"
+                shortConfirmationLabel="Source name"
+                step2ButtonText="Disconnect"
+                onSubmit={async () => {
+                  const r = await postJson<unknown>(platformConnectionApi(me.team?.id, connectionId), {}, "DELETE");
+                  if (!r.ok) return notify.error(summarize(r.error.messages));
+                  window.location.assign("/sources");
+                }}
+              />
+            ) : (
+              <Button error disabled tooltip="You do not have permission to disconnect GitHub.">
+                Disconnect
+              </Button>
+            )
+          }
+        >
+          <p>
+            Revoke <strong className="font-semibold text-black dark:text-fg">{app.storedName}</strong>. Freeploy stops minting installation tokens for it; uninstall the App on GitHub to remove its access there too.
+          </p>
+        </DangerZone>
+      </SettingsSection>
+    </div>
+  );
+}
+
 function GithubSourceContent({ tab }: { tab: GithubSourceTab }) {
   const { me } = useSignedIn();
   const uuid = uuidFromPath();
@@ -581,6 +670,16 @@ function GithubSourceContent({ tab }: { tab: GithubSourceTab }) {
     if (app) document.title = `${app.name || "GitHub App"} | Sources | Freeploy`;
   }, [app]);
   if (!app) return null;
+  if (app.platform) {
+    // DP-248: the Freeploy GitHub App's source: managed on GitHub, disconnected from here.
+    const platformContent =
+      tab === "permissions" ? <Permissions app={app} api={api} onChanged={() => void load()} /> : tab === "resources" ? <Resources app={app} /> : tab === "danger" ? <PlatformDanger app={app} /> : <PlatformGeneral app={app} api={api} onChanged={() => void load()} />;
+    return (
+      <Workspace app={app} tab={tab}>
+        {platformContent}
+      </Workspace>
+    );
+  }
   if (app.appId === null) return <Register app={app} api={api} onChanged={() => void load()} />;
   let content: ReactNode;
   if (tab === "permissions") content = <Permissions app={app} api={api} onChanged={() => void load()} />;
