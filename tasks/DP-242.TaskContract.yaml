@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-242
+  title: "Close-out documentation after DP-184..DP-241: the remaining gaps at #195 and the owner decisions"
+spec:
+  goal: >-
+    IMPLEMENTATION-STATUS's "Remaining gaps" states what is still not ported at #195, including the scheduled patch
+    check and the console-only two-factor enforcement; WAITING W7 notes that the identity-worker binding now exists;
+    WAITING W8 records the open owner decisions (member access scopes, two-factor enforcement in the API, the GitHub
+    runner goldens the guard kept from being emitted).
+  acceptance:
+    - "The Remaining gaps header names #195."
+    - "WAITING.md has W8 with each decision, what is needed and the signal it is done."

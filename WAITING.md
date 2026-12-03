@@ -43,3 +43,10 @@ The agent re-checks every entry at the start of each loop iteration.
 - **Option B — a cross-schema read** of the password hash (or the confirmation stamp) by deploy-core-worker's database role. No new binding or deploy order; but a second service holds read access to credential data, the row-level security and grants of identity's tables must be widened, and the identity schema becomes a contract deploy-core-worker depends on.
 - **Steps:** the owner picks A or B (A is the narrower grant) and says so in a task or PR comment; the agent then ports the reveal on that path.
 - **Unblocked when:** the decision is recorded here and in `risks-and-open-questions.md` (DP-N); done when a key is shown only after the password is confirmed, and the reveal's 501 is gone.
+
+## W8 — Decisions: member access scopes, two-factor enforcement in the API, GitHub runner goldens
+
+- **Member access scopes (DP-214 left out).** Coolify filters every resource query and policy through a member's access grants (`AccessGrant`, `VisibleThroughAccessGrants`). Porting it means grant evaluation in policy-worker and a filter on every deploy query: a task of its own. **Need:** the owner says whether to take it on.
+- **Two-factor requirement in the API (DP-214 departure).** When a team requires two-factor authentication, the console sends a member without it to `/two-factor-required`, but the API still answers that member. Coolify refuses at the request. **Need:** the owner says whether the API (api-edge or policy-worker) should refuse too.
+- **GitHub runner goldens (DP-222..DP-224).** The worktree guard refused the command that runs the PHP emitter (a path naming "github" next to one outside the worktree), so those tests check values read by hand from Coolify's code. The emitter and its cases are ready outside the repository. **Need:** the owner runs the emitter, or allows it, so the goldens can be committed.
+- **Unblocked when:** each answer is recorded here.
