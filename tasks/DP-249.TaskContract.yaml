@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-249
+  title: "WAITING W9: the owner's steps to register the Freeploy GitHub App, and the DP6 notes"
+spec:
+  goal: >-
+    WAITING.md W9 says which GitHub organization registers the App, its name per environment, the URLs (callback, setup
+    and webhook on api-stage.freeploy.io and api.freeploy.io, per api-edge's routes), the permissions and events the code
+    uses, the private key's PKCS#8 conversion, and the eight values to seed with orun secrets set, the way this repo's CI
+    delivers integrations-worker's runtime secrets; IMPLEMENTATION-STATUS's DP6 notes and integrations-worker's runbook
+    describe DP-245..DP-248.
+  affects:
+    - WAITING.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - apps/integrations-worker/docs/runbook.md
+    - tasks/**
+  doneWhen:
+    - "W9 lists every value integrations-worker reads (GITHUB_APP_ID, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_SLUG, GITHUB_APP_PRIVATE_KEY, GITHUB_APP_WEBHOOK_SECRET, SECRET_ENCRYPTION_KEY, INTEGRATIONS_STATE_SECRET) with where it comes from and how it is set"
+    - "W9's permissions are those the code calls GitHub with: contents read, metadata read, pull requests write, deployments write, actions read, organization self-hosted runners write; events push, pull_request, workflow_job"
+    - "tools/parity/inventory.ts --check reports no drift"
+  gates: []

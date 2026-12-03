@@ -19,6 +19,32 @@ repo is the source of truth.
 The deploy lane's own verify/smoke is the gate. End-to-end behavior is
 exercised through `api-edge` (this Worker has no public URL).
 
+## The Freeploy GitHub App
+
+One GitHub App per environment, installable on any account or
+organization; each Freeploy org connects to it here, and deploy-core-worker
+mirrors the org's connection as a Git source (DP-245..DP-248). Registering
+the App and seeding its eight values (`GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`,
+`GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` in
+PKCS#8, `GITHUB_APP_WEBHOOK_SECRET`, `SECRET_ENCRYPTION_KEY`,
+`INTEGRATIONS_STATE_SECRET`) is WAITING.md **W9**: they are Orun secrets
+(`orun secrets set <NAME> --org ws_65T3WPCP --env <env>`), pushed to this
+Worker by the deploy lane's secrets-live step (`component.yaml`
+`optionalSecretEnv` + `runtimeSecrets`) — never `wrangler secret put`.
+Until they are set, connect and the token mint answer 412 `not_configured`.
+
+- `GET /ingress/github/setup` — the install callback and the installer's
+  OAuth consent (both come back here; the Callback URL and the Setup URL are
+  the same). A connection binds only when the installer's GitHub account
+  lists the installation.
+- `POST /ingress/github/webhook` — every tenant's deliveries; the signature
+  is checked here, once. A new `push` / `pull_request` / `workflow_job` of an
+  active connection carries `x-freeploy-relay-*`, and api-edge relays it to
+  deploy-core-worker.
+- `GET /v1/internal/organizations/{org}/github/connections`,
+  `POST /v1/internal/organizations/{org}/github/installation-token` —
+  deploy-core-worker's, over its service binding only.
+
 ## Common failures
 
 - **Missing `WIRING_*` / `SUPABASE_*` secret at deploy**: the
