@@ -549,6 +549,726 @@
             "resource_name": null,
             "description": "System",
             "metadata": []
+        },
+        {
+            "event": "api.application.env_created",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL",
+                "is_preview": false
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "env_created",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Env Created",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL",
+                "is_preview": false
+            }
+        },
+        {
+            "event": "api.application.env_updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL",
+                "is_preview": true
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "env_updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Env Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL",
+                "is_preview": true
+            }
+        },
+        {
+            "event": "api.application.env_bulk_upserted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "env_count": 3
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "env_bulk_upserted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Env Bulk Upserted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "env_count": 3
+            }
+        },
+        {
+            "event": "api.application.env_deleted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL"
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "env_deleted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Env Deleted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "DATABASE_URL"
+            }
+        },
+        {
+            "event": "api.database.env_created",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "PGTZ"
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "env_created",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": null,
+            "description": "Database Env Created",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "PGTZ"
+            }
+        },
+        {
+            "event": "api.service.env_deleted",
+            "context": {
+                "service_uuid": "svc000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "SERVICE_FQDN"
+            },
+            "source": "api",
+            "resource_type": "service",
+            "action": "env_deleted",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": null,
+            "description": "Service Env Deleted",
+            "metadata": {
+                "service_uuid": "svc000000000000000000001",
+                "env_uuid": "env0000000000000000000009",
+                "env_key": "SERVICE_FQDN"
+            }
+        },
+        {
+            "event": "api.application.storage_created",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_id": 7,
+                "storage_type": "persistent",
+                "mount_path": "/data"
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "storage_created",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Storage Created",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_id": 7,
+                "storage_type": "persistent",
+                "mount_path": "/data"
+            }
+        },
+        {
+            "event": "api.database.storage_updated",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_id": 7,
+                "storage_type": "file",
+                "mount_path": "/etc/conf"
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "storage_updated",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": null,
+            "description": "Database Storage Updated",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_id": 7,
+                "storage_type": "file",
+                "mount_path": "/etc/conf"
+            }
+        },
+        {
+            "event": "api.service.storage_deleted",
+            "context": {
+                "service_uuid": "svc000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_type": "persistent",
+                "mount_path": "/data"
+            },
+            "source": "api",
+            "resource_type": "service",
+            "action": "storage_deleted",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": null,
+            "description": "Service Storage Deleted",
+            "metadata": {
+                "service_uuid": "svc000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "storage_type": "persistent",
+                "mount_path": "/data"
+            }
+        },
+        {
+            "event": "api.volume_backup.schedule_set",
+            "context": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "volume_backup",
+            "action": "schedule_set",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Volume Backup Schedule Set",
+            "metadata": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001"
+            }
+        },
+        {
+            "event": "api.volume_backup.run",
+            "context": {
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "volume_backup",
+            "action": "run",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": null,
+            "description": "Volume Backup Run",
+            "metadata": {
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001"
+            }
+        },
+        {
+            "event": "api.scheduled_task.created",
+            "context": {
+                "task_uuid": "tsk0000000000000000000001",
+                "task_name": "nightly",
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "scheduled_task",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tsk0000000000000000000001",
+            "resource_name": "nightly",
+            "description": "nightly Created",
+            "metadata": {
+                "task_uuid": "tsk0000000000000000000001",
+                "task_name": "nightly",
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001"
+            }
+        },
+        {
+            "event": "api.scheduled_task.executed",
+            "context": {
+                "task_uuid": "tsk0000000000000000000001",
+                "task_name": "nightly",
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "scheduled_task",
+            "action": "executed",
+            "level": "info",
+            "resource_uuid": "tsk0000000000000000000001",
+            "resource_name": "nightly",
+            "description": "nightly Executed",
+            "metadata": {
+                "task_uuid": "tsk0000000000000000000001",
+                "task_name": "nightly",
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001"
+            }
+        },
+        {
+            "event": "api.application.preview_updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "pull_request_id": 12,
+                "changed_fields": [
+                    "domains"
+                ]
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "preview_updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Preview Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "pull_request_id": 12,
+                "changed_fields": [
+                    "domains"
+                ]
+            }
+        },
+        {
+            "event": "api.application.preview_deleted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "pull_request_id": 12
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "preview_deleted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": null,
+            "description": "Application Preview Deleted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "pull_request_id": 12
+            }
+        },
+        {
+            "event": "api.database.backup_created",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "backup_uuid": "bkp0000000000000000000001",
+                "frequency": "daily",
+                "save_s3": true,
+                "backup_now": false
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "backup_created",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": null,
+            "description": "Database Backup Created",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "backup_uuid": "bkp0000000000000000000001",
+                "frequency": "daily",
+                "save_s3": true,
+                "backup_now": false
+            }
+        },
+        {
+            "event": "api.database.backup_updated",
+            "context": {
+                "backup_uuid": "bkp0000000000000000000001",
+                "backup_now": true
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "backup_updated",
+            "level": "info",
+            "resource_uuid": "bkp0000000000000000000001",
+            "resource_name": null,
+            "description": "Database Backup Updated",
+            "metadata": {
+                "backup_uuid": "bkp0000000000000000000001",
+                "backup_now": true
+            }
+        },
+        {
+            "event": "api.database.backup_deleted",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "backup_uuid": "bkp0000000000000000000001",
+                "delete_s3": false
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "backup_deleted",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": null,
+            "description": "Database Backup Deleted",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "backup_uuid": "bkp0000000000000000000001",
+                "delete_s3": false
+            }
+        },
+        {
+            "event": "api.tag.created",
+            "context": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production"
+            },
+            "source": "api",
+            "resource_type": "tag",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000001",
+            "resource_name": "production",
+            "description": "production Created",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production"
+            }
+        },
+        {
+            "event": "api.tag.deleted",
+            "context": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production"
+            },
+            "source": "api",
+            "resource_type": "tag",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000001",
+            "resource_name": "production",
+            "description": "production Deleted",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production"
+            }
+        },
+        {
+            "event": "api.shared_env.updated",
+            "context": {
+                "env_id": 4,
+                "env_key": "API_URL",
+                "type": "project"
+            },
+            "source": "api",
+            "resource_type": "shared_env",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Shared Env Updated",
+            "metadata": {
+                "env_id": 4,
+                "env_key": "API_URL",
+                "type": "project"
+            }
+        },
+        {
+            "event": "api.destination.created",
+            "context": {
+                "destination_uuid": "dst0000000000000000000001",
+                "destination_name": "net",
+                "destination_type": "standalone",
+                "server_uuid": "srv000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "destination",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "dst0000000000000000000001",
+            "resource_name": "net",
+            "description": "net Created",
+            "metadata": {
+                "destination_uuid": "dst0000000000000000000001",
+                "destination_name": "net",
+                "destination_type": "standalone",
+                "server_uuid": "srv000000000000000000001"
+            }
+        },
+        {
+            "event": "api.destination.deleted",
+            "context": {
+                "destination_uuid": "dst0000000000000000000001",
+                "destination_name": "net",
+                "destination_type": "swarm"
+            },
+            "source": "api",
+            "resource_type": "destination",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "dst0000000000000000000001",
+            "resource_name": "net",
+            "description": "net Deleted",
+            "metadata": {
+                "destination_uuid": "dst0000000000000000000001",
+                "destination_name": "net",
+                "destination_type": "swarm"
+            }
+        },
+        {
+            "event": "api.s3_storage.validated",
+            "context": {
+                "s3_storage_uuid": "s3s0000000000000000000001",
+                "s3_storage_name": "backups",
+                "valid": false
+            },
+            "source": "api",
+            "resource_type": "s3_storage",
+            "action": "validated",
+            "level": "info",
+            "resource_uuid": "s3s0000000000000000000001",
+            "resource_name": "backups",
+            "description": "backups Validated",
+            "metadata": {
+                "s3_storage_uuid": "s3s0000000000000000000001",
+                "s3_storage_name": "backups",
+                "valid": false
+            }
+        },
+        {
+            "event": "api.server.proxy.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "api.server.proxy.restarted",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "restarted",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Restarted",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "api.server.sentinel.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "api.server.docker_cleanup.run",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "delete_unused_volumes": true,
+                "delete_unused_networks": false
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "run",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Run",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "delete_unused_volumes": true,
+                "delete_unused_networks": false
+            }
+        },
+        {
+            "event": "api.server.log_drains.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "api.server.cloudflare_tunnel.enabled",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "enabled",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Enabled",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.packages_update_requested",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "packages": [
+                    "curl",
+                    "openssl"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "packages_update_requested",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Packages Update Requested",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "packages": [
+                    "curl",
+                    "openssl"
+                ]
+            }
+        },
+        {
+            "event": "ui.server.reboot_requested",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "result": "started"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "reboot_requested",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Reboot Requested",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "result": "started"
+            }
+        },
+        {
+            "event": "ui.server.patch_settings_updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "patch_settings_updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Patch Settings Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.auto_security_updates_updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "04:30",
+                "result": "success"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "auto_security_updates_updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Auto Security Updates Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "04:30",
+                "result": "success"
+            }
+        },
+        {
+            "event": "api.auth.policy_denied",
+            "context": {
+                "reason": "This action is unauthorized.",
+                "route": "api/v1/applications/app0000000000000000000001"
+            },
+            "source": "api",
+            "resource_type": "auth",
+            "action": "policy_denied",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Auth Policy Denied",
+            "metadata": {
+                "reason": "This action is unauthorized.",
+                "route": "api/v1/applications/app0000000000000000000001"
+            }
         }
     ]
 }

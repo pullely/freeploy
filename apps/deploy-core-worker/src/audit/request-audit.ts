@@ -12,10 +12,16 @@
 // resource keeps its name). Only actions Coolify audits are listed: Coolify's web UI audits an application's
 // Stop but not its Deploy or Restart, and its API audits all three.
 //
+// DP-252: also /api/v1's lines of an application's, a database's and a service's variables, storages, volume
+// backups and scheduled tasks, an application's previews, a database's backups, tags, shared variables,
+// destinations, S3 storages and a server's proxy, Sentinel, Docker cleanup, log drains and Cloudflare Tunnel, the
+// Patching page's lines, and Handler::render()'s api.auth.policy_denied (withPolicyDenialAudit()). A deleted
+// sub-resource's key, path or name is read before the request (`lookups`).
+//
 // Not ported: the field changes (Auditable's `changes`, encrypted, and `changed_fields`: the handlers do not
-// report which columns they changed), the lines of the pages and endpoints not listed below (environment
-// variables, storages, previews, tags, backups, proxy, Sentinel, Cloudflare Tunnel, Docker cleanup and the other
-// per-server settings), and a line for a failed or refused action.
+// report which columns they changed), the console's own lines of those pages (Livewire's `ui.*` of variables,
+// storages, previews, tags, backups, proxy, Sentinel, tunnels, Docker cleanup, registries, Git sources and S3),
+// the failure lines of an action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
@@ -54,10 +60,46 @@ export interface AuditRoute {
   event: string;
   /** The row the line names; null: the uuid is the line's own (a deployment's), no row is read. */
   kind: Kind | null;
-  /** Where the resource's uuid is: a capture group of `pattern`, or the answer's (a create). */
-  uuid: number | "response";
-  /** More of the line's context, from the path, the answer and the query. */
-  extra?: (match: RegExpMatchArray, answer: Record<string, unknown>, request: URL) => AuditContext;
+  /**
+   * Where the resource's uuid is: a capture group of `pattern`, or the answer's (a create); DP-252: null when the
+   * line has no `<resource>_uuid` (its context is all `extra`'s).
+   */
+  uuid: number | "response" | null;
+  /** DP-252: false when Coolify's line names no `<resource>_name` (an application's variable, storage or preview). */
+  name?: boolean;
+  /** DP-252: values read before the request (a deleted variable's key, a storage's mount path, a tag's name). */
+  lookups?: AuditLookup[];
+  /** More of the line's context, from the path, the answer and the query (DP-252: the body, the lookups, a list answer). */
+  extra?: (match: RegExpMatchArray, answer: Record<string, unknown>, request: URL, more: AuditMore) => AuditContext;
+}
+
+/** DP-252: the tables a lookup may read, by the path's uuid or id. */
+export type AuditLookupTable =
+  | "environment_variables"
+  | "shared_environment_variables"
+  | "local_persistent_volumes"
+  | "local_file_volumes"
+  | "tags"
+  | "scheduled_tasks"
+  | "standalone_dockers"
+  | "swarm_dockers"
+  | "s3_storages";
+
+/** One value read before the request: the first lookup of the same `as` that finds a row wins, with its `tag` values. */
+export interface AuditLookup {
+  as: string;
+  table: AuditLookupTable;
+  column: string;
+  group: number;
+  by?: "uuid" | "id";
+  tag?: AuditContext;
+}
+
+export interface AuditMore {
+  body: Record<string, unknown>;
+  before: AuditContext;
+  /** The answer when it is a list (a bulk upsert's variables). */
+  list: unknown[] | null;
 }
 
 const U = "([^/]+)";
@@ -92,6 +134,26 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
   { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "ui.cloud_token.updated", kind: "cloud_token", uuid: 1 },
   { method: "DELETE", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "ui.cloud_token.deleted", kind: "cloud_token", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^cloud-tokens/${U}/validate$`), event: "ui.cloud_token.validated", kind: "cloud_token", uuid: 1, extra: (_m, a) => ("valid" in a ? { valid: Boolean(a.valid) } : {}) },
+  // DP-252: the Patching page (ManagesServerPackageUpdates::auditPatchAction(): the server's uuid and name).
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/security/patches/update$`),
+    event: "ui.server.packages_update_requested",
+    kind: "server",
+    uuid: 1,
+    extra: (_m, _a, _u, { body }) => ({ packages: body.all === true ? "all" : typeof body.package === "string" ? [body.package] : Array.isArray(body.packages) ? body.packages : [] }),
+  },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/security/patches/remove-unused$`), event: "ui.server.packages_update_requested", kind: "server", uuid: 1, extra: () => ({ packages: "unused" }) },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/security/patches/reboot$`), event: "ui.server.reboot_requested", kind: "server", uuid: 1, extra: () => ({ result: "started" }) },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/security/patches/settings$`), event: "ui.server.patch_settings_updated", kind: "server", uuid: 1 },
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/security/patches/auto-security-updates$`),
+    event: "ui.server.auto_security_updates_updated",
+    kind: "server",
+    uuid: 1,
+    extra: (_m, a, _u, { body }) => ({ enabled: a.autoSecurityUpdates === true, time: str(body.time)?.trim() ?? null, result: "success" }),
+  },
 ];
 
 /** Coolify's /api/v1 (the controllers' auditLog() lines). */
@@ -135,7 +197,185 @@ export const API_AUDIT_ROUTES: AuditRoute[] = [
   { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "api.cloud_token.updated", kind: "cloud_token", uuid: 1 },
   { method: "DELETE", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "api.cloud_token.deleted", kind: "cloud_token", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^cloud-tokens/${U}/validate$`), event: "api.cloud_token.validated", kind: "cloud_token", uuid: 1, extra: (_m, a) => ("valid" in a ? { valid: Boolean(a.valid) } : {}) },
+  ...resourcePartRoutes(),
+  ...settingsRoutes(),
 ];
+
+/** (bool) of a request value */
+const bool = (v: unknown): boolean => !(v === undefined || v === null || v === false || v === 0 || v === "" || v === "0");
+const str = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
+
+/**
+ * DP-252: the lines of an application's, a database's and a service's variables, storages and volume backups, an
+ * application's previews and a database's backups (Applications-, Databases-, ServicesController, VolumeBackupsController).
+ */
+function resourcePartRoutes(): AuditRoute[] {
+  const routes: AuditRoute[] = [];
+  for (const [path, resource] of [["applications", "application"], ["databases", "database"], ["services", "service"]] as const) {
+    const kind = resource;
+    const preview = (b: Record<string, unknown>): AuditContext => (resource === "application" ? { is_preview: bool(b.is_preview) } : {});
+    routes.push(
+      { method: "POST", pattern: new RegExp(`^${path}/${U}/envs$`), event: `api.${resource}.env_created`, kind, uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ env_uuid: str(a.uuid), env_key: str(body.key), ...preview(body) }) },
+      { method: "PATCH", pattern: new RegExp(`^${path}/${U}/envs/bulk$`), event: `api.${resource}.env_bulk_upserted`, kind, uuid: 1, name: false, extra: (_m, _a, _u, { list }) => ({ env_count: list?.length ?? 0 }) },
+      { method: "PATCH", pattern: new RegExp(`^${path}/${U}/envs$`), event: `api.${resource}.env_updated`, kind, uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ env_uuid: str(a.uuid), env_key: str(a.key ?? body.key), ...preview(body) }) },
+      {
+        method: "DELETE",
+        pattern: new RegExp(`^${path}/${U}/envs/${U}$`),
+        event: `api.${resource}.env_deleted`,
+        kind,
+        uuid: 1,
+        name: false,
+        lookups: [{ as: "env_key", table: "environment_variables", column: "key", group: 2 }],
+        extra: (m, _a, _u, { before }) => ({ env_uuid: decodeURIComponent(m[2]!), env_key: before.env_key ?? null }),
+      },
+      { method: "POST", pattern: new RegExp(`^${path}/${U}/storages$`), event: `api.${resource}.storage_created`, kind, uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ storage_uuid: str(a.uuid), storage_id: a.id ?? null, storage_type: str(body.type), mount_path: str(a.mount_path ?? body.mount_path) }) },
+      { method: "PATCH", pattern: new RegExp(`^${path}/${U}/storages$`), event: `api.${resource}.storage_updated`, kind, uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ storage_uuid: str(a.uuid), storage_id: a.id ?? null, storage_type: str(body.type), mount_path: str(a.mount_path) }) },
+      {
+        method: "DELETE",
+        pattern: new RegExp(`^${path}/${U}/storages/${U}$`),
+        event: `api.${resource}.storage_deleted`,
+        kind,
+        uuid: 1,
+        name: false,
+        lookups: [
+          { as: "mount_path", table: "local_persistent_volumes", column: "mount_path", group: 2, tag: { storage_type: "persistent" } },
+          { as: "mount_path", table: "local_file_volumes", column: "mount_path", group: 2, tag: { storage_type: "file" } },
+        ],
+        extra: (m, _a, _u, { before }) => ({ storage_uuid: decodeURIComponent(m[2]!), storage_type: before.storage_type ?? null, mount_path: before.mount_path ?? null }),
+      },
+      // VolumeBackupsController: the line's resource is the volume backup; the owner is resource_type/resource_uuid.
+      { method: "PUT", pattern: new RegExp(`^${path}/${U}/storages/${U}/backups$`), event: "api.volume_backup.schedule_set", kind: null, uuid: null, extra: (m, a) => ({ resource_type: resource, resource_uuid: decodeURIComponent(m[1]!), storage_uuid: decodeURIComponent(m[2]!), backup_uuid: str(a.uuid) }) },
+      { method: "DELETE", pattern: new RegExp(`^${path}/${U}/storages/${U}/backups$`), event: "api.volume_backup.schedule_deleted", kind: null, uuid: null, extra: (m, a) => ({ resource_type: resource, resource_uuid: decodeURIComponent(m[1]!), storage_uuid: decodeURIComponent(m[2]!), backup_uuid: str(a.uuid) }) },
+      { method: "POST", pattern: new RegExp(`^${path}/${U}/storages/${U}/backups/run$`), event: "api.volume_backup.run", kind: null, uuid: null, extra: (m, a) => ({ resource_type: resource, resource_uuid: decodeURIComponent(m[1]!), storage_uuid: decodeURIComponent(m[2]!), backup_uuid: str(a.uuid ?? a.backup_uuid) }) },
+    );
+  }
+  // ScheduledTasksController
+  for (const [path, resource] of [["applications", "application"], ["services", "service"]] as const) {
+    const owner = (m: RegExpMatchArray): AuditContext => ({ resource_type: resource, resource_uuid: decodeURIComponent(m[1]!) });
+    const taskName: AuditLookup[] = [{ as: "task_name", table: "scheduled_tasks", column: "name", group: 2 }];
+    routes.push(
+      { method: "POST", pattern: new RegExp(`^${path}/${U}/scheduled-tasks$`), event: "api.scheduled_task.created", kind: null, uuid: null, extra: (m, a, _u, { body }) => ({ task_uuid: str(a.uuid), task_name: str(a.name ?? body.name), ...owner(m) }) },
+      { method: "PATCH", pattern: new RegExp(`^${path}/${U}/scheduled-tasks/${U}$`), event: "api.scheduled_task.updated", kind: null, uuid: null, lookups: taskName, extra: (m, a, _u, { before }) => ({ task_uuid: decodeURIComponent(m[2]!), task_name: str(a.name ?? before.task_name), ...owner(m) }) },
+      { method: "DELETE", pattern: new RegExp(`^${path}/${U}/scheduled-tasks/${U}$`), event: "api.scheduled_task.deleted", kind: null, uuid: null, lookups: taskName, extra: (m, _a, _u, { before }) => ({ task_uuid: decodeURIComponent(m[2]!), task_name: before.task_name ?? null, ...owner(m) }) },
+      { method: "POST", pattern: new RegExp(`^${path}/${U}/scheduled-tasks/${U}/execute$`), event: "api.scheduled_task.executed", kind: null, uuid: null, lookups: taskName, extra: (m, _a, _u, { before }) => ({ task_uuid: decodeURIComponent(m[2]!), task_name: before.task_name ?? null, ...owner(m) }) },
+    );
+  }
+  routes.push(
+    // ApplicationPreviewsController::store, ApplicationsController's preview update and delete.
+    { method: "POST", pattern: new RegExp(`^applications/${U}/previews$`), event: "api.application.preview_created", kind: "application", uuid: 1, name: false, extra: (_m, _a, _u, { body }) => ({ pull_request_id: body.pull_request_id ?? null }) },
+    { method: "PATCH", pattern: new RegExp(`^applications/${U}/previews/(\\d+)$`), event: "api.application.preview_updated", kind: "application", uuid: 1, name: false, extra: (m, _a, _u, { body }) => ({ pull_request_id: Number(m[2]), changed_fields: ["docker_compose_domains" in body ? "docker_compose_domains" : "domains"] }) },
+    { method: "DELETE", pattern: new RegExp(`^applications/${U}/previews/(\\d+)$`), event: "api.application.preview_deleted", kind: "application", uuid: 1, name: false, extra: (m) => ({ pull_request_id: Number(m[2]) }) },
+    // DatabasesController's backups.
+    { method: "POST", pattern: new RegExp(`^databases/${U}/backups$`), event: "api.database.backup_created", kind: "database", uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ backup_uuid: str(a.uuid), frequency: str(body.frequency), save_s3: bool(body.save_s3), backup_now: bool(body.backup_now) }) },
+    { method: "PATCH", pattern: new RegExp(`^databases/${U}/backups/${U}$`), event: "api.database.backup_updated", kind: null, uuid: null, extra: (m, _a, _u, { body }) => ({ backup_uuid: decodeURIComponent(m[2]!), backup_now: bool(body.backup_now) }) },
+    { method: "DELETE", pattern: new RegExp(`^databases/${U}/backups/${U}$`), event: "api.database.backup_deleted", kind: "database", uuid: 1, name: false, extra: (m, _a, url) => ({ backup_uuid: decodeURIComponent(m[2]!), delete_s3: ["1", "true"].includes(url.searchParams.get("delete_s3") ?? "") }) },
+    {
+      method: "DELETE",
+      pattern: new RegExp(`^databases/${U}/backups/${U}/executions/${U}$`),
+      event: "api.database.backup_execution_deleted",
+      kind: "database",
+      uuid: 1,
+      name: false,
+      extra: (m, _a, url) => ({ backup_uuid: decodeURIComponent(m[2]!), execution_uuid: decodeURIComponent(m[3]!), delete_s3: ["1", "true"].includes(url.searchParams.get("delete_s3") ?? "") }),
+    },
+  );
+  return routes;
+}
+
+/** DP-252: tags, shared variables, destinations, S3 storages and a server's proxy, Sentinel, Docker cleanup, log drains and tunnel. */
+function settingsRoutes(): AuditRoute[] {
+  const routes: AuditRoute[] = [
+    // TagsController
+    { method: "POST", pattern: /^tags$/, event: "api.tag.created", kind: null, uuid: "response", extra: (_m, a, _u, { body }) => ({ tag_name: str(a.name ?? body.name) }) },
+    { method: "PATCH", pattern: new RegExp(`^tags/${U}$`), event: "api.tag.updated", kind: null, uuid: 1, extra: (_m, a, _u, { body }) => ({ tag_name: str(a.name ?? body.name), changed_fields: ["name"] }) },
+    { method: "DELETE", pattern: new RegExp(`^tags/${U}$`), event: "api.tag.deleted", kind: null, uuid: 1, lookups: [{ as: "tag_name", table: "tags", column: "name", group: 1 }], extra: (_m, _a, _u, { before }) => ({ tag_name: before.tag_name ?? null }) },
+    // DestinationsController
+    {
+      method: "POST",
+      pattern: new RegExp(`^servers/${U}/destinations$`),
+      event: "api.destination.created",
+      kind: null,
+      uuid: "response",
+      extra: (m, a, _u, { body }) => ({ destination_name: str(a.name ?? body.name), destination_type: str(body.type ?? "standalone"), server_uuid: decodeURIComponent(m[1]!) }),
+    },
+    {
+      method: "PATCH",
+      pattern: new RegExp(`^destinations/${U}$`),
+      event: "api.destination.updated",
+      kind: null,
+      uuid: 1,
+      lookups: [
+        { as: "destination_type", table: "standalone_dockers", column: "uuid", group: 1, tag: { destination_type: "standalone" } },
+        { as: "destination_type", table: "swarm_dockers", column: "uuid", group: 1, tag: { destination_type: "swarm" } },
+      ],
+      extra: (_m, a, _u, { body, before }) => ({ destination_name: str(a.name ?? body.name), destination_type: before.destination_type ?? null, changed_fields: ["name"] }),
+    },
+    {
+      method: "DELETE",
+      pattern: new RegExp(`^destinations/${U}$`),
+      event: "api.destination.deleted",
+      kind: null,
+      uuid: 1,
+      lookups: [
+        { as: "destination_name", table: "standalone_dockers", column: "name", group: 1, tag: { destination_type: "standalone" } },
+        { as: "destination_name", table: "swarm_dockers", column: "name", group: 1, tag: { destination_type: "swarm" } },
+      ],
+      extra: (_m, _a, _u, { before }) => ({ destination_name: before.destination_name ?? null, destination_type: before.destination_type ?? null }),
+    },
+    // S3StoragesController
+    { method: "POST", pattern: /^s3-storages$/, event: "api.s3_storage.created", kind: null, uuid: "response", extra: (_m, a, _u, { body }) => ({ s3_storage_name: str(a.name ?? body.name) }) },
+    { method: "PATCH", pattern: new RegExp(`^s3-storages/${U}$`), event: "api.s3_storage.updated", kind: null, uuid: 1, lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }], extra: (_m, a, _u, { before }) => ({ s3_storage_name: str(a.name ?? before.s3_storage_name) }) },
+    { method: "DELETE", pattern: new RegExp(`^s3-storages/${U}$`), event: "api.s3_storage.deleted", kind: null, uuid: 1, lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }], extra: (_m, _a, _u, { before }) => ({ s3_storage_name: before.s3_storage_name ?? null }) },
+    {
+      method: "POST",
+      pattern: new RegExp(`^s3-storages/${U}/validate$`),
+      event: "api.s3_storage.validated",
+      kind: null,
+      uuid: 1,
+      lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }],
+      extra: (_m, a, _u, { before }) => ({ s3_storage_name: before.s3_storage_name ?? null, ...("valid" in a ? { valid: Boolean(a.valid) } : {}) }),
+    },
+    // ServerProxyController, ServerSentinelController, ServerDockerCleanupController, ServerLogDrainsController,
+    // ServerCloudflareTunnelController: the server's uuid and name.
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/proxy$`), event: "api.server.proxy.updated", kind: "server", uuid: 1 },
+    { method: "PUT", pattern: new RegExp(`^servers/${U}/proxy/configuration$`), event: "api.server.proxy.configuration_saved", kind: "server", uuid: 1 },
+    { method: "POST", pattern: new RegExp(`^servers/${U}/proxy/restart$`), event: "api.server.proxy.restarted", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/sentinel$`), event: "api.server.sentinel.updated", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/docker-cleanup$`), event: "api.server.docker_cleanup.updated", kind: "server", uuid: 1 },
+    {
+      method: "POST",
+      pattern: new RegExp(`^servers/${U}/docker-cleanup/run$`),
+      event: "api.server.docker_cleanup.run",
+      kind: "server",
+      uuid: 1,
+      extra: (_m, _a, _u, { body }) => ({ delete_unused_volumes: bool(body.delete_unused_volumes), delete_unused_networks: bool(body.delete_unused_networks) }),
+    },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/log-drains$`), event: "api.server.log_drains.updated", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel$`), event: "api.server.cloudflare_tunnel.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => ({ is_cloudflare_tunnel: bool(body.is_cloudflare_tunnel) }) },
+    { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/enable$`), event: "api.server.cloudflare_tunnel.enabled", kind: "server", uuid: 1 },
+    { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/disable$`), event: "api.server.cloudflare_tunnel.disabled", kind: "server", uuid: 1 },
+  ];
+  // SharedEnvironmentVariablesController: the four scopes.
+  const scopes: Array<[string, string]> = [
+    ["team/envs", "team"],
+    [`projects/${U}/envs`, "project"],
+    [`projects/${U}/environments/${U}/envs`, "environment"],
+    [`servers/${U}/envs`, "server"],
+  ];
+  for (const [base, type] of scopes) {
+    const idGroup = (base.match(/\(/g) ?? []).length + 1;
+    const lookups: AuditLookup[] = [{ as: "env_key", table: "shared_environment_variables", column: "key", group: idGroup, by: "id" }];
+    routes.push(
+      { method: "POST", pattern: new RegExp(`^${base}$`), event: "api.shared_env.created", kind: null, uuid: null, extra: (_m, a, _u, { body }) => ({ env_id: a.id ?? null, env_key: str(a.key ?? body.key), type }) },
+      { method: "PATCH", pattern: new RegExp(`^${base}/${U}$`), event: "api.shared_env.updated", kind: null, uuid: null, lookups, extra: (m, a, _u, { before }) => ({ env_id: a.id ?? phpId(m[idGroup]), env_key: str(a.key ?? before.env_key), type }) },
+      { method: "DELETE", pattern: new RegExp(`^${base}/${U}$`), event: "api.shared_env.deleted", kind: null, uuid: null, lookups, extra: (m, _a, _u, { before }) => ({ env_id: phpId(m[idGroup]), env_key: before.env_key ?? null, type }) },
+    );
+  }
+  return routes;
+}
+
+/** A path id as Coolify's route parameter holds it: its int when numeric. */
+const phpId = (v: string | undefined): unknown => (v !== undefined && /^\d+$/.test(v) ? Number(v) : (v ?? null));
 
 export function matchAuditRoute(routes: AuditRoute[], method: string, path: string): { route: AuditRoute; match: RegExpMatchArray } | null {
   for (const route of routes) {
@@ -172,6 +412,31 @@ export async function readAuditRow(tx: SqlExecutor, kind: Kind, uuid: string): P
   return { type: kind, name: row.name ?? null, ...(kind === "cloud_token" ? { provider: row.provider ?? null } : {}) };
 }
 
+/** DP-252: one column of a row of the org, by its uuid or id; null when there is none. */
+export type AuditFieldReader = (table: AuditLookupTable, column: string, by: "uuid" | "id", value: string) => Promise<unknown>;
+
+const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages"];
+
+/** One column of a row of the org, through withOrg() (row-level security). The table and column are the routes' own. */
+export async function readAuditField(tx: SqlExecutor, table: AuditLookupTable, column: string, by: "uuid" | "id", value: string): Promise<unknown> {
+  if (!LOOKUP_TABLES.includes(table) || !/^[a-z_]+$/.test(column)) return null;
+  if (by === "id" && !/^\d+$/.test(value)) return null;
+  const r = await tx.execute<{ v: unknown }>(`SELECT ${column} AS v FROM deploy.${table} WHERE ${by} = $1 LIMIT 1`, [value]);
+  return r.rows[0] ? r.rows[0].v : null;
+}
+
+export function hyperdriveFieldReader(env: Env, orgId: string): AuditFieldReader {
+  return async (table, column, by, value) => {
+    if (!env.PLATFORM_DB) return null;
+    const db = createSqlExecutor(env.PLATFORM_DB);
+    try {
+      return await withOrg(db, orgId, (tx) => readAuditField(tx, table, column, by, value));
+    } finally {
+      await db.dispose();
+    }
+  };
+}
+
 export function hyperdriveRowReader(env: Env, orgId: string): AuditRowReader {
   return async (kind, uuid) => {
     if (!env.PLATFORM_DB) return null;
@@ -202,6 +467,41 @@ async function answerOf(response: Response): Promise<Record<string, unknown>> {
   }
 }
 
+/** Laravel's default AuthorizationException message, which Handler::render() answers as Coolify's own words. */
+const DEFAULT_DENIAL = "This action is unauthorized.";
+const DENIAL_ANSWER = "You are not authorized to perform this action.";
+
+/**
+ * DP-252: Handler::render()'s `api.auth.policy_denied` (warning): an /api/v1 request a policy refused — the 403 with
+ * `error: "Unauthorized"` — with the policy's message (`reason`, Laravel's default where the answer is Coolify's) and
+ * the request's path (`route`: Coolify's API routes have no names). Never changes the answer.
+ */
+export async function withPolicyDenialAudit(response: Response, audit: Pick<RequestAudit, "path" | "orgId" | "actor" | "requestId">, sink: AuditSink): Promise<Response> {
+  if (response.status !== 403) return response;
+  try {
+    const body: unknown = await response.clone().json();
+    const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    if (b.error !== "Unauthorized" || typeof b.message !== "string") return response;
+    const reason = b.message === DENIAL_ANSWER ? DEFAULT_DENIAL : b.message;
+    await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, "api.auth.policy_denied", { reason, route: `api/v1/${audit.path}` }, "warning");
+  } catch {
+    // Audit failures must not interrupt the request.
+  }
+  return response;
+}
+
+/** DP-252: the answer when it is a list (/api/v1's body, or the console's `data`). */
+async function listOf(response: Response): Promise<unknown[] | null> {
+  try {
+    const body: unknown = await response.clone().json();
+    if (Array.isArray(body)) return body;
+    const data = body && typeof body === "object" ? (body as Record<string, unknown>).data : undefined;
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface RequestAudit {
   routes: AuditRoute[];
   /** The path below the org: the console's after /deploy/, /api/v1's after /api/v1/. */
@@ -221,15 +521,30 @@ export async function withRequestAudit(
   sink: AuditSink,
   rows: AuditRowReader,
   handle: () => Promise<Response>,
+  fields: AuditFieldReader | null = null,
 ): Promise<Response> {
   const found = matchAuditRoute(audit.routes, request.method, audit.path);
   if (!found) return handle();
   const { route, match } = found;
   const pathUuid = typeof route.uuid === "number" ? decodeURIComponent(match[route.uuid] ?? "") : null;
   const kind = route.kind;
+  const named = route.name !== false;
   let before: AuditRow | null = null;
+  const looked: AuditContext = {};
+  let body: Record<string, unknown> = {};
   try {
-    if (pathUuid && kind) before = await rows(kind, pathUuid);
+    // DP-252: the request's own fields (the handler reads the request itself).
+    if (route.extra && request.method !== "GET" && request.method !== "DELETE") {
+      const parsed: unknown = await request.clone().json().catch(() => null);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+    }
+    if (pathUuid && kind && named) before = await rows(kind, pathUuid);
+    for (const l of route.lookups ?? []) {
+      if (fields === null || looked[l.as] !== undefined) continue;
+      const value = decodeURIComponent(match[l.group] ?? "");
+      const v = value === "" ? null : await fields(l.table, l.column, l.by ?? "uuid", value);
+      if (v !== null && v !== undefined) Object.assign(looked, { [l.as]: v }, l.tag ?? {});
+    }
   } catch {
     before = null;
   }
@@ -237,18 +552,19 @@ export async function withRequestAudit(
   if (response.status < 200 || response.status >= 300) return response;
   try {
     const answer = await answerOf(response);
-    const uuid = pathUuid ?? (typeof answer.uuid === "string" ? answer.uuid : null);
-    const row = before ?? (uuid && kind ? await rows(kind, uuid) : null);
+    const list = await listOf(response);
+    const uuid = pathUuid ?? (route.uuid === "response" && typeof answer.uuid === "string" ? answer.uuid : null);
+    const row = !named ? null : (before ?? (uuid && kind ? await rows(kind, uuid) : null));
     const type = row?.type ?? kind ?? "";
     const event = route.event.replace("{model}", type === "" ? "database" : type);
     // Coolify's context: `<resource>_uuid` and `<resource>_name` of the line's resource (the event's second part).
     const resource = event.split(".")[1]!;
-    const context: AuditContext = { [`${resource}_uuid`]: uuid };
-    if (kind) context[`${resource}_name`] = row?.name ?? null;
+    const context: AuditContext = route.uuid === null ? {} : { [`${resource}_uuid`]: uuid };
+    if (kind && named) context[`${resource}_name`] = row?.name ?? null;
     // DatabasesController's lines name the engine ($database->type(): "standalone-postgresql").
     if (event.startsWith("api.database.") && row) context.database_type = row.type.replace(/_/g, "-");
     if (row?.provider !== undefined) context.provider = row.provider;
-    Object.assign(context, route.extra?.(match, answer, new URL(request.url)) ?? {});
+    Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list }) ?? {});
     await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, event, context);
   } catch {
     // Audit failures must not interrupt the action.

@@ -1,6 +1,6 @@
 import type { Env } from "./env.js";
 import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
-import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveRowReader, withRequestAudit, type AuditRowReader } from "./audit/request-audit.js";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader } from "./audit/request-audit.js";
 import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
 import { handleDatabases } from "./handlers/databases.js";
 import { handleDestinations } from "./handlers/destinations.js";
@@ -98,8 +98,10 @@ const ORG_DEPLOY_AUDIT_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/(.+?)\/?$/;
 export interface AuditDeps {
   sink: (env: Env) => AuditSink;
   rows: (env: Env, orgId: string) => AuditRowReader;
+  /** DP-252: a column of a sub-resource read before the request (a deleted variable's key). */
+  fields?: (env: Env, orgId: string) => AuditFieldReader;
 }
-export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader };
+export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader };
 
 /**
  * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
@@ -115,13 +117,11 @@ export async function route(request: Request, env: Env): Promise<Response> {
   const orgId = match ? parseOrgPublicId(match[1]!) : null;
   if (!match || !actor || !orgId) return dispatch(request, env);
   const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
-  return withRequestAudit(
-    request,
-    { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId: resolveRequestId(request) },
-    auditDeps.sink(env),
-    auditDeps.rows(env, orgId),
-    () => dispatch(request, env),
-  );
+  const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId: resolveRequestId(request) };
+  const sink = auditDeps.sink(env);
+  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), () => dispatch(request, env), auditDeps.fields?.(env, orgId) ?? null);
+  // DP-252: Handler::render()'s api.auth.policy_denied for an /api/v1 request a policy refused.
+  return apiV1 ? withPolicyDenialAudit(response, audit, sink) : response;
 }
 
 async function dispatch(request: Request, env: Env): Promise<Response> {
