@@ -46,6 +46,8 @@ export interface ServerInfo {
   hasServerMetadata: boolean;
   hostingerVirtualMachineId: string | null;
   hasCloudProvider: boolean;
+  /** DP-308: created through the Hetzner integration: Power cycle (Hetzner's reset) is offered. */
+  canPowerCycle?: boolean;
   privateKeyUuid: string | null;
 }
 

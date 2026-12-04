@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-308
+  title: "A server that accepts connections but does not answer says so; a Hetzner server can be power cycled"
+spec:
+  goal: >-
+    When a validation or connection check fails because the SSH handshake timed out (DP-291: the server accepts the
+    TCP connection but never answers), the message adds "The server accepts connections but does not answer; it may
+    be out of memory. Reboot it from your provider." The server page shows that hint, and for a server created through
+    the Hetzner integration offers Power cycle (reset): POST /deploy/servers/{uuid}/power-cycle asks Hetzner for
+    POST /servers/{id}/actions/reset with the server's token, guarded by deploy.resource.write as Delete server,
+    confirmed in the console and audit-logged as ui.server.power_cycled.
+  affects:
+    - apps/deploy-core-worker/src/servers/connection.ts
+    - apps/deploy-core-worker/src/servers/power-cycle.ts
+    - apps/deploy-core-worker/src/servers/service.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/pages/ServerShow.tsx
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - tests/deploy-core-worker/src/server-power-cycle.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and apps/deploy-web"
+    - "server-power-cycle, server-connection, servers, audit-log and cloud-tokens tests pass in tests/deploy-core-worker; server-pages passes in apps/deploy-web"
+    - "on a Hetzner server that does not answer SSH, Validate shows the hint and Power cycle resets it at Hetzner, with a ui.server.power_cycled line in the audit log"
+  gates: []

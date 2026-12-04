@@ -9,7 +9,7 @@ import { handleServers, serverContext, type ServerRunner } from "@deploy-core-wo
 import { handleApiV1, type ApiV1Runners } from "@deploy-core-worker/api-v1/handler";
 import type { Env } from "@deploy-core-worker/env";
 import { HOST_KEY_CHANGED_MESSAGE, type ExecutorFetch } from "@deploy-core-worker/executor";
-import { SERVER_CONNECTION_MESSAGES, supportedOsFromOsRelease } from "@deploy-core-worker/servers/connection";
+import { SERVER_CONNECTION_MESSAGES, SILENT_SERVER_HINT, supportedOsFromOsRelease } from "@deploy-core-worker/servers/connection";
 import { SERVER_SERVICE_MESSAGES } from "@deploy-core-worker/servers/service";
 import { SERVERS_API_MESSAGES } from "@deploy-core-worker/api-v1/servers";
 import { SERVER_UPDATE_MESSAGES } from "@deploy-core-worker/api-v1/servers-update";
@@ -817,6 +817,8 @@ describe("installing the prerequisites and Docker Engine during a validation (DP
         expect(r.status).toBe(422);
         expect(r.body.error?.message).toContain("Server is not reachable.");
         expect(r.body.error?.message).toContain("i/o timeout");
+        // DP-308: the handshake that timed out says what it likely means.
+        expect(r.body.error?.message).toContain(SILENT_SERVER_HINT);
         expect(wf.created).toEqual([]);
         // Docker was not marked unusable by a check that never reached it.
         expect((await settings(db)).is_usable).toBe(true);
@@ -827,7 +829,16 @@ describe("installing the prerequisites and Docker Engine during a validation (DP
       expect((await api.call("POST", `/servers/${SERVER}/validate`, { install: true })).status).toBe(201);
       expect(wf.created).toEqual([]);
       expect((await server(db)).validation_logs).toContain("i/o timeout");
+      expect((await server(db)).validation_logs).toContain(SILENT_SERVER_HINT);
     });
+  });
+
+  it("DP-308: the hint goes with a timed-out handshake only, in every flow's copy", () => {
+    const handshake = "the SSH handshake timed out after 10s (the server accepted the connection but did not answer): i/o timeout";
+    expect(SILENT_SERVER_HINT).toBe("The server accepts connections but does not answer; it may be out of memory. Reboot it from your provider.");
+    expect(SERVER_CONNECTION_MESSAGES.unreachable(handshake)).toMatch(new RegExp(`i/o timeout<br><br>${SILENT_SERVER_HINT}$`));
+    expect(SERVER_CONNECTION_MESSAGES.unreachable("dial tcp 203.0.113.10:22: connect: connection refused")).not.toContain(SILENT_SERVER_HINT);
+    expect(SERVER_CONNECTION_MESSAGES.unreachable(null)).not.toContain(SILENT_SERVER_HINT);
   });
 
   it("the API's validate with install: Docker missing starts the job's Workflow; 201 as Coolify answers", async () => {

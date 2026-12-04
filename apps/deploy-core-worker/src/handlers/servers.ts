@@ -25,6 +25,8 @@
 //   …      /servers/{uuid}/ca-certificate[/regenerate]
 //                                            the CA Certificate page (DP-48): handleServerCaCertificate in ca-certificate.ts
 //   GET    /servers/{uuid}/delete            Delete::render: the options and lists of the Delete page (DP-227)
+//   POST   /servers/{uuid}/power-cycle       Freeploy's (DP-308): Hetzner's reset of a server created through the Hetzner
+//                                            integration; deploy.resource.write, as Delete
 //   DELETE /servers/{uuid}?actions=a,b       Delete::delete with the selected options (DP-227; no body: the edge does not
 //                                            forward one); DP-244: after the password confirmation (423 without one)
 //   …      /servers/{uuid}/{advanced,docker-cleanup,log-drains,swarm,sentinel}[/{action}]
@@ -101,6 +103,7 @@ import {
 import { perStatement, serverSshOf } from "../servers/connection-sql.js";
 import { definedResources } from "../api-v1/servers.js";
 import { deleteFromPage, deletePage } from "../servers/delete-page.js";
+import { powerCycleServer, sqlPowerCycleDeps } from "../servers/power-cycle.js";
 import { rowsOf } from "../api-v1/context.js";
 
 const COLUMN = "private_keys.private_key";
@@ -157,6 +160,8 @@ export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DE
       page: (uuid) => deletePage(tx, uuid),
       remove: (uuid, selectedActions) => deleteFromPage(tx, orgId, env, uuid, selectedActions),
     },
+    // DP-308: Power cycle at Hetzner.
+    powerCycle: (uuid) => powerCycleServer(sqlPowerCycleDeps(tx, orgId, env), uuid),
   };
 }
 
@@ -251,6 +256,9 @@ export async function handleServers(
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "delete") {
     // DP-227: Delete::render() — the checkboxes and the lists of the page.
     if (method === "GET") op = { write: false, run: async () => deleteOptions(first!) };
+  } else if (segments.length === 2 && UUID_RE.test(first!) && second === "power-cycle") {
+    // DP-308: the same permission as Delete server (deploy.resource.write).
+    if (method === "POST") op = { write: true, run: async () => powerCycle(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "role") {
     if (method === "PATCH") op = { write: true, run: async () => role(first!) };
   } else if (segments.length === 2 && UUID_RE.test(first!) && second === "private-key") {
@@ -385,6 +393,14 @@ export async function handleServers(
     if (!outcome) return notFound();
     if (!outcome.deleted) return errorResponse(outcome.status === 501 ? "unsupported" : "validation_failed", outcome.message, outcome.status, requestId);
     return successResponse({ deleted: true }, requestId);
+  }
+
+  /** DP-308: Hetzner's reset of a server that cannot be rebooted over SSH (servers/power-cycle.ts). */
+  async function powerCycle(uuid: string): Promise<Response> {
+    const outcome = await runner(env, orgId, async (c) => (c.powerCycle ? c.powerCycle(uuid) : null));
+    if (!outcome) return notFound();
+    if (!outcome.ok) return errorResponse("validation_failed", outcome.message, outcome.status, requestId);
+    return successResponse({ message: outcome.message }, requestId);
   }
 
   try {
