@@ -94,6 +94,9 @@ describe("the model lines through the request wrapper", () => {
     ["ui.environment_variable.deleted", "DELETE", `services/${APP}/environment-variables/${ENV}`, { data: {} }, { environment_variables: { e: envRow } }, { environment_variables: { e: null } }],
     ["ui.shared_environment_variable.updated", "PATCH", "shared-variables/projects/p1/4", { data: {} }, { shared_environment_variables: { s: { id: 4, key: "API_URL", comment: null } } }, { shared_environment_variables: { s: { id: 4, key: "API_URL", comment: "x" } } }],
     ["ui.shared_environment_variable.deleted", "DELETE", "shared-variables/team/4", { data: {} }, { shared_environment_variables: { s: { id: 4, key: "API_URL" } } }, {}],
+    // DP-317: the Tags page's create (the answer names the tag) and a shared variable's saveKey (its id).
+    ["ui.tag.created", "POST", "tags", { data: { name: "production" } }, {}, { tags: { t: { id: 1, uuid: "tag0000000000000000000001", name: "production" } } }],
+    ["ui.shared_environment_variable.created", "POST", "shared-variables/project/prj1", { data: { id: "4", key: "API_URL" } }, {}, { shared_environment_variables: { s: { id: 4, key: "API_URL", value: "c1", comment: null } } }],
     ["ui.tag.deleted", "DELETE", "tags/production", { data: {} }, { tags: { t: { id: 1, uuid: "tag0000000000000000000001", name: "production" } } }, {}],
     ["ui.s3_storage.updated", "PATCH", "storages/s3s000000000000000000001", { data: {} }, { s3_storages: { s: { uuid: "s3s000000000000000000001", name: "backups", bucket: "a", secret: "c1" } } }, { s3_storages: { s: { uuid: "s3s000000000000000000001", name: "backups", bucket: "b", secret: "c2" } } }],
     ["ui.github_app.created", "POST", "sources", { data: { uuid: "gha000000000000000000001" } }, {}, { github_apps: { g: { uuid: "gha000000000000000000001", name: "acme-app" } } }],

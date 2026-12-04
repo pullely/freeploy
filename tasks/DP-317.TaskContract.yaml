@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-317
+  title: "Audit lines of the server settings, previews, database backups and storage backups pages, and a created tag and shared variable"
+spec:
+  goal: >-
+    Team -> Audit Log records what Coolify's components record themselves: ui.server.sentinel.updated and
+    ui.server.docker_cleanup.updated with the fields the save changed, ui.application.preview_created|updated|stopped|deleted,
+    ui.database.backup_schedule_created|updated|deleted and ui.database.backup_started, ui.volume_backup.schedule_set|
+    schedule_deleted|started|recovery_retried, and the Auditable ui.tag.created and ui.shared_environment_variable.created.
+    The request wrapper reads the row a route names before and after the request (fixed queries, through withOrg()) and
+    the route decides its line from both, so no handler is rewritten.
+  affects:
+    - apps/deploy-core-worker/src/audit/component-lines.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/audit/model-mutations.ts
+    - apps/deploy-core-worker/src/router.ts
+    - tests/deploy-core-worker/src/audit-component-lines.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/src/audit-model-mutations.test.ts
+    - tests/deploy-core-worker/fixtures/audit/emit.php
+    - tests/deploy-core-worker/fixtures/audit/goldens.json
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker audit-component-lines, audit-log and audit-model-mutations pass"
+    - "on stage, changing a server's Docker cleanup frequency writes ui.server.docker_cleanup.updated with changed_fields [docker_cleanup_frequency], and saving it unchanged writes nothing"
+  gates: []
