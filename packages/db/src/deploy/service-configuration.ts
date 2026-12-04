@@ -389,6 +389,23 @@ export async function serviceHasRun(tx: SqlExecutor, serviceId: Id): Promise<boo
 }
 
 /**
+ * DP-309: whether the service was ever started, beyond what serviceHasRun() reads off its parts now. A start (and a
+ * stop) puts a stop expectation for each part (DP-202), which stays as a row after it expires; a part whose container
+ * was seen had its last_online_at moved past the moment it was created (DP-140). Either means the server may hold
+ * something of the service. A part without created_at counts as started.
+ */
+export async function serviceWasEverStarted(tx: SqlExecutor, serviceId: Id): Promise<boolean> {
+  const r = await tx.execute<{ started: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM deploy.service_applications a JOIN deploy.resource_stop_expectations x ON x.resource_type = $2 AND x.resource_id = a.id WHERE a.service_id = $1)
+         OR EXISTS (SELECT 1 FROM deploy.service_databases d JOIN deploy.resource_stop_expectations x ON x.resource_type = $3 AND x.resource_id = d.id WHERE d.service_id = $1)
+         OR EXISTS (SELECT 1 FROM deploy.service_applications WHERE service_id = $1 AND (created_at IS NULL OR last_online_at > created_at + interval '60 seconds'))
+         OR EXISTS (SELECT 1 FROM deploy.service_databases WHERE service_id = $1 AND (created_at IS NULL OR last_online_at > created_at + interval '60 seconds')) AS started`,
+    [serviceId, SERVICE_PART_MORPH_CLASS.application, SERVICE_PART_MORPH_CLASS.database],
+  );
+  return r.rows[0]?.started === true;
+}
+
+/**
  * DP-140: a part's status as GetContainersStatus stores it after StartService or StopService — with last_online_at
  * now when its container was seen (Coolify's updateLastOnline()). The part must be the service's. False when no such part.
  */

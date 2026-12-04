@@ -153,6 +153,8 @@ export const PASSWORD_CONFIRMED_ROUTES: PasswordConfirmedRoute[] = [
     pattern: new RegExp(`^(?:applications/${U}/backups|services/${U}/storage-backups)/${U}/executions/${ID}$`),
     coolify: "Project\\Shared\\Storages\\VolumeBackups::deleteBackup",
   },
+  // DP-309: removing an environment's never-started duplicates is Danger::delete of each.
+  { method: "POST", pattern: new RegExp(`^projects/${U}/environments/${U}/duplicates$`), coolify: "Project\\Shared\\Danger::delete" },
   { method: "POST", pattern: new RegExp(`^servers/${U}/security/terminal$`), coolify: "Server\\Security\\TerminalAccess::toggleTerminal" },
   {
     method: "POST",

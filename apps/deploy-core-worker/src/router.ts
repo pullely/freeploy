@@ -59,6 +59,7 @@ const handlers = {
   imageScanPages: () => import("./handlers/image-scan-pages.js"),
   imageScanSettings: () => import("./handlers/image-scan-settings.js"),
   environmentClone: () => import("./handlers/environment-clone.js"),
+  environmentDuplicates: () => import("./handlers/environment-duplicates.js"),
   terminal: () => import("./handlers/terminal.js"),
 };
 
@@ -261,6 +262,10 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       // …/projects/{uuid}/environments/{env_uuid}/clone: the environment's Clone page (DP-100).
       if (segments.length === 4 && segments[1] === "environments" && segments[3] === "clone") {
         return (await handlers.environmentClone()).handleEnvironmentClone(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]! }, request);
+      }
+      // …/projects/{uuid}/environments/{env_uuid}/duplicates: the never-started duplicates of DP-296's bug (DP-309).
+      if (segments.length === 4 && segments[1] === "environments" && segments[3] === "duplicates") {
+        return (await handlers.environmentDuplicates()).handleEnvironmentDuplicates(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]! }, request);
       }
       // …/projects/{uuid}/environments/{env_uuid}/canvas/{positions,links[/{link_uuid}]}: the canvas's save actions (DP-92).
       if (segments.length > 4 && segments[1] === "environments" && segments[3] === "canvas") {
