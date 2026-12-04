@@ -218,6 +218,44 @@ describe("an import through the API (DP-148)", () => {
     });
   });
 
+  it("DP-338: from an SFTP storage: rclone as the restore helper (config on stdin), the file's size there, then rclone copyto", async () => {
+    await fixture.inCase(async (db) => {
+      await running(db);
+      await db.execute("UPDATE deploy.s3_storages SET type = 'sftp', bucket = '', endpoint = 'sftp://files.example.com/home/backups', sftp_host_key = 'ssh-ed25519 AAAAC3NzaPinned' WHERE uuid = 's3paritystorage000000001'");
+      const server = fakeServer([{ match: "'lsf' '--format' 's'", output: "4096\n" }]);
+      const { env, created } = boundEnv(server);
+      const s3: S3Request[] = [];
+      const r = await api(env, db, "POST", `/databases/${DB}/imports`, JSON.stringify({ source: "s3", s3_storage_uuid: "s3paritystorage000000001", path: "backups/dump.sql" }), "application/json", s3);
+      expect(r.status).toBe(202);
+      expect(s3).toEqual([]);
+      const commands = created[0]!.params.databaseImport.commands;
+      const op = operationOf(commands);
+      const helper = `s3-restore-${op}`;
+      expect(server.scripts[0]).toMatch(new RegExp(`^docker rm -f '${helper}' >/dev/null 2>&1 \\|\\| true\\ndocker run -d --rm --name '${helper}' --label coolify\\.type=rclone --network '[^']+' --entrypoint sleep 'docker\\.io/rclone/rclone:1\\.75\\.2@sha256:[0-9a-f]{64}' 86400 >/dev/null$`));
+      const write = /^echo '([A-Za-z0-9+/=]*)' \| base64 -d \| (.*)$/.exec(server.scripts[1]!)!;
+      expect(write[2]).toBe(`docker exec -i '${helper}' sh -c 'umask 077 && cat > /tmp/rclone.conf'`);
+      expect(Buffer.from(write[1]!, "base64").toString("utf8")).toMatch(/^\[storage\]\ntype = sftp\nhost = files\.example\.com\nport = 22\nshell_type = none\nhost_keys = ssh-ed25519 AAAAC3NzaPinned\nuser = .+\npass = [A-Za-z0-9_-]+\n$/);
+      expect(server.scripts[2]).toBe(`docker exec '${helper}' rclone --config /tmp/rclone.conf --contimeout 15s 'lsf' '--format' 's' 'storage:/home/backups/backups/dump.sql'`);
+      expect(commands[0]).toBe(`docker exec '${helper}' rclone --config /tmp/rclone.conf --contimeout 15s 'copyto' 'storage:/home/backups/backups/dump.sql' '/tmp/restore'`);
+      expect(commands.slice(1, 3)).toEqual(GOLDENS.streamFromHelper.map((c) => c.split("backup-decompress-0b6c8a52-5f0e-4d0e-9c47-6a3b1f2e8d11").join(helper).split(GOLDEN_PATH).join(`/tmp/restore_${op}`).split("db0000000000000000000001").join(DB)));
+      expect(commands[3]).toBe(`docker rm -f '${helper}' 2>/dev/null || true`);
+      expect(JSON.stringify(created[0]!.params)).not.toMatch(/base64 -d \| docker exec -i/);
+    });
+  });
+
+  it("DP-338: an SFTP file that is not there is Coolify's 'not found' answer, and the helper goes", async () => {
+    await fixture.inCase(async (db) => {
+      await running(db);
+      await db.execute("UPDATE deploy.s3_storages SET type = 'webdav', bucket = '', endpoint = 'https://dav.example.com/remote.php' WHERE uuid = 's3paritystorage000000001'");
+      const server = fakeServer([{ match: "'lsf' '--format' 's'", exitCode: 3 }]);
+      const { env, created } = boundEnv(server);
+      const r = await api(env, db, "POST", `/databases/${DB}/imports`, JSON.stringify({ source: "s3", s3_storage_uuid: "s3paritystorage000000001", path: "backups/dump.sql" }), "application/json");
+      expect([r.status, r.json.message]).toEqual([422, "The S3 backup was not found or exceeds the 10 GiB limit."]);
+      expect(created).toEqual([]);
+      expect(server.scripts.at(-1)).toMatch(/^docker rm -f 's3-restore-[^']+' >\/dev\/null 2>&1 \|\| true$/);
+    });
+  });
+
   it("from an upload: the chunk on the server, then the import moves it into place", async () => {
     await fixture.inCase(async (db) => {
       await running(db);

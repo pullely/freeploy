@@ -169,6 +169,31 @@ describe("download.backup's closure", () => {
     });
   });
 
+  it("DP-338: an SFTP copy streams through the server (rclone copyto, then /download); one it cannot read gives way to the next copy", async () => {
+    await fixture.inCase(async (db) => {
+      const { schedule } = await world(db);
+      await withOrg(db, ORG, (tx) => tx.execute("UPDATE deploy.s3_storages SET type = 'sftp', bucket = '', endpoint = 'sftp://files.example.com/home/backups', sftp_host_key = 'ssh-ed25519 AAAAC3NzaPinned' WHERE uuid = 'st-primary'"));
+      const commands: string[] = [];
+      let present = true;
+      const calls: string[] = [];
+      const deps: BackupDownloadDeps = {
+        ...depsOf(db, {}, calls),
+        download: async (_server, path) => (calls.push(path), path.startsWith("/tmp/freeploy-backup-download-") ? { body: new Response("sftp-dump").body!, size: 9 } : null),
+        remote: () => async (batch) => (commands.push(...batch), { output: batch[0]!.includes("'lsf' '--format' 's'") ? (present ? "9\n" : null) : "" }),
+      };
+      const r = await downloadBackup(deps, schedule, "x-s3-only");
+      expect(r.kind).toBe("file");
+      if (r.kind !== "file") return;
+      expect([r.filename, r.size, await new Response(r.body).text()]).toEqual(["pg-dump-postgres-1763633472.dmp", 9, "sftp-dump"]);
+      expect(commands.some((c) => c.includes(`'copyto' 'storage:/home/backups/${golden.filename.replace(/^\//, "")}' '/tmp/download'`))).toBe(true);
+      expect(commands.at(-1)).toMatch(/^rm -f '\/tmp\/freeploy-backup-download-[a-z0-9]+'$/);
+      // The SFTP copy is not there: the second storage's S3 copy answers.
+      present = false;
+      const next = await downloadBackup(deps, schedule, "x-s3-only");
+      expect(next.kind).toBe("redirect");
+    });
+  });
+
   it("another org's schedule has no executions to download", async () => {
     await fixture.inCase(async (db) => {
       const { schedule } = await world(db);

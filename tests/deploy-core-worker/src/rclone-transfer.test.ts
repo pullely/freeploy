@@ -3,7 +3,7 @@
 // the config lines, the remote path below the storage's directory, and the cleanup after a failed upload
 // (tests/Unit/RcloneTransferTest.php's command, word for word).
 import { pickHostKey, rcloneConfig, rcloneObscure, rclonePartialCleanupCommands, rcloneRemotePath, serverEndpoint, splitServerEndpoint, type RcloneRemote } from "@deploy-core-worker/s3-storages/rclone";
-import { deleteRcloneFiles, rcloneDeleteFileCommand, rcloneEmptyDirectoryCommands } from "@deploy-core-worker/s3-storages/rclone-storage";
+import { deleteRcloneFiles, rcloneDeleteFileCommand, rcloneEmptyDirectoryCommands, rcloneStorageFileSize, streamRcloneCopy } from "@deploy-core-worker/s3-storages/rclone-storage";
 
 const iv = (ch: string) => new Uint8Array(16).fill(ch.charCodeAt(0));
 
@@ -89,6 +89,37 @@ describe("rclone for SFTP, FTPS and WebDAV storages", () => {
       return { output: "" };
     };
     await expect(deleteRcloneFiles(failing, { ...s, type: "webdav", endpoint: "https://h/dav" }, ["/x.dmp"], "c2")).rejects.toThrow("One or more backup files could not be deleted from the WebDAV storage.");
+  });
+
+  // DP-338: streamedDownload() of an SFTP, FTPS or WebDAV copy, brought to the server with rclone and streamed from there.
+  it("streams a copy through the server, and deletes the temporary file when the stream ends", async () => {
+    const s = { type: "webdav" as const, endpoint: "https://dav.example.com/remote.php", key: "u", secret: "p", sftpHostKey: null };
+    const commands: string[] = [];
+    const remote: RcloneRemote = async (batch) => {
+      commands.push(...batch);
+      return { output: batch[0]!.includes("'lsf' '--format' 's'") ? "4\n" : "" };
+    };
+    const asked: string[] = [];
+    const file = await streamRcloneCopy(remote, async (path) => (asked.push(path), { body: new Response("dump").body!, size: 4 }), s, "/data/coolify/backups/x.dmp", "abc");
+    expect(asked).toEqual(["/tmp/freeploy-backup-download-abc"]);
+    expect(commands).toContain("docker exec 'rclone-download-abc' rclone --config /tmp/rclone.conf --contimeout 15s 'copyto' 'storage:data/coolify/backups/x.dmp' '/tmp/download'");
+    expect(commands).toContain("docker cp 'rclone-download-abc:/tmp/download' '/tmp/freeploy-backup-download-abc'");
+    expect(commands.at(-1)).toBe("docker rm -f 'rclone-download-abc' >/dev/null 2>&1 || true");
+    expect(commands).not.toContain("rm -f '/tmp/freeploy-backup-download-abc'");
+    expect([file!.size, await new Response(file!.body).text()]).toEqual([4, "dump"]);
+    expect(commands.at(-1)).toBe("rm -f '/tmp/freeploy-backup-download-abc'");
+  });
+
+  it("gives way (null) when the storage has no such file, and reads a file's size", async () => {
+    const s = { type: "ftps" as const, endpoint: "ftps://h/backups", key: "u", secret: "p", sftpHostKey: null };
+    const commands: string[] = [];
+    const missing: RcloneRemote = async (batch) => (commands.push(...batch), { output: batch[0]!.includes("'lsf'") ? null : "" });
+    expect(await streamRcloneCopy(missing, async () => Promise.reject(new Error("no download expected")), s, "/x.dmp", "def")).toBeNull();
+    expect(commands.some((c) => c.includes("copyto"))).toBe(false);
+    expect(commands).toContain("docker rm -f 'rclone-download-def' >/dev/null 2>&1 || true");
+    const sized: RcloneRemote = async (batch) => ({ output: batch[0]!.includes("'lsf' '--format' 's' 'storage:/backups/x.dmp'") ? "123\n" : "" });
+    expect(await rcloneStorageFileSize(sized, s, "/x.dmp", "c3")).toBe(123);
+    expect(await rcloneStorageFileSize(missing, s, "/x.dmp", "c4")).toBeNull();
   });
 
   it("pins the preferred host key ssh-keyscan reads", () => {

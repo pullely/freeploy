@@ -12,6 +12,8 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import type { ExecutorConn } from "../executor.js";
 import { presignedDownloadUrl } from "../s3-storages/curl-transfer.js";
+import type { RcloneRemote, RcloneStorage } from "../s3-storages/rclone.js";
+import { rcloneStorageOf, streamRcloneCopy } from "../s3-storages/rclone-storage.js";
 
 export const BACKUP_DOWNLOAD_MESSAGES = {
   failed: "Failed to download backup.",
@@ -36,6 +38,8 @@ export interface BackupDownloadDeps {
   server(): Promise<{ uuid: string; conn: ExecutorConn } | null>;
   /** The executor's /download on that server: the stream and its size, or null when the path is not a file. */
   download(server: { uuid: string; conn: ExecutorConn }, path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>;
+  /** DP-338: instant_remote_process() on that server, which copies an SFTP, FTPS or WebDAV copy with rclone. */
+  remote?(server: { uuid: string; conn: ExecutorConn }): RcloneRemote;
   now?: () => Date;
 }
 
@@ -66,13 +70,23 @@ export async function downloadBackup(deps: BackupDownloadDeps, schedule: Downloa
     if (filename !== "") {
       const storages = await deps.inOrg(async (tx) => {
         const rows = await downloadableBackupReplicas(tx, execution.id, schedule.s3_storage_id);
-        const out: BackupStorageRow[] = [];
-        // Only S3 storages are created in Freeploy (SFTP, FTPS and WebDAV answer 501): their streamed download is not ported.
-        for (const s of rows) if (s.type === "s3") out.push(await decrypted(tx, deps, s));
+        const out: Array<BackupStorageRow & { rclone: RcloneStorage | null }> = [];
+        for (const s of rows) {
+          const d = await decrypted(tx, deps, s);
+          out.push({ ...d, rclone: d.type === "s3" ? null : await rcloneStorageOf(tx, deps.orgId, deps.secret, d) });
+        }
         return out;
       });
-      const s = storages[0];
-      if (s) {
+      for (const s of storages) {
+        if (s.rclone) {
+          // DP-338: streamedDownload() — the copy brought to the server with rclone and streamed from there; a storage
+          // that cannot be reached, or has no such file, gives way to the next copy.
+          const server = deps.remote ? await deps.server() : null;
+          if (!server || !deps.remote) continue;
+          const file = await streamRcloneCopy(deps.remote(server), (path) => deps.download(server, path), s.rclone, filename);
+          if (file) return { kind: "file", body: file.body, size: file.size, filename: basename(filename) };
+          continue;
+        }
         const url = await presignedDownloadUrl({ endpoint: s.endpoint, bucket: s.bucket, region: s.region, key: s.key, secret: s.secret, usePathStyleEndpoint: s.use_path_style_endpoint }, filename, deps.now?.() ?? new Date());
         return { kind: "redirect", url };
       }

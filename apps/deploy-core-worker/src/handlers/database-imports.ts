@@ -36,6 +36,7 @@ import { s3Fetch, type S3Http } from "../s3-storages/connection.js";
 import { s3ObjectSize } from "../s3-storages/objects.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { findImportStorage, findImportTarget, uploadChunkOf } from "../api-v1/database-imports.js";
+import { orgRcloneServer, rcloneStorageFileSize } from "../s3-storages/rclone-storage.js";
 import { buildRestoreCommand } from "../databases/import-commands.js";
 import { importServerAccess } from "../databases/import-server.js";
 import { forgetUpload, noteImportUpload, sqlReservations } from "../databases/operation-reservation.js";
@@ -203,7 +204,13 @@ async function handleImports(env: Env, requestId: string, actor: ActorContext, o
       if (!allowsSourcePath(auth.canWrite, orgPublicId(orgId), t.directorySuffix, key)) throw new DatabaseImportError(IMPORT_CONSOLE_MESSAGES.ownBackupsOnly, 403);
       const storage = await inOrg(env, orgId, (tx) => findImportStorage(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, storageUuid));
       if (!storage) throw new DatabaseImportError(IMPORT_CONSOLE_MESSAGES.invalidStorage);
-      const size = await s3ObjectSize({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.usePathStyleEndpoint }, key, s3Http);
+      // DP-338: an SFTP, FTPS or WebDAV storage is read with rclone on a server of the org.
+      const rcloneServer = storage.rclone ? await orgRcloneServer(env, orgId) : null;
+      const size = storage.rclone
+        ? rcloneServer
+          ? await rcloneStorageFileSize(rcloneServer, storage.rclone, key)
+          : null
+        : await s3ObjectSize({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.usePathStyleEndpoint }, key, s3Http);
       if (size === null) throw new DatabaseImportError(IMPORT_CONSOLE_MESSAGES.s3FileMissing);
       return successResponse({ path: `/${key}`, size, message: `File found in the storage. Size: ${formatBytes(size)}` }, requestId);
     }

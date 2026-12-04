@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-338
+  title: "Restores, imports and downloads from SFTP, FTPS and WebDAV storages"
+spec:
+  goal: >-
+    The rest of SFTP, FTPS and WebDAV backup storages after DP-325 (whose branch this one builds on). An import from
+    them answered 501: as Coolify's StartDatabaseImport does, RcloneTransfer's container is the restore helper on the
+    database's network (the file's size read there, then rclone copyto and streamFromHelper()), and the console's
+    Check file reads the size with rclone on a server. A download skipped their copies: as HasS3Replicas::s3Download()
+    does, each live copy is tried in order, and an SFTP, FTPS or WebDAV copy is streamed through the server (rclone
+    copyto and docker cp to a temporary file, the executor's /download, the file deleted when the stream ends).
+  affects:
+    - apps/deploy-core-worker/src/s3-storages/rclone-storage.ts
+    - apps/deploy-core-worker/src/databases/imports.ts
+    - apps/deploy-core-worker/src/databases/backup-download.ts
+    - apps/deploy-core-worker/src/api-v1/database-imports.ts
+    - apps/deploy-core-worker/src/handlers/database-imports.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/volume-backups/files.ts
+    - tests/deploy-core-worker/src/database-imports.test.ts
+    - tests/deploy-core-worker/src/rclone-transfer.test.ts
+    - tests/deploy-core-worker/src/database-backup-download.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "database-imports.test.ts, rclone-transfer.test.ts, database-backup-download.test.ts and volume-backup-actions.test.ts pass"
+    - "on stage, a database is imported from an SFTP storage's backup, and a backup whose only copy is on an SFTP storage downloads"
+  gates: []

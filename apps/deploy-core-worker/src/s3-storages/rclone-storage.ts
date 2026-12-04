@@ -19,7 +19,7 @@ import { loadServerConnection } from "../deployments/sql.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { escapeshellarg } from "../deployments/php.js";
 import { newPublicId } from "../helpers/names.js";
-import { RCLONE_CONFIG_PATH, RCLONE_REMOTE, basePath, rcloneRemotePath, rcloneRemoveCommand, startRclone, type RcloneRemote, type RcloneStorage, type RcloneStorageType } from "./rclone.js";
+import { RCLONE_CONFIG_PATH, RCLONE_REMOTE, basePath, rcloneCommand, rcloneDownloadCommand, rcloneRemotePath, rcloneRemoveCommand, startRclone, type RcloneRemote, type RcloneStorage, type RcloneStorageType } from "./rclone.js";
 
 /** A storage row with its key and secret decrypted (BackupStorageRow, DeployS3StorageWithSecretRow after decryption). */
 export interface DecryptedRcloneStorageRow {
@@ -107,6 +107,88 @@ export function rcloneEmptyDirectoryCommands(s: Pick<RcloneStorage, "type" | "en
     const script = chain.map((dir) => `rclone --config ${RCLONE_CONFIG_PATH} --contimeout 15s rmdir ${escapeshellarg(dir)} 2>/dev/null`).join(" && ");
     return `docker exec ${escapeshellarg(container)} sh -c ${escapeshellarg(`${script} || true`)}`;
   });
+}
+
+/** DP-338: `rclone lsf --format s` of one file in a started container: its size, null when it is not there. */
+export async function rcloneFileSize(remote: RcloneRemote, s: Pick<RcloneStorage, "type" | "endpoint">, container: string, file: string): Promise<number | null> {
+  const r = await remote([rcloneCommand(container, "lsf", "--format", "s", rcloneRemotePath(s, file))], false);
+  const size = (r.output ?? "").trim();
+  return /^\d+$/.test(size) ? Number(size) : null;
+}
+
+/** DP-338: $disk->exists($key) and $disk->size($key) of an SFTP, FTPS or WebDAV storage, with rclone on a server. */
+export async function rcloneStorageFileSize(remote: RcloneRemote, s: RcloneStorage, file: string, container = `rclone-stat-${newPublicId()}`): Promise<number | null> {
+  try {
+    await startRclone(remote, s, container, { timeout: 120 });
+    return await rcloneFileSize(remote, s, container, file);
+  } catch {
+    return null;
+  } finally {
+    await remote([rcloneRemoveCommand(container)], false).catch(() => undefined);
+  }
+}
+
+/** Where a copy downloaded from a storage waits on the server while the executor streams it. */
+export const rcloneDownloadPath = (id: string): string => `/tmp/freeploy-backup-download-${id}`;
+
+/**
+ * DP-338: HasS3Replicas::streamedDownload() for an SFTP, FTPS or WebDAV copy. Coolify streams it from the storage through
+ * its own host; a Worker cannot reach these storages, so the server copies the file with rclone (`copyto` in the
+ * container, `docker cp` to a temporary file), the executor's /download streams it, and the temporary file is deleted
+ * when the stream ends or is cancelled. Null when the storage cannot be reached or has no such file.
+ */
+export async function streamRcloneCopy(
+  remote: RcloneRemote,
+  download: (path: string) => Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>,
+  s: RcloneStorage,
+  file: string,
+  id = newPublicId(),
+): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null> {
+  const container = `rclone-download-${id}`;
+  const path = rcloneDownloadPath(id);
+  const removeFile = () => remote([`rm -f ${escapeshellarg(path)}`], false).catch(() => undefined);
+  try {
+    await startRclone(remote, s, container, { timeout: 3600 });
+    if ((await rcloneFileSize(remote, s, container, file)) === null) return null;
+    await remote([rcloneDownloadCommand(s, container, file, "/tmp/download")], true, 3600);
+    await remote([`docker cp ${escapeshellarg(`${container}:/tmp/download`)} ${escapeshellarg(path)}`], true);
+  } catch {
+    await removeFile();
+    return null;
+  } finally {
+    await remote([rcloneRemoveCommand(container)], false).catch(() => undefined);
+  }
+  const file$ = await download(path).catch(() => null);
+  if (!file$) {
+    await removeFile();
+    return null;
+  }
+  let removed = false;
+  const once = async () => {
+    if (removed) return;
+    removed = true;
+    await removeFile();
+  };
+  const reader = file$.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          await once();
+          controller.close();
+        } else controller.enqueue(value);
+      } catch (e) {
+        await once();
+        controller.error(e);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => undefined);
+      await once();
+    },
+  });
+  return { body, size: file$.size };
 }
 
 /** deleteBackupsFromFileStorage(): every file deleted (a missing one counts), then the directories left empty. */
