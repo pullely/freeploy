@@ -71,8 +71,9 @@
 // DP-182: a Docker Swarm server (a manager or a worker; its destination a SwarmDocker on an overlay network) follows the
 // job's Swarm branches: generate_compose_file()'s `deploy` block (compose.ts), rolling_update()'s `docker stack deploy`
 // from the helper (no health check, no old container stopped: Swarm's start-first update does that), no containers from
-// getCurrentApplicationContainerStatus(), and no network step before a Docker Compose application's `up`. A build server
-// for a Swarm server is refused (SWARM_BUILD_SERVER_UNAVAILABLE).
+// getCurrentApplicationContainerStatus(), and no network step before a Docker Compose application's `up`. DP-319: a
+// build server for a Swarm server builds and pushes as for any server; the stack file and the .env go to the Swarm
+// server, which deploys the stack itself (`docker stack deploy` with its SSH user's registry logins).
 //
 // DP-203: "Preserve Repository During Deployment" — write_deployment_configurations() copies the checkout into the
 // application's folder on the server and writes its file storages there, write_missing_content_files() writes nothing,
@@ -920,9 +921,6 @@ const APPLICATION_CONFIGURATION_DIR = "/data/coolify/applications";
 /** The build packs the engine deploys. */
 const BUILD_PACKS: readonly string[] = ["dockerimage", "dockerfile", "nixpacks", "static", "railpack"];
 
-/** DP-182: a build server for an application on a Swarm server (Freeploy's refusal; Coolify has no golden for it). */
-export const SWARM_BUILD_SERVER_UNAVAILABLE =
-  'Building on a build server for a Docker Swarm server is not available yet: turn off "Use a Build Server" in the application\'s settings, and give the Swarm server the build and deployment role.';
 /** What a failure about a variable's name carries as its cause. */
 const INVALID_KEY: Failure = { phpClass: "InvalidArgumentException", message: "Invalid build-time environment variable key.", code: 0 };
 /** import_repository(): config('constants.ssh.max_retries'), and the delays of calculateRetryDelay(). */
@@ -2018,12 +2016,7 @@ class Job {
     // mounts the application's own files). DP-157: so is a pasted Dockerfile's (deploy_pull_request() builds the
     // repository's Dockerfile).
     // DP-182: a Swarm server is deployed to (generate_compose_file()'s deploy block, rolling_update()'s `docker stack
-    // deploy`). On a build server Coolify would deploy the stack from the build server's helper, which is no node of
-    // the swarm: Freeploy refuses that pairing.
-    if (this.swarm) {
-      const need = { build_pack: app.build_pack, server_role: build.server_role ?? "both", is_build_server_enabled: Boolean(build.is_build_server_enabled) };
-      if (mustBuildOnBuildServer(need) || isBuildServerEnabled(need)) throw deploymentException(SWARM_BUILD_SERVER_UNAVAILABLE);
-    }
+    // deploy`); DP-319: also from a build server (deploy()).
     // DP-155: a non-root SSH user deploys with sudo (sudoUser).
   }
 
@@ -4180,7 +4173,19 @@ class Job {
         // DP-182: rolling_update()'s Swarm branch — the stack deployed from the file in the helper. Swarm starts the new
         // tasks first (update_config order start-first): the job runs no health check and stops no old container.
         await this.log("Rolling update started.");
-        await this.exec({ command: executeInDocker(this.uuid, `docker stack deploy --detach=true --with-registry-auth -c ${this.workdir}${this.composeLocation} ${app.uuid}`) });
+        if (this.useBuildServer) {
+          // DP-319: Coolify 91b7e3e asks isSwarm() of the build server it switched to, so it would `docker compose up`
+          // the stack file on the Swarm server. Here the stack file goes to the Swarm server (write_deployment_configurations(),
+          // the .env is there already) and the server deploys it itself, with its SSH user's registry logins, pulling the
+          // image the build server pushed: the build server's helper is no node of the swarm.
+          await this.writeDeploymentConfigurations();
+          this.state.onBuildServer = false;
+          await this.exec({
+            command: `${serverDockerConfigPrefix({ user: this.server.user ?? "root" })}docker stack deploy --detach=true --with-registry-auth -c ${this.configurationDir}${this.deploymentComposeLocation} ${app.uuid}`,
+          });
+        } else {
+          await this.exec({ command: executeInDocker(this.uuid, `docker stack deploy --detach=true --with-registry-auth -c ${this.workdir}${this.composeLocation} ${app.uuid}`) });
+        }
         await this.log("Rolling update completed.");
         this.state.next = "post";
         return;
