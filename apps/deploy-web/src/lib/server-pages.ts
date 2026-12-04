@@ -209,3 +209,22 @@ export function proxyConfigurationNotice(proxy: { configurationChanged?: boolean
 export function proxyConfigurationTitle(type: string | null): string | null {
   return type === "TRAEFIK" ? "Traefik configuration" : type === "CADDY" ? "Caddy configuration" : null;
 }
+
+/**
+ * DP-308: the hint deploy-core-worker adds to an unreachable server's message when the SSH handshake timed out (the
+ * server accepted the TCP connection but never answered, DP-291) — on prod, a server out of memory.
+ */
+export const SILENT_SERVER_HINT = "The server accepts connections but does not answer; it may be out of memory. Reboot it from your provider.";
+
+/** The validation's message or saved output says the server accepted the connection but did not answer. */
+export const isSilentServerMessage = (text: string | null | undefined): boolean =>
+  typeof text === "string" && (/SSH handshake timed out/i.test(text) || text.includes(SILENT_SERVER_HINT));
+
+/** DP-308: what the Connection section offers a server that does not answer: the hint, and Power cycle where it can. */
+export function silentServerNotice(s: { validationLogs: string | null; lastError: string | null; canPowerCycle: boolean; canUpdate: boolean; isTransferredAway: boolean }): {
+  show: boolean;
+  powerCycle: boolean;
+} {
+  const show = !s.isTransferredAway && (isSilentServerMessage(s.lastError) || isSilentServerMessage(s.validationLogs));
+  return { show, powerCycle: show && s.canPowerCycle && s.canUpdate };
+}

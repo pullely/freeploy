@@ -74,6 +74,19 @@ export interface ServerSsh {
   startProxy?: () => Promise<void>;
 }
 
+/**
+ * Freeploy (DP-308): what an unreachable server's copy adds when the SSH handshake timed out — the executor's error for
+ * a server that accepts the TCP connection but never answers (DP-291). Found on prod: a 1 GB server out of memory
+ * (16 MB free, no swap, load 8) did exactly that and never recovered without a reboot.
+ */
+export const SILENT_SERVER_HINT = "The server accepts connections but does not answer; it may be out of memory. Reboot it from your provider.";
+
+/** The executor's handshake-deadline error (apps/ssh-executor dial(): "the SSH handshake timed out after …"). */
+export const isSilentServerError = (error: string | null | undefined): boolean => typeof error === "string" && /SSH handshake timed out/i.test(error);
+
+/** The hint after an unreachable server's error, as the copy's own markup: nothing for any other error. */
+const silentServerHint = (error: string | null): string => (isSilentServerError(error) ? `<br><br>${SILENT_SERVER_HINT}` : "");
+
 /** Copy shown to the user: Coolify's, word for word ("Coolify" reads "Freeploy" where it names the product). */
 export const SERVER_CONNECTION_MESSAGES = {
   skipped: "Server skipped.",
@@ -82,7 +95,8 @@ export const SERVER_CONNECTION_MESSAGES = {
   reachable: "Server is reachable.",
   unreachable: (error: string | null) =>
     'Server is not reachable.<br><br>Check this <a target="_blank" class="underline" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help.<br><br>Error: ' +
-    e(error ?? ""),
+    e(error ?? "") +
+    silentServerHint(error),
   keyUpdated: "Private key updated successfully.",
   cannotRevalidate: "This server was transferred to another Freeploy instance and cannot be revalidated here.",
   dockerNotInstalled: "Server is not usable. Docker Engine is not installed.",
@@ -118,7 +132,8 @@ const FLOW_MESSAGES = {
     unreachable: (error: string | null) =>
       'Server is not reachable. Please validate your configuration and connection.<br>Check this <a target="_blank" class="text-black underline dark:text-white" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help. <br><br><div class="text-error">Error: ' +
       e(error ?? "") +
-      "</div>",
+      "</div>" +
+      silentServerHint(error),
     osUnsupported: `Server OS type is not supported. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
     prerequisitesMissing: (missing: string) => `Prerequisites (${missing}) are not installed. Please install them before continuing.`,
     dockerMissing: `Docker Engine is not installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
@@ -129,7 +144,8 @@ const FLOW_MESSAGES = {
     unreachable: (error: string | null) =>
       'Server is not reachable. Please validate your configuration and connection.<br>Check this <a target="_blank" class="text-black underline dark:text-white" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help. <br><br><div class="text-error">Error: ' +
       e(error ?? "") +
-      "</div>",
+      "</div>" +
+      silentServerHint(error),
     osUnsupported: `Server OS type is not supported. Please install Docker manually before continuing: ${DOCKER_DOCS_DARK}.`,
     prerequisitesMissing: (missing: string) =>
       `Prerequisites (${missing}) are not installed. Please install them before continuing or use the validation with installation endpoint.`,
@@ -141,7 +157,8 @@ const FLOW_MESSAGES = {
   job: {
     unreachable: (error: string | null) =>
       'Server is not reachable. Please validate your configuration and connection.<br>Check this <a target="_blank" class="underline" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a> for further help. <br><br>Error: ' +
-      e(error ?? ""),
+      e(error ?? "") +
+      silentServerHint(error),
     osUnsupported: `Server OS type is not supported. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,
     prerequisitesMissing: (missing: string) => `Prerequisites (${missing}) are not installed. Please install them before continuing.`,
     dockerMissing: `Docker Engine is not installed. Please install Docker manually before continuing: ${DOCKER_DOCS}.`,

@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -145,4 +145,23 @@ test("DP-305: the proxy configuration's overview and file section", () => {
   assert.deepEqual(proxyConfigurationNotice({ configurationChanged: false, restartRequired: true }), { type: "warning", title: "Restart required", text: "Restart the proxy to apply TLS certificate changes." });
   assert.equal(proxyConfigurationNotice({}).type, "synced");
   assert.deepEqual(["TRAEFIK", "CADDY", "NONE", null].map(proxyConfigurationTitle), ["Traefik configuration", "Caddy configuration", null, null]);
+});
+
+test("DP-308: a server that accepts connections but does not answer gets the hint, and Power cycle where it was made at Hetzner", () => {
+  const handshake = "Error: the SSH handshake timed out after 10s (the server accepted the connection but did not answer): i/o timeout";
+  assert.equal(isSilentServerMessage(handshake), true);
+  assert.equal(isSilentServerMessage(`Server is not reachable. ${SILENT_SERVER_HINT}`), true);
+  assert.equal(isSilentServerMessage("Server is not reachable. Error: dial tcp 203.0.113.10:22: connect: connection refused"), false);
+  assert.equal(isSilentServerMessage(null), false);
+  const base = { validationLogs: null, lastError: null, canPowerCycle: true, canUpdate: true, isTransferredAway: false };
+  assert.deepEqual(silentServerNotice(base), { show: false, powerCycle: false });
+  assert.deepEqual(silentServerNotice({ ...base, lastError: handshake }), { show: true, powerCycle: true });
+  // The saved output of an earlier validation says it too.
+  assert.deepEqual(silentServerNotice({ ...base, validationLogs: handshake }), { show: true, powerCycle: true });
+  // Not a Hetzner server, or no right to update it: the hint only.
+  assert.deepEqual(silentServerNotice({ ...base, lastError: handshake, canPowerCycle: false }), { show: true, powerCycle: false });
+  assert.deepEqual(silentServerNotice({ ...base, lastError: handshake, canUpdate: false }), { show: true, powerCycle: false });
+  assert.deepEqual(silentServerNotice({ ...base, lastError: handshake, isTransferredAway: true }), { show: false, powerCycle: false });
+  // Another failure: nothing.
+  assert.deepEqual(silentServerNotice({ ...base, lastError: "Server is not reachable. Error: connection refused" }), { show: false, powerCycle: false });
 });

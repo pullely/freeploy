@@ -58,6 +58,8 @@ export interface ServerContext {
     page(uuid: string): Promise<import("./delete-page.js").DeletePage | null>;
     remove(uuid: string, selectedActions: readonly string[]): Promise<import("./delete-page.js").DeleteOutcome | null>;
   };
+  /** DP-308: Power cycle (Hetzner's reset) of a server created through the Hetzner integration (servers/power-cycle.ts). */
+  powerCycle?(uuid: string): Promise<import("./power-cycle.js").PowerCycleOutcome | null>;
 }
 
 /**
@@ -247,6 +249,8 @@ export interface ServerShow {
   hostingerVirtualMachineId: string | null;
   /** A cloud provider server is linked (the sidebar's Cloud Token item). */
   hasCloudProvider: boolean;
+  /** DP-308: created through the Hetzner integration (hetzner_server_id) and not transferred away: Power cycle is offered. */
+  canPowerCycle: boolean;
   privateKeyUuid: string | null;
 }
 
@@ -279,6 +283,7 @@ export function serverShow(row: DeployServerRow): ServerShow {
     hasServerMetadata: metadata(row) !== null,
     hostingerVirtualMachineId: row.hostinger_virtual_machine_id === null || row.hostinger_virtual_machine_id === undefined ? null : String(row.hostinger_virtual_machine_id),
     hasCloudProvider: Boolean(row.hetzner_server_id || row.vultr_instance_id || row.hostinger_virtual_machine_id),
+    canPowerCycle: Boolean(row.hetzner_server_id) && !isTransferredAway(row),
     privateKeyUuid: row.private_key_uuid,
   };
 }

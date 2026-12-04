@@ -16,7 +16,7 @@ import { takeNotice } from "../lib/flash";
 import { Reicon } from "../components/Reicon";
 import { Button, DangerCallout, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { limit, SERVER_ROLE_OPTIONS, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
-import { plainMessage, validateButton } from "../lib/server-pages";
+import { plainMessage, SILENT_SERVER_HINT, silentServerNotice, validateButton } from "../lib/server-pages";
 
 /** The fields the form saves (the unsaved bar's targets). */
 interface General {
@@ -66,6 +66,9 @@ function ServerShowContent() {
   const [saving, setSaving] = useState(false);
   const [confirmRole, setConfirmRole] = useState(0);
   const [requesting, setRequesting] = useState(false);
+  // DP-308: the last validation's error (the saved output may lag it), and the Power cycle dialog.
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [confirmPowerCycle, setConfirmPowerCycle] = useState(0);
   const timezones = useMemo(timezoneOptions, []);
 
   const load = useCallback(async () => {
@@ -151,6 +154,7 @@ function ServerShowContent() {
 
   async function runValidation() {
     const r = await postJson<{ message?: string; info?: string; installing?: string; proxyError?: string }>(`${base}/validate`, {});
+    setLastError(r.ok ? null : summarize(r.error.messages));
     if (!r.ok) notify.error(plainMessage(summarize(r.error.messages)));
     else {
       if (r.data.message) notify.success(r.data.message);
@@ -161,12 +165,24 @@ function ServerShowContent() {
     if (r.ok || r.error.status !== 501) await load();
   }
 
+  /** DP-308: Hetzner's reset (POST …/power-cycle), after the confirmation. */
+  async function powerCycle() {
+    const r = await postJson<{ message: string }>(`${base}/power-cycle`, {});
+    if (!r.ok) {
+      notify.error(summarize(r.error.messages));
+      return;
+    }
+    notify.success(r.data.message);
+    setLastError(null);
+  }
+
   if (!server || !form) return null;
   const set = (k: keyof General) => (v: string) => setForm({ ...form, [k]: v });
   const locked = !canUpdate || server.isValidating;
   const connectionLocked = locked || server.isTransferredAway;
   const functional = server.isFunctional;
   const button = validateButton({ functional, canUpdate, requesting, installing: server.isValidating });
+  const silent = silentServerNotice({ validationLogs: server.validationLogs, lastError, canPowerCycle: server.canPowerCycle === true, canUpdate, isTransferredAway: server.isTransferredAway });
 
   return (
     <>
@@ -218,6 +234,19 @@ function ServerShowContent() {
               <DangerCallout title="Server disabled">
                 Freeploy disabled this server because it was unreachable for more than 7 days. Freeploy does not connect to it. Correct the connection settings, then click{" "}
                 <strong>Validate connection</strong>. When the connection works, the server is enabled again.
+              </DangerCallout>
+            ) : null}
+            {silent.show ? (
+              <DangerCallout title="The server does not answer">
+                {SILENT_SERVER_HINT}
+                {silent.powerCycle ? (
+                  <span className="mt-3 block">
+                    <Button onClick={() => setConfirmPowerCycle((n) => n + 1)}>
+                      <Reicon name="refresh" className="size-3.5" />
+                      Power cycle (reset)
+                    </Button>
+                  </span>
+                ) : null}
               </DangerCallout>
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -362,6 +391,18 @@ function ServerShowContent() {
         onSubmit={() => changeRole("both", true)}
         trigger={<button id="server-role-confirmation-trigger" type="button" className="hidden" aria-hidden="true" />}
       />
+      {server.canPowerCycle && canUpdate ? (
+        <ModalConfirmation
+          title="Power cycle this server?"
+          confirmationText={null}
+          step2ButtonText="Power cycle (reset)"
+          warningMessage="Hetzner cuts the server's power and starts it again, as its Reset button does. Data on disk is kept; whatever runs in memory is lost, and running containers stop until Docker starts them again."
+          actions={["Reset the server at Hetzner."]}
+          openRequest={confirmPowerCycle}
+          onSubmit={() => powerCycle()}
+          trigger={<button id="server-power-cycle-trigger" type="button" className="hidden" aria-hidden="true" />}
+        />
+      ) : null}
     </>
   );
 }
