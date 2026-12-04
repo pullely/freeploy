@@ -3,6 +3,7 @@
 // and the Logs pages' routes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   capLines,
   createTimestampFormatter,
@@ -88,4 +89,25 @@ test("the Logs pages' routes", () => {
   assert.equal(pageFor("/project/p/environment/e/application/a/logs"), "project.application.logs");
   assert.equal(pageFor("/project/p/environment/e/database/d/logs/"), "project.database.logs");
   assert.equal(pageFor("/project/p/environment/e/service/s/logs"), "project.service.logs");
+});
+
+// DP-298: the lines are Coolify's plain log lines (timestamp, then the text), not the three-column explorer grid
+// (timestamp, [level], text) that app.css lays out for a [data-log-line] — the markup has no level, so the grid left a
+// stray "[]" in the second column, pushed the text to the third and cut long lines off. The lines' container opts into
+// the text view, which drops the level column and wraps.
+test("the Logs and proxy Logs pages lay their lines out as the wrapping text view", () => {
+  for (const page of ["RuntimeLogs.tsx", "ServerProxy.tsx"]) {
+    const markup = readFileSync(new URL(`../src/pages/${page}`, import.meta.url), "utf8");
+    assert.match(markup, /<div id="logs" className="runtime-log-text-view [^"]*">/, page);
+  }
+  const css = readFileSync(new URL("../src/css/app.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`);
+    assert.ok(at >= 0, selector);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".runtime-log-viewport .runtime-log-text-view [data-log-line]:not(.hidden)"), /display: flex;/);
+  assert.match(css, /\.runtime-log-viewport \.runtime-log-text-view \[data-log-line\]::before,\n[^{]*\{\s*display: none;/);
+  assert.match(rule(".runtime-log-viewport .runtime-log-text-view .runtime-log-message"), /white-space: pre-wrap;/);
+  assert.match(rule(".runtime-log-viewport .runtime-log-text-view .runtime-log-message"), /overflow-wrap: anywhere;/);
 });

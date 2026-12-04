@@ -369,7 +369,7 @@ function LogViewer({ base, data, onTimestamps }: { base: string; data: Data; onT
             </div>
           </div>
         ) : (
-          <div id="logs" className="font-logs max-w-full cursor-default text-[11px] leading-relaxed sm:text-xs">
+          <div id="logs" className="runtime-log-text-view font-logs max-w-full cursor-default text-[11px] leading-relaxed sm:text-xs">
             {filtered.length > shown.length ? <div className="px-3 py-1 text-neutral-500">Showing the newest {RENDERED_LINES.toLocaleString()} of {filtered.length.toLocaleString()} lines.</div> : null}
             {shown.map((line) => (
               <div key={line.id} data-log-line className="log-line logs-viewer-line">
