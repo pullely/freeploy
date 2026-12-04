@@ -31,6 +31,8 @@ export interface DeployS3StorageRow extends SqlRow {
   skip_tls_verification: boolean;
   /** DP-313: an SFTP storage's pinned host key ("<algorithm> <base64>"), saved by its first connection test. */
   sftp_host_key: string | null;
+  /** DP-325: the private key an SFTP storage logs in with; null logs in with the password. */
+  private_key_id: string | null;
   created_at: string | Date | null;
   updated_at: string | Date | null;
 }
@@ -41,7 +43,7 @@ export interface DeployS3StorageWithSecretRow extends DeployS3StorageRow {
   secret: string;
 }
 
-const COLUMNS = "id, uuid, type, name, description, region, bucket, endpoint, is_usable, unusable_email_sent, use_path_style_endpoint, skip_tls_verification, sftp_host_key, created_at, updated_at";
+const COLUMNS = "id, uuid, type, name, description, region, bucket, endpoint, is_usable, unusable_email_sent, use_path_style_endpoint, skip_tls_verification, sftp_host_key, private_key_id::text AS private_key_id, created_at, updated_at";
 
 /** S3Storage::ownedByCurrentTeam()->get(): by name. */
 export async function listS3Storages(tx: SqlExecutor): Promise<DeployS3StorageRow[]> {
@@ -70,6 +72,8 @@ export interface S3StorageFields {
   skipTlsVerification: boolean;
   isUsable: boolean;
   unusableEmailSent: boolean;
+  /** DP-325: an SFTP storage's login key (deploy.private_keys.id); null logs in with the password. */
+  privateKeyId?: string | number | null;
 }
 
 export interface NewS3Storage extends S3StorageFields {
@@ -82,9 +86,9 @@ export interface NewS3Storage extends S3StorageFields {
 
 export async function insertS3Storage(tx: SqlExecutor, s: NewS3Storage): Promise<DeployS3StorageRow> {
   const r = await tx.execute<DeployS3StorageRow>(
-    `INSERT INTO deploy.s3_storages (uuid, type, name, description, region, key, secret, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, is_usable, unusable_email_sent, org_id, sftp_host_key, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
-    [s.uuid, s.type, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent, s.orgId, s.sftpHostKey ?? null],
+    `INSERT INTO deploy.s3_storages (uuid, type, name, description, region, key, secret, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, is_usable, unusable_email_sent, org_id, sftp_host_key, private_key_id, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
+    [s.uuid, s.type, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent, s.orgId, s.sftpHostKey ?? null, s.privateKeyId ?? null],
   );
   return r.rows[0]!;
 }
@@ -93,9 +97,9 @@ export async function insertS3Storage(tx: SqlExecutor, s: NewS3Storage): Promise
 export async function updateS3Storage(tx: SqlExecutor, id: string | number, s: S3StorageFields): Promise<DeployS3StorageRow | null> {
   const r = await tx.execute<DeployS3StorageRow>(
     `UPDATE deploy.s3_storages SET name = $2, description = $3, region = $4, key = $5, secret = $6, bucket = $7, endpoint = $8,
-       use_path_style_endpoint = $9, skip_tls_verification = $10, is_usable = $11, unusable_email_sent = $12, updated_at = ${NOW}
+       use_path_style_endpoint = $9, skip_tls_verification = $10, is_usable = $11, unusable_email_sent = $12, private_key_id = $13, updated_at = ${NOW}
      WHERE id = $1 RETURNING ${COLUMNS}`,
-    [id, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent],
+    [id, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent, s.privateKeyId ?? null],
   );
   return r.rows[0] ?? null;
 }
@@ -122,6 +126,25 @@ export async function storageTestServerId(tx: SqlExecutor): Promise<string | nul
   return r.rows[0]?.id ?? null;
 }
 
+/** DP-325: a private key an SFTP storage may log in with (SelectsSftpLogin: the org's, not a Git key). */
+export interface SftpLoginKeyRow extends SqlRow {
+  id: string;
+  uuid: string;
+  name: string;
+}
+
+/** SelectsSftpLogin::privateKeyOptions(): the org's private keys that are not Git keys, by name. */
+export async function listSftpLoginKeys(tx: SqlExecutor): Promise<SftpLoginKeyRow[]> {
+  return (await tx.execute<SftpLoginKeyRow>("SELECT id::text AS id, uuid, name FROM deploy.private_keys WHERE NOT is_git_related ORDER BY name, id")).rows;
+}
+
+/** Rule::exists('private_keys', ...)->where('team_id')->where('is_git_related', false), by uuid or id, with the encrypted key. */
+export async function findSftpLoginKey(tx: SqlExecutor, by: { uuid: string } | { id: string | number }): Promise<(SftpLoginKeyRow & { private_key: string }) | null> {
+  const [column, value] = "uuid" in by ? ["uuid", by.uuid] : ["id::text", String(by.id)];
+  const r = await tx.execute<SftpLoginKeyRow & { private_key: string }>(`SELECT id::text AS id, uuid, name, private_key FROM deploy.private_keys WHERE ${column} = $1 AND NOT is_git_related`, [value]);
+  return r.rows[0] ?? null;
+}
+
 /** The columns Coolify's API writes of a storage (DP-81: S3StoragesController::update() and validateStorage()). */
 export interface S3StorageColumnChanges {
   name?: string;
@@ -136,9 +159,13 @@ export interface S3StorageColumnChanges {
   skip_tls_verification?: boolean;
   is_usable?: boolean;
   unusable_email_sent?: boolean;
+  /** DP-325: an SFTP storage's login key. */
+  private_key_id?: string | number | null;
+  /** DP-325: an SFTP storage's pinned host key. */
+  sftp_host_key?: string | null;
 }
 
-const CHANGEABLE: ReadonlyArray<keyof S3StorageColumnChanges> = ["name", "description", "region", "key", "secret", "bucket", "endpoint", "use_path_style_endpoint", "skip_tls_verification", "is_usable", "unusable_email_sent"];
+const CHANGEABLE: ReadonlyArray<keyof S3StorageColumnChanges> = ["name", "description", "region", "key", "secret", "bucket", "endpoint", "use_path_style_endpoint", "skip_tls_verification", "is_usable", "unusable_email_sent", "private_key_id", "sftp_host_key"];
 
 /** $storage->update([...]) / $storage->save(): only the columns given, and updated_at; nothing when none is given. */
 export async function updateS3StorageColumns(tx: SqlExecutor, id: string | number, changes: S3StorageColumnChanges): Promise<void> {

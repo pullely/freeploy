@@ -68,6 +68,8 @@ import { slug } from "../labels/labels.js";
 import { orgPublicId } from "../ids.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
 import { prepareCurlUpload, usesCurlTransfer } from "../s3-storages/curl-transfer.js";
+import { rcloneRemoveCommand, rcloneUpload, startRclone, type RcloneStorage, type RcloneStorageType } from "../s3-storages/rclone.js";
+import { deleteRcloneFiles, sftpPrivateKeyPem } from "../s3-storages/rclone-storage.js";
 import { S3ConnectionError, s3Fetch, testS3Connection, type S3Http } from "../s3-storages/connection.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
@@ -104,8 +106,6 @@ export const VOLUME_BACKUP_JOB_MESSAGES = {
   archiveCleanupFailed: " Archive cleanup failed: ",
   containerRecoveryFailed: " Container recovery failed: ",
   terminated: "Volume backup timed out or was terminated.",
-  /** Freeploy's: only S3 storages can be created, so another type is only an old row (Coolify: rclone in the helper). */
-  notS3: "Uploading to an SFTP, FTPS or WebDAV storage is not available yet.",
   /** VolumeBackupRecoveryJob::skipRecovery() */
   containersSkipped: "Container recovery was skipped because the server or resource no longer exists.",
   s3Skipped: "S3 upload cleanup was skipped because the S3 storage or backup filename no longer exists.",
@@ -424,13 +424,24 @@ async function load(deps: VolumeBackupJobDeps, orgId: string, backupUuid: string
   });
 }
 
-async function decryptStorage(tx: SqlExecutor, deps: VolumeBackupJobDeps, orgId: string, s: BackupStorageRow): Promise<BackupStorageRow> {
-  return { ...s, key: await columnCipher(tx, orgId, deps.secret, "s3_storages.key").decrypt(s.key), secret: await columnCipher(tx, orgId, deps.secret, "s3_storages.secret").decrypt(s.secret) };
+/** A destination with its key and secret decrypted, and (DP-325) an SFTP storage's login key. */
+type DecryptedStorage = BackupStorageRow & { privateKeyPem?: string | null };
+
+async function decryptStorage(tx: SqlExecutor, deps: VolumeBackupJobDeps, orgId: string, s: BackupStorageRow): Promise<DecryptedStorage> {
+  return {
+    ...s,
+    key: await columnCipher(tx, orgId, deps.secret, "s3_storages.key").decrypt(s.key),
+    secret: await columnCipher(tx, orgId, deps.secret, "s3_storages.secret").decrypt(s.secret),
+    privateKeyPem: await sftpPrivateKeyPem(tx, orgId, deps.secret, s),
+  };
 }
 
-async function destinations(deps: VolumeBackupJobDeps, orgId: string, backupId: string): Promise<BackupStorageRow[]> {
+/** DP-325: an SFTP, FTPS or WebDAV destination as rclone reads it. */
+const rcloneStorage = (s: DecryptedStorage): RcloneStorage => ({ type: s.type as RcloneStorageType, endpoint: s.endpoint ?? "", key: s.key, secret: s.secret, sftpHostKey: s.sftp_host_key ?? null, privateKeyPem: s.privateKeyPem ?? null });
+
+async function destinations(deps: VolumeBackupJobDeps, orgId: string, backupId: string): Promise<DecryptedStorage[]> {
   return inOrg(deps, orgId, async (tx) => {
-    const out: BackupStorageRow[] = [];
+    const out: DecryptedStorage[] = [];
     for (const s of await selectedVolumeBackupStorages(tx, backupId)) out.push(await decryptStorage(tx, deps, orgId, s));
     return out;
   });
@@ -616,7 +627,7 @@ async function backup(deps: VolumeBackupJobDeps, params: VolumeBackupJobParams, 
 }
 
 /** uploadToDestinations(): each replica uploaded, its result recorded; one error per failed destination. */
-async function uploadToDestinations(deps: VolumeBackupJobDeps, orgId: string, p: Required<Omit<Prepared, "error">>, remote: Remote, storages: readonly BackupStorageRow[], size: number, helperImage: string, redact: (t: string) => string): Promise<string[]> {
+async function uploadToDestinations(deps: VolumeBackupJobDeps, orgId: string, p: Required<Omit<Prepared, "error">>, remote: Remote, storages: readonly DecryptedStorage[], size: number, helperImage: string, redact: (t: string) => string): Promise<string[]> {
   const errors: string[] = [];
   const replicas = await inOrg(deps, orgId, (tx) => volumeBackupReplicas(tx, p.executionId));
   for (const r of replicas) {
@@ -672,8 +683,21 @@ async function saveStorageStatus(deps: VolumeBackupJobDeps, orgId: string, id: s
 }
 
 /** uploadToS3(): the helper with the archive mounted, the alias (or curl's config), `mc cp` with its retries, the helper removed. */
-async function uploadToS3(deps: VolumeBackupJobDeps, orgId: string, remote: Remote, s3: BackupStorageRow, p: Required<Omit<Prepared, "error">>, size: number, helperImage: string): Promise<void> {
-  if (s3.type !== "s3") throw new Error(VOLUME_BACKUP_JOB_MESSAGES.notS3);
+async function uploadToS3(deps: VolumeBackupJobDeps, orgId: string, remote: Remote, s3: DecryptedStorage, p: Required<Omit<Prepared, "error">>, size: number, helperImage: string): Promise<void> {
+  if (s3.type !== "s3") {
+    // DP-325: RcloneTransfer, as Coolify's uploadToS3() does for these storages: the archive mounted read-only at its
+    // own path and uploaded to that path below the storage's base; the container removed afterwards. Coolify's
+    // testConnection() before it runs on its own host; here rclone's host_keys pins the saved SFTP host key instead.
+    const storage = rcloneStorage(s3);
+    const container = `volume-upload-${p.executionUuid}`;
+    try {
+      await startRclone(remote, storage, container, { files: { [p.backupLocation]: p.backupLocation }, timeout: p.timeout });
+      await rcloneUpload(remote, storage, container, p.backupLocation, p.backupLocation, p.timeout);
+    } finally {
+      await remote([rcloneRemoveCommand(container)], false).catch(() => undefined);
+    }
+    return;
+  }
   // DP-234: $s3->testConnection(shouldSave: true) first.
   await testStorageConnection(deps, orgId, s3);
   const container = `volume-upload-${p.executionUuid}`;
@@ -738,7 +762,11 @@ async function removeExpiredBackups(deps: VolumeBackupJobDeps, orgId: string, l:
           const row = await backupStorageById(tx, storageId);
           return row ? decryptStorage(tx, deps, orgId, row) : null;
         });
-        if (storage) await deleteS3Objects(s3Connection(storage), files, deps.s3Http, deps.now);
+        if (storage && storage.type !== "s3") {
+          // DP-325: deleteBackupsFromFileStorage() with rclone on the schedule's server; without one the copies stay.
+          if (!l.server) continue;
+          await deleteRcloneFiles(l.server.remote, rcloneStorage(storage), files);
+        } else if (storage) await deleteS3Objects(s3Connection(storage), files, deps.s3Http, deps.now);
       }
       await inOrg(deps, orgId, (tx) => markVolumeBackupReplicasDeleted(tx, replicas));
     }
@@ -786,7 +814,12 @@ async function recoverContainers(deps: VolumeBackupJobDeps, orgId: string, execu
 async function cleanupS3Upload(deps: VolumeBackupJobDeps, orgId: string, executionId: string): Promise<void> {
   const { replicas, execution } = await inOrg(deps, orgId, async (tx) => {
     const r = await unfinishedVolumeBackupReplicas(tx, executionId);
-    const x = (await tx.execute<{ uuid: string; filename: string | null }>("SELECT uuid, filename FROM deploy.scheduled_volume_backup_executions WHERE id = $1", [executionId])).rows[0];
+    const x = (
+      await tx.execute<{ uuid: string; filename: string | null; backup_uuid: string | null }>(
+        "SELECT x.uuid, x.filename, b.uuid AS backup_uuid FROM deploy.scheduled_volume_backup_executions x LEFT JOIN deploy.scheduled_volume_backups b ON b.id = x.scheduled_volume_backup_id WHERE x.id = $1",
+        [executionId],
+      )
+    ).rows[0];
     return { replicas: r, execution: x };
   });
   if (!execution) return;
@@ -796,7 +829,12 @@ async function cleanupS3Upload(deps: VolumeBackupJobDeps, orgId: string, executi
     try {
       if (r.storage_exists && r.s3_storage_id) {
         const storage = await inOrg(deps, orgId, async (tx) => decryptStorage(tx, deps, orgId, (await backupStorageById(tx, r.s3_storage_id!))!));
-        await deleteS3Objects(s3Connection(storage), [execution.filename], deps.s3Http, deps.now);
+        if (storage.type !== "s3") {
+          // DP-325: the partial upload on an SFTP, FTPS or WebDAV storage, with rclone on the schedule's server.
+          const server = execution.backup_uuid === null ? null : (await load(deps, orgId, execution.backup_uuid))?.server;
+          if (!server) throw new Error(VOLUME_BACKUP_JOB_MESSAGES.gone);
+          await deleteRcloneFiles(server.remote, rcloneStorage(storage), [execution.filename]);
+        } else await deleteS3Objects(s3Connection(storage), [execution.filename], deps.s3Http, deps.now);
       }
       await inOrg(deps, orgId, (tx) => updateVolumeBackupReplica(tx, r.id, { s3_storage_deleted: true }));
     } catch (e) {

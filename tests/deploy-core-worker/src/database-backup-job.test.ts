@@ -381,6 +381,23 @@ describe("the job's own rules", () => {
     });
   });
 
+  it("DP-325: an SFTP storage that logs in with a private key of the org gets it as key_pem, not the password", async () => {
+    const c = caseOf("postgresql.s3");
+    await fixture.inCase(async (db) => {
+      const { backupUuid } = await world(db, c);
+      await withOrg(db, ORG, (tx) =>
+        tx.execute("UPDATE deploy.s3_storages SET type = 'sftp', bucket = '', endpoint = 'sftp://files.example.com:23/home/backups', sftp_host_key = 'ssh-ed25519 AAAAC3NzaPinned', private_key_id = (SELECT private_key_id FROM deploy.servers LIMIT 1)"),
+      );
+      const server = fakeServer(c.responses);
+      const { deps } = depsOf(db, server.fetch);
+      await runBackupJob(steps(), deps, { orgId: ORG, backup: backupUuid, trigger: "manual" });
+      expect(await rows(db, "SELECT r.s3_uploaded, r.message FROM deploy.database_backup_s3_replicas r ORDER BY r.id")).toEqual([{ s3_uploaded: true, message: null }]);
+      const config = server.processes.find((p) => p.script.includes("cat > /tmp/rclone.conf"))!;
+      expect(config.stdin).toMatch(/\nuser = AKIAEXAMPLEKEY\nkey_pem = -----BEGIN [A-Z ]*PRIVATE KEY-----\\n.+\\n-----END [A-Z ]*PRIVATE KEY-----\n$/);
+      expect(config.stdin).not.toContain("pass = ");
+    });
+  });
+
   it("another org's schedule is not found", async () => {
     await fixture.inCase(async (db) => {
       const { deps } = depsOf(db, fakeServer([]).fetch);

@@ -25,6 +25,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
+import { RCLONE_FILES_MESSAGES, deleteRcloneFiles, rcloneStorageOf } from "../s3-storages/rclone-storage.js";
 import { presignedDownloadUrl } from "../s3-storages/curl-transfer.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { deleteBackupsLocally } from "../databases/backup-job.js";
@@ -77,8 +78,16 @@ export async function deleteVolumeBackupS3Copies(deps: VolumeBackupFileDeps, bac
       touched.add(c.execution_id);
       if (!c.storage_exists || !c.s3_storage_id) throw new Error(VOLUME_BACKUP_FILE_MESSAGES.storageUnavailable);
       if (c.filename) {
-        const storage = await deps.inOrg(async (tx) => decrypted(tx, deps, (await backupStorageById(tx, c.s3_storage_id!))!));
-        await deleteS3Objects(connection(storage), [c.filename], deps.s3Http, deps.now);
+        const storage = await deps.inOrg(async (tx) => {
+          const s = await decrypted(tx, deps, (await backupStorageById(tx, c.s3_storage_id!))!);
+          return { ...s, rclone: s.type === "s3" ? null : await rcloneStorageOf(tx, deps.orgId, deps.secret, s) };
+        });
+        if (storage.rclone) {
+          // DP-325: deleteBackupsFromFileStorage() with rclone on the schedule's server.
+          const server = await deps.server();
+          if (!server) throw new Error(RCLONE_FILES_MESSAGES.noServer);
+          await deleteRcloneFiles(server.remote, storage.rclone, [c.filename]);
+        } else await deleteS3Objects(connection(storage), [c.filename], deps.s3Http, deps.now);
       }
       await deps.inOrg((tx) => markVolumeBackupReplicasDeleted(tx, [c.replica_id]));
     }

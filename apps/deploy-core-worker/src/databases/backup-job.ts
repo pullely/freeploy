@@ -79,6 +79,7 @@ import { orgPublicId } from "../ids.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
 import { prepareCurlUpload, usesCurlTransfer as usesCurlTransferOf } from "../s3-storages/curl-transfer.js";
 import { rcloneUpload, startRclone, type RcloneStorage, type RcloneStorageType } from "../s3-storages/rclone.js";
+import { deleteRcloneFiles, sftpPrivateKeyPem } from "../s3-storages/rclone-storage.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import type { PayloadContext } from "../notifications/messages.js";
@@ -999,7 +1000,13 @@ const remoteOf =
     instantRemoteProcess(fetcher, conn, commands, timeout === undefined ? { throwError } : { throwError, timeout });
 
 /** A storage with its key and secret decrypted (inside a step only). */
-type DecryptedStorage = BackupStorageRow;
+type DecryptedStorage = BackupStorageRow & {
+  /** DP-325: an SFTP storage's login key, decrypted; null logs in with the password. */
+  privateKeyPem: string | null;
+};
+
+/** DP-313/DP-325: an SFTP, FTPS or WebDAV storage as rclone reads it. */
+const rcloneStorage = (s: DecryptedStorage): RcloneStorage => ({ type: s.type as RcloneStorageType, endpoint: s.endpoint ?? "", key: s.key, secret: s.secret, sftpHostKey: s.sftp_host_key ?? null, privateKeyPem: s.privateKeyPem });
 
 async function decryptedStorages(tx: SqlExecutor, deps: BackupJobDeps, orgId: string, backupId: string): Promise<DecryptedStorage[]> {
   const out: DecryptedStorage[] = [];
@@ -1008,7 +1015,12 @@ async function decryptedStorages(tx: SqlExecutor, deps: BackupJobDeps, orgId: st
 }
 
 async function decryptStorage(tx: SqlExecutor, deps: BackupJobDeps, orgId: string, s: BackupStorageRow): Promise<DecryptedStorage> {
-  return { ...s, key: await columnCipher(tx, orgId, deps.secret, "s3_storages.key").decrypt(s.key), secret: await columnCipher(tx, orgId, deps.secret, "s3_storages.secret").decrypt(s.secret) };
+  return {
+    ...s,
+    key: await columnCipher(tx, orgId, deps.secret, "s3_storages.key").decrypt(s.key),
+    secret: await columnCipher(tx, orgId, deps.secret, "s3_storages.secret").decrypt(s.secret),
+    privateKeyPem: await sftpPrivateKeyPem(tx, orgId, deps.secret, s),
+  };
 }
 
 /**
@@ -1026,7 +1038,7 @@ async function uploadToS3(
   try {
     if (s3.type !== "s3") {
       // RcloneTransfer: the backup file mounted read-only at its own path, uploaded to that path below the storage's base.
-      const storage: RcloneStorage = { type: s3.type as RcloneStorageType, endpoint: s3.endpoint ?? "", key: s3.key, secret: s3.secret, sftpHostKey: s3.sftp_host_key ?? null };
+      const storage = rcloneStorage(s3);
       const container = uploadContainer(u.executionUuid);
       await startRclone(remote, storage, container, { files: { [u.backupLocation]: u.backupLocation }, network: u.network, timeout: remaining() });
       await rcloneUpload(remote, storage, container, u.backupLocation, u.backupLocation, remaining());
@@ -1114,9 +1126,13 @@ async function removeOldBackups(deps: BackupJobDeps, params: BackupJobParams): P
           return row ? decryptStorage(tx, deps, orgId, row) : null;
         });
         if (!storage) continue;
-        // DP-313: the retention of SFTP, FTPS and WebDAV copies (rclone delete on the server) is not ported; they stay.
-        if (storage.type !== "s3") continue;
-        await deleteS3Objects({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint }, files, deps.s3Http, deps.now);
+        if (storage.type !== "s3") {
+          // DP-325: deleteBackupsFromFileStorage() with rclone on the backup's server; without one the copies stay.
+          if (!l.server) continue;
+          await deleteRcloneFiles(remoteOf(deps.executorFetch(l.server.uuid), l.server.conn), rcloneStorage(storage), files);
+        } else {
+          await deleteS3Objects({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint }, files, deps.s3Http, deps.now);
+        }
         const ids = new Set(toDelete.map((x) => x.id));
         deleted.push(...group.filter((r) => ids.has(r.execution_id)).map((r) => r.id));
       } catch {

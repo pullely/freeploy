@@ -111,7 +111,7 @@ export async function findVolumeBackupForRun(tx: SqlExecutor, uuid: string): Pro
   return r.rows[0] ?? null;
 }
 
-const STORAGE_COLUMNS = "s.id::text AS id, s.uuid, s.name, s.type, s.region, s.bucket, s.endpoint, s.use_path_style_endpoint, s.skip_tls_verification, s.key, s.secret";
+const STORAGE_COLUMNS = "s.id::text AS id, s.uuid, s.name, s.type, s.region, s.bucket, s.endpoint, s.use_path_style_endpoint, s.skip_tls_verification, s.sftp_host_key, s.private_key_id::text AS private_key_id, s.key, s.secret";
 
 /** selectedS3Storages() of a volume schedule: the pivot's storages by name with the primary first, else the legacy s3_storage_id. */
 export async function selectedVolumeBackupStorages(tx: SqlExecutor, backupId: Id): Promise<BackupStorageRow[]> {

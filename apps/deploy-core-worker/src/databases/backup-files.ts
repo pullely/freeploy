@@ -20,6 +20,8 @@ import { instantRemoteProcess, type ExecutorConn, type ExecutorFetch } from "../
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
 import type { S3Http } from "../s3-storages/connection.js";
+import { RCLONE_FILES_MESSAGES, deleteRcloneFiles, rcloneStorageOf } from "../s3-storages/rclone-storage.js";
+import type { RcloneStorage } from "../s3-storages/rclone.js";
 import { deleteBackupsLocally } from "./backup-job.js";
 
 export const BACKUP_FILES_MESSAGES = {
@@ -29,8 +31,6 @@ export const BACKUP_FILES_MESSAGES = {
   serverUnavailable: "The server is unavailable, so local backup files cannot be deleted.",
   /** BackupExecutions::deleteBackup() */
   backupServerUnavailable: "The backup server is unavailable.",
-  /** Freeploy's: only S3 storages can be created, so another type is only an old row. */
-  notS3: "Deleting backup files from an SFTP, FTPS or WebDAV storage is not available yet.",
 } as const;
 
 /** One short transaction of the org. */
@@ -50,6 +50,8 @@ export interface BackupFileDeps {
   inOrg: OrgTx;
   s3Http?: S3Http;
   now?: () => Date;
+  /** DP-325: the server that deletes an SFTP, FTPS or WebDAV storage's copies with rclone (the org's first functional one). */
+  rcloneServer?: () => Promise<Remote | null>;
 }
 
 /** deleteBackupsLocally($filenames, $server, throwError: true) */
@@ -57,11 +59,12 @@ export async function deleteLocalBackupFiles(remote: Remote, filenames: string[]
   await deleteBackupsLocally(remote, filenames, true);
 }
 
-async function decryptedStorage(deps: BackupFileDeps, storageId: string): Promise<BackupStorageRow | null> {
+async function decryptedStorage(deps: BackupFileDeps, storageId: string): Promise<(BackupStorageRow & { rclone: RcloneStorage | null }) | null> {
   return deps.inOrg(async (tx) => {
     const s = await backupStorageById(tx, storageId);
     if (!s) return null;
-    return { ...s, key: await columnCipher(tx, deps.orgId, deps.secret, "s3_storages.key").decrypt(s.key), secret: await columnCipher(tx, deps.orgId, deps.secret, "s3_storages.secret").decrypt(s.secret) };
+    const decrypted = { ...s, key: await columnCipher(tx, deps.orgId, deps.secret, "s3_storages.key").decrypt(s.key), secret: await columnCipher(tx, deps.orgId, deps.secret, "s3_storages.secret").decrypt(s.secret) };
+    return { ...decrypted, rclone: s.type === "s3" ? null : await rcloneStorageOf(tx, deps.orgId, deps.secret, decrypted) };
   });
 }
 
@@ -96,8 +99,13 @@ export async function deleteExecutionS3Copies(deps: BackupFileDeps, executionIds
         const storage = await decryptedStorage(deps, replica.s3_storage_id);
         if (!storage) throw new Error(BACKUP_FILES_MESSAGES.storageUnavailable);
         if (replica.filename !== null && replica.filename.trim() !== "") {
-          if (storage.type !== "s3") throw new Error(BACKUP_FILES_MESSAGES.notS3);
-          await deleteS3Objects({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint }, [replica.filename], deps.s3Http, deps.now);
+          if (storage.rclone) {
+            // DP-325: deleteBackupsFromFileStorage() with rclone on a server of the org.
+            const remote = deps.rcloneServer ? await deps.rcloneServer() : null;
+            if (!remote) throw new Error(RCLONE_FILES_MESSAGES.noServer);
+            await deleteRcloneFiles(remote, storage.rclone, [replica.filename]);
+          } else
+            await deleteS3Objects({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint }, [replica.filename], deps.s3Http, deps.now);
         }
         await deps.inOrg((tx) => markBackupReplicasDeleted(tx, [replica.id]));
       }

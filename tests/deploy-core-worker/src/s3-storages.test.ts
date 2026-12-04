@@ -236,8 +236,12 @@ function fetcher(handler: (req: Request) => Promise<Response> | Response): Fetch
   return { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(handler(new Request(input as string, init))) } as unknown as Fetcher;
 }
 
+/** DP-325: the org's private keys (encrypted as the test cipher does) an SFTP storage may log in with. */
+const ED25519 = readFileSync(join(dir, "..", "ssh-keys", "ed25519.openssh"), "utf8");
+
 class MemoryStore implements S3StorageStore {
   rows: DeployS3StorageWithSecretRow[] = [];
+  keys: Array<{ id: string; uuid: string; name: string; private_key: string; is_git_related: boolean }> = [];
   backups: Array<DeployStorageBackupRow & { storageIds: string[] }> = [];
   private next = 1;
   private strip(r: DeployS3StorageWithSecretRow): DeployS3StorageRow {
@@ -256,7 +260,7 @@ class MemoryStore implements S3StorageStore {
     const row: DeployS3StorageWithSecretRow = {
       id: this.next++, uuid: s.uuid, type: s.type, name: s.name ?? "", description: s.description, region: s.region, bucket: s.bucket, endpoint: s.endpoint,
       is_usable: s.isUsable, unusable_email_sent: s.unusableEmailSent, use_path_style_endpoint: s.usePathStyleEndpoint, skip_tls_verification: s.skipTlsVerification,
-      created_at: null, updated_at: null, key: s.key, secret: s.secret, sftp_host_key: s.sftpHostKey ?? null,
+      created_at: null, updated_at: null, key: s.key, secret: s.secret, sftp_host_key: s.sftpHostKey ?? null, private_key_id: s.privateKeyId === undefined || s.privateKeyId === null ? null : String(s.privateKeyId),
     };
     this.rows.push(row);
     return this.strip(row);
@@ -264,8 +268,15 @@ class MemoryStore implements S3StorageStore {
   async update(id: string | number, f: S3StorageFields) {
     const row = this.rows.find((r) => r.id === id);
     if (!row) return null;
-    Object.assign(row, { name: f.name, description: f.description, region: f.region, key: f.key, secret: f.secret, bucket: f.bucket, endpoint: f.endpoint, use_path_style_endpoint: f.usePathStyleEndpoint, skip_tls_verification: f.skipTlsVerification, is_usable: f.isUsable, unusable_email_sent: f.unusableEmailSent });
+    Object.assign(row, { name: f.name, description: f.description, region: f.region, key: f.key, secret: f.secret, bucket: f.bucket, endpoint: f.endpoint, use_path_style_endpoint: f.usePathStyleEndpoint, skip_tls_verification: f.skipTlsVerification, is_usable: f.isUsable, unusable_email_sent: f.unusableEmailSent, private_key_id: f.privateKeyId === undefined || f.privateKeyId === null ? null : String(f.privateKeyId) });
     return this.strip(row);
+  }
+  async loginKeys() {
+    return this.keys.filter((k) => !k.is_git_related).map(({ id, uuid, name }) => ({ id, uuid, name }));
+  }
+  async findLoginKey(by: { uuid: string } | { id: string | number }) {
+    const k = this.keys.find((x) => !x.is_git_related && ("uuid" in by ? x.uuid === by.uuid : x.id === String(by.id)));
+    return k ? { id: k.id, uuid: k.uuid, name: k.name, private_key: k.private_key } : null;
   }
   async setUsable(id: string | number, isUsable: boolean, sent: boolean) {
     const row = this.rows.find((r) => r.id === id);
@@ -449,6 +460,33 @@ describe("POST /storages", () => {
     expect((await t.call("POST", "", NEW)).status).toBe(404);
     expect(t.store.rows).toEqual([]);
   });
+  // DP-325: SelectsSftpLogin — an SFTP storage logs in with a private key of the org (not a Git key) instead of a password.
+  it("SFTP with a private key: lists the org's keys with their public keys, tests with key_pem, stores the key and no password", async () => {
+    const t = setup();
+    t.store.keys.push({ id: "7", uuid: "key7", name: "Backup key", private_key: `enc:${ED25519}`, is_git_related: false }, { id: "8", uuid: "git8", name: "Deploy key", private_key: "enc:x", is_git_related: true });
+    const list = await t.call("GET");
+    expect(list.body.data!.privateKeys).toEqual([{ uuid: "key7", name: "Backup key", publicKey: expect.stringMatching(/^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\S+/) }]);
+    const r = await t.call("POST", "", { ...SFTP, secret: "", sftpAuth: "key", privateKeyUuid: "key7" });
+    expect(r.status).toBe(201);
+    expect(t.store.rows[0]).toMatchObject({ type: "sftp", key: "enc:u123", secret: "enc:", private_key_id: "7" });
+    const write = t.server.batches.flat().find((c) => c.includes("cat > /tmp/rclone.conf"))!;
+    const config = Buffer.from(/echo '([^']+)'/.exec(write)![1]!, "base64").toString();
+    expect(config).toContain(`key_pem = ${ED25519.trim().split("\n").join("\\n")}\n`);
+    expect(config).not.toMatch(/^pass = /m);
+    const show = await t.call("GET", r.body.data!.uuid as string);
+    expect(show.body.data!.storage).toMatchObject({ sftpAuth: "key", privateKeyUuid: "key7", privateKeys: [expect.objectContaining({ uuid: "key7" })] });
+  });
+  it("SFTP login: a key is required with sftpAuth key, a Git key or another org's is invalid, the password is not required then", async () => {
+    const t = setup();
+    t.store.keys.push({ id: "8", uuid: "git8", name: "Deploy key", private_key: "enc:x", is_git_related: true });
+    const missing = await t.call("POST", "", { ...SFTP, secret: "", sftpAuth: "key" });
+    expect(missing.body.error!.details.fields).toEqual({ privateKeyUuid: ["Select the private key to log in with."] });
+    const git = await t.call("POST", "", { ...SFTP, secret: "", sftpAuth: "key", privateKeyUuid: "git8" });
+    expect(git.body.error!.details.fields).toEqual({ privateKeyUuid: ["The selected Private key is invalid."] });
+    const auth = await t.call("POST", "", { ...SFTP, sftpAuth: "token" });
+    expect(auth.body.error!.details.fields).toEqual({ sftpAuth: ["The selected sftp auth is invalid."] });
+    expect(t.store.rows).toEqual([]);
+  });
 });
 
 async function withStorage(opts: { write?: boolean; read?: boolean } = {}) {
@@ -465,7 +503,7 @@ describe("GET /storages and /storages/{uuid}", () => {
   it("lists by name; shows the key only to who may update, never the secret", async () => {
     const t = await withStorage();
     const list = await t.call("GET");
-    expect(list.body.data).toEqual({ storages: [{ uuid: "stor1", name: "Main", description: null, type: "s3", typeLabel: "S3", isUsable: false }], canCreate: true });
+    expect(list.body.data).toEqual({ storages: [{ uuid: "stor1", name: "Main", description: null, type: "s3", typeLabel: "S3", isUsable: false }], canCreate: true, privateKeys: [] });
     const show = await t.call("GET", "stor1");
     expect(show.body.data!.storage).toMatchObject({ key: "AKID", hasSavedSecret: true, isPasswordHiddenForMember: false, backupCount: 0, usePathStyleEndpointChosen: false });
     expect(JSON.stringify(show.body)).not.toContain("shh");

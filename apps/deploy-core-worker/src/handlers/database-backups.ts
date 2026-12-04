@@ -56,6 +56,7 @@ import {
 } from "@saas/db/deploy";
 import { loadServerConnection } from "../deployments/sql.js";
 import { BACKUP_FILES_MESSAGES, deleteExecutionS3Copies, deleteExecutionWithFiles, deleteLocalBackupFiles } from "../databases/backup-files.js";
+import { orgRcloneServer } from "../s3-storages/rclone-storage.js";
 import { importServerAccess } from "../databases/import-server.js";
 import { downloadBackup, type BackupDownloadDeps } from "../databases/backup-download.js";
 import { downloadFile } from "../executor.js";
@@ -331,7 +332,7 @@ async function loadForDelete(env: Env, orgId: string, uuid: string, backupUuid: 
   });
 }
 
-const fileDeps = (env: Env, orgId: string) => ({ orgId, secret: env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => orgTx(env, orgId, fn) });
+const fileDeps = (env: Env, orgId: string) => ({ orgId, secret: env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => orgTx(env, orgId, fn), rcloneServer: () => orgRcloneServer(env, orgId) });
 
 /** BackupEdit::delete() → DeleteScheduledDatabaseBackup: the local files (the server must exist), the S3 copies, then the rows. */
 async function deleteScheduleWithFiles(env: Env, orgId: string, uuid: string, backupUuid: string, options: { local: boolean; s3: boolean }, serviceUuid?: string): Promise<{ deleted: true; message: string } | null> {

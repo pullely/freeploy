@@ -7,8 +7,10 @@
 // delete (the schedules that use the storage let it go first) and the
 // Resources tab (move a schedule to another storage, or take this one out of
 // it). DP-313: an SFTP, FTPS or WebDAV storage is tested with rclone on a
-// server of the org (rclone.ts); SFTP logs in with a password only.
-import type { DeployS3StorageRow, DeployS3StorageWithSecretRow, DeployStorageBackupRow, NewS3Storage, S3StorageFields } from "@saas/db/deploy";
+// server of the org (rclone.ts). DP-325: an SFTP storage logs in with a password or with a private key of the org
+// (SelectsSftpLogin), which rclone gets as key_pem.
+import type { DeployS3StorageRow, DeployS3StorageWithSecretRow, DeployStorageBackupRow, NewS3Storage, S3StorageFields, SftpLoginKeyRow } from "@saas/db/deploy";
+import { publicKeyOpenSSH } from "../keys/ssh-keys.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { newPublicId } from "../helpers/names.js";
 import { S3ConnectionError, testS3Connection, detectPathStyleEndpoint, type ConnectionTestOptions, type S3Connection } from "./connection.js";
@@ -31,6 +33,42 @@ export interface S3StorageStore {
   backupStorageIds(backupId: string | number): Promise<string[]>;
   syncBackupStorages(backupId: string | number, storageIds: string[]): Promise<string | number | null>;
   disableBackupS3(backupId: string | number): Promise<void>;
+  /** DP-325: the org's private keys that are not Git keys (SelectsSftpLogin::privateKeyOptions()). */
+  loginKeys(): Promise<SftpLoginKeyRow[]>;
+  /** DP-325: one of them, by uuid or id, with its encrypted key. */
+  findLoginKey(by: { uuid: string } | { id: string | number }): Promise<(SftpLoginKeyRow & { private_key: string }) | null>;
+}
+
+/** DP-325: an SFTP storage's login key, decrypted (S3Storage::sftpPrivateKey()). */
+export interface LoginKey {
+  id: string;
+  uuid: string;
+  pem: string;
+}
+
+/** DP-325: the org's key (not a Git key) by uuid or id, decrypted; null when there is none. */
+export async function findLoginKey(c: S3StorageContext, by: { uuid: string } | { id: string | number }): Promise<LoginKey | null> {
+  const row = await c.store.findLoginKey(by);
+  return row ? { id: row.id, uuid: row.uuid, pem: await c.cipher("private_keys.private_key").decrypt(row.private_key) } : null;
+}
+
+/** PrivateKey::getPublicKey(): null when the key does not load. */
+async function publicKeyOf(pem: string): Promise<string | null> {
+  try {
+    return await publicKeyOpenSSH(pem);
+  } catch {
+    return null;
+  }
+}
+
+/** DP-325: SelectsSftpLogin::privateKeyOptions() with each key's public key (selectedPublicKey()), for the forms. */
+export async function loginKeyOptions(c: S3StorageContext): Promise<Array<{ uuid: string; name: string; publicKey: string | null }>> {
+  const out: Array<{ uuid: string; name: string; publicKey: string | null }> = [];
+  for (const row of await c.store.loginKeys()) {
+    const key = await findLoginKey(c, { id: row.id });
+    out.push({ uuid: row.uuid, name: row.name, publicKey: key ? await publicKeyOf(key.pem) : null });
+  }
+  return out;
 }
 
 export interface S3StorageContext {
@@ -51,14 +89,14 @@ export interface S3StorageNetwork extends ConnectionTestOptions {
 
 /** DP-313: an SFTP, FTPS or WebDAV storage tested with rclone on a server of the org; the SFTP host key it pinned. */
 async function testServerStorage(
-  s: { type: string; endpoint: string; key: string; secret: string; sftpHostKey: string | null },
+  s: { type: string; endpoint: string; key: string; secret: string; sftpHostKey: string | null; privateKeyPem?: string | null },
   net: S3StorageNetwork,
 ): Promise<{ ok: true; sftpHostKey: string | null } | { ok: false; message: string }> {
   const remote = net.server ? await net.server() : null;
   if (!remote) return { ok: false, message: RCLONE_MESSAGES.noServer };
   const id = newPublicId();
   try {
-    const r = await testRcloneStorage(remote, { type: s.type as RcloneStorageType, endpoint: s.endpoint, key: s.key, secret: s.secret, sftpHostKey: s.sftpHostKey }, { acceptNewHostKey: true, container: `rclone-test-${id}`, testFile: `.coolify-write-test-${id.slice(0, 12)}` });
+    const r = await testRcloneStorage(remote, { type: s.type as RcloneStorageType, endpoint: s.endpoint, key: s.key, secret: s.secret, sftpHostKey: s.sftpHostKey, privateKeyPem: s.privateKeyPem ?? null }, { acceptNewHostKey: true, container: `rclone-test-${id}`, testFile: `.coolify-write-test-${id.slice(0, 12)}` });
     return { ok: true, sftpHostKey: r.sftpHostKey };
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
@@ -111,8 +149,6 @@ export const STORAGE_TOASTS = {
   storageNotFound: "Storage not found.",
   moved: "Backup moved.",
   movedTo: (name: string) => `Moved to ${name}.`,
-  /** Freeploy's: only S3-compatible storages are ported. */
-  typeUnavailable: (label: string) => `${label} storages are not available yet.`,
 } as const;
 
 const TYPE_LABELS: Record<string, string> = { s3: "S3", sftp: "SFTP", ftps: "FTPS", webdav: "WebDAV" };
@@ -159,10 +195,13 @@ export async function createStorage(
   input: StorageInput & { type: StorageType },
   net: S3StorageNetwork,
   store: (fields: Omit<NewS3Storage, "orgId" | "key" | "secret"> & { key: string; secret: string }) => Promise<DeployS3StorageRow>,
+  login: LoginKey | null = null,
 ): Promise<DeployS3StorageRow> {
   if (input.type !== "s3") {
-    // DP-313: tested with rclone on a server of the org; an SFTP storage keeps the host key it saw.
-    const tested = await testServerStorage({ type: input.type, endpoint: input.endpoint, key: input.key, secret: input.secret, sftpHostKey: null }, net);
+    // DP-313: tested with rclone on a server of the org; an SFTP storage keeps the host key it saw. DP-325: with its
+    // private key when it logs in with one (no password is saved then).
+    const key = input.type === "sftp" ? login : null;
+    const tested = await testServerStorage({ type: input.type, endpoint: input.endpoint, key: input.key, secret: key ? "" : input.secret, sftpHostKey: null, privateKeyPem: key?.pem ?? null }, net);
     if (!tested.ok) throw new StorageError(tested.message, 422, STORAGE_TOASTS.createFailed);
     return store({
       uuid: newPublicId(),
@@ -171,7 +210,7 @@ export async function createStorage(
       description: input.description,
       region: "us-east-1",
       key: input.key.trim(),
-      secret: input.secret.trim(),
+      secret: key ? "" : input.secret.trim(),
       bucket: "",
       endpoint: input.endpoint.trim(),
       usePathStyleEndpoint: true,
@@ -179,6 +218,7 @@ export async function createStorage(
       isUsable: true,
       unusableEmailSent: false,
       sftpHostKey: tested.sftpHostKey,
+      privateKeyId: key?.id ?? null,
     });
   }
   const endpoint = input.endpoint === "" ? `https://s3.${input.region}.amazonaws.com` : input.endpoint;
@@ -221,6 +261,11 @@ export interface StorageDetail extends StorageListItem {
   isPasswordHiddenForMember: boolean;
   /** Show::mount()'s backupCount. */
   backupCount: number;
+  /** DP-325: an SFTP storage's login: "key" with its key's uuid, else "password". */
+  sftpAuth: "password" | "key";
+  privateKeyUuid: string | null;
+  /** DP-325: the keys an SFTP storage may log in with, for who may update (SelectsSftpLogin). */
+  privateKeys: Array<{ uuid: string; name: string; publicKey: string | null }>;
 }
 
 /** Show::mount() and Form::syncData(): the storage as its pages read it. */
@@ -228,6 +273,7 @@ export async function showStorage(c: S3StorageContext, uuid: string, canUpdate: 
   const row = await c.store.findByUuid(uuid);
   if (!row) return null;
   const secret = canUpdate ? await c.cipher("s3_storages.secret").decrypt(row.secret) : "";
+  const loginKey = row.type === "sftp" && row.private_key_id !== null ? await c.store.findLoginKey({ id: row.private_key_id }) : null;
   return {
     ...item(row),
     region: row.region,
@@ -240,6 +286,9 @@ export async function showStorage(c: S3StorageContext, uuid: string, canUpdate: 
     skipTlsVerification: row.skip_tls_verification,
     isPasswordHiddenForMember: !canUpdate,
     backupCount: await c.store.backupCount(row.id),
+    sftpAuth: row.type === "sftp" && row.private_key_id !== null ? "key" : "password",
+    privateKeyUuid: loginKey?.uuid ?? null,
+    privateKeys: row.type === "sftp" && canUpdate ? await loginKeyOptions(c) : [],
   };
 }
 
@@ -267,12 +316,14 @@ export async function updateStorage(
   input: StorageInput,
   net: S3StorageNetwork,
   write: (fields: S3StorageFields, sftpHostKey?: string | null) => Promise<DeployS3StorageRow | null>,
+  login: LoginKey | null = null,
 ): Promise<DeployS3StorageRow | null> {
   const secret = input.secret.trim() !== "" ? input.secret : stored.secret;
   if (stored.row.type !== "s3") {
-    // DP-313: the saved host key applies while the host and the port stay the same.
+    // DP-313: the saved host key applies while the host and the port stay the same. DP-325: a key login saves no password.
+    const key = stored.row.type === "sftp" ? login : null;
     const hostKey = sameServer(stored.row.endpoint, input.endpoint) ? stored.row.sftp_host_key : null;
-    const tested = await testServerStorage({ type: stored.row.type, endpoint: input.endpoint, key: input.key, secret, sftpHostKey: hostKey }, net);
+    const tested = await testServerStorage({ type: stored.row.type, endpoint: input.endpoint, key: input.key, secret: key ? "" : secret, sftpHostKey: hostKey, privateKeyPem: key?.pem ?? null }, net);
     if (!tested.ok) throw new StorageError(tested.message);
     return write(
       {
@@ -280,13 +331,14 @@ export async function updateStorage(
         description: input.description,
         region: "us-east-1",
         key: input.key.trim(),
-        secret: secret.trim(),
+        secret: key ? "" : secret.trim(),
         bucket: "",
         endpoint: input.endpoint.trim(),
         usePathStyleEndpoint: true,
         skipTlsVerification: false,
         isUsable: true,
         unusableEmailSent: false,
+        privateKeyId: key?.id ?? null,
       },
       tested.sftpHostKey,
     );
@@ -332,7 +384,7 @@ export interface ValidationOutcome {
  * secret where the form leaves it empty, the stored value for a field it does
  * not send). Only the storage's status is stored afterwards.
  */
-export async function validateStorage(stored: StoredStorage, body: Record<string, unknown>, net: S3StorageNetwork): Promise<ValidationOutcome & { saveSftpHostKey?: string | null }> {
+export async function validateStorage(stored: StoredStorage, body: Record<string, unknown>, net: S3StorageNetwork, login: LoginKey | null = null): Promise<ValidationOutcome & { saveSftpHostKey?: string | null }> {
   const pick = (field: string, fallback: string | null): string | null => (typeof body[field] === "string" ? (body[field] as string) : fallback);
   const formSecret = typeof body.secret === "string" ? body.secret : "";
   if (stored.row.type !== "s3") {
@@ -340,7 +392,9 @@ export async function validateStorage(stored: StoredStorage, body: Record<string
     // only when the form's endpoint is the saved one.
     const endpoint = (endpointFromForm(stored.row.type, body) ?? stored.row.endpoint ?? "").trim();
     const hostKey = sameServer(stored.row.endpoint, endpoint) ? stored.row.sftp_host_key : null;
-    const tested = await testServerStorage({ type: stored.row.type, endpoint, key: pick("key", stored.key) ?? "", secret: formSecret.trim() !== "" ? formSecret : stored.secret, sftpHostKey: hostKey }, net);
+    // DP-325: the form's login (the handler resolves its key, or the saved one when the form sends none).
+    const key = stored.row.type === "sftp" ? login : null;
+    const tested = await testServerStorage({ type: stored.row.type, endpoint, key: pick("key", stored.key) ?? "", secret: key ? "" : formSecret.trim() !== "" ? formSecret : stored.secret, sftpHostKey: hostKey, privateKeyPem: key?.pem ?? null }, net);
     if (!tested.ok) return { valid: false, title: STORAGE_TOASTS.testFailed, message: tested.message, usePathStyleEndpoint: stored.row.use_path_style_endpoint };
     return {
       valid: true,
