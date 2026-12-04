@@ -574,7 +574,85 @@ describe("Resources", () => {
       expect((await c.call("POST", "images")).body.data).toEqual({ images: [], usage: null });
       await makeFunctional(db);
       expect((await c.call("POST", "resources/unmanaged")).body.error?.message).toBe(UNAVAILABLE("Listing the containers on the server"));
+      // Without the SSH executor bound.
       expect((await c.call("POST", "images")).body.error?.message).toBe(UNAVAILABLE("Reading the Docker images on the server"));
+    });
+  });
+});
+
+describe("DP-302: DockerImages over the SSH executor", () => {
+  /** A fake SSH_SESSION: each batch answered by `answer`, the scripts recorded. */
+  function withSsh(db: TransactionalSqlExecutor, answer: (script: string) => { out?: string; exit?: number }, allow: { write?: boolean } = {}) {
+    const scripts: string[] = [];
+    const ssh = {
+      idFromName: (n: string) => n,
+      get: () => ({
+        fetch: async (req: Request) => {
+          const script = ((await req.json()) as { commands: string[] }).commands.join("\n");
+          scripts.push(script);
+          const a = answer(script);
+          const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+          return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+        },
+      }),
+    } as unknown as NonNullable<Env["SSH_SESSION"]>;
+    return { ...client(db, allow, { SSH_SESSION: ssh }), scripts };
+  }
+  const IMAGES = [
+    JSON.stringify({ Repository: "nginx", Tag: "alpine", ID: "sha256:aaaaaaaaaaaaaaaaaaaa", Size: "52.5MB", CreatedSince: "2 weeks ago", CreatedAt: "2026-11-20 10:00:00 +0000 UTC" }),
+    JSON.stringify({ Repository: "<none>", Tag: "<none>", ID: "sha256:bbbbbbbbbbbbbbbbbbbb", Size: "1.2GB", CreatedSince: "3 weeks ago", CreatedAt: "2026-11-13 10:00:00 +0000 UTC" }),
+  ].join("\n");
+  const answer = (script: string) => {
+    if (script.includes("docker image ls")) return { out: IMAGES };
+    if (script.includes("docker container inspect")) return { out: "sha256:aaaaaaaaaaaaaaaaaaaa#/web" };
+    if (script.includes("docker system df")) return { out: JSON.stringify({ Type: "Images", Size: "1.3GB", Reclaimable: "1.2GB (92%)" }) };
+    return {};
+  };
+
+  it("lists the images, the containers using them and the disk usage of a functional server", async () => {
+    await fixture.inCase(async (db) => {
+      const c = withSsh(db, answer, { write: false });
+      expect((await c.call("POST", "images")).body.data).toEqual({ images: [], usage: null });
+      expect(c.scripts).toEqual([]);
+      await makeFunctional(db);
+      const r = await c.call("POST", "images");
+      expect(r.status).toBe(200);
+      expect(r.body.data).toEqual({
+        images: [
+          expect.objectContaining({ repository: "nginx", tag: "alpine", short_id: "aaaaaaaaaaaa", reference: "nginx:alpine", dangling: false, size: "52.5MB", size_bytes: 52_500_000, created: "2 weeks ago", created_at: Date.UTC(2026, 10, 20, 10) / 1000, containers: ["web"] }),
+          expect.objectContaining({ dangling: true, reference: "sha256:bbbbbbbbbbbbbbbbbbbb", size_bytes: 1_200_000_000, containers: [] }),
+        ],
+        usage: { size: "1.3GB", reclaimable: "1.2GB (92%)" },
+      });
+      expect(c.scripts.some((s) => s.includes("docker image ls --no-trunc --format '{{json .}}'"))).toBe(true);
+    });
+  });
+
+  it("answers an error, not an empty list, when reading the images fails", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const c = withSsh(db, (s) => (s.includes("docker image ls") ? { out: "Cannot connect to the Docker daemon", exit: 1 } : {}), { write: false });
+      const r = await c.call("POST", "images");
+      expect(r.status).toBe(422);
+      expect(r.body.data).toBeUndefined();
+      expect(r.body.error?.message).toBe("SSH command failed with exit code: 1");
+    });
+  });
+
+  it("deletes an image no container uses; refuses one in use, an unknown one, and a member who may not update", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const c = withSsh(db, answer);
+      const used = await c.call("POST", "images/delete", { reference: "nginx:alpine" });
+      expect([used.status, used.body.error?.message]).toEqual([422, "This image is used by web. Remove those containers first."]);
+      const unknown = await c.call("POST", "images/delete", { reference: "redis:7" });
+      expect([unknown.status, unknown.body.error?.message]).toEqual([422, "Unknown image, refresh the page and try again."]);
+      expect(c.scripts.some((s) => s.includes("docker image rm"))).toBe(false);
+      const ok = await c.call("POST", "images/delete", { reference: "sha256:bbbbbbbbbbbbbbbbbbbb" });
+      expect([ok.status, ok.body.data]).toEqual([200, { message: "Deleted sha256:bbbbbbbbbbbbbbbbbbbb." }]);
+      expect(c.scripts.some((s) => s.includes("docker image rm 'sha256:bbbbbbbbbbbbbbbbbbbb'"))).toBe(true);
+      const reader = withSsh(db, answer, { write: false });
+      expect((await reader.call("POST", "images/delete", { reference: "sha256:bbbbbbbbbbbbbbbbbbbb" })).status).toBe(404);
     });
   });
 });
