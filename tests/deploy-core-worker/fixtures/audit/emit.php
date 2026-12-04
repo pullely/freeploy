@@ -121,6 +121,25 @@ $cases = [
     ['ui.github_app.updated', ['github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-app', 'changed_fields' => ['organization']]],
     ['ui.gitlab_app.deleted', ['gitlab_app_uuid' => 'glb000000000000000000001', 'gitlab_app_name' => 'gitlab', 'changed_fields' => []]],
     ['ui.gitea_app.updated', ['gitea_app_uuid' => 'gte000000000000000000001', 'gitea_app_name' => 'forgejo', 'changed_fields' => ['html_url']]],
+    // DP-317: the lines components write themselves (without team_id: the line's org is Freeploy's), and the model
+    // lines of a created tag and shared variable.
+    ['ui.server.docker_cleanup.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['docker_cleanup_frequency', 'delete_unused_volumes']]],
+    ['ui.server.sentinel.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['is_metrics_enabled', 'sentinel_token', 'sentinel_custom_url', 'is_sentinel_debug_enabled']]],
+    ['ui.tag.created', ['tag_uuid' => 'tag0000000000000000000001', 'tag_name' => 'production', 'changed_fields' => []]],
+    ['ui.shared_environment_variable.created', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => []]],
+    ['ui.application.preview_created', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12]],
+    ['ui.application.preview_updated', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12, 'changed_fields' => ['docker_registry_image_tag']]],
+    ['ui.application.preview_stopped', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12]],
+    ['ui.application.preview_deleted', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12]],
+    ['ui.database.backup_schedule_created', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001', 'frequency' => 'daily', 'save_s3' => false]],
+    ['ui.database.backup_schedule_updated', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001', 'changed_fields' => ['frequency', 's3_storages']]],
+    ['ui.database.backup_started', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001']],
+    ['ui.database.backup_schedule_deleted', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001']],
+    ['ui.volume_backup.schedule_set', ['resource_type' => 'application', 'resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'storage_uuid' => 'vol0000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'created' => true]],
+    ['ui.volume_backup.schedule_set', ['resource_type' => 'service', 'resource_uuid' => 'svc000000000000000000001', 'resource_name' => 'fixture-svc', 'storage_uuid' => 'vol0000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'created' => false, 'changed_fields' => ['enabled', 's3_storages']]],
+    ['ui.volume_backup.schedule_deleted', ['resource_type' => 'application', 'resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'storage_uuid' => 'vol0000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'delete_local_archives' => true, 'delete_s3_archives' => false]],
+    ['ui.volume_backup.started', ['resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'backup_uuid' => 'vbk0000000000000000000001']],
+    ['ui.volume_backup.recovery_retried', ['resource_uuid' => 'svc000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'execution_uuid' => 'vbx0000000000000000000001']],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');

@@ -1890,6 +1890,408 @@
                     "html_url"
                 ]
             }
+        },
+        {
+            "event": "ui.server.docker_cleanup.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "docker_cleanup_frequency",
+                    "delete_unused_volumes"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "docker_cleanup_frequency",
+                    "delete_unused_volumes"
+                ]
+            }
+        },
+        {
+            "event": "ui.server.sentinel.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_metrics_enabled",
+                    "sentinel_token",
+                    "sentinel_custom_url",
+                    "is_sentinel_debug_enabled"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_metrics_enabled",
+                    "sentinel_token",
+                    "sentinel_custom_url",
+                    "is_sentinel_debug_enabled"
+                ]
+            }
+        },
+        {
+            "event": "ui.tag.created",
+            "context": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "tag",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000001",
+            "resource_name": "production",
+            "description": "production Created",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.shared_environment_variable.created",
+            "context": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "shared_environment_variable",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": "API_URL",
+            "description": "API_URL Created",
+            "metadata": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.application.preview_created",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "preview_created",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Preview Created",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            }
+        },
+        {
+            "event": "ui.application.preview_updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12,
+                "changed_fields": [
+                    "docker_registry_image_tag"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "preview_updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Preview Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12,
+                "changed_fields": [
+                    "docker_registry_image_tag"
+                ]
+            }
+        },
+        {
+            "event": "ui.application.preview_stopped",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "preview_stopped",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Preview Stopped",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            }
+        },
+        {
+            "event": "ui.application.preview_deleted",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "preview_deleted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Preview Deleted",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "pull_request_id": 12
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_created",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001",
+                "frequency": "daily",
+                "save_s3": false
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_created",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Backup Schedule Created",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001",
+                "frequency": "daily",
+                "save_s3": false
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_updated",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001",
+                "changed_fields": [
+                    "frequency",
+                    "s3_storages"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_updated",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Backup Schedule Updated",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001",
+                "changed_fields": [
+                    "frequency",
+                    "s3_storages"
+                ]
+            }
+        },
+        {
+            "event": "ui.database.backup_started",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001"
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_started",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Backup Started",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001"
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_deleted",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001"
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_deleted",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Backup Schedule Deleted",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "backup_uuid": "bkp0000000000000000000001"
+            }
+        },
+        {
+            "event": "ui.volume_backup.schedule_set",
+            "context": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "created": true
+            },
+            "source": "ui",
+            "resource_type": "volume_backup",
+            "action": "schedule_set",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Schedule Set",
+            "metadata": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "created": true
+            }
+        },
+        {
+            "event": "ui.volume_backup.schedule_set",
+            "context": {
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001",
+                "resource_name": "fixture-svc",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "created": false,
+                "changed_fields": [
+                    "enabled",
+                    "s3_storages"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "volume_backup",
+            "action": "schedule_set",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": "fixture-svc",
+            "description": "fixture-svc Schedule Set",
+            "metadata": {
+                "resource_type": "service",
+                "resource_uuid": "svc000000000000000000001",
+                "resource_name": "fixture-svc",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "created": false,
+                "changed_fields": [
+                    "enabled",
+                    "s3_storages"
+                ]
+            }
+        },
+        {
+            "event": "ui.volume_backup.schedule_deleted",
+            "context": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "delete_local_archives": true,
+                "delete_s3_archives": false
+            },
+            "source": "ui",
+            "resource_type": "volume_backup",
+            "action": "schedule_deleted",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Schedule Deleted",
+            "metadata": {
+                "resource_type": "application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "storage_uuid": "vol0000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "delete_local_archives": true,
+                "delete_s3_archives": false
+            }
+        },
+        {
+            "event": "ui.volume_backup.started",
+            "context": {
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "backup_uuid": "vbk0000000000000000000001"
+            },
+            "source": "ui",
+            "resource_type": "volume_backup",
+            "action": "started",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Started",
+            "metadata": {
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "backup_uuid": "vbk0000000000000000000001"
+            }
+        },
+        {
+            "event": "ui.volume_backup.recovery_retried",
+            "context": {
+                "resource_uuid": "svc000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "execution_uuid": "vbx0000000000000000000001"
+            },
+            "source": "ui",
+            "resource_type": "volume_backup",
+            "action": "recovery_retried",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": null,
+            "description": "Volume Backup Recovery Retried",
+            "metadata": {
+                "resource_uuid": "svc000000000000000000001",
+                "backup_uuid": "vbk0000000000000000000001",
+                "execution_uuid": "vbx0000000000000000000001"
+            }
         }
     ]
 }

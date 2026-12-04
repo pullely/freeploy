@@ -124,7 +124,7 @@ function excludedFromChanges(field: string, model: AuditableModel): boolean {
 }
 
 /** Two column values as Eloquent's getChanges() compares them after a save (JSON columns by value). */
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null || a === undefined || b === undefined) return (a ?? null) === (b ?? null);
   if (typeof a === "object" || typeof b === "object") return JSON.stringify(a) === JSON.stringify(b);

@@ -24,14 +24,18 @@
 // DP-272: Auditable's field changes (`changed_fields`, `changes`) from the row before and after the request
 // (`model`, model-mutations.ts), and the model lines of the variables, tags, S3 and Git sources pages.
 //
-// Not ported: the changed fields of the lines a component or controller writes itself, the console's own lines of
-// the previews and backups pages,
-// the failure lines of an action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
+// DP-317: the lines the server settings, previews, database backups and storage backups pages write themselves
+// (component-lines.ts: a row read before and after the request, `state`), and a tag's and a shared variable's created.
+//
+// Not ported: the changed fields of the API's lines, the proxy page's lines (its settings are not ported to the
+// console), the Cloudflare Tunnel's configuration and update lines, Update image's line, the failure lines of an
+// action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import type { AuditContext, AuditSink } from "./audit-log.js";
 import { AUDITABLE_MODELS, AUDITABLE_TABLES, databaseModel, modelMutation, type AuditableModel, type AuditRowValues } from "./model-mutations.js";
+import { COMPONENT_AUDIT_ROUTES, readAuditState, type AuditStateLine, type AuditStateQuery } from "./component-lines.js";
 
 /** The kinds of rows a line names, with the table and Coolify's resource type (Str::snake(class_basename)). */
 type Kind = "application" | "database" | "service" | "server" | "private_key" | "project" | "environment" | "cloud_token";
@@ -84,6 +88,17 @@ export interface AuditRoute {
    * `kind`, the line's `<model>_uuid` and `<model>_name` are the row's.
    */
   model?: { name: keyof typeof AUDITABLE_MODELS | "database"; group: number | "response"; by?: AuditSnapshotKey };
+  /**
+   * DP-317: a line a component writes itself (component-lines.ts): the row `query` finds by `key` (from the path and
+   * the body) is read before the request and, by `keyAfter` (else `key`), after it; `line` decides the line's context
+   * (and its event, when not the route's) from both, or that there is none.
+   */
+  state?: {
+    query: AuditStateQuery;
+    key: (match: RegExpMatchArray, body: Record<string, unknown>) => string | null;
+    keyAfter?: (match: RegExpMatchArray, body: Record<string, unknown>, answer: Record<string, unknown>) => string | null;
+    line: (before: AuditRowValues | null, after: AuditRowValues | null, more: { body: Record<string, unknown>; answer: Record<string, unknown>; match: RegExpMatchArray; looked: AuditContext; url: URL }) => AuditStateLine;
+  };
 }
 
 /** DP-272: the column a model's row is found by. */
@@ -111,6 +126,21 @@ export function hyperdriveSnapshotReader(env: Env, orgId: string): AuditSnapshot
   };
 }
 
+/** DP-317: a component's row (component-lines.ts), by its fixed query and key. */
+export type AuditStateReader = (query: AuditStateQuery, key: string) => Promise<AuditRowValues | null>;
+
+export function hyperdriveStateReader(env: Env, orgId: string): AuditStateReader {
+  return async (query, key) => {
+    if (!env.PLATFORM_DB) return null;
+    const db = createSqlExecutor(env.PLATFORM_DB);
+    try {
+      return await withOrg(db, orgId, (tx) => readAuditState(tx, query, key));
+    } finally {
+      await db.dispose();
+    }
+  };
+}
+
 /** DP-252: the tables a lookup may read, by the path's uuid or id. */
 export type AuditLookupTable =
   | "environment_variables"
@@ -122,7 +152,10 @@ export type AuditLookupTable =
   | "standalone_dockers"
   | "swarm_dockers"
   | "s3_storages"
-  | "servers";
+  | "servers"
+  | "applications"
+  | "services"
+  | "scheduled_volume_backup_executions";
 
 /** One value read before the request: the first lookup of the same `as` that finds a row wins, with its `tag` values. */
 export interface AuditLookup {
@@ -268,6 +301,10 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
   { method: "PATCH", pattern: /^shared-variables\/(.+)\/(\d{1,18})$/, event: "ui.shared_environment_variable.updated", kind: null, uuid: null, model: { name: "shared_environment_variable", group: 2, by: "id" } },
   { method: "DELETE", pattern: /^shared-variables\/(.+)\/(\d{1,18})$/, event: "ui.shared_environment_variable.deleted", kind: null, uuid: null, model: { name: "shared_environment_variable", group: 2, by: "id" } },
   { method: "DELETE", pattern: new RegExp(`^tags/${U}$`), event: "ui.tag.deleted", kind: null, uuid: null, model: { name: "tag", group: 1, by: "name" } },
+  // DP-317: Tag::create() on the Tags page (the answer names the tag) and a shared variable's saveKey (its id).
+  { method: "POST", pattern: /^tags$/, event: "ui.tag.created", kind: null, uuid: null, model: { name: "tag", group: "response", by: "name" } },
+  { method: "POST", pattern: /^shared-variables\/(team|(?:project|environment|server)\/[^/]+)$/, event: "ui.shared_environment_variable.created", kind: null, uuid: null, model: { name: "shared_environment_variable", group: "response", by: "id" } },
+  ...COMPONENT_AUDIT_ROUTES,
   ...auditableRoutes("github_app", /^sources$/, new RegExp(`^sources/github/${U}$`), 1),
   ...auditableRoutes("gitlab_app", /^sources\/gitlab$/, new RegExp(`^sources/gitlab/${U}$`), 1),
   ...auditableRoutes("gitea_app", /^sources\/gitea$/, new RegExp(`^sources/gitea/${U}$`), 1),
@@ -541,7 +578,7 @@ export async function readAuditRow(tx: SqlExecutor, kind: Kind, uuid: string): P
 /** DP-252: one column of a row of the org, by its uuid or id; null when there is none. */
 export type AuditFieldReader = (table: AuditLookupTable, column: string, by: "uuid" | "id", value: string) => Promise<unknown>;
 
-const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages", "servers"];
+const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages", "servers", "applications", "services", "scheduled_volume_backup_executions"];
 
 /** One column of a row of the org, through withOrg() (row-level security). The table and column are the routes' own. */
 export async function readAuditField(tx: SqlExecutor, table: AuditLookupTable, column: string, by: "uuid" | "id", value: string): Promise<unknown> {
@@ -649,6 +686,7 @@ export async function withRequestAudit(
   handle: () => Promise<Response>,
   fields: AuditFieldReader | null = null,
   snapshots: AuditSnapshotReader | null = null,
+  states: AuditStateReader | null = null,
 ): Promise<Response> {
   const found = matchAuditRoute(audit.routes, request.method, audit.path);
   if (!found) return handle();
@@ -663,9 +701,11 @@ export async function withRequestAudit(
   const modelKey = route.model && typeof route.model.group === "number" ? decodeURIComponent(match[route.model.group] ?? "") : null;
   let modelSpec: AuditableModel | null = route.model && route.model.name !== "database" ? AUDITABLE_MODELS[route.model.name]! : null;
   let modelBefore: AuditRowValues | null = null;
+  let stateKey: string | null = null;
+  let stateBefore: AuditRowValues | null = null;
   try {
     // DP-252: the request's own fields (the handler reads the request itself).
-    if (route.extra && request.method !== "GET" && request.method !== "DELETE") {
+    if ((route.extra || route.state) && request.method !== "GET" && request.method !== "DELETE") {
       const parsed: unknown = await request.clone().json().catch(() => null);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
     }
@@ -678,6 +718,9 @@ export async function withRequestAudit(
     }
     if (route.model?.name === "database" && before) modelSpec = databaseModel(before.type);
     if (snapshots && modelSpec && modelKey) modelBefore = await snapshots(modelSpec.table, route.model!.by ?? "uuid", modelKey);
+    // DP-317: the component's row before the request.
+    stateKey = route.state ? route.state.key(match, body) : null;
+    if (states && route.state && stateKey) stateBefore = await states(route.state.query, stateKey);
   } catch {
     before = null;
   }
@@ -689,19 +732,29 @@ export async function withRequestAudit(
     let modelRow: AuditRowValues | null = modelBefore;
     if (route.model && snapshots && modelSpec) {
       const action = route.event.split(".").pop() as "created" | "updated" | "deleted";
-      const key = modelKey ?? (route.model.group === "response" ? str((await answerOf(response)).uuid) : null);
-      const after = action === "deleted" || !key ? null : await snapshots(modelSpec.table, modelKey ? (route.model.by ?? "uuid") : "uuid", key);
+      // A create's key is the answer's (its uuid, or the column `by` names: a tag's name, a shared variable's id).
+      const key = modelKey ?? (route.model.group === "response" ? str((await answerOf(response))[route.model.by ?? "uuid"]) : null);
+      const after = action === "deleted" || !key ? null : await snapshots(modelSpec.table, route.model.by ?? "uuid", key);
       mutation = modelMutation(action, modelSpec, modelBefore, after);
       // An update that changed nothing: Auditable writes no line.
       if (mutation === null) return response;
       modelRow = after ?? modelBefore;
     }
     const answer = await answerOf(response);
+    // DP-317: the component's row after the request decides its line.
+    let stateLine: AuditStateLine | undefined;
+    if (route.state) {
+      if (!states) return response;
+      const keyAfter = route.state.keyAfter ? route.state.keyAfter(match, body, answer) : stateKey;
+      const stateAfter = keyAfter ? await states(route.state.query, keyAfter) : null;
+      stateLine = route.state.line(stateBefore, stateAfter, { body, answer, match, looked, url: new URL(request.url) });
+      if (stateLine === null) return response;
+    }
     const list = await listOf(response);
     const uuid = pathUuid ?? (route.uuid === "response" && typeof answer.uuid === "string" ? answer.uuid : null);
     const row = !named ? null : (before ?? (uuid && kind ? await rows(kind, uuid) : null));
     const type = row?.type ?? kind ?? "";
-    const event = route.event.replace("{model}", type === "" ? "database" : type);
+    const event = (stateLine?.event ?? route.event).replace("{model}", type === "" ? "database" : type);
     // Coolify's context: `<resource>_uuid` and `<resource>_name` of the line's resource (the event's second part).
     const resource = event.split(".")[1]!;
     const context: AuditContext = route.uuid === null ? {} : { [`${resource}_uuid`]: uuid };
@@ -719,6 +772,7 @@ export async function withRequestAudit(
       context.changed_fields = mutation.changedFields;
       if (Object.keys(mutation.changes).length > 0) context.audit_changes = mutation.changes;
     }
+    if (stateLine) Object.assign(context, stateLine.context);
     Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list, actor: { subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, email: request.headers.get("x-actor-email") } }) ?? {});
     await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, event, context);
   } catch {

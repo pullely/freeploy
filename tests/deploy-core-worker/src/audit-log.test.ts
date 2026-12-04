@@ -292,9 +292,11 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
 
   it("covers the lines the goldens added after DP-241's", () => {
     // DP-269: GithubRunners' lines are written by its handler (github-runners-page.test.ts), not by a route. DP-272:
-    // the model lines (the last 12) are driven with their rows in audit-model-mutations.test.ts.
+    // the model lines (the 12 before DP-317's) are driven with their rows in audit-model-mutations.test.ts; DP-317's
+    // (from ui.server.docker_cleanup.updated on) in audit-component-lines.test.ts.
+    const dp317 = goldens.findIndex((g) => g.event === "ui.server.docker_cleanup.updated");
     const added = goldens
-      .slice(28, -12)
+      .slice(28, dp317 - 12)
       .map((g) => g.event)
       .filter((e) => e !== "api.auth.policy_denied" && e !== "ui.application.image_scan_gate_bypassed" && !e.startsWith("ui.server.github_runners."));
     expect(added.filter((e) => !CASES.some(([c]) => c === e))).toEqual(["api.application.env_deleted", "api.s3_storage.validated"]);
