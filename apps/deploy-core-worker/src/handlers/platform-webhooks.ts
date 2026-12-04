@@ -23,7 +23,7 @@ import { syncPlatformGithubSources } from "../sources/platform-sync.js";
 import { sqlPlatformSourceStore } from "./sources.js";
 import { sqlWebhookDeps, webhookResponse, WEBHOOK_MAX_BODY_BYTES, GIT_WEBHOOK_MESSAGES } from "./git-webhooks.js";
 
-export const PLATFORM_WEBHOOK_INTERNAL_PATH = "/v1/internal/webhooks/platform/github";
+export { PLATFORM_WEBHOOK_INTERNAL_PATH } from "../routes.js";
 
 const RELAY = { org: "x-freeploy-relay-org", connection: "x-freeploy-relay-connection", installation: "x-freeploy-relay-installation" } as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

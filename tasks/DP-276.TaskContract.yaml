@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-276
+  title: "The membership facts and the two-factor gate's pass shared by a data centre's isolates (Cache API), with the same bounds"
+spec:
+  goal: >-
+    About a third of stage's console calls landed on a cold isolate whose per-isolate caches were empty, so it asked
+    membership-worker (and the gate) again. The bearer already had the data centre's Cache API behind the isolate
+    (DP-260); the membership facts in deploy-core-worker and the two-factor gate's pass in api-edge now have the same
+    second tier. The bounds of DP-Q are kept: reads only; 30 s from the authoritative answer across both layers (a copy
+    keeps the stamp it was given); keys are SHA-256 hashes of subject and org, or org and user; a write's fresh facts
+    replace the shared copy and a failure drops it; the gate's refusal, failure or malformed answer drops its pass in
+    both layers; logout and a password change still evict the bearer. KV was not used: its 60 s minimum expiry and
+    minute-long delete propagation exceed the bounds, and the only provisioned namespace is api-edge's idempotency
+    store. Which tier answered is visible in Server-Timing (edge_auth_colo_hit, edge_2fa_colo_hit, dc_mbr_colo_hit).
+  affects:
+    - apps/deploy-core-worker/src/facts-colo-cache.ts
+    - apps/deploy-core-worker/src/membership-client.ts
+    - apps/api-edge/src/two-factor-gate.ts
+    - apps/api-edge/src/actor-cache.ts
+    - tests/deploy-core-worker/src/facts-colo-cache.test.ts
+    - tests/api-edge/src/gate-pass-colo.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - tasks/**
+  doneWhen:
+    - "a cold isolate's read takes the data centre's membership facts without asking membership-worker; the copy expires with membership's stamp; a write's answer replaces it and a failure drops it; the key is hashed (facts-colo-cache.test.ts)"
+    - "a cold isolate's read passes on the data centre's gate pass; a write always asks; a refusal, a failure or a malformed answer drops it; the key is hashed and the value is the stamp alone (gate-pass-colo.test.ts)"
+    - "DP-263's gate tests and DP-260's facts tests pass unchanged (two-factor-gate.test.ts, auth-cache.test.ts)"
+    - "tests/api-edge and tests/deploy-core-worker pass"
+  gates: []

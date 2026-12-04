@@ -17,7 +17,7 @@ import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy } from "./cloud-tokens.js";
 import { dashboardDeployments, showDashboard, type DashboardStore } from "../dashboard/service.js";
 
-export const ORG_DEPLOY_DASHBOARD_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/dashboard((?:\/[^/]+){0,1})\/?$/;
+export { ORG_DEPLOY_DASHBOARD_RE } from "../routes.js";
 
 export type DashboardRunner = <T>(env: Env, orgId: string, fn: (store: DashboardStore) => Promise<T>) => Promise<T>;
 

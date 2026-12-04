@@ -39,7 +39,7 @@ import { headline } from "../services/catalogue-build.js";
 import { serviceLogoUrls } from "../services/service.js";
 import { DEPLOY_CANVAS_MESSAGES, apiErrorMessage, parsePlan, planFollows, runPlan, validatePlan, type CanvasCall } from "../applications/deploy-canvas.js";
 
-export const ORG_DEPLOY_CANVAS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/canvas((?:\/[^/]+){0,7})\/?$/;
+export { ORG_DEPLOY_CANVAS_RE } from "../routes.js";
 
 /** UseSessionTeamApiToken's abilities for an admin or owner, without read:sensitive. */
 export const DEPLOY_CANVAS_ABILITIES = ["read", "write", "deploy"] as const;

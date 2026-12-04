@@ -1,0 +1,37 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-277
+  title: "deploy-core-worker starts with the router alone: lazy route families, cron tick, Workflow entrypoints and terminal check"
+spec:
+  goal: >-
+    About a third of stage's console calls landed on a cold deploy-core-worker isolate. Its 4.9 MB bundle was all part
+    of start-up: index.ts exported the two Workflow classes and imported the cron jobs, and the router imported every
+    route family, so the static import closure of the entry was the whole bundle. index.ts now exports thin Workflow
+    entrypoints that load the real class on a run and run it with the instance's env and ctx, the cron tick loads
+    scheduled.ts when it fires, the router loads a family's handlers on its first request (the paths it matches moved
+    to routes.ts and are re-exported by the handler modules), and SshSession's terminal check loads its modules on its
+    first round. The start-up closure fell from 4.8 MB to 513 KB; importing the dry-run bundle on Node fell from 169 to 116 ms
+    and from 157 to 131 ms in two runs (medians of 7) (top-level evaluation 36-48 ms to 4 ms; compile unchanged, as the size is). Shipping the 1.4 MB
+    template catalogue as a Text module is left for a follow-up (it needs the catalogue regenerated).
+  affects:
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/scheduled.ts
+    - apps/deploy-core-worker/src/workflow-entrypoints.ts
+    - apps/deploy-core-worker/src/routes.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/ssh-session.ts
+    - apps/deploy-core-worker/src/api-v1/handler.ts
+    - apps/deploy-core-worker/src/handlers/**
+    - apps/deploy-core-worker/src/applications/resources.ts
+    - tests/deploy-core-worker/package.json
+    - tests/deploy-core-worker/src/stubs/cloudflare-workers.ts
+    - tests/deploy-core-worker/src/startup.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - tasks/**
+  doneWhen:
+    - "the entry's static import closure is the router, the access scope, the audit and the database helpers (513 KB of 4.8 MB, esbuild metafile), not the whole bundle"
+    - "the installation Workflow entrypoint runs the real Workflow with the instance's env; the handler modules export the router's paths (startup.test.ts)"
+    - "tests/deploy-core-worker passes in full; wrangler deploy --dry-run builds the worker"
+  gates: []

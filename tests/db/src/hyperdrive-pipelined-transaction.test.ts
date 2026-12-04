@@ -2,7 +2,7 @@
 // (createSqlExecutor's pipelinedTransaction). PGlite has no wire protocol, so this runs against a real
 // Postgres when FREEPLOY_PG_URL names one (e.g. postgres://tester:tester@localhost:5432/fp, with the
 // migrations applied); without it the suite is skipped.
-import { createSqlExecutor } from "@saas/db/hyperdrive";
+import { createSqlExecutor, runWithTimingSink } from "@saas/db/hyperdrive";
 import { withOrg, asPlatformAdmin, TenancyError, runWithDeployAccess, deployAccessSetup, AccessGrantsError, type DeployAccessScope } from "@saas/db/deploy";
 
 const url = process.env.FREEPLOY_PG_URL;
@@ -126,6 +126,22 @@ describeWithPg("pipelined transaction setup on Postgres (DP-259)", () => {
 
   it("refuses an org id that is not a uuid before it reaches the database", async () => {
     await expect(withOrg(db, "x'); SELECT 1; --", async () => 1)).rejects.toBeInstanceOf(TenancyError);
+  });
+
+  it("DP-274: records the connect, BEGIN, each query and the whole transaction in the request's timing sink", async () => {
+    const fresh = createSqlExecutor({ connectionString: url! });
+    const names: string[] = [];
+    try {
+      await runWithTimingSink({ add: (name) => void names.push(name) }, () =>
+        withOrg(fresh, ORG_A, async (tx) => {
+          await tx.execute("SELECT 1");
+          await tx.execute("SELECT 2");
+        }),
+      );
+    } finally {
+      await fresh.dispose();
+    }
+    expect(names).toEqual(["db_connect", "db_tx_q", "db_tx_q", "db_tx"]);
   });
 });
 

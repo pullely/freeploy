@@ -225,8 +225,8 @@ Each is bounded, and none is ever used for a write:
 | What | Where | TTL | Writes | Invalidation |
 |---|---|---|---|---|
 | Bearer → actor (session or service key) | api-edge: the isolate's copy in front of the colo's Cache API, keyed by the token's SHA-256 | 30 s from identity's answer, across both layers (a copy keeps the stamp it was given) | never read from the cache: every POST/PATCH/PUT/DELETE is resolved by identity | logout and a password change evict the caller's own entry (this isolate and colo); every other copy ages out |
-| Membership facts (subject, org → role assignments and DP-264's access_grants fact) | deploy-core-worker, the isolate; within a request, its access scope (DP-264, never shared between requests) | 30 s | never read from the cache; a write's fresh answer replaces the copy and the scope's grants | none across isolates: the TTL is the bound |
-| Two-factor gate pass (org, user → not blocked) | api-edge, the isolate | 30 s | never read: every other method asks membership-worker | a refusal or a failure is never kept and drops the pass |
+| Membership facts (subject, org → role assignments and DP-264's access_grants fact) | deploy-core-worker: the isolate's copy in front of the data centre's Cache API (DP-276), keyed by a SHA-256 of subject and org; within a request, its access scope (DP-264, never shared between requests) | 30 s from membership's answer, across both layers (a copy keeps the stamp it was given) | never read from the cache; a write's fresh answer replaces the copy in both layers and the scope's grants | a failure drops both layers' copies (this isolate and data centre); a role change made through membership-worker ages out: the TTL is the bound |
+| Two-factor gate pass (org, user → not blocked) | api-edge: the isolate's copy in front of the data centre's Cache API (DP-276), keyed by a SHA-256 of org and user, the value the stamp alone | 30 s from membership's answer, across both layers | never read: every other method asks membership-worker | a refusal, a failure or a malformed answer is never kept and drops the pass in both layers (this isolate and data centre); elsewhere it ages out |
 | Policy decisions | deploy-core-worker, the isolate | 60 s | — | none needed: the key is the whole question, membership facts included, so a change of role is another question; platform actions (PLATFORM_OPERATORS) are never kept |
 
 So: **a revoked session, a revoked key, a removed member, a lost role, a
@@ -262,3 +262,69 @@ projects (404 within 30 s). If Hyperdrive turns out to cache inside a
 transaction, the bound for those reads would be 30 s plus Hyperdrive's
 `max_age`; the fix would then be a second Hyperdrive config with caching
 disabled for the authorization reads.
+
+*Shared tier (DP-276).* The bearer already had the data centre's Cache API
+behind the isolate (DP-260); the membership facts and the gate's pass now have
+it too, so a cold isolate's first read is answered by what another isolate of
+the same data centre was told, within the same 30 s from the authoritative
+answer. No KV: KV's shortest expiry is 60 s and its deletes take up to a minute
+to reach other locations, longer than these bounds, and a write per cache miss
+would spend its write quota; the one namespace the infra provisions
+(`IDEMPOTENCY_KV`, `infra/terraform/cloudflare-kv`) is api-edge's idempotency
+store. The Cache API is per data centre, so a revocation still reaches the
+other data centres only by the TTL — as before. **To check on stage:** whether
+the Cache API answers deploy-core-worker, which no route or domain reaches (only
+api-edge's service binding): `dc_mbr_colo_hit` in Server-Timing (DP-274) after
+a cold isolate shows it does; if it never appears, the tier is inert (each
+lookup a miss, `dc_mbr_colo` its cost) and the isolate's copy is the bound, as
+before.
+
+## DP-R — The workers placed next to the database (RISK, accepted; DP-275; to be checked on stage)
+
+The twelve workers that bind Hyperdrive (all but api-edge) carry a Placement
+Hint, `"placement": { "region": "aws:ap-southeast-1" }`, the AWS region
+Supabase is provisioned in (`infra/terraform/supabase/component.yaml`):
+Cloudflare runs their fetch handlers in the data centre nearest that region,
+so a request's 3–10 database round trips are a few milliseconds each instead
+of a trip across the world each, and only api-edge's one service-binding hop
+crosses the distance. A hint was chosen over `"mode": "smart"`: the region is
+known and single-homed, and Smart Placement needs steady traffic from several
+locations before it moves anything (stage has little), and only places a
+Worker where it already ran. (Cloudflare's placement documentation, read for
+this: the hint is `{provider}:{region}`, it applies to fetch handlers, not RPC
+methods, crons, queues or Durable Objects.)
+
+What it costs or risks:
+
+- **The far hop moves, it does not vanish.** A caller far from Singapore
+  still pays one round trip to the placed worker per binding call that misses
+  api-edge's caches (identity's bearer resolution, the two-factor gate,
+  deploy-core). Warm reads cross once (api-edge → deploy-core).
+- **Stage and prod share the region**, and the hint is top-level, so every
+  environment inherits it; `tests/platform-limits/src/placement.test.ts` fails
+  if the Supabase region changes without the hints, if an environment
+  overrides one, or if api-edge is placed.
+- **Isolates near the database are shared by every caller**, which helps the
+  per-isolate caches (DP-Q, DP-276): all of a member's reads land in the same
+  few data centres.
+- **policy-worker is not placed** (no database); called from a placed worker it
+  runs where its caller runs.
+- **To check on stage**: the `cf-placement` response header of a placed
+  worker is not visible through api-edge; compare `dc_db_connect` and
+  `dc_db_tx_q` (DP-274) before and after the deploy — they should drop to a few
+  milliseconds — and `edge_downstream` should grow by about one round trip
+  from the caller's colo to Singapore, less than it saves.
+
+## DP-S — The Workflow classes behind thin entrypoints (RISK, accepted; DP-277; to be checked on stage)
+
+To keep deploy-core-worker's start-up small, the classes bound as
+SERVER_INSTALL_WORKFLOW and DEPLOYMENT_WORKFLOW are now entrypoints
+(`workflow-entrypoints.ts`) that import the real class on a run and call its
+`run` on an object of the real class's prototype carrying the instance's `env`
+and `ctx`. The real classes use nothing of their instance but `env`, `ctx` and
+their own methods today; a future change that relies on another instance
+field the runtime sets would not see it. Only the installation Workflow's
+delegation is covered by a test (the deployment Workflow's modules reach
+`@cloudflare/containers`, which jest cannot load). **To check on stage:**
+validate a server (an installation instance) and deploy an application (a
+deployment instance) after the deploy.

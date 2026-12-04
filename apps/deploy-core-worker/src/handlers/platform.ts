@@ -40,7 +40,7 @@ import { handleInstanceImageScanning, type ImageScanSettingsDeps } from "./image
 import { handlePlatformRelays, isPlatformRelaysPage } from "./platform-relays.js";
 
 /** The paths api-edge forwards: /v1/platform and below. */
-export const PLATFORM_RE = /^\/v1\/platform(\/[^?]*)?$/;
+export { PLATFORM_RE } from "../routes.js";
 
 /** What every platform action names to policy-worker (packages/policy-engine PLATFORM_RESOURCE). */
 const RESOURCE = { kind: "platform", orgId: "platform" };

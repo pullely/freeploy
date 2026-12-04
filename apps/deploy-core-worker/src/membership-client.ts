@@ -1,6 +1,9 @@
 import type { AuthorizationContextResponse, MembershipFact } from "@saas/contracts/policy";
 import { contextAccessGrants } from "@saas/contracts/policy";
 import { currentDeployAccess, setDeployAccessGrants, type DeployAccessScope } from "@saas/db/deploy";
+import { currentTimingSink, recordTiming, timed } from "@saas/db/hyperdrive";
+import { importServerTiming } from "@saas/contracts/timing";
+import { factsColoCache } from "./facts-colo-cache.js";
 
 export type MembershipContextResult =
   | { ok: true; memberships: MembershipFact[] }
@@ -86,15 +89,36 @@ async function readFacts(
   const key = `${subjectType}\u0000${subjectId}\u0000${orgId}`;
   if (options.cached && factsCaching) {
     const hit = factsCache.get(key);
-    if (hit && hit.exp > now()) return { ok: true, memberships: hit.memberships };
+    if (hit && hit.exp > now()) {
+      recordTiming("mbr_hit", 0);
+      return { ok: true, memberships: hit.memberships };
+    }
+    // DP-276: the data centre's copy, which keeps membership's stamp (facts-colo-cache.ts).
+    const shared = await timed("mbr_colo", () => factsColoCache().get(key, now()));
+    if (shared) {
+      recordTiming("mbr_colo_hit", 0);
+      rememberFacts(key, shared);
+      return { ok: true, memberships: shared.memberships };
+    }
   }
-  const result = await readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId);
+  // DP-274: the binding call as `mbr_call`, membership-worker's own entries as `mbr_…`.
+  const result = await timed("mbr_call", () => readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId));
   factsCache.delete(key);
   if (result.ok) {
-    factsCache.set(key, { memberships: result.memberships, exp: now() + MEMBERSHIP_FACTS_TTL_MS });
-    while (factsCache.size > FACTS_MAX_ENTRIES) factsCache.delete(factsCache.keys().next().value!);
+    const entry = { memberships: result.memberships, exp: now() + MEMBERSHIP_FACTS_TTL_MS };
+    rememberFacts(key, entry);
+    // A fresh answer (a write's too) replaces the data centre's copy; a failure drops it.
+    if (factsCaching) await timed("mbr_colo_put", () => factsColoCache().put(key, entry));
+  } else if (factsCaching) {
+    await factsColoCache().delete(key);
   }
   return result;
+}
+
+function rememberFacts(key: string, entry: CachedFacts): void {
+  factsCache.delete(key);
+  factsCache.set(key, entry);
+  while (factsCache.size > FACTS_MAX_ENTRIES) factsCache.delete(factsCache.keys().next().value!);
 }
 
 async function readAuthorizationContext(
@@ -124,6 +148,7 @@ async function readAuthorizationContext(
     return { ok: false, reason: "membership_unreachable" };
   }
 
+  importServerTiming(currentTimingSink(), response.headers.get("server-timing"), "mbr_");
   if (!response.ok) {
     return { ok: false, reason: `membership_status_${response.status}` };
   }

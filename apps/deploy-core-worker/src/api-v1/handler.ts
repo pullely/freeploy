@@ -154,7 +154,7 @@ const TAGGABLES: Record<string, TaggableKind> = { applications: "application", d
 /** The groups whose resources have storages (DP-84); an application's and a service's have scheduled tasks. */
 const STORAGE_OWNERS: Record<string, StorageKind> = { applications: "application", databases: "database", services: "service" };
 
-export const API_V1_INTERNAL_RE =/^\/v1\/internal\/api-v1\/(org_[0-9a-f]{32})(\/.*)$/;
+export { API_V1_INTERNAL_RE } from "../routes.js";
 
 /** Reads whole rows of one org (apiRows inside withOrg). */
 export type RowsRunner = <T>(env: Env, orgId: string, fn: (rows: (table: ApiTable, where?: string, params?: unknown[]) => Promise<ApiRow[]>) => Promise<T>) => Promise<T>;

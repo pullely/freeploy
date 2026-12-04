@@ -1,9 +1,17 @@
 import type { Env } from "./env.js";
+import { appendTimingsToResponse, createTimings } from "@saas/contracts/timing";
+import { runWithTimingSink } from "@saas/db/hyperdrive";
 import { route } from "./router.js";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return route(request, env);
+    // DP-274: the database's connect, transactions and queries, and the worker's total, after the handler's own
+    // Server-Timing entries; the caller records them under its prefix for this hop.
+    const timings = createTimings();
+    const started = Date.now();
+    const response = await runWithTimingSink(timings, () => route(request, env));
+    timings.add("worker_total", Date.now() - started);
+    return appendTimingsToResponse(response, timings, (r) => new Response(r.body, r));
   },
 } satisfies ExportedHandler<Env>;
 

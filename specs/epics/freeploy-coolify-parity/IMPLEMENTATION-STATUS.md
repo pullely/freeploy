@@ -395,6 +395,103 @@ DP7 work was started while DP4–DP6 remain open: what is left of those mileston
   weak ETag and `Cache-Control: private, no-cache` to a successful JSON GET of
   `/v1/…` and answers 304 to a matching If-None-Match; `/api/v1` is left as
   Coolify answers it. Compression is Cloudflare's, at the edge.
+- **Every hop in `Server-Timing` (DP-274).** Stage showed a warm projects list
+  at 670–820 ms server-side and a cold isolate at 2.3–2.7 s, without saying
+  where. Each hop now reports its own entries in the one header the browser
+  gets (names and durations only — never an id, a token, a path or SQL text).
+  A worker runs each request in a timing sink (`@saas/db/hyperdrive`'s
+  `runWithTimingSink`, an AsyncLocalStorage under nodejs_compat); the SQL
+  executor records into it, and a service-binding call records its own
+  duration and the callee's entries under a prefix:
+  - api-edge: `edge_request` (the whole request at the edge), `edge_2fa` (the
+    gate) with `edge_2fa_hit` (the isolate's pass, 0) or `edge_2fa_call` and
+    membership-worker's entries as `tfa_*`; `edge_auth_cache` (the bearer's
+    lookup), `edge_auth_hit` (0) or `edge_auth_idn` with identity-worker's
+    entries as `idn_*` and `edge_auth_put` (the cache write); and, as before,
+    `edge_ratelimit`, `edge_idem`, `edge_total`, `edge_auth`,
+    `edge_downstream`. The facade resolves the bearer again after the gate, so
+    the second lookup is `edge_auth_cache_2` (a name seen again is numbered).
+  - identity-worker and membership-worker: their handlers' entries (`total`,
+    `resolve`, …), then `db_*` and `worker_total`.
+  - deploy-core-worker, all `dc_`: `dc_mbr_hit` (the facts' isolate copy, 0)
+    or `dc_mbr_call` with membership's entries as `dc_mbr_*`; `dc_pol_hit` or
+    `dc_pol_call` (policy is pure); the database's `dc_db_*`; `dc_total`.
+  - the database, per client: `db_connect` (the client's first round trip:
+    the socket to Hyperdrive at the colo, its startup, and BEGIN or the first
+    query — postgres.js gives no separate connect event), `db_begin` (a later
+    transaction's BEGIN), `db_tx_q` (a query in a transaction; withOrg's setup
+    goes out with the first), `db_tx` (BEGIN to COMMIT), `db_q` (a query
+    outside one).
+  So a warm projects list carries deploy-core's `dc_mbr_hit, dc_pol_hit,
+  dc_db_connect, dc_db_tx_q, dc_db_tx, dc_total`, then the facade's
+  `edge_ratelimit, edge_auth, edge_downstream, edge_total`, then
+  `edge_auth_cache, edge_auth_hit, edge_2fa_hit, edge_2fa, …, edge_request`
+  (the downstream's entries first, as before). The structured timing log
+  line carries the same names (sampled, PERF14). The round trips are
+  unchanged (`tools/perf/db-round-trips.mjs` at 40 ms: withOrg + the projects
+  list 7 flights, 299 ms).
+- **The database's workers placed next to it (DP-275).** Supabase is in AWS
+  `ap-southeast-1` (`infra/terraform/supabase/component.yaml`); a Worker runs
+  where the request arrived, so a caller in another region paid every database
+  round trip across the world (withOrg + the projects list is 7 flights, the
+  dashboard 10, identity's and membership's lookups 6 each with the connect).
+  Every worker that binds Hyperdrive — deploy-core, identity, membership,
+  projects, config, billing, webhooks, notifications, events, integrations,
+  metering, admin — now carries the Placement Hint
+  `"placement": { "region": "aws:ap-southeast-1" }` in its
+  `wrangler.template.jsonc` (inherited by every environment); api-edge has
+  none and stays next to the caller, and policy-worker (no database) runs
+  where its caller runs. A hint rather than Smart Placement: the region is
+  known, and Smart Placement waits for steady traffic from several locations
+  (stage has little). `tests/platform-limits/src/placement.test.ts` ties the
+  hint to the Supabase region and keeps api-edge unplaced. Expected on stage
+  (not measurable here): `dc_db_*` entries drop to a few milliseconds each,
+  `edge_downstream` gains about one caller-to-Singapore round trip. Risk DP-R.
+- **The hot caches shared by a data centre's isolates (DP-276).** About a third
+  of stage's calls landed on a cold isolate, whose per-isolate copies (DP-260,
+  DP-261, DP-263) were empty: it asked identity, the gate and membership again.
+  The bearer already had the data centre's Cache API behind the isolate; the
+  membership facts (deploy-core-worker, `facts-colo-cache.ts`) and the
+  two-factor gate's pass (api-edge, `cacheApiGatePasses`) now have it too.
+  Bounds unchanged (DP-Q): reads only, 30 s from the authoritative answer
+  across both layers (a copy keeps its stamp), keyed by a SHA-256 of
+  subject/org or org/user, a write's fresh facts replace the shared copy and a
+  failure drops it, the gate's refusal, failure or malformed answer drops its
+  pass in both layers, logout and a password change evict the bearer as before.
+  Not KV: 60 s minimum expiry and up to a minute for a delete to spread, both
+  beyond the bounds (DP-Q). Which tier answered shows in Server-Timing:
+  `edge_auth_colo_hit`, `edge_2fa_cache` / `edge_2fa_colo_hit`,
+  `dc_mbr_colo` / `dc_mbr_colo_hit` / `dc_mbr_colo_put`. Whether the Cache API
+  answers deploy-core-worker, reached only through a service binding, is to be
+  seen on stage (DP-Q's note); without it the isolate's copy is the bound, as
+  before. Policy decisions stay per isolate (60 s): policy-worker is pure, and
+  placed next to its caller since DP-275 its call costs milliseconds.
+- **A smaller start for deploy-core-worker's isolates (DP-277).** Bundles
+  (`wrangler deploy --dry-run`, minified): deploy-core-worker 4.91 MB (1.39 MB
+  gzipped), api-edge 0.14 MB (42 KB). In deploy-core every module was part of
+  start-up: index.ts exported the two Workflow classes (whose modules reach
+  the deployment engine, the server jobs, the image scans: about 3 MB),
+  imported the sixteen cron jobs, and the router imported every route family
+  statically; the start-up's static import closure was the whole 4.8 MB. Now
+  index.ts exports thin Workflow entrypoints (`workflow-entrypoints.ts`,
+  which load the real class on a run and run it with the instance's env and
+  ctx), the cron tick loads `scheduled.ts` on its first tick, the router loads
+  a family's handlers on its first request (the paths it matches moved to
+  `routes.ts`, re-exported by the handler modules), and the Durable Object's
+  terminal check loads its modules on its first round: the start-up closure is
+  513 KB, and a projects list adds its own family (about 430 KB, mostly shared
+  with the start-up). Measured on Node 22 importing the dry-run bundle (this
+  build machine, loaded; two runs, medians of 7): 169 → 116 ms and
+  157 → 131 ms; in a CPU profile the
+  module's top-level evaluation went from 36–48 ms to 4 ms, and the compile
+  (about 90 ms) did not change — it scales with the script's size, which did
+  not change. The size is the next lever: the Coolify template catalogue is
+  1.4 MB of it, a string literal parsed on first use
+  (`services/catalogue-data.ts`); shipping it as a Text module (wrangler's
+  `**/*.txt` rule) would take it out of the JavaScript that is compiled, but
+  needs the catalogue regenerated from the Coolify checkout, which this build
+  machine's guard did not allow, so it is left for a follow-up. api-edge (12 ms
+  to import) is unchanged.
 
 ## Departures from the design
 
