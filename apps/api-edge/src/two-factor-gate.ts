@@ -16,6 +16,8 @@
 import type { Env } from "./env.js";
 import { errorResponse } from "./http.js";
 import { resolveActor } from "./resolve-actor.js";
+import { currentTimingSink, recordTiming, timed } from "@saas/db/hyperdrive";
+import { importServerTiming } from "@saas/contracts/timing";
 
 /** RequireTeamTwoFactor's abort(403, …). */
 export const TWO_FACTOR_REQUIRED_MESSAGE = "Your team requires two-factor authentication. Configure it to continue.";
@@ -71,17 +73,25 @@ export async function twoFactorGate(request: Request, env: Env, requestId: strin
   if ("error" in actor || actor.subjectType !== "user") return null;
   const key = `${org}\u0000${actor.subjectId}`;
   const read = request.method === "GET" || request.method === "HEAD";
-  if (read && passes.passed(key)) return null;
+  if (read && passes.passed(key)) {
+    recordTiming("edge_2fa_hit", 0);
+    return null;
+  }
   passes.forget(key);
   if (!env.MEMBERSHIP_WORKER) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
+  const membership = env.MEMBERSHIP_WORKER;
   try {
-    const res = await env.MEMBERSHIP_WORKER.fetch("https://membership.internal/v1/internal/membership/two-factor-gate", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-request-id": requestId },
-      body: JSON.stringify({ orgId: org, subjectId: actor.subjectId }),
+    // DP-274: membership-worker's call as `edge_2fa_call`, its own entries as `tfa_…`.
+    const { res, body } = await timed("edge_2fa_call", async () => {
+      const res = await membership.fetch("https://membership.internal/v1/internal/membership/two-factor-gate", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-request-id": requestId },
+        body: JSON.stringify({ orgId: org, subjectId: actor.subjectId }),
+      });
+      importServerTiming(currentTimingSink(), res.headers.get("server-timing"), "tfa_");
+      return { res, body: res.ok ? ((await res.json()) as { data?: { blocked?: unknown } }) : null };
     });
-    if (!res.ok) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
-    const body = (await res.json()) as { data?: { blocked?: unknown } };
+    if (!res.ok || !body) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
     if (body.data?.blocked === true) return errorResponse("two_factor_required", TWO_FACTOR_REQUIRED_MESSAGE, 403, requestId);
     if (body.data?.blocked === false) passes.remember(key);
     return null;

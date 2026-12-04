@@ -3,6 +3,9 @@ import {
   parseServerTimingDuration,
   appendServerTiming,
   shouldEmitTimingLog,
+  parseServerTiming,
+  importServerTiming,
+  appendTimingsToResponse,
 } from "@saas/contracts/timing";
 
 describe("contracts: timing (Server-Timing helper)", () => {
@@ -106,6 +109,49 @@ describe("contracts: timing (Server-Timing helper)", () => {
     it("respects a custom slow threshold", () => {
       expect(shouldEmitTimingLog({ edge_ratelimit: 300 }, { rate: 0, slowMs: 200, random: () => 0.99 })).toBe(true);
       expect(shouldEmitTimingLog({ edge_ratelimit: 100 }, { rate: 0, slowMs: 200, random: () => 0.99 })).toBe(false);
+    });
+  });
+
+  describe("per-hop entries (DP-274)", () => {
+    it("numbers a name recorded again", () => {
+      const t = createTimings(fakeClock([0]));
+      t.add("db_tx", 5);
+      t.add("db_tx", 7);
+      t.add("db_tx", 9);
+      expect(t.header()).toBe("db_tx;dur=5, db_tx_2;dur=7, db_tx_3;dur=9");
+    });
+
+    it("parses every metric with a duration, in order", () => {
+      expect(parseServerTiming('total;dur=12.5, cache;desc="x", db_tx;dur=3')).toEqual([
+        { name: "total", durationMs: 12.5 },
+        { name: "db_tx", durationMs: 3 },
+      ]);
+      expect(parseServerTiming(null)).toEqual([]);
+    });
+
+    it("imports a downstream hop's entries under a prefix, without descriptions", () => {
+      const t = createTimings(fakeClock([0]));
+      importServerTiming(t, 'total;dur=40;desc="identity", db_connect;dur=30', "idn_");
+      importServerTiming(undefined, "total;dur=1", "x_");
+      expect(t.header()).toBe("idn_total;dur=40, idn_db_connect;dur=30");
+    });
+
+    it("appends to a response's header, copying a response whose headers cannot change", () => {
+      const t = createTimings(fakeClock([0]));
+      t.add("dc_total", 9);
+      const mutable = { status: 200, headers: new Map<string, string>([["Server-Timing", "a;dur=1"]]) };
+      const m = { status: 200, headers: { get: (n: string) => mutable.headers.get(n) ?? null, set: (n: string, v: string) => void mutable.headers.set(n, v) } };
+      expect(appendTimingsToResponse(m, t, () => { throw new Error("no copy needed"); })).toBe(m);
+      expect(mutable.headers.get("Server-Timing")).toBe("a;dur=1, dc_total;dur=9");
+
+      const frozen = { status: 200, headers: { get: () => null, set: () => { throw new TypeError("immutable"); } } };
+      const copied = { status: 200, headers: new Map<string, string>() };
+      const c = { status: 200, headers: { get: (n: string) => copied.headers.get(n) ?? null, set: (n: string, v: string) => void copied.headers.set(n, v) } };
+      expect(appendTimingsToResponse(frozen, t, () => c)).toBe(c);
+      expect(copied.headers.get("Server-Timing")).toBe("dc_total;dur=9");
+
+      const upgrade = { status: 101, headers: { get: () => null, set: () => { throw new Error("untouched"); } } };
+      expect(appendTimingsToResponse(upgrade, t, () => { throw new Error("untouched"); })).toBe(upgrade);
     });
   });
 });

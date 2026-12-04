@@ -1,0 +1,42 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-274
+  title: "Every hop in Server-Timing: api-edge's auth and gate, each service binding call, deploy-core's membership, policy and database"
+spec:
+  goal: >-
+    After DP-259..DP-263 a warm console read on stage still spent 670-820 ms server-side and a cold isolate 2.3-2.7 s,
+    and the only number the response carried for the hop behind api-edge was edge_downstream. Each hop now reports
+    its own Server-Timing entries in the one header: a worker runs each request in a timing sink
+    (runWithTimingSink, AsyncLocalStorage under nodejs_compat), the SQL executor records the client's connect, each
+    transaction's BEGIN, queries and whole, and each service binding call records its own duration and the callee's
+    entries under a prefix (idn_ for identity-worker, tfa_ for the two-factor gate's membership-worker, dc_ for
+    deploy-core-worker, dc_mbr_ for membership-worker behind it). Cache hits are recorded as zero-length entries
+    (edge_auth_hit, edge_2fa_hit, dc_mbr_hit, dc_pol_hit). Only names and durations are recorded, never an id, a
+    token, a path or SQL text; a repeated name is numbered (_2, _3).
+  affects:
+    - packages/contracts/src/timing.ts
+    - packages/db/src/hyperdrive/timing.ts
+    - packages/db/src/hyperdrive/executor.ts
+    - packages/db/src/hyperdrive/index.ts
+    - apps/api-edge/src/index.ts
+    - apps/api-edge/src/resolve-actor.ts
+    - apps/api-edge/src/two-factor-gate.ts
+    - apps/identity-worker/src/index.ts
+    - apps/membership-worker/src/index.ts
+    - apps/deploy-core-worker/src/index.ts
+    - apps/deploy-core-worker/src/membership-client.ts
+    - apps/deploy-core-worker/src/policy-client.ts
+    - tests/contracts/src/timing.test.ts
+    - tests/db/src/hyperdrive-timing.test.ts
+    - tests/db/src/hyperdrive-pipelined-transaction.test.ts
+    - tests/api-edge/src/per-hop-timing.test.ts
+    - tests/deploy-core-worker/src/per-hop-timing.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a console read through api-edge carries edge_auth_*, idn_*, edge_2fa*, tfa_*, edge_total, edge_downstream, the downstream's dc_* and edge_request, with no id, token or path in the header (per-hop-timing.test.ts of api-edge)"
+    - "deploy-core-worker records dc_mbr_call with membership-worker's entries and dc_pol_call, and dc_mbr_hit and dc_pol_hit on a read from the isolate's copies (per-hop-timing.test.ts of deploy-core-worker)"
+    - "the SQL executor records db_connect, db_q, db_begin, db_tx_q and db_tx in a sink and nothing outside one, on PGlite fakes and on a real Postgres (hyperdrive-timing.test.ts, hyperdrive-pipelined-transaction.test.ts with FREEPLOY_PG_URL)"
+    - "tests/contracts, tests/db, tests/api-edge, tests/identity-worker, tests/membership-worker and tests/deploy-core-worker pass"
+  gates: []

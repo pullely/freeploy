@@ -1,4 +1,5 @@
 import type { AuthorizationRequest, AuthorizationResponse, PolicySubject, MembershipFact, PolicyResource } from "@saas/contracts/policy";
+import { recordTiming, timed } from "@saas/db/hyperdrive";
 
 export interface AuthorizeResult {
   allow: boolean;
@@ -39,9 +40,13 @@ export async function authorizeViaPolicy(
   const key = memo ? JSON.stringify([subjectType, subjectId, action, resource, memberships]) : "";
   if (memo) {
     const hit = decisions.get(key);
-    if (hit && hit.exp > now()) return hit.result;
+    if (hit && hit.exp > now()) {
+      recordTiming("pol_hit", 0);
+      return hit.result;
+    }
   }
-  const decided = await askPolicy(policyWorker, subjectId, subjectType, action, resource, memberships, requestId);
+  // DP-274: the binding call as `pol_call` (policy-worker is pure: no database).
+  const decided = await timed("pol_call", () => askPolicy(policyWorker, subjectId, subjectType, action, resource, memberships, requestId));
   if (memo && decided.decided) {
     decisions.delete(key);
     decisions.set(key, { result: decided.result, exp: now() + POLICY_DECISION_TTL_MS });

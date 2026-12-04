@@ -1,4 +1,16 @@
 import postgres from "postgres";
+import { currentTimingSink, type TimingSink } from "./timing.js";
+
+/** DP-274: run one round trip, its duration recorded under `name` in `sink` (when the request has one). */
+async function timedQuery<R>(sink: TimingSink | undefined, name: string, run: () => PromiseLike<R>): Promise<R> {
+  if (!sink) return await run();
+  const started = Date.now();
+  try {
+    return await run();
+  } finally {
+    sink.add(name, Date.now() - started);
+  }
+}
 
 export interface SqlRow {
   [column: string]: unknown;
@@ -91,13 +103,14 @@ export const PG_JSON_TYPES = {
  * transaction is aborted and every later query of fn fails (25P02) — nothing of fn runs without the setup. sql.begin()
  * records the first failed query of the scope (the setup's, then) and rolls back with it, even when fn caught it.
  */
-async function pipelinedTransaction<T>(sql: postgres.Sql, setup: readonly string[], fn: (executor: SqlExecutor) => Promise<T>, tag?: string): Promise<T> {
+async function pipelinedTransaction<T>(sql: postgres.Sql, setup: readonly string[], fn: (executor: SqlExecutor) => Promise<T>, tag: string | undefined, began: () => void, sink: TimingSink | undefined): Promise<T> {
   const suffix = tag ? `\n/* ${tag} */` : "";
   return sql.begin(async (txSql) => {
+    began();
     const opening = setup.map((text) => txSql.unsafe(text).execute());
     const txExecutor: SqlExecutor = {
       async execute<R extends SqlRow = SqlRow>(text: string, params?: unknown[]): Promise<SqlExecutorResult<R>> {
-        const result = await txSql.unsafe(text + suffix, toPgParams(params));
+        const result = await timedQuery(sink, "db_tx_q", () => txSql.unsafe(text + suffix, toPgParams(params)));
         return { rows: result as unknown as R[], rowCount: result.length };
       },
     };
@@ -139,12 +152,22 @@ export function createSqlExecutor(
 
   const sql = factory(binding.connectionString);
 
+  // DP-274: the client's first round trip carries its connect (to Hyperdrive at the colo, which keeps the pool to the
+  // database): it is recorded as `db_connect`, every later one as what it is.
+  let opened = false;
+  const firstTrip = (name: string): string => {
+    if (opened) return name;
+    opened = true;
+    return "db_connect";
+  };
+
   return {
     async execute<T extends SqlRow = SqlRow>(
       text: string,
       params?: unknown[],
     ): Promise<SqlExecutorResult<T>> {
-      const result = await sql.unsafe(text, toPgParams(params));
+      const sink = currentTimingSink();
+      const result = await timedQuery(sink, sink ? firstTrip("db_q") : "db_q", () => sql.unsafe(text, toPgParams(params)));
       return {
         rows: result as unknown as T[],
         rowCount: result.length,
@@ -155,22 +178,39 @@ export function createSqlExecutor(
 
     async transaction<T>(fn: (executor: SqlExecutor) => Promise<T>, options?: TransactionOptions): Promise<T> {
       if (options?.tag !== undefined && !TAG_RE.test(options.tag)) throw new Error("a transaction tag is letters, digits, spaces and hyphens");
-      if ((options?.setup && options.setup.length > 0) || options?.tag) return pipelinedTransaction(sql, options.setup ?? [], fn, options.tag);
-      return sql.begin(async (txSql) => {
-        const txExecutor: SqlExecutor = {
-          async execute<R extends SqlRow = SqlRow>(
-            text: string,
-            params?: unknown[],
-          ): Promise<SqlExecutorResult<R>> {
-            const result = await txSql.unsafe(text, toPgParams(params));
-            return {
-              rows: result as unknown as R[],
-              rowCount: result.length,
-            };
-          },
-        };
-        return fn(txExecutor);
-      }) as Promise<T>;
+      // DP-274: `db_begin` (or `db_connect`) up to BEGIN's answer, `db_tx_q` per query, `db_tx` up to COMMIT's.
+      const sink = currentTimingSink();
+      const startedAt = Date.now();
+      let beginLabel: string | null = sink ? firstTrip("db_begin") : null;
+      const began = (): void => {
+        if (sink && beginLabel) sink.add(beginLabel, Date.now() - startedAt);
+        beginLabel = null;
+      };
+      const run = (): Promise<T> => {
+        if ((options?.setup && options.setup.length > 0) || options?.tag) return pipelinedTransaction(sql, options.setup ?? [], fn, options.tag, began, sink);
+        return sql.begin(async (txSql) => {
+          began();
+          const txExecutor: SqlExecutor = {
+            async execute<R extends SqlRow = SqlRow>(
+              text: string,
+              params?: unknown[],
+            ): Promise<SqlExecutorResult<R>> {
+              const result = await timedQuery(sink, "db_tx_q", () => txSql.unsafe(text, toPgParams(params)));
+              return {
+                rows: result as unknown as R[],
+                rowCount: result.length,
+              };
+            },
+          };
+          return fn(txExecutor);
+        }) as Promise<T>;
+      };
+      if (!sink) return run();
+      try {
+        return await run();
+      } finally {
+        sink.add("db_tx", Date.now() - startedAt);
+      }
     },
 
     async dispose(): Promise<void> {

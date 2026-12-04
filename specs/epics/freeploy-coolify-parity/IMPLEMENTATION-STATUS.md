@@ -395,6 +395,41 @@ DP7 work was started while DP4–DP6 remain open: what is left of those mileston
   weak ETag and `Cache-Control: private, no-cache` to a successful JSON GET of
   `/v1/…` and answers 304 to a matching If-None-Match; `/api/v1` is left as
   Coolify answers it. Compression is Cloudflare's, at the edge.
+- **Every hop in `Server-Timing` (DP-274).** Stage showed a warm projects list
+  at 670–820 ms server-side and a cold isolate at 2.3–2.7 s, without saying
+  where. Each hop now reports its own entries in the one header the browser
+  gets (names and durations only — never an id, a token, a path or SQL text).
+  A worker runs each request in a timing sink (`@saas/db/hyperdrive`'s
+  `runWithTimingSink`, an AsyncLocalStorage under nodejs_compat); the SQL
+  executor records into it, and a service-binding call records its own
+  duration and the callee's entries under a prefix:
+  - api-edge: `edge_request` (the whole request at the edge), `edge_2fa` (the
+    gate) with `edge_2fa_hit` (the isolate's pass, 0) or `edge_2fa_call` and
+    membership-worker's entries as `tfa_*`; `edge_auth_cache` (the bearer's
+    lookup), `edge_auth_hit` (0) or `edge_auth_idn` with identity-worker's
+    entries as `idn_*` and `edge_auth_put` (the cache write); and, as before,
+    `edge_ratelimit`, `edge_idem`, `edge_total`, `edge_auth`,
+    `edge_downstream`. The facade resolves the bearer again after the gate, so
+    the second lookup is `edge_auth_cache_2` (a name seen again is numbered).
+  - identity-worker and membership-worker: their handlers' entries (`total`,
+    `resolve`, …), then `db_*` and `worker_total`.
+  - deploy-core-worker, all `dc_`: `dc_mbr_hit` (the facts' isolate copy, 0)
+    or `dc_mbr_call` with membership's entries as `dc_mbr_*`; `dc_pol_hit` or
+    `dc_pol_call` (policy is pure); the database's `dc_db_*`; `dc_total`.
+  - the database, per client: `db_connect` (the client's first round trip:
+    the socket to Hyperdrive at the colo, its startup, and BEGIN or the first
+    query — postgres.js gives no separate connect event), `db_begin` (a later
+    transaction's BEGIN), `db_tx_q` (a query in a transaction; withOrg's setup
+    goes out with the first), `db_tx` (BEGIN to COMMIT), `db_q` (a query
+    outside one).
+  So a warm projects list carries deploy-core's `dc_mbr_hit, dc_pol_hit,
+  dc_db_connect, dc_db_tx_q, dc_db_tx, dc_total`, then the facade's
+  `edge_ratelimit, edge_auth, edge_downstream, edge_total`, then
+  `edge_auth_cache, edge_auth_hit, edge_2fa_hit, edge_2fa, …, edge_request`
+  (the downstream's entries first, as before). The structured timing log
+  line carries the same names (sampled, PERF14). The round trips are
+  unchanged (`tools/perf/db-round-trips.mjs` at 40 ms: withOrg + the projects
+  list 7 flights, 299 ms).
 
 ## Departures from the design
 

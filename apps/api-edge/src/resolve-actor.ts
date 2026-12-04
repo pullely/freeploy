@@ -1,6 +1,8 @@
 import type { Env } from "./env";
 import { errorResponse } from "./http";
 import { cacheApiStore, bearerToken, type ActorCacheStore } from "./actor-cache";
+import { currentTimingSink, recordTiming, timed } from "@saas/db/hyperdrive";
+import { importServerTiming } from "@saas/contracts/timing";
 
 export interface ActorInfo {
   subjectId: string;
@@ -50,8 +52,13 @@ export async function resolveActor(
   // DP-260: only a read is answered from the cache; a write is always vouched for by identity, so a revoked
   // session or key changes nothing after its revocation (its reads age out within ACTOR_CACHE_TTL_SECONDS).
   const read = request.method === "GET" || request.method === "HEAD";
-  const cached = read ? await cache.get(token) : null;
-  if (cached) return cached;
+  // DP-274: the cache lookup as `edge_auth_cache` (`edge_auth_hit` when it answered), identity's call as
+  // `edge_auth_idn` with identity-worker's own entries as `idn_…`, the cache write as `edge_auth_put`.
+  const cached = read ? await timed("edge_auth_cache", () => cache.get(token)) : null;
+  if (cached) {
+    recordTiming("edge_auth_hit", 0);
+    return cached;
+  }
 
   const headers = new Headers();
   headers.set("authorization", authorization);
@@ -60,9 +67,14 @@ export async function resolveActor(
   const target = new URL("/v1/auth/resolve", "https://identity.internal");
 
   try {
-    const response = await env.IDENTITY_WORKER.fetch(target.toString(), {
-      method: "GET",
-      headers,
+    const identity = env.IDENTITY_WORKER;
+    const { response, json } = await timed("edge_auth_idn", async () => {
+      const response = await identity.fetch(target.toString(), {
+        method: "GET",
+        headers,
+      });
+      importServerTiming(currentTimingSink(), response.headers.get("server-timing"), "idn_");
+      return { response, json: response.ok ? ((await response.json()) as unknown) : null };
     });
 
     if (!response.ok) {
@@ -71,7 +83,7 @@ export async function resolveActor(
       };
     }
 
-    const json = (await response.json()) as {
+    const parsed = json as {
       data?: {
         actor?: {
           actorType?: string;
@@ -83,7 +95,7 @@ export async function resolveActor(
       };
     };
 
-    const actor = json?.data?.actor;
+    const actor = parsed?.data?.actor;
     if (!actor?.actorType || !actor?.actorId) {
       return {
         error: errorResponse("unauthenticated", "Authentication failed", 401, requestId),
@@ -91,7 +103,7 @@ export async function resolveActor(
     }
 
     // For user actors, prefer user-level email; for service_principal, use actor email or empty
-    const email = json?.data?.user?.email ?? actor.email ?? "";
+    const email = parsed?.data?.user?.email ?? actor.email ?? "";
 
     const info: ActorInfo = {
       subjectId: actor.actorId,
@@ -100,7 +112,7 @@ export async function resolveActor(
       ...(actor.orgId && { orgId: actor.orgId }),
     };
     // Cache only successful resolutions (best-effort; never cache a denial).
-    await cache.set(token, info);
+    await timed("edge_auth_put", () => cache.set(token, info));
     return info;
   } catch {
     return {

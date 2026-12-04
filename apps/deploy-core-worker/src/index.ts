@@ -4,6 +4,8 @@
 // (@saas/db/deploy), which confines the transaction to one org with
 // Postgres row-level security.
 import type { Env } from "./env.js";
+import { appendTimingsToResponse, createTimings } from "@saas/contracts/timing";
+import { prefixedSink, runWithTimingSink } from "@saas/db/hyperdrive";
 import { route } from "./router.js";
 import { runMonitoringCron } from "./servers/monitoring.js";
 import { runBackupCron } from "./databases/backup-schedule.js";
@@ -34,7 +36,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     // DP-246: the Freeploy GitHub App's installation tokens come from integrations-worker over INTEGRATIONS_WORKER.
     bindPlatformGithub(env);
-    return route(request, env);
+    // DP-274: the request's own Server-Timing entries, `dc_`-prefixed: membership's and policy's calls with their own
+    // entries, the database's connect, transactions and queries (@saas/db/hyperdrive's timing sink), and the total.
+    const timings = createTimings();
+    const started = Date.now();
+    const response = await runWithTimingSink(prefixedSink(timings, "dc_"), () => route(request, env));
+    timings.add("dc_total", Date.now() - started);
+    return appendTimingsToResponse(response, timings, (r) => new Response(r.body, r));
   },
   // DP-142: ServerManagerJob — one status check per server, as instances of the server's Workflow
   // (servers/monitoring.ts). The cron is set on stage and prod; without SSH_SESSION and the Workflow it does nothing.

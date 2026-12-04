@@ -1,6 +1,8 @@
 import type { AuthorizationContextResponse, MembershipFact } from "@saas/contracts/policy";
 import { contextAccessGrants } from "@saas/contracts/policy";
 import { currentDeployAccess, setDeployAccessGrants, type DeployAccessScope } from "@saas/db/deploy";
+import { currentTimingSink, recordTiming, timed } from "@saas/db/hyperdrive";
+import { importServerTiming } from "@saas/contracts/timing";
 
 export type MembershipContextResult =
   | { ok: true; memberships: MembershipFact[] }
@@ -86,9 +88,13 @@ async function readFacts(
   const key = `${subjectType}\u0000${subjectId}\u0000${orgId}`;
   if (options.cached && factsCaching) {
     const hit = factsCache.get(key);
-    if (hit && hit.exp > now()) return { ok: true, memberships: hit.memberships };
+    if (hit && hit.exp > now()) {
+      recordTiming("mbr_hit", 0);
+      return { ok: true, memberships: hit.memberships };
+    }
   }
-  const result = await readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId);
+  // DP-274: the binding call as `mbr_call`, membership-worker's own entries as `mbr_…`.
+  const result = await timed("mbr_call", () => readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId));
   factsCache.delete(key);
   if (result.ok) {
     factsCache.set(key, { memberships: result.memberships, exp: now() + MEMBERSHIP_FACTS_TTL_MS });
@@ -124,6 +130,7 @@ async function readAuthorizationContext(
     return { ok: false, reason: "membership_unreachable" };
   }
 
+  importServerTiming(currentTimingSink(), response.headers.get("server-timing"), "mbr_");
   if (!response.ok) {
     return { ok: false, reason: `membership_status_${response.status}` };
   }

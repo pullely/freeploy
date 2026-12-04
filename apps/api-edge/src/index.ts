@@ -1,4 +1,5 @@
-import { createHyperdriveAdapter } from "@saas/db/hyperdrive";
+import { createHyperdriveAdapter, runWithTimingSink, timed } from "@saas/db/hyperdrive";
+import { appendTimingsToResponse, createTimings } from "@saas/contracts/timing";
 import type { HealthStatus } from "@saas/contracts/health";
 import type { Env } from "./env";
 import { resolveRequestId, notFound } from "./http";
@@ -35,6 +36,19 @@ export { RateLimiterDO } from "./rate-limit-do";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // DP-274: every hop's entries in one Server-Timing — the bearer's lookup and identity's call (`edge_auth_*`,
+    // `idn_*`), the two-factor gate (`edge_2fa*`, `tfa_*`), and the facade's own (`edge_total`, `edge_downstream`,
+    // with the downstream worker's: deploy-core's `dc_*`); `edge_request` is the whole request at the edge.
+    const timings = createTimings();
+    const started = Date.now();
+    const response = await runWithTimingSink(timings, () => edge.fetch(request, env));
+    timings.add("edge_request", Date.now() - started);
+    return appendTimingsToResponse(response, timings, (r) => new Response(r.body, r));
+  },
+} satisfies ExportedHandler<Env>;
+
+const edge = {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const preflight = handlePreflight(request, env);
     if (preflight) return preflight;
 
@@ -59,7 +73,7 @@ export default {
       // reads as "not found" to the single-user surface. Flip SOLO_MODE off and
       // this branch is dead, restoring the full baseline. (See ./solo-mode.ts.)
       response = notFound(requestId, url.pathname);
-    } else if ((twoFactor = await twoFactorGate(request, env, requestId, url.pathname)) !== null) {
+    } else if ((twoFactor = await timed("edge_2fa", () => twoFactorGate(request, env, requestId, url.pathname))) !== null) {
       response = twoFactor;
     } else if (isAuthRoute(url.pathname)) {
       response = await handleAuthRoute(request, env, requestId, url.pathname);
@@ -106,7 +120,7 @@ export default {
     response = await withJsonValidators(request, response, url.pathname);
     return applyCorsHeaders(response, request, env);
   },
-} satisfies ExportedHandler<Env>;
+};
 
 async function handleHealth(env: Env): Promise<Response> {
   const db = await checkDatabase(env);
