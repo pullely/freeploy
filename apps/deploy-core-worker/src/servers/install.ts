@@ -20,6 +20,8 @@
 // - The modal's loop runs in the Workflow, not in the browser: closing the page does not stop it.
 // - Coolify's dev-only branch (isDev() and server 0) is not ported.
 // - DP-162: a non-root SSH user's commands run with sudo, as remote_process() runs them (sudoCommands()).
+// - DP-307: the Docker installation also gives a server without swap a swap file (ensureSwapCommand()). Coolify does
+//   not; cloud VMs (Hetzner's among them) come without swap, and a 1 GB server that runs out of memory stops answering.
 import { execBatch, sudoCommands } from "../executor.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
@@ -53,6 +55,48 @@ export const SERVER_INSTALL_MESSAGES = {
 
 /** InstallDocker's daemon.json, base64_encode()d byte for byte (the PHP literal's indentation included). */
 const DAEMON_CONFIG = btoa('{\n            "log-driver": "json-file",\n            "log-opts": {\n              "max-size": "10m",\n              "max-file": "3"\n            }\n          }');
+
+/**
+ * Freeploy (DP-307): the swap file the Docker installation gives a server that has no swap. A POSIX sh script, so that
+ * it runs wherever the installation does; every way out of it exits 0, and the line that runs it ends in `|| …`, so it
+ * never fails the installation (the batch runs under `sh -e`).
+ * - Swap already active (SwapTotal > 0): nothing changes, so a second installation, or a server with its own swap, is
+ *   left as it is. An existing /swapfile that is not active is left alone too.
+ * - Size: the server's memory, at most SWAP_MAX_MB. Skipped when the root filesystem would keep less than
+ *   SWAP_DISK_HEADROOM_MB free after it.
+ * - fallocate, else dd; mkswap and swapon. Where swapon refuses the file (a container, btrfs, …) the file is removed.
+ * - Kept across reboots in /etc/fstab (once), and vm.swappiness set to SWAP_SWAPPINESS now and in /etc/sysctl.d, so
+ *   that the kernel swaps only under pressure.
+ */
+export const SWAP_MAX_MB = 2048;
+export const SWAP_DISK_HEADROOM_MB = 2048;
+export const SWAP_SWAPPINESS = 10;
+export const SWAP_SCRIPT = [
+  "swap_kb=$(awk '/^SwapTotal:/{print $2}' /proc/meminfo 2>/dev/null)",
+  'if [ "${swap_kb:-0}" -gt 0 ] 2>/dev/null; then echo "Swap: already active ($((swap_kb / 1024)) MB), left as it is."; exit 0; fi',
+  'if [ -e /swapfile ]; then echo "Swap: /swapfile exists but is not active; left alone."; exit 0; fi',
+  "mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)",
+  'size_mb=$(( ${mem_kb:-0} / 1024 ))',
+  `if [ "$size_mb" -gt ${SWAP_MAX_MB} ]; then size_mb=${SWAP_MAX_MB}; fi`,
+  'if [ "$size_mb" -le 0 ]; then echo "Swap: the memory size could not be read; skipped."; exit 0; fi',
+  "free_kb=$(df -Pk / 2>/dev/null | awk 'NR==2{print $4}')",
+  `if [ "$(( \${free_kb:-0} / 1024 ))" -lt "$(( size_mb + ${SWAP_DISK_HEADROOM_MB} ))" ]; then echo "Swap: not enough free disk for a \${size_mb} MB swap file; skipped."; exit 0; fi`,
+  'echo "Swap: creating a ${size_mb} MB swap file at /swapfile..."',
+  'fallocate -l "${size_mb}M" /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count="$size_mb" 2>/dev/null || { rm -f /swapfile; echo "Swap: the swap file could not be written; skipped."; exit 0; }',
+  "chmod 600 /swapfile",
+  'if ! mkswap /swapfile >/dev/null 2>&1 || ! swapon /swapfile 2>/dev/null; then rm -f /swapfile; echo "Swap: this server does not accept a swap file; skipped."; exit 0; fi',
+  "grep -qs '^/swapfile[[:space:]]' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab",
+  `sysctl -w vm.swappiness=${SWAP_SWAPPINESS} >/dev/null 2>&1 || true`,
+  `if [ -d /etc/sysctl.d ]; then echo 'vm.swappiness=${SWAP_SWAPPINESS}' > /etc/sysctl.d/99-freeploy-swap.conf; fi`,
+  'echo "Swap: ${size_mb} MB swap file enabled."',
+].join("\n");
+
+/**
+ * The installation's line that runs SWAP_SCRIPT: one `sh -c '…'`, so that a non-root SSH user's sudo rewriting (DP-162)
+ * makes it `sudo sh -c '…'` and leaves it whole; the script inside as base64, so that no quoting reaches into it; and
+ * `|| echo` so that it cannot fail the batch.
+ */
+export const ensureSwapCommand = (): string => `sh -c 'echo ${btoa(SWAP_SCRIPT)} | base64 -d | sh || echo "Swap: skipped."'`;
 
 /** InstallPrerequisites::handle()'s commands for the server's SUPPORTED_OS entry. */
 export function installPrerequisitesCommands(osType: string | false): string[] {
@@ -152,6 +196,8 @@ export function installDockerCommands(osType: string | false, swarm: boolean): s
   return [
     "echo 'Installing Docker Engine...'",
     install,
+    // DP-307: a swap file where the server has none (never fails the installation).
+    ensureSwapCommand(),
     "echo 'Configuring Docker Engine (merging existing configuration with the required)...'",
     'test -s /etc/docker/daemon.json && cp /etc/docker/daemon.json "/etc/docker/daemon.json.original-$(date +"%Y%m%d-%H%M%S")"',
     `test ! -s /etc/docker/daemon.json && echo '${DAEMON_CONFIG}' | base64 -d | tee /etc/docker/daemon.json > /dev/null`,
