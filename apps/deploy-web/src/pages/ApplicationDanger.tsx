@@ -5,17 +5,20 @@
 // /project/{uuid}/environment/{env_uuid}/application/{app_uuid}/danger
 // (project.application.danger): delete the application. The dialog's
 // checkboxes go to the API as Coolify's query fields. An application nothing
-// was ever deployed of is removed at once; any other needs the SSH executor
-// to stop and remove what is on the server, and the API says so. Coolify also
+// was ever deployed of is removed at once; any other is handed to
+// DeleteResourceJob, which stops and removes what is on the server over the
+// SSH executor before the rows go (DP-297: the page no longer says this is
+// not available; where it is not, the API's refusal is the toast). Coolify also
 // asks for the account password, which deploy-core cannot check yet, so that
 // step is left out. The same component is a database's Danger Zone
 // (DangerContent with kind "database"): its label is "resource", Redis, KeyDB
 // and Dragonfly add "Flush all data" (which needs the SSH executor), and a
-// database that was never started is removed at once.
+// database that was never started is removed at once (any other is queued
+// as DeleteResourceJob, as an application is).
 import { Layout } from "../layout/Layout";
 import { navigate } from "../lib/nav";
 import { passwordRefusal } from "../lib/password-confirmation";
-import { Button, Callout, DangerCallout, DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
+import { Button, DangerCallout, DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
 import { environmentPath } from "./ProjectChrome";
 import { resourceApi, resourceFrame, useResourceSection, type ResourceKind, type ResourceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
@@ -78,12 +81,7 @@ export function DangerContent({ kind }: { kind: ResourceKind }) {
       <div>
         {/* Coolify's notice here is for a server that does not answer ("Deleting removes this application from
             Coolify only…"): it deletes the rows and leaves the server as it is. Freeploy does not do that, so the
-            notice is not shown; what it cannot do yet is said in its place. */}
-        {data.neverDeployed ? null : (
-          <Callout type="warning" title="Not available yet" className="mb-4">
-            Deleting this {resourceLabel} needs the SSH executor, which is not available yet: its containers, volumes, networks, and configuration files must be removed from the server first.
-          </Callout>
-        )}
+            notice is not shown. */}
         <SettingsSection id="danger-zone-section" title="Danger zone" helper="Destructive resource actions cannot be undone.">
           {flushable ? (
             // <x-danger-zone class="mb-4">

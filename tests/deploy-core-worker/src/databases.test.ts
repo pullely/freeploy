@@ -1117,6 +1117,30 @@ describe("Start, Restart, Stop and the Danger Zone", () => {
       expect((await t.call("GET", uuid)).status).toBe(200);
     }
   });
+
+  it("DP-297: queues DeleteResourceJob for a started database where the SSH executor and the Workflow are bound", async () => {
+    const t = setup();
+    const created: { id: string; params: Record<string, unknown> }[] = [];
+    t.env.SSH_SESSION = {} as NonNullable<Env["SSH_SESSION"]>;
+    t.env.DEPLOYMENT_WORKFLOW = { create: async (o: { id: string; params: Record<string, unknown> }) => (created.push(o), { id: o.id }) } as unknown as NonNullable<Env["DEPLOYMENT_WORKFLOW"]>;
+    const uuid = await t.create("postgresql");
+    Object.assign(t.store.row(uuid), { status: "running:healthy" });
+    const r = await t.call("DELETE", `${uuid}?delete_volumes=false&docker_cleanup=false`);
+    expect(r.status).toBe(200);
+    expect(r.data).toMatchObject({ deleted: true, projectUuid: "prj1", environmentUuid: "env1" });
+    // The rows stay until the job has stopped and removed the database on the server.
+    expect(t.store.deleted).toEqual([]);
+    expect(created.map((c) => c.params)).toEqual([
+      {
+        orgId: ORG_UUID,
+        resource: "database",
+        job: "delete",
+        uuid,
+        dockerCleanup: false,
+        delete: { deleteVolumes: false, deleteConnectedNetworks: true, deleteConfigurations: true, dockerCleanup: false },
+      },
+    ]);
+  });
 });
 
 describe("routing and authorization", () => {
