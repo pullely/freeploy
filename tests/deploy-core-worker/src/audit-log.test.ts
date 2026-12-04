@@ -312,6 +312,17 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     expect(await written("ui", "POST", `servers/${SRV}/proxy/configuration`, { data: { configuration: "x" } })).toEqual([]);
   });
 
+  it("DP-327: CloudflareTunnel's configuration and update lines, with auditContext()'s SSH domain and token", async () => {
+    const server = { server_uuid: SRV, server_name: "my-server" };
+    expect(await written("ui", "POST", `servers/${SRV}/cloudflare-tunnel/automated`, { data: { activityId: "a", sshDomain: "ssh.example.com" } }, { cloudflareToken: "secret", sshDomain: "SSH.example.com" })).toEqual([
+      { event: "ui.server.cloudflare_tunnel.configuration_started", context: { ...server, ssh_domain: "ssh.example.com" } },
+    ]);
+    expect(await written("ui", "POST", `servers/${SRV}/cloudflare-tunnel/api`, { data: { activityId: "a", sshDomain: "ssh.example.net", integrationTokenUuid: "tok1" } }, { integrationTokenUuid: "tok1", sshDomain: "ssh.example.net" })).toEqual([
+      { event: "ui.server.cloudflare_tunnel.api_configuration_started", context: { ...server, ssh_domain: "ssh.example.net", integration_token_uuid: "tok1" } },
+    ]);
+    expect(await written("ui", "POST", `servers/${SRV}/cloudflare-tunnel/update`, { data: { activityId: "a" } })).toEqual([{ event: "ui.server.cloudflare_tunnel.update_started", context: server }]);
+  });
+
   it("api.auth.policy_denied: an /api/v1 request a policy refused, with Laravel's message and the path", async () => {
     const lines: Array<{ event: string; context: AuditContext; level: string }> = [];
     const sink = async (_a: unknown, event: string, context: AuditContext, level?: string) => (lines.push({ event, context, level: level ?? "info" }), true);

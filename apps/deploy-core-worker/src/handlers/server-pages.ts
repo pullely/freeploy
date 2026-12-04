@@ -60,9 +60,16 @@
 //                                         DP-318: ConfigureCloudflared's Compose file written over SSH, the rest of it
 //                                         and CloudflareTunnelChanged in a "cloudflared" instance of the server's
 //                                         Workflow (servers/cloudflared.ts; 501 without SSH_SESSION and the Workflow)
+//   POST  /cloudflare-tunnel/api          CloudflareTunnel::apiCloudflareConfig { integrationTokenUuid, sshDomain } and,
+//                                         with `conflict`, replaceDnsAndConfigure — DP-327: CloudflareTunnelService::setUp()
+//                                         through the Cloudflare API (servers/cloudflare-tunnel-api.ts), then DP-318's
+//                                         ConfigureCloudflared with the tunnel token Cloudflare returned; a DNS record in
+//                                         the way answers 409 with the conflict to confirm
 //   GET   /cloudflare-tunnel/activity/{id}  the activity monitor of that instance
-//   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels
-//   POST  /cloudflare-tunnel/update       CloudflareTunnel::updateCloudflareTunnel — UpdateCloudflared over SSH (501)
+//   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels — DP-327: a managed tunnel torn down
+//                                         (tearDown()), else `docker rm -f coolify-cloudflared` over SSH
+//   POST  /cloudflare-tunnel/update       CloudflareTunnel::updateCloudflareTunnel — DP-327: UpdateCloudflared, the
+//                                         directory found over SSH and the rest in a "cloudflared" instance (mode update)
 //   GET   /sentinel/logs                  Sentinel/Logs (viewSentinel: writers)
 //   POST  /sentinel/logs                  GetLogs for coolify-sentinel: likewise (DP-228)
 //   GET   /transfer                       Transfer (update: writers): the transfer's metadata
@@ -120,8 +127,26 @@ import { getLogs } from "../runtime-logs/get-logs.js";
 import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
 import { proxyCertificates } from "../servers/proxy-certificates.js";
 import { DOCKER_LOGS_LOCAL_TIMEOUT } from "../servers/container-logs.js";
-import { cloudflaredWriteCommands, dispatchCloudflared, isCloudflaredOf, normalizeSshDomain } from "../servers/cloudflared.js";
+import { CLOUDFLARED_FIND_DIRECTORY, CLOUDFLARED_NO_CONFIGURATION, cloudflaredDirectoryOf, cloudflaredWriteCommands, dispatchCloudflared, isCloudflaredOf, normalizeSshDomain } from "../servers/cloudflared.js";
+import {
+  CLOUDFLARE_TUNNEL_MESSAGES,
+  CLOUDFLARED_DETACHED_STOP,
+  CLOUDFLARED_REMOVE,
+  DnsRecordConflictError,
+  setUpTunnel,
+  tearDownTunnel,
+  tunnelTokens,
+  type ConfirmedConflict,
+  type TunnelApiDeps,
+} from "../servers/cloudflare-tunnel-api.js";
+import { hostnameError } from "../servers/ip.js";
+import { columnCipher } from "./cloud-tokens.js";
+import { newPublicId } from "../helpers/names.js";
+import type { ProviderNetwork } from "../api-v1/cloud-providers.js";
 import { sysboxInstallActivity } from "../servers/sysbox-install-job.js";
+
+/** The Cloudflare API's network (fetch and the waits between the tunnel's delete attempts); replaceable for tests. */
+export const SERVER_PAGES_NETWORK: ProviderNetwork = { fetch: (input, init) => fetch(input, init), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -292,6 +317,7 @@ export async function handleServerPages(
   request: Request,
   runner: ServerPagesRunner = runServerPagesInOrg,
   resolve: HostResolver = dohResolver,
+  net: ProviderNetwork = SERVER_PAGES_NETWORK,
 ): Promise<Response> {
   const method = request.method;
   // DP-318: …/cloudflare-tunnel/activity/{id} names the activity in its last segment.
@@ -331,8 +357,9 @@ export async function handleServerPages(
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
     "cloudflare-tunnel/automated": { POST: { write: true, run: automatedTunnel } },
+    "cloudflare-tunnel/api": { POST: { write: true, run: apiTunnel } },
     "cloudflare-tunnel/activity": { GET: { write: true, run: tunnelActivity } },
-    "cloudflare-tunnel/update": { POST: { write: true, run: () => onServer(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable) } },
+    "cloudflare-tunnel/update": { POST: { write: true, run: updateTunnel } },
     "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: (canWrite) => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable, "coolify-sentinel", canWrite) } },
     transfer: { GET: { write: true, run: transferPage } },
     "transfer/migrate": { POST: { write: true, run: migrate } },
@@ -352,12 +379,6 @@ export async function handleServerPages(
       return l ? fn(l, tx) : null;
     });
   const ok = (data: unknown) => (data === null ? notFound() : successResponse(data, requestId));
-
-  /** A route whose whole work runs on the server: the server, then 501 (functional or not, Coolify would try). */
-  async function onServer(text: string): Promise<Response> {
-    const found = await page(async () => true);
-    return found ? errorResponse("unsupported", text, 501, requestId) : notFound();
-  }
 
   /** What Coolify reads from a functional server only: the empty answer it gives otherwise, else 501. */
   async function fromServer(text: string, empty: Record<string, unknown>): Promise<Response> {
@@ -762,7 +783,7 @@ export async function handleServerPages(
 
   async function tunnelPage(canWrite: boolean): Promise<Response> {
     return ok(
-      await page(async (l) => ({
+      await page(async (l, tx) => ({
         server: l.server,
         tunnel: {
           enabled: setting(l.f, "is_cloudflare_tunnel") === true,
@@ -770,8 +791,110 @@ export async function handleServerPages(
           managedTunnelName: filled(setting(l.f, "cloudflare_tunnel_id")) ? `coolify-${l.row.uuid}` : null,
           ipPrevious: (rowValue(l.f.server, "ip_previous") as string | null) ?? null,
         },
+        // DP-327: render()'s tunnelTokens (uuid and name only) and hasCloudflareTokens.
+        ...(canWrite ? await tunnelTokens(tx) : { tokens: [], hasCloudflareTokens: false }),
         canUpdate: canWrite,
       })),
+    );
+  }
+
+  /** DP-327: what CloudflareTunnelService reaches out with, in this request. */
+  function tunnelDeps(): TunnelApiDeps {
+    return {
+      run: (fn) => runner(env, orgId, fn),
+      orgId,
+      net,
+      decrypt: (tx, stored) => columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, "integration_tokens.token").decrypt(stored),
+      instance: env.ENVIRONMENT,
+      newUuid: newPublicId,
+      now: () => (net.now ?? (() => new Date()))(),
+      sleep: (seconds) => net.sleep(seconds * 1000),
+    };
+  }
+
+  /**
+   * DP-327: apiCloudflareConfig() (and, with `conflict`, replaceDnsAndConfigure()): the SSH hostname normalized and
+   * checked (ValidHostname), the token one of the org's Cloudflare tokens with the tunnel capability, then
+   * CloudflareTunnelService::setUp() — the tunnel, its ingress and its DNS record through the Cloudflare API — and
+   * ConfigureCloudflared with the tunnel token it returned (written over SSH, the rest in DP-318's Workflow). A record
+   * already on the hostname answers 409 with the conflict, which the page asks the user to replace.
+   */
+  async function apiTunnel(): Promise<Response> {
+    const body = await readJson(request);
+    const tokenUuid = typeof body.integrationTokenUuid === "string" ? body.integrationTokenUuid.trim() : "";
+    const hostname = normalizeSshDomain(typeof body.sshDomain === "string" ? body.sshDomain : "");
+    const c = body.conflict && typeof body.conflict === "object" ? (body.conflict as Record<string, unknown>) : null;
+    const confirmed: ConfirmedConflict | null = c && typeof c.recordId === "string" && typeof c.current === "string" ? { recordId: c.recordId, current: c.current } : null;
+    if (c && !confirmed) throw new PageError(CLOUDFLARE_TUNNEL_MESSAGES.conflictGone);
+    const ssh = env.SSH_SESSION;
+    const workflow = env.SERVER_INSTALL_WORKFLOW;
+    const checked = await page(async (l, tx) => {
+      if (transferredAway(l.f)) throw new PageError(SERVER_PAGE_MESSAGES.managedElsewhere);
+      if (tokenUuid === "") throw new PageError(CLOUDFLARE_TUNNEL_MESSAGES.tokenRequired);
+      if (hostname === "") throw new PageError(CLOUDFLARE_TUNNEL_MESSAGES.hostnameRequired);
+      const invalid = hostnameError("SSH hostname", hostname);
+      if (invalid) throw new PageError(invalid);
+      if (!(await tunnelTokens(tx)).tokens.some((t) => t.uuid === tokenUuid)) throw new PageError(CLOUDFLARE_TUNNEL_MESSAGES.tokenNotTunnel);
+      if (!ssh || !workflow) throw new PageError(SERVER_PAGE_MESSAGES.cloudflaredConfigureUnavailable, 501);
+      return { id: rowValue(l.f.server, "id") as string | number, uuid: l.row.uuid, port: (rowValue(l.f.server, "port") as number | string | null) ?? 22 };
+    });
+    if (checked === null) return notFound();
+    let tunnelToken: string;
+    try {
+      tunnelToken = (await setUpTunnel(tunnelDeps(), checked, tokenUuid, hostname, confirmed)).tunnelToken;
+    } catch (e) {
+      if (e instanceof DnsRecordConflictError) {
+        // $this->dnsConflict: shown, with its Replace DNS record confirmation.
+        return errorResponse("conflict", e.message, 409, requestId, { dnsConflict: { recordId: e.providerRecordId, current: e.currentValue, hostname, integrationTokenUuid: tokenUuid } });
+      }
+      throw new PageError(e instanceof Error ? e.message : String(e));
+    }
+    return ok(
+      await page(async (l, tx) => {
+        const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, String(checked.id));
+        if (connection === null) throw new PageError("The server has no private key.");
+        try {
+          await instantRemoteProcess(sessionFetch(ssh!, connection.serverUuid), connection.conn, cloudflaredWriteCommands(tunnelToken), { throwError: true });
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        const activityId = await dispatchCloudflared(workflow as unknown as Parameters<typeof dispatchCloudflared>[0], { kind: "cloudflared", orgId, serverId: String(checked.id), serverUuid: l.row.uuid, sshDomain: hostname });
+        return { activityId, sshDomain: hostname, integrationTokenUuid: tokenUuid };
+      }),
+    );
+  }
+
+  /**
+   * DP-327: updateCloudflareTunnel() — UpdateCloudflared: the Compose file's directory found over SSH (none: Coolify's
+   * message), the pull and the detached recreate in a "cloudflared" instance (mode update), the activity named.
+   */
+  async function updateTunnel(): Promise<Response> {
+    const ssh = env.SSH_SESSION;
+    const workflow = env.SERVER_INSTALL_WORKFLOW;
+    return ok(
+      await page(async (l, tx) => {
+        if (!ssh || !workflow) throw new PageError(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable, 501);
+        const remoteOf = serverRemoteOf(tx, orgId, env);
+        const remote = remoteOf ? await remoteOf(l.row.id) : null;
+        if (!remote) throw new PageError(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable, 501);
+        let directory: string | null;
+        try {
+          directory = cloudflaredDirectoryOf(await remote.run([CLOUDFLARED_FIND_DIRECTORY], false));
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        if (directory === null) throw new PageError(CLOUDFLARED_NO_CONFIGURATION);
+        const activityId = await dispatchCloudflared(workflow as unknown as Parameters<typeof dispatchCloudflared>[0], {
+          kind: "cloudflared",
+          orgId,
+          serverId: String(rowValue(l.f.server, "id")),
+          serverUuid: l.row.uuid,
+          sshDomain: "",
+          mode: "update",
+          directory,
+        });
+        return { activityId };
+      }),
     );
   }
 
@@ -827,22 +950,54 @@ export async function handleServerPages(
   }
 
   /**
-   * toggleCloudflareTunnels(): a tunnel Coolify manages is torn down through the Cloudflare API and over SSH first
-   * (501); otherwise Coolify runs `docker rm -f coolify-cloudflared` without waiting for it (remote_process with
-   * throwError false), saves the setting and restores the previous IP: the rows are changed and the answer says the
-   * command needs the SSH executor.
+   * toggleCloudflareTunnels(): DP-327 — a tunnel Coolify manages is torn down (CloudflareTunnelService::tearDown():
+   * cloudflared stopped detached over SSH, the DNS records released, the tunnel deleted through the Cloudflare API, its
+   * ids forgotten; its warnings answered); otherwise `docker rm -f coolify-cloudflared` runs over SSH (throwError false,
+   * 10 seconds). Then the setting is saved and the previous IP restored. Without the SSH executor a managed tunnel
+   * answers 501 before anything changes, and a manual one is disabled with the answer saying cloudflared stays.
    */
   async function disableTunnel(): Promise<Response> {
-    const r = await page(async (l, tx) => {
+    const state = await page(async (l, tx) => {
       if (transferredAway(l.f)) throw new PageError(SERVER_PAGE_MESSAGES.managedElsewhere);
-      if (filled(setting(l.f, "cloudflare_tunnel_id"))) throw new PageError(SERVER_PAGE_MESSAGES.tunnelTeardownUnavailable, 501);
+      const managed = filled(setting(l.f, "cloudflare_tunnel_id"));
+      const hasRemote = serverRemoteOf(tx, orgId, env) !== null;
+      if (managed && !hasRemote) throw new PageError(SERVER_PAGE_MESSAGES.tunnelTeardownUnavailable, 501);
+      return {
+        id: l.row.id,
+        uuid: l.row.uuid,
+        managed,
+        hasRemote,
+        tunnelId: String(setting(l.f, "cloudflare_tunnel_id") ?? ""),
+        accountId: (setting(l.f, "cloudflare_tunnel_account_id") as string | null) ?? null,
+        tokenId: (setting(l.f, "cloudflare_tunnel_integration_token_id") as string | number | null) ?? null,
+      };
+    });
+    if (state === null) return notFound();
+    /** One command over SSH that may fail (remote_process / instant_remote_process with throwError false). */
+    const onServer = (command: string, timeout?: number) =>
+      runner(env, orgId, async (tx) => {
+        const remote = await serverRemoteOf(tx, orgId, env)?.(state.id);
+        try {
+          await remote?.run([command], false, timeout);
+        } catch {
+          // throwError false: whatever it answers, the tunnel is disabled.
+        }
+      });
+    let warnings: string[] = [];
+    if (state.managed) {
+      warnings = await tearDownTunnel(tunnelDeps(), { serverId: state.id, serverUuid: state.uuid, tunnelId: state.tunnelId, accountId: state.accountId, tokenId: state.tokenId }, () => onServer(CLOUDFLARED_DETACHED_STOP));
+    } else if (state.hasRemote) {
+      await onServer(CLOUDFLARED_REMOVE, 10);
+    }
+    const r = await page(async (l, tx) => {
       const restored = filled(rowValue(l.f.server, "ip_previous"));
       await setTunnel(tx, l.f, false);
       return {
         enabled: false,
         message: restored ? SERVER_PAGE_MESSAGES.tunnelDisabledRestored : SERVER_PAGE_MESSAGES.tunnelDisabledActionRequired,
         level: restored ? "success" : "warning",
-        unavailable: SERVER_PAGE_MESSAGES.cloudflaredRemoveUnavailable,
+        warnings,
+        unavailable: state.hasRemote ? null : SERVER_PAGE_MESSAGES.cloudflaredRemoveUnavailable,
       };
     });
     return ok(r);
