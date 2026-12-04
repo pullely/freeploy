@@ -4,6 +4,7 @@
 // status refresh, the API's restart and configuration, and the Workflow's proxy steps with their status transitions,
 // over a fake SSH executor (the pattern of server-connection.test.ts) on the API fixture's rows. Without the
 // SSH_SESSION binding — how prod runs — every route answers 501 and nothing changes.
+import { validateServerPerStatement } from "@deploy-core-worker/servers/connection-sql";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { handleServers, serverContext, type ServerRunner } from "@deploy-core-worker/handlers/servers";
@@ -263,6 +264,7 @@ function apiOf(db: TransactionalSqlExecutor, fake: FakeServer | null, extra: Par
   const env = envWith(fake, batches, extra);
   const runners: Partial<ApiV1Runners> = {
     sql: (_e, _o, fn) => withOrg(db, ORG, fn),
+    validate: (e, o, id, flow, install) => validateServerPerStatement(e, o, id, flow, install, db),
     rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
     allows: async () => true,
     org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),

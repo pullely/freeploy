@@ -16,6 +16,7 @@ import { SERVER_UPDATE_MESSAGES } from "@deploy-core-worker/api-v1/servers-updat
 import { SERVER_VALIDATION_LIMITS, validationThrottledMessage } from "@deploy-core-worker/servers/validation-limit";
 import { installDockerCommands, installPrerequisitesCommands, runInstallJob, SERVER_INSTALL_MESSAGES, type InstallSteps } from "@deploy-core-worker/servers/install";
 import { sqlInstallJobOps, type ServerInstallParams } from "@deploy-core-worker/servers/install-sql";
+import { perStatement, validateServerPerStatement } from "@deploy-core-worker/servers/connection-sql";
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
@@ -69,6 +70,8 @@ interface Server {
   accepts?: (privateKey: string) => boolean;
   /** The answers per command; anything else exits 127 ("command not found"). */
   answers: Record<string, Answer>;
+  /** Called as each batch runs (DP-290: what the database holds meanwhile). */
+  during?: () => void;
 }
 
 interface Call {
@@ -104,6 +107,7 @@ function fakeExecutor(server: Server, calls: Call[]): ExecutorFetch {
     expect(path).toBe("/exec");
     const req = JSON.parse(init.body) as { conn: { hostKey: string; privateKey: string }; commands: string[] };
     calls.push({ commands: req.commands, hostKey: req.conn.hostKey, privateKey: req.conn.privateKey });
+    server.during?.();
     const events: unknown[] = [];
     if (server.unreachable) events.push({ t: "error", code: 255, message: server.unreachable });
     else {
@@ -163,11 +167,29 @@ const settings = async (db: TransactionalSqlExecutor) =>
 const server = async (db: TransactionalSqlExecutor) => (await rows(db, "SELECT validation_logs, is_validating, server_metadata, private_key_id FROM deploy.servers WHERE id = 1"))[0]!;
 const set = (db: TransactionalSqlExecutor, sql: string) => rows(db, sql);
 
+/** DP-290: the database with a count of the transactions open on it. */
+function tracked(db: TransactionalSqlExecutor): { db: TransactionalSqlExecutor; open: () => number } {
+  let open = 0;
+  const wrapped = {
+    execute: (sql: string, params?: unknown[]) => db.execute(sql, params),
+    transaction: async <T>(fn: (tx: SqlExecutor) => Promise<T>) => {
+      open += 1;
+      try {
+        return await db.transaction(fn);
+      } finally {
+        open -= 1;
+      }
+    },
+  } as unknown as TransactionalSqlExecutor;
+  return { db: wrapped, open: () => open };
+}
+
 /** The console's handler on the fixture's rows, with the fake server (or, with null, without the binding). */
 function consoleOf(db: TransactionalSqlExecutor, fake: Server | null, extra: Partial<Env> = {}) {
   const calls: Call[] = [];
   const env = envWith(fake, calls, extra);
-  const runner: ServerRunner = (e, orgId, fn) => withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e)));
+  // As runServersInOrg: one transaction, or (DP-290) every statement its own.
+  const runner: ServerRunner = (e, orgId, fn, opts) => (opts?.perStatement ? fn(serverContext(perStatement(db, orgId), orgId, e)) : withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, e))));
   const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: Body }> => {
     const init: RequestInit = { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
     const res = await handleServers(env, "req_1", actor, ORG, path.split("/").filter(Boolean), new Request(`${BASE}/${path}`, init), runner);
@@ -182,6 +204,7 @@ function apiOf(db: TransactionalSqlExecutor, fake: Server | null, extra: Partial
   const env = envWith(fake, calls, extra);
   const runners: Partial<ApiV1Runners> = {
     sql: (_e, _o, fn) => withOrg(db, ORG, fn),
+    validate: (e, o, id, flow, install) => validateServerPerStatement(e, o, id, flow, install, db),
     rows: (_e, _o, fn) => withOrg(db, ORG, (tx) => fn((table, where, params) => apiRows(tx, table, where ?? null, params ?? []))),
     allows: async () => true,
     org: async () => ({ id: ORG_PUBLIC, name: "Parity Team", createdAt: "2026-01-01T00:00:00.000Z" }),
@@ -436,6 +459,53 @@ describe("A new private key is checked (PrivateKey/Show::setPrivateKey)", () => 
       const accepted = await consoleOf(db, healthy()).call("PATCH", `${SERVER}/private-key`, { private_key_uuid: OTHER_KEY });
       expect([accepted.status, accepted.body.data]).toEqual([200, { message: "Private key updated successfully." }]);
       expect((await server(db)).private_key_id).toBe(2);
+    });
+  });
+});
+
+describe("DP-290: no transaction is held while a validation runs commands", () => {
+  it("the console's Validate and Check connection, and what they saved, committed as they go", async () => {
+    await fixture.inCase(async (base) => {
+      const t = tracked(base);
+      const held: number[] = [];
+      const fake = healthy({ during: () => held.push(t.open()) });
+      await set(base, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      const r = await consoleOf(t.db, fake).call("POST", `${SERVER}/validate`);
+      expect(r.status).toBe(200);
+      const c = await consoleOf(t.db, fake).call("POST", `${SERVER}/check-connection`);
+      expect(c.status).toBe(200);
+      expect(held.length).toBeGreaterThan(5);
+      expect(held.every((n) => n === 0)).toBe(true);
+      expect(await settings(base)).toMatchObject({ is_reachable: true, is_usable: true });
+    });
+  });
+
+  it("the API's validate", async () => {
+    await fixture.inCase(async (base) => {
+      const t = tracked(base);
+      const held: number[] = [];
+      const r = await apiOf(t.db, healthy({ during: () => held.push(t.open()) })).call("POST", `/servers/${SERVER}/validate`, {});
+      expect(r.status).toBe(201);
+      expect(held.length).toBeGreaterThan(5);
+      expect(held.every((n) => n === 0)).toBe(true);
+    });
+  });
+
+  it("a validation that breaks off keeps what it saved before (no rollback of is_reachable or the cleared logs)", async () => {
+    await fixture.inCase(async (base) => {
+      await set(base, "UPDATE deploy.server_settings SET is_reachable = false, is_usable = false WHERE server_id = 1");
+      await set(base, "UPDATE deploy.servers SET validation_logs = 'old' WHERE id = 1");
+      const fake = healthy({
+        during: () => {
+          if (calls.at(-1)?.commands.join("\n") === "docker compose version") throw new Error("the executor went away");
+        },
+      });
+      const t = consoleOf(base, fake);
+      const calls = t.calls;
+      const r = await t.call("POST", `${SERVER}/validate`);
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(await settings(base)).toMatchObject({ is_reachable: true });
+      expect((await server(base)).validation_logs).toBeNull();
     });
   });
 });

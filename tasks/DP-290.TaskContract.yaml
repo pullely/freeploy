@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-290
+  title: "A server validation holds no database transaction while it runs commands on the server"
+spec:
+  goal: >-
+    The console's Validate and Check connection, the API's validate and the installation Workflow's validate step run
+    their SSH steps over a per-statement executor, so no transaction is open while a command runs, a slow server holds
+    no row lock, and what a validation saved is kept when it is cut short.
+  affects:
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/api-v1/handler.ts
+    - apps/deploy-core-worker/src/servers/connection-sql.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - tests/deploy-core-worker/src/server-proxy.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker shows no transaction open while any command of a console or API validation runs, and a validation that breaks off keeps is_reachable and the cleared logs"
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker; the server, install, cloud and api-v1 suites pass"
+    - "after the merge deploys prod, a second tab sees the validation's cleared logs while it runs"
+  gates: []
