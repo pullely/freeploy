@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-294
+  title: "A dropdown opens under its field, and a resource's name is not hidden behind the settings rail"
+spec:
+  goal: >-
+    A Listbox panel opens under (or above) its trigger, as wide as its widest option or the trigger, instead of
+    across the whole window from its left edge; on screens 1280px and wider, the name and status of a service,
+    application or database start where the settings content does instead of under the fixed settings rail.
+  affects:
+    - apps/deploy-web/src/components/Coolify.tsx
+    - apps/deploy-web/src/css/app.css
+    - apps/deploy-web/src/pages/ServiceChrome.tsx
+    - apps/deploy-web/src/pages/ApplicationChrome.tsx
+    - apps/deploy-web/src/pages/DatabaseChrome.tsx
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, the Hetzner new-server form's Location, Server type and Image lists open under their fields"
+    - "on prod at 1440px, a service page shows its full name and status beside the settings rail"
+  gates: []

@@ -112,7 +112,7 @@ export function ServiceHeading({ service, orgId, canDeploy }: { service: Service
   return (
     <nav className="w-full max-w-none">
       <ProjectBreadcrumb orgId={orgId} project={service.project} environment={service.environment} />
-      <div className="mb-3 flex w-full min-w-0 items-start gap-3">
+      <div className="resource-heading mb-3 flex w-full min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-col items-start gap-2">
             <h1 className="min-w-0 max-w-full truncate text-[24px]! leading-7! font-semibold! tracking-tight! text-black dark:text-fg">{service.name}</h1>

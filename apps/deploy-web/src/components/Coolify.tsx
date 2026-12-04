@@ -983,7 +983,8 @@ export function Listbox(props: {
           aria-multiselectable={multiple || undefined}
           style={
             open
-              ? { position: "fixed", zIndex: 9999, visibility: position ? "visible" : "hidden", ...(position ? { top: `${position.top}px`, left: `${position.left}px`, width: `${position.width}px` } : {}) }
+              ? // Unplaced, the panel takes its content's width (max-content), so place() measures that and not the viewport.
+                { position: "fixed", zIndex: 9999, visibility: position ? "visible" : "hidden", ...(position ? { top: `${position.top}px`, left: `${position.left}px`, width: `${position.width}px` } : { top: 0, left: 0, width: "max-content", maxWidth: "calc(100vw - 24px)" }) }
               : { position: "fixed", zIndex: 9999, display: "none" }
           }
         >

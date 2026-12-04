@@ -2282,6 +2282,12 @@ html[data-theme="custom"]:not(.dark) :is(.application-settings-section, .applica
         transition: left 200ms ease;
     }
 
+    /* The rail is fixed over the page's left edge, so a resource's name and status
+       above the settings grid start where the grid's content column does. */
+    :root:has(.application-settings-navigation:not(.in-main-nav):not(.is-flush)) .resource-heading {
+        padding-left: calc(210px + 2rem);
+    }
+
     .application-settings-navigation ~ * {
         grid-column: 2;
     }
