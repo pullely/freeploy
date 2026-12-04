@@ -4,6 +4,8 @@
 
 /** Coolify's /api/v1, from api-edge once it has resolved the token (DP-70). */
 export const API_V1_INTERNAL_RE = /^\/v1\/internal\/api-v1\/(org_[0-9a-f]{32})(\/.*)$/;
+/** DP-340: api-edge's token denials of Coolify's /api/v1, written as the org's audit lines. */
+export const API_V1_AUDIT_INTERNAL_RE = /^\/v1\/internal\/api-v1-audit\/(org_[0-9a-f]{32})$/;
 /** The Git webhooks (DP-72), from api-edge's public /webhooks/source/*. */
 export const GIT_WEBHOOK_INTERNAL_RE = /^\/v1\/internal\/webhooks\/source\/(github|gitlab|gitea|bitbucket)\/events(\/manual)?$/;
 /** The Freeploy GitHub App's deliveries (DP-247). */

@@ -11,8 +11,9 @@
 // audit log (events-worker) shows such a row with Coolify's source, action and description.
 //
 // Like Coolify's, a write is best effort: a failure is logged without the context and never fails the action.
-// Not here: Coolify's optional `audit` log channel, the failure deduplication windows (no failure events are
-// written here), the IP address and user agent (the edge forwards neither), the token's name.
+// Not here: Coolify's optional `audit` log channel, the failure deduplication windows (DP-340: api-edge applies them
+// to the token denials it sends, api-v1/audit.ts), the IP address and user agent (the edge forwards neither), the
+// token's name.
 import { createEventsRepository, type EventsRepository } from "@saas/db/events";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";

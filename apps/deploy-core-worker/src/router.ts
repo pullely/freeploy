@@ -1,11 +1,13 @@
 import type { Env } from "./env.js";
 import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
+import { handleEdgeAuditLine, writeRecordedLines } from "./audit/action-lines.js";
 import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, hyperdriveSnapshotReader, hyperdriveStateReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader, type AuditSnapshotReader, type AuditStateReader } from "./audit/request-audit.js";
 import { errorResponse, notFound } from "./http.js";
 import { generateRequestId, parseOrgPublicId } from "./ids.js";
 import { passwordConfirmedRoute, passwordGate, type PasswordConfirmationDeps } from "./password-confirmation.js";
 import { withRequestAccess } from "./access-scope.js";
 import {
+  API_V1_AUDIT_INTERNAL_RE,
   API_V1_INTERNAL_RE,
   ENVIRONMENT_RESOURCE_PAGES,
   GIT_WEBHOOK_INTERNAL_RE,
@@ -170,7 +172,12 @@ export async function route(request: Request, env: Env): Promise<Response> {
   const orgId = match ? parseOrgPublicId(match[1]!) : null;
   // DP-264: the request inside its actor's access scope (access-scope.ts); the audit reads around it are the system's.
   const requestId = resolveRequestId(request);
-  const run = () => withRequestAccess(request, env, requestId, actor, orgId, () => dispatch(request, env));
+  const run = async () => {
+    const response = await withRequestAccess(request, env, requestId, actor, orgId, () => dispatch(request, env));
+    // DP-340: the lines the action wrote while it ran (its failure lines), before the request's own line.
+    if (actor && orgId) await writeRecordedLines(request, auditDeps.sink(env), { orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId });
+    return response;
+  };
   if (request.method === "GET" && !apiV1) return run();
   if (!match || !actor || !orgId) return run();
   const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
@@ -198,6 +205,15 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!orgId || !actor) return new Response('{"message":"Unauthenticated."}', { status: 401, headers: { "content-type": "application/json" } });
       return (await handlers.apiV1()).handleApiV1(request, env, requestId, actor, orgId, apiV1[1]!, apiV1[2]!);
+    }
+
+    // DP-340: api-edge's token denials (ApiAbility, EnsureTokenBelongsToCurrentTeamMember), the token's user as the actor.
+    const edgeAudit = url.pathname.match(API_V1_AUDIT_INTERNAL_RE);
+    if (edgeAudit) {
+      const orgId = parseOrgPublicId(edgeAudit[1]!);
+      const actor = resolveActor(request);
+      if (!orgId || !actor) return new Response(null, { status: 422 });
+      return await handleEdgeAuditLine(request, auditDeps.sink(env), { orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId });
     }
 
     // The Git webhooks (DP-72), from api-edge's public /webhooks/source/*: no actor, the signature is the authentication.

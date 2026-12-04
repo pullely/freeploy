@@ -31,9 +31,9 @@
 // resource's Tags page creates and the shared variables the developer view creates, and Update image's line
 // (component-lines.ts).
 //
-// Not ported: the proxy page's lines (its settings are not ported to the console), the Cloudflare Tunnel's
-// configuration and update lines, the failure lines of an action that ran (`result: failed`), and the token denials of
-// ApiAbility (api-edge's).
+// DP-327 and DP-329: the Cloudflare Tunnel's and the proxy page's lines. DP-340: the failure lines of an action that ran
+// (action-lines.ts) and ApiAbility's token denials (api-edge's). Not ported: the lines Coolify's jobs write (see the
+// status doc's Remaining gaps).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";

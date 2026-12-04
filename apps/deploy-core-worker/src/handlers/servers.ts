@@ -104,6 +104,7 @@ import {
 import { perStatement, serverSshOf } from "../servers/connection-sql.js";
 import { definedResources } from "../api-v1/servers.js";
 import { deleteFromPage, deletePage } from "../servers/delete-page.js";
+import { auditRecorder } from "../audit/action-lines.js";
 import { powerCycleServer, sqlPowerCycleDeps } from "../servers/power-cycle.js";
 import { rowsOf } from "../api-v1/context.js";
 
@@ -159,7 +160,7 @@ export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DE
     // DP-227: Delete::render() and Delete::delete() with their options.
     deletion: {
       page: (uuid) => deletePage(tx, uuid),
-      remove: (uuid, selectedActions) => deleteFromPage(tx, orgId, env, uuid, selectedActions),
+      remove: (uuid, selectedActions, record) => deleteFromPage(tx, orgId, env, uuid, selectedActions, record),
     },
     // DP-308: Power cycle at Hetzner.
     powerCycle: (uuid) => powerCycleServer(sqlPowerCycleDeps(tx, orgId, env), uuid),
@@ -394,7 +395,7 @@ export async function handleServers(
     const refused = await requirePasswordConfirmation(actor, requestId, confirmation);
     if (refused) return refused;
     const selected = (new URL(request.url).searchParams.get("actions") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
-    const outcome = await runner(env, orgId, async (c) => (c.deletion ? c.deletion.remove(uuid, selected) : (await deleteServer(c, uuid)) ? ({ deleted: true } as const) : null));
+    const outcome = await runner(env, orgId, async (c) => (c.deletion ? c.deletion.remove(uuid, selected, auditRecorder(request)) :(await deleteServer(c, uuid)) ? ({ deleted: true } as const) : null));
     if (!outcome) return notFound();
     if (!outcome.deleted) return errorResponse(outcome.status === 501 ? "unsupported" : "validation_failed", outcome.message, outcome.status, requestId);
     return successResponse({ deleted: true }, requestId);

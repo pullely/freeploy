@@ -209,6 +209,13 @@ describe("the token behind /api/v1 (auth:sanctum, api.token.team, api.sensitive)
     expect(r.status).toBe(status);
   });
 
+  it("DP-340: exceeds_access names the token's team and abilities, for api-edge's api.auth.token_exceeds_access", async () => {
+    const { m } = await fixtureTokens();
+    const t = API_CASES.fixture.tokens.find((x) => x.key === "memberWrite")!;
+    const r = await resolveApiToken(`Bearer ${t.id}|${t.secret}`, env, "r", { withStore: (fn) => fn(m.store()), roleOf, now: () => NOW });
+    expect(r).toEqual({ status: "exceeds_access", tokenNumber: t.id, orgId: ORG, userId: usrOf(t.user), abilities: t.abilities });
+  });
+
   it("matches Coolify's goldens for the token cases", () => {
     const g = (n: string) => API_GOLDENS.cases.find((c) => c.name === n)!;
     expect([g("auth: expired").status, g("auth: team the user left").status, g("ability: member token beyond the member's access").status, g("ability: member read token").status]).toEqual([401, 401, 403, 200]);

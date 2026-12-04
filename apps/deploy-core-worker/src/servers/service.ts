@@ -56,7 +56,7 @@ export interface ServerContext {
   /** DP-227: the Delete page's options (servers/delete-page.ts) over the org's transaction; without it, the rows only. */
   deletion?: {
     page(uuid: string): Promise<import("./delete-page.js").DeletePage | null>;
-    remove(uuid: string, selectedActions: readonly string[]): Promise<import("./delete-page.js").DeleteOutcome | null>;
+    remove(uuid: string, selectedActions: readonly string[], record?: import("../audit/action-lines.js").AuditRecorder): Promise<import("./delete-page.js").DeleteOutcome | null>;
   };
   /** DP-308: Power cycle (Hetzner's reset) of a server created through the Hetzner integration (servers/power-cycle.ts). */
   powerCycle?(uuid: string): Promise<import("./power-cycle.js").PowerCycleOutcome | null>;

@@ -15,6 +15,7 @@ import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpObject, type
 import { serverContext } from "../handlers/servers.js";
 import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
 import { removeServerAuthorizedKey } from "../servers/authorized-keys.js";
+import { auditRecorder, removeSshKeyAudited, sshKeyRemovedContext } from "../audit/action-lines.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { remove_iip } from "../helpers/remote-process.js";
 import { createServer, deleteServer, isTransferredAway, ServerError } from "../servers/service.js";
@@ -260,8 +261,11 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
       const remote = await serverRemoteOf(tx, c.orgId, c.env)?.(rowValue(server, "id") as string | number);
       if (!remote) return unavailable(SERVERS_API_MESSAGES.removeSshKeyUnavailable);
       // definedResources() is empty: no other step below refuses, so the key goes and then the rows.
+      // DP-340: with its `api.server.ssh_key_removed` lines (removed, kept_for_other_server, or failed).
+      const serverId = rowValue(server, "id") as string | number;
+      const keyContext = await sshKeyRemovedContext(tx, serverId);
       try {
-        await removeServerAuthorizedKey(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, remote, rowValue(server, "id") as string | number);
+        await removeSshKeyAudited("api.server.ssh_key_removed", keyContext, auditRecorder(c.request), () => removeServerAuthorizedKey(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, remote, serverId));
       } catch (e) {
         return message(`The SSH key was not removed from the server, so the server was not deleted: ${remove_iip(e instanceof Error ? e.message : String(e))}`, 422);
       }

@@ -131,6 +131,18 @@ $cases = [
     ['ui.application.preview_updated', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12, 'changed_fields' => ['docker_registry_image_tag']]],
     ['ui.application.preview_stopped', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12]],
     ['ui.application.preview_deleted', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'pull_request_id' => 12]],
+    // DP-340: the lines an action writes while it runs (its `result: failed`), and the API middleware's token denials
+    // (without team_id: the line's org is the team).
+    ['ui.server.reboot_requested', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'result' => 'failed', 'error' => 'RuntimeException']],
+    ['ui.server.auto_security_updates_updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'enabled' => true, 'time' => '04:30', 'package_manager' => 'apt', 'result' => 'failed', 'error' => 'RuntimeException']],
+    ['ui.server.auto_security_updates_updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'enabled' => true, 'time' => '05:00', 'package_manager' => 'apt', 'result' => 'success']],
+    ['ui.server.ssh_key_removed', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'private_key_uuid' => 'key000000000000000000001', 'result' => 'removed']],
+    ['ui.server.ssh_key_removed', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'private_key_uuid' => 'key000000000000000000001', 'result' => 'failed']],
+    ['api.server.ssh_key_removed', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'private_key_uuid' => 'key000000000000000000001', 'result' => 'kept_for_other_server']],
+    ['api.server.ssh_key_removed', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'private_key_uuid' => 'key000000000000000000001', 'result' => 'failed']],
+    ['api.auth.ability_denied', ['required_abilities' => ['write'], 'token_id' => 4, 'reason' => 'Invalid ability provided.']],
+    ['api.auth.token_exceeds_access', ['token_id' => 6, 'abilities' => ['write']]],
+    ['api.auth.unauthenticated', ['reason' => 'Unauthenticated.', 'guards' => ['sanctum']]],
     ['ui.database.backup_schedule_created', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001', 'frequency' => 'daily', 'save_s3' => false]],
     ['ui.database.backup_schedule_updated', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001', 'changed_fields' => ['frequency', 's3_storages']]],
     ['ui.database.backup_started', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'backup_uuid' => 'bkp0000000000000000000001']],

@@ -2074,6 +2074,238 @@
             }
         },
         {
+            "event": "ui.server.reboot_requested",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "result": "failed",
+                "error": "RuntimeException"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "reboot_requested",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Reboot Requested",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "result": "failed",
+                "error": "RuntimeException"
+            }
+        },
+        {
+            "event": "ui.server.auto_security_updates_updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "04:30",
+                "package_manager": "apt",
+                "result": "failed",
+                "error": "RuntimeException"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "auto_security_updates_updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Auto Security Updates Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "04:30",
+                "package_manager": "apt",
+                "result": "failed",
+                "error": "RuntimeException"
+            }
+        },
+        {
+            "event": "ui.server.auto_security_updates_updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "05:00",
+                "package_manager": "apt",
+                "result": "success"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "auto_security_updates_updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Auto Security Updates Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "enabled": true,
+                "time": "05:00",
+                "package_manager": "apt",
+                "result": "success"
+            }
+        },
+        {
+            "event": "ui.server.ssh_key_removed",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "removed"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "ssh_key_removed",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Ssh Key Removed",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "removed"
+            }
+        },
+        {
+            "event": "ui.server.ssh_key_removed",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "failed"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "ssh_key_removed",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Ssh Key Removed",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "failed"
+            }
+        },
+        {
+            "event": "api.server.ssh_key_removed",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "kept_for_other_server"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "ssh_key_removed",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Ssh Key Removed",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "kept_for_other_server"
+            }
+        },
+        {
+            "event": "api.server.ssh_key_removed",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "failed"
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "ssh_key_removed",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Ssh Key Removed",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "private_key_uuid": "key000000000000000000001",
+                "result": "failed"
+            }
+        },
+        {
+            "event": "api.auth.ability_denied",
+            "context": {
+                "required_abilities": [
+                    "write"
+                ],
+                "token_id": 4,
+                "reason": "Invalid ability provided."
+            },
+            "source": "api",
+            "resource_type": "auth",
+            "action": "ability_denied",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Auth Ability Denied",
+            "metadata": {
+                "required_abilities": [
+                    "write"
+                ],
+                "token_id": 4,
+                "reason": "Invalid ability provided."
+            }
+        },
+        {
+            "event": "api.auth.token_exceeds_access",
+            "context": {
+                "token_id": 6,
+                "abilities": [
+                    "write"
+                ]
+            },
+            "source": "api",
+            "resource_type": "auth",
+            "action": "token_exceeds_access",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Auth Token Exceeds Access",
+            "metadata": {
+                "token_id": 6,
+                "abilities": [
+                    "write"
+                ]
+            }
+        },
+        {
+            "event": "api.auth.unauthenticated",
+            "context": {
+                "reason": "Unauthenticated.",
+                "guards": [
+                    "sanctum"
+                ]
+            },
+            "source": "api",
+            "resource_type": "auth",
+            "action": "unauthenticated",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": null,
+            "description": "Auth Unauthenticated",
+            "metadata": {
+                "reason": "Unauthenticated.",
+                "guards": [
+                    "sanctum"
+                ]
+            }
+        },
+        {
             "event": "ui.database.backup_schedule_created",
             "context": {
                 "database_uuid": "db00000000000000000000001",

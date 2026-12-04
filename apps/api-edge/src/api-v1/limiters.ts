@@ -97,20 +97,30 @@ export function failedBlockedBody(retryAfter: number): string {
   return JSON.stringify({ message: `Too many failed API requests. Retry after ${retryAfter} seconds.` });
 }
 
+/** DP-340: Cache::add($key, true, $seconds) — true when the key was not held (now held until `until`). */
+export function addStep(heldUntil: number | null, seconds: number, now: number): { added: boolean; until: number | null } {
+  if (heldUntil !== null && heldUntil > now) return { added: false, until: heldUntil };
+  return { added: true, until: now + seconds };
+}
+
 /** One limiter key's atomic steps; the in-isolate map or a Durable Object behind it. */
 export interface LimiterStore {
   throttle(key: string, limit: number, now: number): Promise<ThrottleDecision>;
   failedBlockedFor(key: string, now: number): Promise<number>;
   failedRecord(key: string, limit: number, now: number): Promise<boolean>;
+  /** DP-340: Cache::add() for shouldRecordAuditEvent()'s deduplication window. */
+  add(key: string, seconds: number, now: number): Promise<boolean>;
 }
 
 /** The in-isolate store: tests, dev, and the fallback when the Durable Object binding is absent. */
 export function memoryLimiterStore(): LimiterStore & { clear(): void } {
   const windows = new Map<string, WindowState>();
   const failed = new Map<string, FailedState>();
+  const held = new Map<string, number>();
   const prune = () => {
     if (windows.size > 10_000) windows.clear();
     if (failed.size > 10_000) failed.clear();
+    if (held.size > 10_000) held.clear();
   };
   return {
     async throttle(key, limit, now) {
@@ -128,9 +138,16 @@ export function memoryLimiterStore(): LimiterStore & { clear(): void } {
       failed.set(key, r.state);
       return r.blocked;
     },
+    async add(key, seconds, now) {
+      prune();
+      const r = addStep(held.get(key) ?? null, seconds, now);
+      if (r.until !== null) held.set(key, r.until);
+      return r.added;
+    },
     clear() {
       windows.clear();
       failed.clear();
+      held.clear();
     },
   };
 }
@@ -139,7 +156,8 @@ export function memoryLimiterStore(): LimiterStore & { clear(): void } {
 export type CoolifyLimiterMessage =
   | { kind: "coolify-throttle"; limit: number; now: number }
   | { kind: "coolify-failed-check"; now: number }
-  | { kind: "coolify-failed-record"; limit: number; now: number };
+  | { kind: "coolify-failed-record"; limit: number; now: number }
+  | { kind: "coolify-add"; seconds: number; now: number };
 
 /** The store over RATE_LIMITER_DO: each key is one Durable Object, whose requests run one at a time. */
 export function durableLimiterStore(ns: DurableObjectNamespace): LimiterStore {
@@ -153,6 +171,7 @@ export function durableLimiterStore(ns: DurableObjectNamespace): LimiterStore {
     throttle: (key, limit, now) => send<ThrottleDecision>(key, { kind: "coolify-throttle", limit, now }),
     failedBlockedFor: async (key, now) => (await send<{ retryAfter: number }>(key, { kind: "coolify-failed-check", now })).retryAfter,
     failedRecord: async (key, limit, now) => (await send<{ blocked: boolean }>(key, { kind: "coolify-failed-record", limit, now })).blocked,
+    add: async (key, seconds, now) => (await send<{ added: boolean }>(key, { kind: "coolify-add", seconds, now })).added,
   };
 }
 

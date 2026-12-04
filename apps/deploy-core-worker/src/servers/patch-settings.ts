@@ -206,6 +206,11 @@ export interface PatchSettingsDeps {
   run: ((commands: string[]) => Promise<void>) | null;
   saveSettings(frequency: string | null, time: string): Promise<void>;
   saveAutomaticSecurityUpdates(enabled: boolean, time: string): Promise<void>;
+  /**
+   * DP-340: auditPatchAction('auto_security_updates_updated', …) once ConfigureAutomaticSecurityUpdates::run() ran:
+   * `result: success`, or `result: failed` with the exception's class (level error).
+   */
+  audited?: (context: { enabled: boolean; time: string; package_manager: unknown; result: "success" | "failed"; error?: string }, level: "info" | "error") => void;
 }
 
 /** A refusal as handleError() shows it (`unavailable`: the step needs the SSH executor). */
@@ -226,7 +231,15 @@ async function applyAutomaticSecurityUpdates(deps: PatchSettingsDeps, server: Pa
   if (!autoSecurityUpdatesSupported(server.packageManager)) throw new PatchSettingsError(PATCH_SETTINGS_MESSAGES.unsupported);
   const commands = configureAutomaticSecurityUpdates(server.packageManager, enabled, time);
   if (!deps.run) throw new PatchSettingsError("Configuring automatic security updates on the server needs the SSH executor, which is not available yet.", true);
-  await deps.run(commands);
+  const context = { enabled, time, package_manager: server.packageManager };
+  try {
+    await deps.run(commands);
+  } catch (e) {
+    // instant_remote_process()'s RuntimeException (class_basename($e)).
+    deps.audited?.({ ...context, result: "failed", error: "RuntimeException" }, "error");
+    throw e;
+  }
+  deps.audited?.({ ...context, result: "success" }, "info");
 }
 
 /** Patches::submit(): answers the success toast; throws the error toast. */
