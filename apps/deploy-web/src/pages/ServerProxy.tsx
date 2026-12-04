@@ -79,7 +79,7 @@ export function LogsPanel({ load }: { load: () => Promise<string | null> }) {
             </div>
           </div>
         ) : (
-          <div id="logs" className="font-logs max-w-full cursor-default text-[11px] leading-relaxed sm:text-xs">
+          <div id="logs" className="runtime-log-text-view font-logs max-w-full cursor-default text-[11px] leading-relaxed sm:text-xs">
             {lines.map((line, i) => (
               <div key={i} data-log-line className="log-line logs-viewer-line">
                 <span data-line-text className="logs-viewer-line-text">

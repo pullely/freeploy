@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-298
+  title: "Runtime log lines start at the left edge and wrap"
+spec:
+  goal: >-
+    The runtime Logs pages of applications, databases and services (and the proxy's Logs page) show each line as
+    Coolify's get-logs viewer does: the optional timestamp, then the text, in monospace, wrapping. The lines were laid
+    out in app.css's three-column explorer grid (timestamp, [level], text) that the markup does not fill, so a stray
+    "[]" showed, the text started about 300px in and long lines were cut off. The lines' container uses the existing
+    text view, which drops the level column and wraps.
+  affects:
+    - apps/deploy-web/src/pages/RuntimeLogs.tsx
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/test/runtime-logs.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, a resource's Logs page shows each line from the left edge, with no [] and long lines wrapped"
+  gates: []
