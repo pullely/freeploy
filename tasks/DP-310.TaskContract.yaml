@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-310
+  title: "Port the global Metrics page; leave Analytics and Files out of the menus"
+spec:
+  goal: >-
+    Menu links led to "This page is not available in Freeploy yet". The global Metrics page (/metrics) is ported on
+    the existing servers list and each server's Metrics endpoint. Analytics (global, server, application, service)
+    and the experimental Files browser (application, service, database) would need large new backend work, so their
+    links are left out of the menus; their routes still show the not-available page for a direct address.
+  affects:
+    - apps/deploy-web/src/lib/unported.ts
+    - apps/deploy-web/src/lib/fleet-metrics.ts
+    - apps/deploy-web/src/pages/FleetMetrics.tsx
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/src/layout/Layout.tsx
+    - apps/deploy-web/src/css/app.css
+    - apps/deploy-web/src/pages/ApplicationChrome.tsx
+    - apps/deploy-web/src/pages/ServiceChrome.tsx
+    - apps/deploy-web/src/pages/DatabaseChrome.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/test/unported-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and the touched tests pass for apps/deploy-web"
+    - "on prod, Monitoring shows Metrics and Security only, /metrics shows each server's CPU and memory, and no resource or server menu shows Analytics or Files"
+  gates: []

@@ -16,6 +16,7 @@ import { passwordRefusal } from "../lib/password-confirmation";
 import { proxyHasCertificates } from "../lib/server-pages";
 import { Empty, SettingsSection } from "../components/Coolify";
 import { Reicon } from "../components/Reicon";
+import { resourcePageShown } from "../lib/unported";
 
 /** GET /servers/{uuid}: Show's data. */
 export interface ServerInfo {
@@ -299,7 +300,7 @@ export function ServerSidebar({ server, active, activeSub, canUpdate, proxy }: {
   ];
   // groupBy('group'): groups in the order of their first item.
   const groups = new Map<string, MenuItem[]>();
-  for (const item of items.filter((i) => i.visible ?? true)) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
+  for (const item of items.filter((i) => (i.visible ?? true) && resourcePageShown(i.path))) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
   const base = `/server/${server.uuid}`;
   const entries: ReactNode[] = [];
   let first = true;
