@@ -9,8 +9,8 @@
 // executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar); the logs page shows the proxy
 // container's last lines, or the read's error (DP-304). DP-305: the Configuration page shows, edits, saves and resets
 // the proxy's docker-compose file over SSH (Server\Proxy's overview and file sections); a saved change applies on the
-// proxy's next restart (the navbar's Restart Proxy), as the overview's callout says. Server\Proxy's Routing behavior
-// section and Switch proxy are not ported yet. DP-303: TLS Certificates lists the certificates of Traefik's acme.json
+// proxy's next restart (the navbar's Restart Proxy), as the overview's callout says. DP-329: Server\Proxy's Routing
+// behavior section, Switch proxy (and the choice of a proxy) and the Traefik version callouts. DP-303: TLS Certificates lists the certificates of Traefik's acme.json
 // (and of Caddy's certificate store) read over SSH, without their keys. A server that is not validated shows Coolify's
 // "Server validation required" (the logs page its empty log viewer, as GetLogs reads nothing from such a server).
 //
@@ -21,9 +21,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, Empty, FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, Empty, FormInput, FormTextarea, Listbox, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { certificatesListState, headline, logsReadState, proxyCanBeStopped, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
+import { certificatesListState, headline, logsReadState, PROXY_OPTIONS, proxySwitchConfirmable, traefikCallouts, type TraefikNotices, proxyCanBeStopped, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
 import { postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 
@@ -38,7 +38,17 @@ interface ProxyState {
 interface ProxyData extends ServerPageData {
   proxy: ProxyState;
   proxySet: boolean;
+  /** DP-329: Routing behavior, whether the server is in a Swarm, and the version callouts. */
+  routing: Routing;
+  isSwarm: boolean;
+  traefik: TraefikNotices;
+  outdatedCaddyImage: string | null;
 }
+
+/** Server\Proxy's Switch proxy while the proxy runs: the button's error toast. */
+const PROXY_STOP_FIRST = "The running proxy must be stopped before switching.";
+/** Server::RECOMMENDED_CADDY_PROXY_IMAGE */
+const RECOMMENDED_CADDY_PROXY_IMAGE = "lucaslorentz/caddy-docker-proxy:2.13-alpine";
 
 export type ProxyPage = "configuration" | "dynamic-confs" | "certificates" | "logs";
 
@@ -436,19 +446,65 @@ interface LoadedConfiguration {
   proxy: ProxyState;
 }
 
+/** DP-329: the Routing behavior fields (Server\Proxy's properties), as GET …/proxy and the saves answer them. */
+interface Routing {
+  generateExactLabels: boolean;
+  redirectEnabled: boolean;
+  redirectUrl: string | null;
+  customErrorPage: string | null;
+  certificateResolver: string | null;
+}
+
+/** DP-329: the proxy choices (selectProxy), or the permission callout for a member who may not choose one. */
+function ProxyChoice({ canUpdate, act, reload, denied }: { canUpdate: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null>; reload: () => Promise<void>; denied: boolean }) {
+  return (
+    <div className="application-settings-form flex w-full flex-col gap-6">
+      <SettingsSection title="Proxy configuration" helper="Choose the reverse proxy implementation for this server.">
+        {canUpdate ? (
+          <div className="grid gap-3 lg:grid-cols-3">
+            {PROXY_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => void act("proxy/select", { proxyType: o.value }).then((r) => r && reload())}
+                className="rounded-lg p-4 text-left ring-1 ring-neutral-200 transition-colors hover:bg-neutral-50 dark:ring-white/[0.08] dark:hover:bg-white/[0.04]"
+              >
+                <p className="text-sm font-medium text-neutral-950 dark:text-fg">{o.title}</p>
+                <p className="mt-1 text-xs leading-5 text-neutral-500 dark:text-fg-dim">{o.description}</p>
+              </button>
+            ))}
+          </div>
+        ) : denied ? (
+          <Callout type="warning" title="Insufficient permissions">
+            You do not have permission to select a proxy for this server.
+          </Callout>
+        ) : null}
+      </SettingsSection>
+    </div>
+  );
+}
+
 /**
- * DP-305: Server\Proxy (proxy.blade.php) — the overview (the proxy's type and whether its saved configuration is the
- * running one) and, for Traefik and Caddy, the configuration file: loadProxyConfiguration on mount (no contents for a
- * member who may not update the server), Save (submit) and Reset configuration (resetProxyConfiguration, confirmed with
- * the server's name). The answers' proxy state updates the overview.
+ * DP-305/DP-329: Server\Proxy (proxy.blade.php). No proxy type yet: the choice of a proxy (selectProxy). Custom (NONE):
+ * the "Custom proxy" section with Switch proxy (changeProxy). Otherwise the overview (the proxy's status and whether its
+ * saved configuration is the running one, and Switch proxy: confirmed while the proxy is exited, else Coolify's error
+ * toast), Routing behavior (the generated labels and unknown requests save at once; the redirect URL, the certificate
+ * resolver and the custom error page with the form's Save), and, for Traefik and Caddy, the configuration file with
+ * the Traefik version callouts or Caddy's outdated image callout: loadProxyConfiguration on mount (no contents for a
+ * member who may not update the server), Save (submit) and Reset configuration (confirmed with the server's name).
  */
-function ProxyConfiguration(props: { serverName: string; proxy: ProxyState; canUpdate: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null>; reload: () => Promise<void> }) {
-  const { act, reload } = props;
-  const fileTitle = proxyConfigurationTitle(props.proxy.type);
+function ProxyConfiguration(props: { data: ProxyData; act: <R extends object>(action: string, body?: unknown) => Promise<R | null>; reload: () => Promise<void> }) {
+  const { act, reload, data } = props;
+  const { server, proxy, canUpdate } = data;
+  const fileTitle = proxyConfigurationTitle(proxy.type);
   const [loaded, setLoaded] = useState<LoadedConfiguration | null>(null);
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [routing, setRouting] = useState<Routing>(data.routing);
+  const [redirectUrl, setRedirectUrl] = useState(data.routing.redirectUrl ?? "");
+  const [certificateResolver, setCertificateResolver] = useState(data.routing.certificateResolver ?? "");
+  const [customErrorPage, setCustomErrorPage] = useState(data.routing.customErrorPage ?? "");
   const apply = useCallback(
     (r: LoadedConfiguration | null, refresh: boolean) => {
       if (!r) return;
@@ -466,11 +522,79 @@ function ProxyConfiguration(props: { serverName: string; proxy: ProxyState; canU
       apply(r, false);
     });
   }, [fileTitle, act, apply]);
-  const notice = proxyConfigurationNotice(props.proxy);
+  /** An instant save's answer: the fields as stored. */
+  const routed = (r: { routing?: Routing } | null) => {
+    if (r?.routing) setRouting(r.routing);
+  };
+
+  if (!proxy.type) return <ProxyChoice canUpdate={canUpdate} act={act} reload={reload} denied={false} />;
+  if (proxy.type === "NONE") {
+    return (
+      <div className="application-settings-form flex w-full flex-col gap-6">
+        <SettingsSection
+          title="Custom proxy"
+          helper="Freeploy will not manage a reverse proxy for this server."
+          actions={canUpdate ? <Button onClick={() => void act("proxy/change").then((r) => r && reload())}>Switch proxy</Button> : null}
+        >
+          <Callout type="info" title="Custom proxy selected">
+            Configure and operate the proxy outside Freeploy.
+          </Callout>
+        </SettingsSection>
+      </div>
+    );
+  }
+
+  const notice = proxyConfigurationNotice(proxy);
   const configuration = loaded?.configuration ?? null;
+  const routingChanged = redirectUrl !== (routing.redirectUrl ?? "") || certificateResolver !== (routing.certificateResolver ?? "") || customErrorPage !== (routing.customErrorPage ?? "");
+  const submit = () => {
+    setBusy(true);
+    void act<LoadedConfiguration & { routing?: Routing }>("proxy/configuration/save", {
+      configuration: value,
+      redirectUrl: redirectUrl === "" ? null : redirectUrl,
+      certificateResolver: certificateResolver === "" ? null : certificateResolver,
+      customErrorPage: customErrorPage === "" ? null : customErrorPage,
+    }).then((r) => {
+      setBusy(false);
+      if (r) setRouting({ ...routing, redirectUrl: redirectUrl === "" ? null : redirectUrl, certificateResolver: certificateResolver === "" ? null : certificateResolver, customErrorPage: customErrorPage === "" ? null : customErrorPage });
+      apply(r, true);
+    });
+  };
   return (
-    <div className="application-settings-form flex w-full flex-col gap-6">
-      <SettingsSection id="server-proxy-overview-section" title="Proxy configuration" helper="Configure the reverse proxy and request handling for this server." actions={<ProxyStatus status={props.proxy.status} />}>
+    <form
+      className="application-settings-form flex w-full flex-col gap-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <SettingsSection
+        id="server-proxy-overview-section"
+        title="Proxy configuration"
+        helper="Configure the reverse proxy and request handling for this server."
+        actions={
+          <div className="flex items-center gap-2">
+            <ProxyStatus status={proxy.status} />
+            {proxySwitchConfirmable(proxy.status) ? (
+              canUpdate ? (
+                <ModalConfirmation
+                  title="Confirm Proxy Switching?"
+                  buttonTitle="Switch proxy"
+                  actions={["Custom proxy configurations may be reset to their default settings."]}
+                  warningMessage="Review the proxy switching guide before continuing."
+                  step2ButtonText="Switch Proxy"
+                  confirmationText={null}
+                  onSubmit={async () => {
+                    if (await act("proxy/change")) await reload();
+                  }}
+                />
+              ) : null
+            ) : canUpdate ? (
+              <Button onClick={() => notify.error(PROXY_STOP_FIRST)}>Switch proxy</Button>
+            ) : null}
+          </div>
+        }
+      >
         {notice.type === "warning" ? (
           <Callout type="warning" title={notice.title}>
             {notice.text}
@@ -481,24 +605,97 @@ function ProxyConfiguration(props: { serverName: string; proxy: ProxyState; canU
               <Reicon name="servers" className="size-4" />
             </div>
             <div>
-              <p className="text-sm font-medium text-neutral-950 dark:text-fg">{headline(props.proxy.type ?? "")}</p>
+              <p className="text-sm font-medium text-neutral-950 dark:text-fg">{headline(proxy.type.toLowerCase())}</p>
               <p className="mt-1 text-xs text-neutral-500 dark:text-fg-dim">{notice.text}</p>
             </div>
           </div>
         )}
       </SettingsSection>
+
+      <SettingsSection id="server-proxy-routing-section" title="Routing behavior" helper="Control generated labels and requests that do not match a running resource.">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Listbox
+            id="generateExactLabels"
+            label="Generated labels"
+            helper="All supported proxies: Traefik and Caddy labels are both generated, so switching the proxy keeps routing working. Active proxy only: generates fewer labels, but all resources must be redeployed to become accessible again after each proxy switch."
+            options={[
+              { value: "false", label: "Labels for all supported proxies" },
+              { value: "true", label: "Labels for the active proxy only" },
+            ]}
+            value={routing.generateExactLabels ? "true" : "false"}
+            disabled={!canUpdate}
+            onChange={(v) => void act<{ routing?: Routing }>("proxy/settings", { generateExactLabels: v === "true" }).then(routed)}
+          />
+          <Listbox
+            id="redirectEnabled"
+            label="Unknown requests"
+            helper="Control the 503 response for unknown hosts and stopped services. Custom request handling shows an error page or redirects to a URL."
+            options={[
+              { value: "false", label: "Return the default 503 response" },
+              { value: "true", label: "Use custom request handling" },
+            ]}
+            value={routing.redirectEnabled ? "true" : "false"}
+            disabled={!canUpdate}
+            onChange={(v) => void act<{ routing?: Routing }>("proxy/redirect", { redirectEnabled: v === "true" }).then(routed)}
+          />
+          {routing.redirectEnabled ? (
+            <FormInput id="redirectUrl" label="Redirect URL" placeholder="https://app.freeploy.io" value={redirectUrl} onChange={setRedirectUrl} disabled={!canUpdate} helper="Leave empty to return a 503 response instead of redirecting." />
+          ) : null}
+          {proxy.type === "TRAEFIK" ? (
+            <FormInput
+              id="certificateResolver"
+              label="Certificate resolver"
+              placeholder="letsencrypt"
+              value={certificateResolver}
+              onChange={setCertificateResolver}
+              disabled={!canUpdate}
+              helper="Traefik certificate resolver for generated HTTPS routes. Leave empty if Traefik uses your own certificates (for example Cloudflare Origin CA certificates in a dynamic configuration). Redeploy resources to apply the change."
+            />
+          ) : null}
+        </div>
+        {routing.redirectEnabled && !data.isSwarm ? (
+          <div className="mt-4 flex flex-col gap-2">
+            <FormTextarea
+              id="customErrorPage"
+              rows={10}
+              monospace
+              label="Custom error page (HTML)"
+              placeholder="Leave empty to use the Freeploy default error page."
+              helper="One self-contained HTML file (max 1024 KB) with inline CSS and images. Visitors see it with a 503 status for unknown domains and for stopped, deploying or unhealthy resources. A Redirect URL takes priority over this page."
+              value={customErrorPage}
+              onChange={setCustomErrorPage}
+              disabled={!canUpdate}
+            />
+            {canUpdate ? (
+              <div className="flex gap-2">
+                <Button
+                  onClick={() =>
+                    void act<{ routing?: Routing }>("proxy/error-page/reset").then((r) => {
+                      routed(r);
+                      if (r) setCustomErrorPage("");
+                    })
+                  }
+                >
+                  Reset to default
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </SettingsSection>
+
       {fileTitle ? (
         <SettingsSection
           id="server-proxy-file-section"
           title={fileTitle}
           helper="Edit the generated proxy compose configuration used on this server."
           actions={
-            props.canUpdate && configuration ? (
+            canUpdate && configuration ? (
               <ModalConfirmation
                 title="Reset Proxy Configuration?"
                 buttonTitle="Reset configuration"
                 actions={["Reset the proxy configuration to Freeploy defaults.", "Remove custom ports, entrypoints, and other manual changes."]}
-                confirmationText={props.serverName}
+                confirmationText={server.name}
                 confirmationLabel="Confirm by entering the server name"
                 shortConfirmationLabel="Server Name"
                 step2ButtonText="Reset Configuration"
@@ -512,32 +709,42 @@ function ProxyConfiguration(props: { serverName: string; proxy: ProxyState; canU
             ) : null
           }
         >
+          {proxy.type === "TRAEFIK"
+            ? traefikCallouts(data.traefik).map((c) => (
+                <Callout key={c.title} type={c.type} title={c.title} className="mb-3">
+                  {c.text}
+                  {c.link ? (
+                    <>
+                      {" "}
+                      <a className="font-medium underline" href="https://coolify.io/docs/core/networking/proxy/traefik/update" target="_blank" rel="noreferrer">
+                        Learn how to update Traefik.
+                      </a>
+                    </>
+                  ) : null}
+                </Callout>
+              ))
+            : data.outdatedCaddyImage ? (
+                <Callout type="warning" title="Caddy proxy image is outdated">
+                  The proxy configuration uses <span className="font-mono">{data.outdatedCaddyImage}</span>. Per-resource traffic analytics and current Caddy features need version 2.9 or newer. To fix this, change the image in the proxy configuration to{" "}
+                  <span className="font-mono">{RECOMMENDED_CADDY_PROXY_IMAGE}</span>, then restart the proxy.
+                </Callout>
+              ) : null}
           {loading && loaded === null ? <Loading text="Loading proxy configuration" /> : null}
           {configuration !== null ? (
-            <form
-              className="mt-4 flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setBusy(true);
-                void act<LoadedConfiguration>("proxy/configuration/save", { configuration: value }).then((r) => {
-                  setBusy(false);
-                  apply(r, true);
-                });
-              }}
-            >
-              <FormTextarea id="proxySettings" label={`Configuration file · ${loaded?.path ?? ""}`} rows={30} value={value} onChange={setValue} disabled={!props.canUpdate || busy} />
-              {props.canUpdate ? (
+            <div className="mt-4 flex flex-col gap-4">
+              <FormTextarea id="proxySettings" label={`Configuration file · ${loaded?.path ?? ""}`} rows={30} value={value} onChange={setValue} disabled={!canUpdate || busy} />
+              {canUpdate ? (
                 <div className="flex justify-end">
-                  <Button type="submit" disabled={busy || value === configuration}>
+                  <Button type="submit" disabled={busy || (value === configuration && !routingChanged)}>
                     {busy ? "Updating proxy configuration…" : "Save"}
                   </Button>
                 </div>
               ) : null}
-            </form>
+            </div>
           ) : null}
         </SettingsSection>
       ) : null}
-    </div>
+    </form>
   );
 }
 
@@ -555,7 +762,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
   let content;
   if (page === "configuration") {
     content = server.isFunctional ? (
-      <ProxyConfiguration serverName={server.name} proxy={proxy} canUpdate={canUpdate} act={act} reload={reload} />
+      <ProxyConfiguration key={`${proxy.type ?? ""}`} data={data} act={act} reload={reload} />
     ) : (
       <ValidationRequired title="Proxy" helper="Configure the reverse proxy for this server." description="Validate this server before configuring its proxy." iconName="servers" />
     );

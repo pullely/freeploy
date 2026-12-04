@@ -22,6 +22,14 @@
 //                                         container_name checks, the hash, a backup, the file on the server)
 //   POST  /proxy/configuration/reset      Server\Proxy::resetProxyConfiguration — the default configuration regenerated
 //                                         (Coolify's custom Traefik commands kept) and saved
+//   POST  /proxy/settings                 DP-329: Server\Proxy::instantSave { generateExactLabels, certificateResolver }
+//                                         (a new resolver rewrites the default redirect and Coolify's dynamic file)
+//   POST  /proxy/redirect                 DP-329: instantSaveRedirect { redirectEnabled }, then setupDefaultRedirect()
+//   POST  /proxy/error-page/reset         DP-329: resetCustomErrorPage, then setupDefaultRedirect()
+//   POST  /proxy/change                   DP-329: changeProxy — the proxy forgotten, the type to choose again
+//   POST  /proxy/select                   DP-329: selectProxy { proxyType } — Server::changeProxy(): the type stored, the
+//                                         proxy started in the server's Workflow when proxySet(), Sentinel restarted
+//                                         when traffic analytics reads the proxy's log
 //   POST  /proxy/dynamic                  DynamicConfigurations::loadDynamicConfigurations (DP-209: over SSH; the
 //                                         contents only for writers; 501 without SSH_SESSION)
 //   POST  /proxy/dynamic/save             NewDynamicConfiguration::addDynamicConfiguration { fileName, value, newFile }
@@ -144,6 +152,23 @@ import { columnCipher } from "./cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import type { ProviderNetwork } from "../api-v1/cloud-providers.js";
 import { sysboxInstallActivity } from "../servers/sysbox-install-job.js";
+import {
+  appliedTraefikBranch,
+  changedProxy,
+  changedSettingsFields,
+  errorPageError,
+  outdatedCaddyProxyImage,
+  PROXY_PAGE_MESSAGES,
+  proxyTypeOf,
+  resolverError,
+  traefikNotices,
+  type ProxyVersionInput,
+} from "../servers/proxy-page.js";
+import { setupDefaultRedirect, setupDynamicProxyConfiguration } from "../servers/proxy-files.js";
+import { proxyFilesDepsOf } from "../servers/proxy-sql.js";
+import { safeExternalUrlMessage, saveServer } from "../api-v1/server-settings.js";
+import { canQueueSentinel, queueSentinelRestart } from "./server-settings.js";
+import { hyperdriveAuditSink, type AuditSink } from "../audit/audit-log.js";
 
 /** The Cloudflare API's network (fetch and the waits between the tunnel's delete attempts); replaceable for tests. */
 export const SERVER_PAGES_NETWORK: ProviderNetwork = { fetch: (input, init) => fetch(input, init), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
@@ -191,6 +216,9 @@ export const SERVER_PAGE_MESSAGES = {
   proxyStarting: "Proxy is starting.",
   proxyRestarting: "Proxy is restarting.",
   proxyStopping: "Proxy is stopping.",
+  /** DP-329: setupDefaultRedirect() after a routing change. */
+  proxyFilesUnavailable: needsExecutor("Writing the proxy's default redirect on the server"),
+  sentinelRestartUnavailable: needsExecutor("Restarting Sentinel"),
   /** DP-305: Server\Proxy's file section is there only for Traefik and Caddy. */
   proxyConfigurationUnavailable: needsExecutor("Reading the proxy configuration on the server"),
   proxyNoConfiguration: "Only a Traefik or Caddy proxy has a configuration file to edit.",
@@ -318,6 +346,7 @@ export async function handleServerPages(
   runner: ServerPagesRunner = runServerPagesInOrg,
   resolve: HostResolver = dohResolver,
   net: ProviderNetwork = SERVER_PAGES_NETWORK,
+  audit: AuditSink = hyperdriveAuditSink(env),
 ): Promise<Response> {
   const method = request.method;
   // DP-318: …/cloudflare-tunnel/activity/{id} names the activity in its last segment.
@@ -330,6 +359,11 @@ export async function handleServerPages(
     "proxy/configuration": { POST: { write: false, run: (canWrite) => proxyConfiguration("load", canWrite) } },
     "proxy/configuration/save": { POST: { write: true, run: () => proxyConfiguration("save", true) } },
     "proxy/configuration/reset": { POST: { write: true, run: () => proxyConfiguration("reset", true) } },
+    "proxy/settings": { POST: { write: true, run: () => proxyRouting("settings") } },
+    "proxy/redirect": { POST: { write: true, run: () => proxyRouting("redirect") } },
+    "proxy/error-page/reset": { POST: { write: true, run: () => proxyRouting("error-page") } },
+    "proxy/change": { POST: { write: true, run: changeProxy } },
+    "proxy/select": { POST: { write: true, run: selectProxy } },
     "proxy/dynamic": { POST: { write: false, run: (canWrite) => dynamicConfigurations("load", canWrite) } },
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
@@ -441,11 +475,180 @@ export async function handleServerPages(
 
   async function proxyPage(canWrite: boolean): Promise<Response> {
     return ok(
-      await page(async (l) => {
+      await page(async (l, tx) => {
         const proxy = proxyOf(l.f);
-        return { server: l.server, proxy: proxyState(proxy), proxySet: proxySet(l.f), canUpdate: canWrite };
+        const versions = versionInput(l.f);
+        // mount()'s clearAppliedTraefikBranchWarning(): the minor upgrade the configured image already has is forgotten.
+        if (appliedTraefikBranch(versions)) {
+          await tx.execute("UPDATE deploy.servers SET traefik_outdated_info = NULL WHERE id = $1 AND traefik_outdated_info::text = $2", [rowValue(l.f.server, "id"), JSON.stringify(versions.traefikOutdatedInfo)]);
+          versions.traefikOutdatedInfo = null;
+        }
+        return {
+          server: l.server,
+          proxy: proxyState(proxy),
+          proxySet: proxySet(l.f),
+          // DP-329: the Routing behavior section (mount() and syncData()), and the version callouts.
+          routing: routingOf(l.f),
+          isSwarm: setting(l.f, "is_swarm_manager") === true || setting(l.f, "is_swarm_worker") === true,
+          traefik: traefikNotices(versions),
+          outdatedCaddyImage: outdatedCaddyProxyImage(proxy),
+          canUpdate: canWrite,
+        };
       }),
     );
+  }
+
+  /** The proxy page's Routing behavior fields as mount() and syncData() read them. */
+  function routingOf(f: Found) {
+    const proxy = proxyOf(f);
+    return {
+      generateExactLabels: setting(f, "generate_exact_labels") === true,
+      redirectEnabled: proxy.redirect_enabled !== false,
+      redirectUrl: typeof proxy.redirect_url === "string" ? proxy.redirect_url : null,
+      customErrorPage: (rowValue(f.server, "proxy_error_page") as string | null) ?? null,
+      certificateResolver: (setting(f, "traefik_certificate_resolver") as string | null) ?? null,
+    };
+  }
+
+  function versionInput(f: Found): ProxyVersionInput {
+    const proxy = proxyOf(f);
+    const info = rowValue(f.server, "traefik_outdated_info");
+    const detected = rowValue(f.server, "detected_traefik_version");
+    return {
+      proxy,
+      detectedTraefikVersion: typeof detected === "string" ? detected : null,
+      traefikOutdatedInfo: info && typeof info === "object" && !Array.isArray(info) ? (info as Record<string, unknown>) : null,
+      pending: proxyState(proxy).restartRequired || (proxy.status === "running" && proxy.certificates_restart_required === true),
+    };
+  }
+
+  /** auditProxyUpdate(): ui.server.proxy.updated with proxyAuditContext() and the changed fields; none unchanged. */
+  async function auditProxyUpdate(l: Loaded, changed: string[]): Promise<void> {
+    if (changed.length === 0) return;
+    await audit({ orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId }, "ui.server.proxy.updated", { server_uuid: l.row.uuid, server_name: l.row.name, changed_fields: changed });
+  }
+
+  /**
+   * setupDefaultRedirect() (and, for a new certificate resolver, setupDynamicProxyConfiguration()) over SSH, as the
+   * API's proxy update runs them (DP-209): nothing on a server that is not functional; without the executor, 501.
+   */
+  async function proxyFilesNeeded(l: Loaded, tx: SqlExecutor): Promise<{ apply: (resolverChanged: boolean) => Promise<void> } | null> {
+    if (!functional(l.f)) return null;
+    const id = rowValue(l.f.server, "id") as string | number;
+    const deps = await sqlProxyDeps(tx, orgId, env, id);
+    if (!deps) throw new PageError(SERVER_PAGE_MESSAGES.proxyFilesUnavailable, 501);
+    return {
+      apply: async (resolverChanged) => {
+        try {
+          // Coolify's own dashboard and catch-all routes use the resolver too.
+          if (resolverChanged) await setupDynamicProxyConfiguration(deps);
+          await setupDefaultRedirect(proxyFilesDepsOf(deps, tx, id));
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+      },
+    };
+  }
+
+  /** The Routing behavior fields a save validates (rules()): Livewire's messages, the first failure. */
+  async function routingError(body: Record<string, unknown>): Promise<string | null> {
+    if ("generateExactLabels" in body && typeof body.generateExactLabels !== "boolean") return PROXY_PAGE_MESSAGES.generateExactLabelsBoolean;
+    if ("redirectUrl" in body && body.redirectUrl !== null && body.redirectUrl !== "") {
+      if (typeof body.redirectUrl !== "string") return PROXY_PAGE_MESSAGES.redirectUrlString;
+      const unsafe = await safeExternalUrlMessage({ env }, body.redirectUrl, "redirect_url", resolve);
+      if (unsafe) return unsafe;
+    }
+    if ("certificateResolver" in body) {
+      const e = resolverError(body.certificateResolver);
+      if (e) return e;
+    }
+    if ("customErrorPage" in body) {
+      const e = errorPageError(body.customErrorPage);
+      if (e) return e;
+    }
+    return null;
+  }
+
+  /**
+   * DP-329: Server\Proxy's Routing behavior. `settings` is instantSave() (the generated labels and the certificate
+   * resolver: validated, saved, ui.server.proxy.updated with the changed fields; a new resolver rewrites Coolify's
+   * dynamic file and the default redirect), `redirect` instantSaveRedirect() (redirect_enabled, its line when it changed,
+   * then setupDefaultRedirect()), `error-page` resetCustomErrorPage() (the default page, then setupDefaultRedirect()).
+   */
+  async function proxyRouting(action: "settings" | "redirect" | "error-page"): Promise<Response> {
+    const body = action === "error-page" ? {} : await readJson(request);
+    return ok(
+      await page(async (l, tx) => {
+        const before = routingOf(l.f);
+        if (action === "settings") {
+          const invalid = await routingError(body);
+          if (invalid) throw new PageError(invalid);
+          const after = {
+            generateExactLabels: "generateExactLabels" in body ? body.generateExactLabels === true : before.generateExactLabels,
+            certificateResolver: "certificateResolver" in body ? (filled(body.certificateResolver) ? String(body.certificateResolver) : null) : before.certificateResolver,
+          };
+          const changed = changedSettingsFields(before, after);
+          const files = changed.includes("traefik_certificate_resolver") ? await proxyFilesNeeded(l, tx) : null;
+          await saveSettings(tx, l.f, { generate_exact_labels: after.generateExactLabels, traefik_certificate_resolver: after.certificateResolver });
+          await auditProxyUpdate(l, changed);
+          await files?.apply(true);
+          return { message: PROXY_PAGE_MESSAGES.settingsSaved, routing: routingOf((await findServer(tx, l.row.uuid))!) };
+        }
+        const files = await proxyFilesNeeded(l, tx);
+        if (action === "redirect") {
+          if (typeof body.redirectEnabled !== "boolean") throw new PageError(PROXY_PAGE_MESSAGES.redirectEnabledBoolean);
+          const proxy = proxyOf(l.f);
+          const changed = (proxy.redirect_enabled !== false) !== body.redirectEnabled;
+          await saveServer(tx, l.f, { proxy: { ...proxy, redirect_enabled: body.redirectEnabled } });
+          await auditProxyUpdate(l, changed ? ["redirect_enabled"] : []);
+        } else {
+          await saveServer(tx, l.f, { proxy_error_page: null });
+        }
+        await files?.apply(false);
+        return { message: action === "redirect" ? PROXY_PAGE_MESSAGES.configurationSaved : PROXY_PAGE_MESSAGES.errorPageReset, routing: routingOf((await findServer(tx, l.row.uuid))!) };
+      }),
+    );
+  }
+
+  /** DP-329: changeProxy() — the proxy, the detected Traefik version and its outdated info forgotten. */
+  async function changeProxy(): Promise<Response> {
+    return ok(
+      await page(async (l, tx) => {
+        await tx.execute("UPDATE deploy.servers SET proxy = '{}'::json, detected_traefik_version = NULL, traefik_outdated_info = NULL, updated_at = date_trunc('second', timezone('UTC', now())) WHERE id = $1", [rowValue(l.f.server, "id")]);
+        return { proxy: { type: null, status: null } };
+      }),
+    );
+  }
+
+  /**
+   * DP-329: selectProxy() — Server::changeProxy($type, async: false): the type checked, stored with the proxy exited
+   * and its saved configuration forgotten; StartProxy when proxySet() (here the server's Workflow, "start", as the API's
+   * proxy update); Sentinel restarted when it reads the old proxy's log. Without what that needs, 501 before anything
+   * is stored.
+   */
+  async function selectProxy(): Promise<Response> {
+    const body = await readJson(request);
+    const type = proxyTypeOf(body.proxyType);
+    const start = env.SSH_SESSION ? proxyDispatcherOf(orgId, env) : undefined;
+    let queued: { id: string | number; uuid: string } | null = null;
+    let sentinel: { serverId: string; serverUuid: string } | undefined;
+    const r = await page(async (l, tx) => {
+      if (type === null) throw new PageError(PROXY_PAGE_MESSAGES.invalidType);
+      const previous = proxyOf(l.f).type ?? null;
+      const starts = type !== "NONE" && functional(l.f) && setting(l.f, "is_swarm_worker") !== true && !isBuildServer(l.f);
+      const restartsSentinel = previous !== type && setting(l.f, "is_sentinel_enabled") === true && sentinelEnabled(l.f) && setting(l.f, "is_traffic_analytics_enabled") === true;
+      if (starts && !start) throw new PageError(SERVER_PAGE_MESSAGES.proxyStartUnavailable, 501);
+      if (restartsSentinel && !canQueueSentinel(env)) throw new PageError(SERVER_PAGE_MESSAGES.sentinelRestartUnavailable, 501);
+      await saveServer(tx, l.f, { proxy: changedProxy(proxyOf(l.f), type), detected_traefik_version: null, traefik_outdated_info: null });
+      const server = { id: rowValue(l.f.server, "id") as string | number, uuid: l.row.uuid };
+      if (starts) queued = server;
+      if (restartsSentinel) sentinel = { serverId: String(server.id), serverUuid: server.uuid };
+      return { proxy: { type, status: "exited" } };
+    });
+    if (r === null) return notFound();
+    if (queued) await start!(queued, "start");
+    await queueSentinelRestart(env, orgId, sentinel);
+    return ok(r);
   }
 
   /**
@@ -462,6 +665,12 @@ export async function handleServerPages(
         if (type !== "TRAEFIK" && type !== "CADDY") throw new PageError(SERVER_PAGE_MESSAGES.proxyNoConfiguration);
         if (action === "load" && !canWrite) return { configuration: null, path: null, proxy: proxyState(proxyOf(l.f)) };
         const configuration = typeof body.configuration === "string" ? body.configuration : "";
+        // DP-329: submit() validates and saves the Routing behavior's fields with the file when the page sends them.
+        const routing = action === "save" && ["redirectUrl", "customErrorPage", "generateExactLabels", "certificateResolver"].some((k) => k in body);
+        if (routing) {
+          const invalid = await routingError(body);
+          if (invalid) throw new PageError(invalid);
+        }
         if (action === "save" && phpTrimmed(configuration) === "") throw new PageError(SERVER_PAGE_MESSAGES.proxyConfigurationRequired);
         const deps = await sqlProxyDeps(tx, orgId, env, rowValue(l.f.server, "id") as string | number);
         const s = deps ? await deps.store.load() : null;
@@ -482,6 +691,25 @@ export async function handleServerPages(
           }
         } catch (e) {
           throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        if (routing) {
+          // submit(): redirect_url and the custom error page on the server, syncData(true) and its line, then
+          // setupDefaultRedirect() (and, for a new resolver, Coolify's dynamic file).
+          const now = (await findServer(tx, l.row.uuid))!;
+          const proxy = proxyOf(now);
+          if ("redirectUrl" in body) proxy.redirect_url = filled(body.redirectUrl) ? body.redirectUrl : null;
+          const errorPage = "customErrorPage" in body ? (filled(body.customErrorPage) ? String(body.customErrorPage) : null) : ((rowValue(now.server, "proxy_error_page") as string | null) ?? null);
+          await saveServer(tx, now, { proxy, proxy_error_page: errorPage });
+          const before = routingOf(now);
+          const after = {
+            generateExactLabels: "generateExactLabels" in body ? body.generateExactLabels === true : before.generateExactLabels,
+            certificateResolver: "certificateResolver" in body ? (filled(body.certificateResolver) ? String(body.certificateResolver) : null) : before.certificateResolver,
+          };
+          const changed = changedSettingsFields(before, after);
+          await saveSettings(tx, now, { generate_exact_labels: after.generateExactLabels, traefik_certificate_resolver: after.certificateResolver });
+          await auditProxyUpdate(l, changed);
+          const files = await proxyFilesNeeded(l, tx);
+          await files?.apply(changed.includes("traefik_certificate_resolver"));
         }
         const fresh = await deps.store.load();
         return { ...(message ? { message } : {}), configuration: shown, path: phpRtrimSlash(proxyPath(s)) + "/docker-compose.yml", proxy: proxyState(fresh?.proxy ?? {}) };

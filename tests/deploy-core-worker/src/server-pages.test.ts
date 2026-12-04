@@ -62,13 +62,15 @@ function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: b
     orgs.push(orgId);
     return withOrg(db, orgId, fn);
   };
+  const lines: Array<{ event: string; context: Record<string, unknown> }> = [];
+  const audit = async (_a: unknown, event: string, context: Record<string, unknown>) => (lines.push({ event, context }), true);
   const call = async (method: string, path: string, body?: unknown, opts: { org?: string; server?: string } = {}) => {
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handleServerPages(env, "req_1", actor, opts.org ?? ORG1, opts.server ?? SERVER1, path.split("/"), new Request(`https://x/${path}`, init), runner, resolve, net);
+    const res = await handleServerPages(env, "req_1", actor, opts.org ?? ORG1, opts.server ?? SERVER1, path.split("/"), new Request(`https://x/${path}`, init), runner, resolve, net, audit);
     return { status: res.status, body: (await res.json()) as Body };
   };
-  return { asked, orgs, call };
+  return { asked, orgs, call, lines };
 }
 
 /** Team 1's server and its settings, read as the test's superuser (no org confinement needed for a check). */
@@ -357,6 +359,142 @@ describe("DP-305: the proxy configuration file (Server\\Proxy)", () => {
       expect(String(reset.body.data?.configuration)).toContain("image: 'traefik:v3.7'");
       expect(String(reset.body.data?.configuration)).toContain("--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json");
       expect(ssh.batches.some((b) => b.includes("tee /data/coolify/proxy//docker-compose.yml"))).toBe(true);
+    });
+  });
+});
+
+describe("DP-329: the proxy page's Routing behavior, Switch proxy and the Traefik version callouts", () => {
+  const CONFIG = (image: string) => ["services:", "  traefik:", "    container_name: coolify-proxy", `    image: '${image}'`, ""].join("\n");
+  function fakeSsh() {
+    const batches: string[] = [];
+    const binding = {
+      idFromName: (n: string) => n,
+      get: () => ({
+        fetch: async (req: Request) => {
+          const text = await req.text();
+          try {
+            batches.push((JSON.parse(text) as { commands: string[] }).commands.join("\n"));
+          } catch {
+            batches.push(`upload ${new URL(req.url).pathname}`);
+          }
+          return new Response(JSON.stringify({ t: "exit", code: 0 }) + "\n");
+        },
+      }),
+    } as unknown as NonNullable<Env["SSH_SESSION"]>;
+    return { batches, binding };
+  }
+  const proxy = (db: TransactionalSqlExecutor, p: Record<string, unknown>, extra = "") => setServer(db, `proxy = $1::json${extra}`, [JSON.stringify(p)]);
+
+  it("GET answers the routing fields, and the Traefik callouts of the running or configured version", async () => {
+    await fixture.inCase(async (db) => {
+      await setServer(db, "proxy_error_page = '<h1>down</h1>'");
+      await setSettings(db, "generate_exact_labels = true, traefik_certificate_resolver = 'letsencrypt'");
+      await proxy(db, { type: "TRAEFIK", status: "running", redirect_url: "https://example.com" }, ", detected_traefik_version = '3.5.2'");
+      const c = client(db);
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({
+        routing: { generateExactLabels: true, redirectEnabled: true, redirectUrl: "https://example.com", customErrorPage: "<h1>down</h1>", certificateResolver: "letsencrypt" },
+        isSwarm: false,
+        // The running v3.5.2: v3.5.6 is its branch's latest patch, and v3.7 the newest branch.
+        traefik: { versionForWarning: "3.5.2", detected: true, latestVersion: "v3.5.6", isOutdated: true, newerBranch: "v3.7", latestNewerVersion: "v3.7.16" },
+        outdatedCaddyImage: null,
+      });
+      // No detected version: the configured image of a running, applied configuration; `latest` asks for a pin.
+      await proxy(db, { type: "TRAEFIK", status: "running", last_saved_proxy_configuration: CONFIG("traefik:latest") }, ", detected_traefik_version = NULL");
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({ traefik: { versionForWarning: "latest", detected: false, latestVersion: "v3.7.16", isOutdated: false, newerBranch: null } });
+      // A stored minor upgrade the configured image already has is forgotten (clearAppliedTraefikBranchWarning()).
+      await proxy(db, { type: "TRAEFIK", status: "running", last_saved_proxy_configuration: CONFIG("traefik:v3.7") }, `, detected_traefik_version = '3.6.1', traefik_outdated_info = '{"current":"3.6.1","latest":"3.7.16","type":"minor_upgrade","upgrade_target":"v3.7"}'::json`);
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({ traefik: { newerBranch: null, isOutdated: true, latestVersion: "v3.6.25" } });
+      expect(await server(db, "traefik_outdated_info")).toBeNull();
+      // Caddy's outdated image.
+      await proxy(db, { type: "CADDY", status: "running", last_saved_proxy_configuration: "services:\n  caddy:\n    image: 'lucaslorentz/caddy-docker-proxy:2.8-alpine'\n" });
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({ outdatedCaddyImage: "lucaslorentz/caddy-docker-proxy:2.8-alpine", traefik: { versionForWarning: null } });
+    });
+  });
+
+  it("instantSave(): the rules' messages, the settings saved and ui.server.proxy.updated with the changed fields only", async () => {
+    await fixture.inCase(async (db) => {
+      await proxy(db, { type: "TRAEFIK", status: "exited" });
+      const c = client(db);
+      expect((await c.call("POST", "proxy/settings", { certificateResolver: "bad resolver" })).body.error?.message).toBe("The certificate resolver field format is invalid.");
+      expect((await c.call("POST", "proxy/settings", { generateExactLabels: "yes" })).body.error?.message).toBe("The generate exact labels field must be true or false.");
+      const saved = await c.call("POST", "proxy/settings", { generateExactLabels: true });
+      expect(saved.body.data).toMatchObject({ message: "Settings saved.", routing: { generateExactLabels: true } });
+      expect(await settings(db, "generate_exact_labels")).toBe(true);
+      expect(c.lines).toEqual([{ event: "ui.server.proxy.updated", context: { server_uuid: SERVER1, server_name: expect.any(String), changed_fields: ["generate_exact_labels"] } }]);
+      // Unchanged: no line. A new resolver on a server that is not functional: saved, nothing written on it.
+      await c.call("POST", "proxy/settings", { generateExactLabels: true });
+      await c.call("POST", "proxy/settings", { generateExactLabels: true, certificateResolver: "myresolver" });
+      expect(c.lines.map((l) => l.context.changed_fields)).toEqual([["generate_exact_labels"], ["traefik_certificate_resolver"]]);
+      expect(await settings(db, "traefik_certificate_resolver")).toBe("myresolver");
+      // On a functional server the new resolver rewrites the proxy's files: without the executor, 501 and nothing stored.
+      await makeFunctional(db);
+      const none = await c.call("POST", "proxy/settings", { certificateResolver: "other" });
+      expect([none.status, none.body.error?.message]).toEqual([501, UNAVAILABLE("Writing the proxy's default redirect on the server")]);
+      expect(await settings(db, "traefik_certificate_resolver")).toBe("myresolver");
+    });
+  });
+
+  it("instantSaveRedirect() and resetCustomErrorPage(): stored, the redirect rewritten over SSH, the line when redirect_enabled changed", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      await proxy(db, { type: "TRAEFIK", status: "running" }, ", proxy_error_page = '<p>x</p>'");
+      const ssh = fakeSsh();
+      const c = client(db, {}, { SSH_SESSION: ssh.binding });
+      const off = await c.call("POST", "proxy/redirect", { redirectEnabled: false });
+      expect(off.body.data).toMatchObject({ message: "Proxy configuration saved.", routing: { redirectEnabled: false } });
+      expect(((await server(db, "proxy")) as Record<string, unknown>).redirect_enabled).toBe(false);
+      expect(ssh.batches.length).toBeGreaterThan(0);
+      await c.call("POST", "proxy/redirect", { redirectEnabled: false });
+      expect(c.lines).toEqual([{ event: "ui.server.proxy.updated", context: expect.objectContaining({ changed_fields: ["redirect_enabled"] }) }]);
+      const reset = await c.call("POST", "proxy/error-page/reset");
+      expect(reset.body.data).toMatchObject({ message: "Default error page restored.", routing: { customErrorPage: null } });
+      expect(await server(db, "proxy_error_page")).toBeNull();
+    });
+  });
+
+  it("submit() validates and saves the redirect URL, the error page and the resolver with the file", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      await proxy(db, { type: "TRAEFIK", status: "running", last_saved_proxy_configuration: CONFIG("traefik:v3.7"), last_saved_settings: "a", last_applied_settings: "a" });
+      const ssh = fakeSsh();
+      const c = client(db, {}, { SSH_SESSION: ssh.binding });
+      const big = await c.call("POST", "proxy/configuration/save", { configuration: CONFIG("traefik:v3.7"), customErrorPage: "x".repeat(1048577) });
+      expect(big.body.error?.message).toBe("The custom error page must not be larger than 1024 KB.");
+      const local = await c.call("POST", "proxy/configuration/save", { configuration: CONFIG("traefik:v3.7"), redirectUrl: "http://private.example" });
+      expect(local.status).toBe(422);
+      expect(ssh.batches).toEqual([]);
+      const saved = await c.call("POST", "proxy/configuration/save", { configuration: CONFIG("traefik:v3.7"), redirectUrl: "https://example.com", customErrorPage: "<p>down</p>", certificateResolver: "le" });
+      expect(saved.status).toBe(200);
+      expect(((await server(db, "proxy")) as Record<string, unknown>).redirect_url).toBe("https://example.com");
+      expect([await server(db, "proxy_error_page"), await settings(db, "traefik_certificate_resolver")]).toEqual(["<p>down</p>", "le"]);
+      expect(c.lines).toEqual([{ event: "ui.server.proxy.updated", context: expect.objectContaining({ changed_fields: ["traefik_certificate_resolver"] }) }]);
+    });
+  });
+
+  it("Switch proxy: changeProxy() forgets the proxy; selectProxy() stores a type and starts the proxy in the Workflow", async () => {
+    await fixture.inCase(async (db) => {
+      await proxy(db, { type: "TRAEFIK", status: "exited" }, ", detected_traefik_version = '3.5.2'");
+      const c = client(db);
+      expect((await c.call("POST", "proxy/change")).body.data).toEqual({ proxy: { type: null, status: null } });
+      expect([await server(db, "detected_traefik_version"), ((await server(db, "proxy")) as Record<string, unknown>).type]).toEqual([null, undefined]);
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({ proxy: { type: null } });
+      expect((await c.call("POST", "proxy/select", { proxyType: "apache" })).body.error?.message).toBe("Invalid proxy type.");
+      // A server that is not functional: stored, nothing started.
+      expect((await c.call("POST", "proxy/select", { proxyType: "caddy" })).body.data).toEqual({ proxy: { type: "CADDY", status: "exited" } });
+      // A functional one starts it: without the executor, 501 and nothing stored; with it, the Workflow's "start".
+      await makeFunctional(db);
+      const none = await c.call("POST", "proxy/select", { proxyType: "TRAEFIK" });
+      expect([none.status, none.body.error?.message]).toEqual([501, UNAVAILABLE("Starting the proxy on the server")]);
+      expect(((await server(db, "proxy")) as Record<string, unknown>).type).toBe("CADDY");
+      const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+      const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+      const w = client(db, {}, { SSH_SESSION: fakeSsh().binding, SERVER_INSTALL_WORKFLOW: workflow });
+      expect((await w.call("POST", "proxy/select", { proxyType: "TRAEFIK" })).status).toBe(200);
+      expect(created.map((x) => x.params)).toEqual([expect.objectContaining({ kind: "proxy", action: "start" })]);
+      expect(((await server(db, "proxy")) as Record<string, unknown>)).toMatchObject({ type: "TRAEFIK", status: "exited", last_saved_proxy_configuration: null });
+      // NONE starts nothing.
+      expect((await w.call("POST", "proxy/select", { proxyType: "none" })).status).toBe(200);
+      expect(created).toHaveLength(1);
     });
   });
 });

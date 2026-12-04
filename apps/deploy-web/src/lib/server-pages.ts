@@ -205,6 +205,42 @@ export function proxyConfigurationNotice(proxy: { configurationChanged?: boolean
   return { type: "synced", title: "", text: "Saved and running configuration are synchronized." };
 }
 
+/** DP-329: the overview's Switch proxy asks for confirmation only while the proxy is exited or being removed. */
+export const proxySwitchConfirmable = (status: string | null): boolean => status === "exited" || status === "removing";
+
+/** DP-329: the proxy choices of proxy.blade.php (Coolify's names reading Freeploy). */
+export const PROXY_OPTIONS = [
+  { value: "NONE", title: "Custom", description: "Manage the proxy outside Freeploy." },
+  { value: "TRAEFIK", title: "Traefik", description: "Use the default Freeploy proxy." },
+  { value: "CADDY", title: "Caddy", description: "Use the Freeploy Caddy integration." },
+] as const;
+
+/** DP-329: Server\Proxy's Traefik version properties, as GET …/proxy answers them. */
+export interface TraefikNotices {
+  versionForWarning: string | null;
+  detected: boolean;
+  latestVersion: string | null;
+  isOutdated: boolean;
+  newerBranch: string | null;
+  latestNewerVersion: string | null;
+}
+
+/** DP-329: the Traefik callouts proxy.blade.php shows, in its order. */
+export function traefikCallouts(t: TraefikNotices): Array<{ type: "warning" | "info"; title: string; text: string; link: boolean }> {
+  const out: Array<{ type: "warning" | "info"; title: string; text: string; link: boolean }> = [];
+  if (t.versionForWarning === "latest") out.push({ type: "warning", title: "Unpinned Traefik version", text: `The proxy uses the latest tag. Pin traefik:${t.latestVersion ?? ""} for predictable updates.`, link: false });
+  if (t.isOutdated && t.versionForWarning) {
+    out.push({
+      type: "warning",
+      title: "Traefik patch update available",
+      text: `${t.detected ? "Running version" : "Configured image"} v${t.versionForWarning.replace(/^v+/, "")}. The latest patch for this branch is ${t.latestVersion ?? ""}. Test the update before applying it to production servers.`,
+      link: true,
+    });
+  }
+  if (t.newerBranch) out.push({ type: "info", title: "New Traefik minor version available", text: `${t.newerBranch} is available (latest patch: ${t.latestNewerVersion ?? ""}). Review the Traefik changelog for breaking changes before upgrading.`, link: true });
+  return out;
+}
+
 /** DP-305: the file section's title (the view's proxyTitle), for the proxy types that have a file. */
 export function proxyConfigurationTitle(type: string | null): string | null {
   return type === "TRAEFIK" ? "Traefik configuration" : type === "CADDY" ? "Caddy configuration" : null;
