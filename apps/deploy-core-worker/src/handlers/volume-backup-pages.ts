@@ -79,7 +79,7 @@ import { validateCronExpression } from "../servers/settings-validation.js";
 import { validateBackupFields, type BackupFieldRules } from "../databases/backups.js";
 import { serviceResourcesContext } from "./service-configuration.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
-import { dispatchBackupJob, serviceDatabaseType } from "../databases/backup-job.js";
+import { dispatchBackupJob, serviceBackupEngine, serviceDatabaseType } from "../databases/backup-job.js";
 import { dispatchVolumeBackupJob, dispatchVolumeBackupRecovery } from "../volume-backups/job.js";
 import { deleteVolumeBackupExecutionWithArchives, deleteVolumeBackupScheduleWithArchives, downloadVolumeBackup, volumeBackupFileDeps, type VolumeBackupFileDeps } from "../volume-backups/files.js";
 import { liveVolumeBackupCopies, updateVolumeBackupExecution } from "@saas/db/deploy";
@@ -296,6 +296,9 @@ async function showIndex(tx: SqlExecutor, r: Resource) {
     page.importDatabases = databases.rows
       .filter((d) => ["mysql", "mariadb", "postgres", "mongo"].some((t) => serviceDatabaseType(d.image, d.custom_type).includes(t)))
       .map((d) => ({ uuid: d.uuid, name: d.human_name || d.name }));
+    // DP-314: $databaseTargets — the databases a new schedule may back up (CreateScheduledBackup::availableDatabases(),
+    // with the engines the backup job dumps).
+    page.databaseTargets = databases.rows.filter((d) => serviceBackupEngine(serviceDatabaseType(d.image, d.custom_type)) !== null).map((d) => ({ uuid: d.uuid, name: d.human_name || d.name }));
   }
   return page;
 }

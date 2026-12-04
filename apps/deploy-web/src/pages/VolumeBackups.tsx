@@ -16,6 +16,8 @@
 //
 // DP-220: "Back up now" queues VolumeBackupJob and opens the executions, as backupNow() redirects there; a recovery's
 // Retry queues VolumeBackupRecoveryJob; Download saves the archive the server streams, or opens its S3 copy's link.
+// DP-314: a service's Backups page adds a database schedule too (Add backup's "Database backup": create-scheduled-backup
+// with :service), then opens it.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate, redirect } from "../lib/nav";
@@ -44,7 +46,7 @@ interface Target {
   existing: { uuid: string; frequency: string } | null;
 }
 
-type IndexData = (ApplicationSectionData | ServiceSectionData) & { backups: BackupItem[]; targets: Target[]; databaseBackups?: BackupItem[]; importDatabases?: Array<{ uuid: string; name: string }> };
+type IndexData = (ApplicationSectionData | ServiceSectionData) & { backups: BackupItem[]; targets: Target[]; databaseBackups?: BackupItem[]; importDatabases?: Array<{ uuid: string; name: string }>; databaseTargets?: Array<{ uuid: string; name: string }> };
 
 /** DP-198: ImportBackup — the "Import backup" modal of a service's Backups page: pick a database, then restore into it. */
 function ServiceImportBackup({ api, databases }: { api: string; databases: Array<{ uuid: string; name: string }> }) {
@@ -206,6 +208,50 @@ function CreateBackup({ kind, base, targets, onSaved }: { kind: Kind; base: stri
       <div className="mt-2 flex justify-end border-t border-neutral-200 pt-4 dark:border-white/[0.08]">
         <button type="submit" className="button button-highlighted">
           {existingUrl ? "Update schedule" : "Create schedule"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * DP-314: livewire/project/database/create-scheduled-backup with :service — a schedule of one of the service's databases
+ * (the "Database backup" entry of Add backup). Coolify's submit redirects to the Backups page with the schedule open.
+ */
+function CreateServiceDatabaseBackup({ api, databases, onSaved }: { api: string; databases: Array<{ uuid: string; name: string }>; onSaved: (uuid: string) => void }) {
+  const [selected, setSelected] = useState(databases[0]?.uuid ?? "");
+  const [frequency, setFrequency] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const r = await postJson<{ uuid: string }>(`${api}/databases/${encodeURIComponent(selected)}/backups`, { frequency });
+    setFrequency("");
+    if (!r.ok) {
+      const inline: Record<string, string> = {};
+      for (const [f, m] of Object.entries(r.error.fields ?? {})) if (m[0]) inline[f] = m[0];
+      setErrors(inline);
+      if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
+      return;
+    }
+    onSaved(r.data.uuid);
+  }
+  return (
+    <form className="application-settings-form flex w-full flex-col gap-4" onSubmit={(e) => void submit(e)}>
+      <Listbox
+        id="selectedDatabaseUuid"
+        label="Database"
+        required
+        placeholder="Select a database"
+        emptyText="No databases in this service support scheduled backups."
+        value={selected}
+        onChange={setSelected}
+        options={databases.map((d) => ({ value: d.uuid, label: d.name }))}
+        error={errors.selectedDatabaseUuid}
+      />
+      <FormInput id="frequency" label="Frequency" required placeholder="0 0 * * * or daily" helper="You can use every_minute, hourly, daily, weekly, monthly, yearly or a cron expression." value={frequency} onChange={setFrequency} error={errors.frequency} />
+      <div className="flex justify-end border-t border-neutral-200 pt-4 dark:border-white/[0.08]">
+        <button type="submit" className="button button-highlighted">
+          Add schedule
         </button>
       </div>
     </form>
@@ -789,6 +835,7 @@ function ApplicationBackupShowContent() {
 function ServiceStorageBackupsContent() {
   const { me, data, reload } = useResourceSection<IndexData>("service", "storage-backups");
   const [creating, setCreating] = useState(false);
+  const [creatingDatabase, setCreatingDatabase] = useState(false);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("backup_uuid"));
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
@@ -867,6 +914,34 @@ function ServiceStorageBackupsContent() {
                 >
                   <CreateBackup kind="service" base={base} targets={data.targets} onSaved={() => navigate(indexPath("service"))} />
                 </ModalInput>
+                {(data.databaseTargets ?? []).length > 0 ? (
+                  <ModalInput
+                    title="New database backup"
+                    open={creatingDatabase}
+                    onOpenChange={setCreatingDatabase}
+                    trigger={
+                      <button type="button" className="button">
+                        <Reicon name="database" className="size-3.5" />
+                        Database backup
+                      </button>
+                    }
+                  >
+                    {creatingDatabase ? (
+                      <CreateServiceDatabaseBackup
+                        api={resourceApi("service", me.team?.id, uuid)}
+                        databases={data.databaseTargets ?? []}
+                        onSaved={(created) =>
+                          void (async () => {
+                            setCreatingDatabase(false);
+                            await reload();
+                            setSection("general");
+                            setOpen(created);
+                          })()
+                        }
+                      />
+                    ) : null}
+                  </ModalInput>
+                ) : null}
               </span>
             ) : undefined
           }
