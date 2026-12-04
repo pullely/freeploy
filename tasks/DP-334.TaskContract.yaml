@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-334
+  title: "The Analytics pages are ported and back in the menus"
+spec:
+  goal: >-
+    /analytics, a server's, an application's and a service's …/analytics showed "This page is not available in
+    Freeploy yet" and were left out of the menus (DP-310). They are ported over deploy-core's traffic analytics
+    endpoints (DP-323): the team's view with its server and application filters and the nudge, the server's
+    TrafficAnalyticsSettings (turn traffic analytics on or off, the collection settings) and its traffic, and a
+    resource's traffic in its Configuration frame — the overview tiles with sparklines, requests by status class over
+    time, status codes, top hosts, applications and paths, locations, devices and the breakdowns, the range and a live
+    refresh. lib/unported.ts no longer hides them.
+  affects:
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/src/lib/traffic.ts
+    - apps/deploy-web/src/lib/unported.ts
+    - apps/deploy-web/src/pages/Analytics.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/test/routes.test.ts
+    - apps/deploy-web/test/traffic-analytics.test.ts
+    - apps/deploy-web/test/unported-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-web; test/routes, unported-pages and traffic-analytics pass"
+    - "with DP-323 deployed, on stage: Monitoring → Analytics, a server's Analytics (Enable traffic analytics), an application's and a service's Analytics open their pages instead of the not-available page"
+  gates: []
