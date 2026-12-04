@@ -300,6 +300,16 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     expect(added.filter((e) => !CASES.some(([c]) => c === e))).toEqual(["api.application.env_deleted", "api.s3_storage.validated"]);
   });
 
+  it("DP-305: the proxy configuration's save and reset write Server\\Proxy's lines with proxyAuditContext()", async () => {
+    const context = { server_uuid: SRV, server_name: "my-server" };
+    expect(await written("ui", "POST", `servers/${SRV}/proxy/configuration/save`, { data: { message: "Proxy configuration saved." } }, { configuration: "services: {}" })).toEqual([
+      { event: "ui.server.proxy.configuration_saved", context },
+    ]);
+    expect(await written("ui", "POST", `servers/${SRV}/proxy/configuration/reset`, { data: { message: "Proxy configuration reset to default." } })).toEqual([{ event: "ui.server.proxy.configuration_reset", context }]);
+    // Reading the configuration is not audited.
+    expect(await written("ui", "POST", `servers/${SRV}/proxy/configuration`, { data: { configuration: "x" } })).toEqual([]);
+  });
+
   it("api.auth.policy_denied: an /api/v1 request a policy refused, with Laravel's message and the path", async () => {
     const lines: Array<{ event: string; context: AuditContext; level: string }> = [];
     const sink = async (_a: unknown, event: string, context: AuditContext, level?: string) => (lines.push({ event, context, level: level ?? "info" }), true);

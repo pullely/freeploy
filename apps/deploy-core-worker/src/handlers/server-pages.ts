@@ -15,6 +15,13 @@
 // where Coolify runs it and carries on whatever it answers, the change is stored and the answer carries `unavailable`.
 //
 //   GET   /proxy                          Proxy/Show (and the proxy submenu): the proxy's type and status
+//   POST  /proxy/configuration            Server\Proxy::loadProxyConfiguration — DP-305: GetProxyConfiguration over SSH
+//                                         (the stored file, else the server's, else Coolify's default); none for a
+//                                         member who may not update the server (501 without SSH_SESSION)
+//   POST  /proxy/configuration/save       Server\Proxy::submit { configuration } — SaveProxyConfiguration (its port and
+//                                         container_name checks, the hash, a backup, the file on the server)
+//   POST  /proxy/configuration/reset      Server\Proxy::resetProxyConfiguration — the default configuration regenerated
+//                                         (Coolify's custom Traefik commands kept) and saved
 //   POST  /proxy/dynamic                  DynamicConfigurations::loadDynamicConfigurations (DP-209: over SSH; the
 //                                         contents only for writers; 501 without SSH_SESSION)
 //   POST  /proxy/dynamic/save             NewDynamicConfiguration::addDynamicConfiguration { fileName, value, newFile }
@@ -98,7 +105,7 @@ import { sshFingerprints } from "../api-v1/handler.js";
 import { definedResources, resourceStatus } from "../api-v1/servers.js";
 import { findServer, functional, isBuildServer, proxyOf, saveSettings, sentinelEnabled, setTunnel, transferredAway, type Found } from "../api-v1/server-settings.js";
 import { metadataOf, transferStartError } from "../api-v1/server-registries-transfer.js";
-import { checkProxy, prepareStartProxy, proxyPath } from "../servers/proxy.js";
+import { checkProxy, getProxyConfiguration, prepareStartProxy, proxyPath, saveProxyConfiguration } from "../servers/proxy.js";
 import { deleteDynamicConfiguration, DYNAMIC_CONFIGURATION_MESSAGES, loadDynamicConfigurations, saveDynamicConfiguration } from "../servers/proxy-files.js";
 import { sqlProxyDeps } from "../servers/proxy-sql.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
@@ -148,6 +155,14 @@ export const SERVER_PAGE_MESSAGES = {
   proxyStarting: "Proxy is starting.",
   proxyRestarting: "Proxy is restarting.",
   proxyStopping: "Proxy is stopping.",
+  /** DP-305: Server\Proxy's file section is there only for Traefik and Caddy. */
+  proxyConfigurationUnavailable: needsExecutor("Reading the proxy configuration on the server"),
+  proxyNoConfiguration: "Only a Traefik or Caddy proxy has a configuration file to edit.",
+  /** Server\Proxy::submit() and resetProxyConfiguration() */
+  proxyConfigurationSaved: "Proxy configuration saved.",
+  proxyConfigurationReset: "Proxy configuration reset to default.",
+  /** SaveProxyConfiguration::handle(string $configuration): what an empty editor sends. */
+  proxyConfigurationRequired: "The configuration field is required.",
   /** HostKey::changeHostKey(): canBeValidated(). */
   transferred: "This server was transferred to another Coolify instance.",
   /** Server::assertNotTransferredAway(). */
@@ -210,6 +225,25 @@ function proxySet(f: Found): boolean {
   return filled(type) && type !== "NONE" && functional(f) && setting(f, "is_swarm_worker") !== true && !isBuildServer(f);
 }
 
+/**
+ * The proxy as the proxy pages show it: its type and status, and (DP-305) Server\Proxy's callouts — the saved
+ * configuration differs from the applied one ("Your configuration changed, please restart the proxy."), or the
+ * running proxy waits for a restart for its TLS certificates (hasPendingProxyConfiguration()).
+ */
+function proxyState(proxy: Record<string, unknown>): { type: string | null; status: string | null; configurationChanged: boolean; restartRequired: boolean } {
+  const status = typeof proxy.status === "string" ? proxy.status : null;
+  const saved = proxy.last_saved_settings;
+  const applied = proxy.last_applied_settings;
+  const changed = filled(applied) && saved !== applied;
+  const pending = status === "running" && (proxy.certificates_restart_required === true || (filled(saved) && filled(applied) && saved !== applied));
+  return { type: typeof proxy.type === "string" ? proxy.type : null, status, configurationChanged: changed, restartRequired: !changed && pending };
+}
+
+/** trim() */
+const phpTrimmed = (v: string): string => v.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, "");
+/** rtrim($path, '/') */
+const phpRtrimSlash = (v: string): string => v.replace(/\/+$/, "");
+
 /** Freeploy reads no SSH_HOST_KEY_CHECKING: the instance mode is Coolify's default, warn. */
 const INSTANCE_HOST_KEY_MODE = "warn";
 
@@ -254,6 +288,9 @@ export async function handleServerPages(
   type Op = { write: boolean; run: (canWrite: boolean) => Promise<Response> };
   const routes: Record<string, Partial<Record<string, Op>>> = {
     proxy: { GET: { write: false, run: proxyPage } },
+    "proxy/configuration": { POST: { write: false, run: (canWrite) => proxyConfiguration("load", canWrite) } },
+    "proxy/configuration/save": { POST: { write: true, run: () => proxyConfiguration("save", true) } },
+    "proxy/configuration/reset": { POST: { write: true, run: () => proxyConfiguration("reset", true) } },
     "proxy/dynamic": { POST: { write: false, run: (canWrite) => dynamicConfigurations("load", canWrite) } },
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
@@ -370,7 +407,48 @@ export async function handleServerPages(
     return ok(
       await page(async (l) => {
         const proxy = proxyOf(l.f);
-        return { server: l.server, proxy: { type: (proxy.type as string | undefined) ?? null, status: (proxy.status as string | undefined) ?? null }, proxySet: proxySet(l.f), canUpdate: canWrite };
+        return { server: l.server, proxy: proxyState(proxy), proxySet: proxySet(l.f), canUpdate: canWrite };
+      }),
+    );
+  }
+
+  /**
+   * DP-305: Server\Proxy's file section (Traefik and Caddy): loadProxyConfiguration (nothing for a member who may not
+   * update the server: the file can hold secrets), submit and resetProxyConfiguration, over SSH (servers/proxy.ts).
+   * Saving writes the file; as in Coolify, the proxy applies it on its next restart, which the page asks for
+   * (`configurationChanged`). The failures are handleError()'s toasts. Without the SSH executor, 501.
+   */
+  async function proxyConfiguration(action: "load" | "save" | "reset", canWrite: boolean): Promise<Response> {
+    const body = action === "save" ? await readJson(request) : {};
+    return ok(
+      await page(async (l, tx) => {
+        const type = proxyOf(l.f).type;
+        if (type !== "TRAEFIK" && type !== "CADDY") throw new PageError(SERVER_PAGE_MESSAGES.proxyNoConfiguration);
+        if (action === "load" && !canWrite) return { configuration: null, path: null, proxy: proxyState(proxyOf(l.f)) };
+        const configuration = typeof body.configuration === "string" ? body.configuration : "";
+        if (action === "save" && phpTrimmed(configuration) === "") throw new PageError(SERVER_PAGE_MESSAGES.proxyConfigurationRequired);
+        const deps = await sqlProxyDeps(tx, orgId, env, rowValue(l.f.server, "id") as string | number);
+        const s = deps ? await deps.store.load() : null;
+        if (!deps || !s) throw new PageError(SERVER_PAGE_MESSAGES.proxyConfigurationUnavailable, 501);
+        let shown: string;
+        let message: string | null = null;
+        try {
+          if (action === "load") shown = await getProxyConfiguration(deps, s);
+          else if (action === "save") {
+            await saveProxyConfiguration(deps, s, configuration);
+            shown = configuration;
+            message = SERVER_PAGE_MESSAGES.proxyConfigurationSaved;
+          } else {
+            // GetProxyConfiguration::run($server, forceRegenerate: true), then SaveProxyConfiguration::run().
+            shown = await getProxyConfiguration(deps, s, true);
+            await saveProxyConfiguration(deps, s, shown);
+            message = SERVER_PAGE_MESSAGES.proxyConfigurationReset;
+          }
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        const fresh = await deps.store.load();
+        return { ...(message ? { message } : {}), configuration: shown, path: phpRtrimSlash(proxyPath(s)) + "/docker-compose.yml", proxy: proxyState(fresh?.proxy ?? {}) };
       }),
     );
   }

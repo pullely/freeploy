@@ -194,3 +194,18 @@ export function logsReadState(r: { ok: true; data: { logs: string } } | { ok: fa
   if (r.ok) return { logs: r.data.logs, error: null };
   return { logs: "", error: r.error.messages.filter((m) => m !== "").join(" ") || "Something went wrong." };
 }
+
+/**
+ * DP-305: proxy.blade.php's overview of the proxy configuration: the saved configuration differs from the applied one
+ * (restart the proxy), the running proxy waits for a restart for its TLS certificates, or both are in sync.
+ */
+export function proxyConfigurationNotice(proxy: { configurationChanged?: boolean; restartRequired?: boolean }): { type: "warning" | "synced"; title: string; text: string | null } {
+  if (proxy.configurationChanged) return { type: "warning", title: "Your configuration changed, please restart the proxy.", text: null };
+  if (proxy.restartRequired) return { type: "warning", title: "Restart required", text: "Restart the proxy to apply TLS certificate changes." };
+  return { type: "synced", title: "", text: "Saved and running configuration are synchronized." };
+}
+
+/** DP-305: the file section's title (the view's proxyTitle), for the proxy types that have a file. */
+export function proxyConfigurationTitle(type: string | null): string | null {
+  return type === "TRAEFIK" ? "Traefik configuration" : type === "CADDY" ? "Caddy configuration" : null;
+}
