@@ -25,6 +25,8 @@ import {
   deleteDatabase,
   DATABASE_TABLES,
   listS3Storages,
+  listSftpLoginKeys,
+  findSftpLoginKey,
   findS3StorageByUuid,
   findS3StorageById,
   insertS3Storage,
@@ -151,6 +153,30 @@ describe("deploy.s3_storages", () => {
     expect((await withOrg(ex, A, (tx) => findS3StorageById(tx, s.id)))!.is_usable).toBe(false);
     // Another org's id changes nothing.
     expect(await withOrg(ex, B, (tx) => setS3StorageUsable(tx, s.id, true, false))).toBe(false);
+  });
+
+  it("DP-325: an SFTP storage's login key — the org's keys that are not Git keys, stored and changed with the storage", async () => {
+    const key = await withOrg(ex, A, (tx) => insertPrivateKey(tx, { orgId: A, uuid: "sftpkeyA", name: "Backup key", description: null, privateKey: "fp1:x", fingerprint: null }));
+    await withOrg(ex, A, (tx) => insertPrivateKey(tx, { orgId: A, uuid: "gitkeyA", name: "A git key", description: null, privateKey: "fp1:y", fingerprint: null, isGitRelated: true }));
+    await withOrg(ex, B, (tx) => insertPrivateKey(tx, { orgId: B, uuid: "sftpkeyB", name: "B key", description: null, privateKey: "fp1:z", fingerprint: null }));
+    const names = (await withOrg(ex, A, (tx) => listSftpLoginKeys(tx))).map((k) => k.uuid);
+    expect(names).toContain("sftpkeyA");
+    expect(names).not.toContain("gitkeyA");
+    expect(names).not.toContain("sftpkeyB");
+    expect(await withOrg(ex, A, (tx) => findSftpLoginKey(tx, { uuid: "gitkeyA" }))).toBeNull();
+    expect(await withOrg(ex, A, (tx) => findSftpLoginKey(tx, { uuid: "sftpkeyB" }))).toBeNull();
+    expect(await withOrg(ex, A, (tx) => findSftpLoginKey(tx, { id: key.id }))).toMatchObject({ uuid: "sftpkeyA", private_key: "fp1:x" });
+    const stored = await withOrg(ex, A, (tx) =>
+      insertS3Storage(tx, {
+        orgId: A, uuid: "sftpbox", type: "sftp", name: "Box", description: null, region: "us-east-1", key: "fp1:k", secret: "fp1:s", bucket: "", endpoint: "sftp://h",
+        usePathStyleEndpoint: true, skipTlsVerification: false, isUsable: false, unusableEmailSent: false, privateKeyId: key.id,
+      }),
+    );
+    expect(stored.private_key_id).toBe(String(key.id));
+    const changed = await withOrg(ex, A, (tx) =>
+      updateS3Storage(tx, stored.id, { name: "Box", description: null, region: "us-east-1", key: "fp1:k", secret: "fp1:s", bucket: "", endpoint: "sftp://h", usePathStyleEndpoint: true, skipTlsVerification: false, isUsable: false, unusableEmailSent: false, privateKeyId: null }),
+    );
+    expect(changed!.private_key_id).toBeNull();
   });
 });
 

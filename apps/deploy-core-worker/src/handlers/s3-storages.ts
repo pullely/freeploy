@@ -6,7 +6,9 @@
 //   GET    /storages                                   Index: the org's storages by name
 //   POST   /storages                                   Create::submit { type, name, description, endpoint, bucket, region,
 //                                                      key, secret, usePathStyleEndpoint, skipTlsVerification }: validated,
-//                                                      the connection tested, then stored
+//                                                      the connection tested, then stored (DP-325: an SFTP storage's
+//                                                      sftpAuth "password" or "key" with privateKeyUuid; GET lists the
+//                                                      org's keys as privateKeys for who may create)
 //   GET    /storages/{uuid}                            Show + Form: the storage (the key for who may update; never the secret)
 //   PATCH  /storages/{uuid}                            Form::submit: validated, tested, then stored
 //   DELETE /storages/{uuid}                            Show::delete: its schedules let it go, then it is deleted
@@ -32,7 +34,8 @@ import {
   updateS3Storage,
   setS3StorageUsable,
   setS3StorageSftpHostKey,
-  storageTestServerId,
+  listSftpLoginKeys,
+  findSftpLoginKey,
   s3StorageBackupCount,
   deleteS3Storage,
   listS3StorageDatabaseBackups,
@@ -45,10 +48,7 @@ import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { s3Fetch, type S3Http } from "../s3-storages/connection.js";
 import type { RcloneRemote } from "../s3-storages/rclone.js";
-import type { ExecutorConn } from "../executor.js";
-import { loadServerConnection } from "../deployments/sql.js";
-import { sessionFetch } from "../deployments/session-executor.js";
-import { remoteOn } from "../databases/backup-files.js";
+import { orgRcloneServer } from "../s3-storages/rclone-storage.js";
 import { dohResolver, type HostResolver } from "../s3-storages/safe-url.js";
 import { validateCreateStorage, validateUpdateStorage } from "../s3-storages/validation.js";
 import {
@@ -56,6 +56,8 @@ import {
   STORAGE_TOASTS,
   createStorage,
   deleteStorage,
+  findLoginKey,
+  loginKeyOptions,
   listStorages,
   loadStorage,
   moveBackup,
@@ -69,6 +71,8 @@ import {
   type S3StorageContext,
   type S3StorageNetwork,
   type S3StorageStore,
+  type LoginKey,
+  type StoredStorage,
 } from "../s3-storages/service.js";
 
 /** Storages: the collection and up to four segments below it (a storage, its action, a schedule of its Resources tab, its move). */
@@ -92,6 +96,8 @@ function sqlStore(tx: SqlExecutor, orgId: string): S3StorageStore {
     backupStorageIds: (id) => databaseBackupStorageIds(tx, id),
     syncBackupStorages: (id, ids) => syncScheduleS3Storages(tx, "database", id, ids, orgId),
     disableBackupS3: (id) => disableDatabaseBackupS3(tx, id),
+    loginKeys: () => listSftpLoginKeys(tx),
+    findLoginKey: (by) => findSftpLoginKey(tx, by),
   };
 }
 
@@ -116,20 +122,19 @@ export const runS3StoragesInOrg: S3StorageRunner = async (env, orgId, fn) => {
 export type StorageTestServer = (env: Env, orgId: string) => Promise<RcloneRemote | null>;
 
 /** The org's first functional server, through its SshSession; null without one (or without SSH_SESSION). */
-export const orgStorageTestServer: StorageTestServer = async (env, orgId) => {
-  if (!env.SSH_SESSION) return null;
-  const db = createSqlExecutor(env.PLATFORM_DB!);
-  let server: { serverUuid: string; conn: ExecutorConn } | null;
-  try {
-    server = await withOrg(db, orgId, async (tx) => {
-      const id = await storageTestServerId(tx);
-      return id === null ? null : loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, id);
-    });
-  } finally {
-    await db.dispose();
-  }
-  return server ? remoteOn(sessionFetch(env.SSH_SESSION, server.serverUuid), server.conn) : null;
-};
+export const orgStorageTestServer: StorageTestServer = (env, orgId) => orgRcloneServer(env, orgId);
+
+/**
+ * DP-325: the login an SFTP storage's test uses — the form's (sftpAuth "key" with privateKeyUuid, or "password"), else
+ * the saved one. Null: the password.
+ */
+async function loginOf(env: Env, orgId: string, runner: S3StorageRunner, stored: StoredStorage | null, body: Record<string, unknown>): Promise<LoginKey | null> {
+  if ((stored?.row.type ?? body.type) !== "sftp") return null;
+  if (body.sftpAuth === "password") return null;
+  if (body.sftpAuth === "key") return typeof body.privateKeyUuid === "string" && body.privateKeyUuid !== "" ? runner(env, orgId, (c) => findLoginKey(c, { uuid: body.privateKeyUuid as string })) : null;
+  const saved = stored?.row.private_key_id ?? null;
+  return saved === null ? null : runner(env, orgId, (c) => findLoginKey(c, { id: saved }));
+}
 
 function failure(e: unknown, requestId: string): Response {
   if (e instanceof StorageError) {
@@ -170,19 +175,25 @@ export async function handleS3Storages(
   const method = request.method;
   const [uuid, second, backup, fourth] = segments;
   const net: S3StorageNetwork = { http, resolve, server: () => testServer(env, orgId) };
+  const keyExists = async (keyUuid: string): Promise<boolean> => (await runner(env, orgId, (c) => c.store.findLoginKey({ uuid: keyUuid }))) !== null;
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
   let op: Op | null | undefined;
 
   if (segments.length === 0) {
     op = on({
-      GET: { write: false, run: async (canWrite) => ({ storages: await runner(env, orgId, (c) => listStorages(c)), canCreate: canWrite }) },
+      GET: {
+        write: false,
+        // DP-325: New storage's SFTP login lists the org's keys for who may create.
+        run: async (canWrite) => ({ storages: await runner(env, orgId, (c) => listStorages(c)), canCreate: canWrite, privateKeys: canWrite ? await runner(env, orgId, (c) => loginKeyOptions(c)) : [] }),
+      },
       POST: {
         write: true,
         status: 201,
         run: async (_w, body) => {
-          const v = await validateCreateStorage(body, resolve);
+          const v = await validateCreateStorage(body, resolve, keyExists);
           if (!v.ok) throw new FieldErrors(v.errors);
-          const row = await createStorage(v.input, net, (fields) => runner(env, orgId, (c) => storeStorage(c, fields)));
+          const login = v.input.privateKeyUuid ? await runner(env, orgId, (c) => findLoginKey(c, { uuid: v.input.privateKeyUuid! })) : null;
+          const row = await createStorage(v.input, net, (fields) => runner(env, orgId, (c) => storeStorage(c, fields)), login);
           return { uuid: row.uuid };
         },
       },
@@ -197,9 +208,10 @@ export async function handleS3Storages(
         run: async (_w, body) => {
           const stored = await runner(env, orgId, (c) => loadStorage(c, uuid));
           if (!stored) return null;
-          const v = await validateUpdateStorage(body, { endpoint: stored.row.endpoint, hasSavedSecret: stored.secret.trim() !== "", type: stored.row.type }, resolve);
+          const v = await validateUpdateStorage(body, { endpoint: stored.row.endpoint, hasSavedSecret: stored.secret.trim() !== "", type: stored.row.type }, resolve, keyExists);
           if (!v.ok) throw new FieldErrors(v.errors);
-          const row = await updateStorage(stored, v.input, net, (fields, hostKey) => runner(env, orgId, (c) => writeStorage(c, stored.row.id, fields, hostKey)));
+          const login = v.input.privateKeyUuid ? await runner(env, orgId, (c) => findLoginKey(c, { uuid: v.input.privateKeyUuid! })) : null;
+          const row = await updateStorage(stored, v.input, net, (fields, hostKey) => runner(env, orgId, (c) => writeStorage(c, stored.row.id, fields, hostKey)), login);
           if (!row) return null;
           return { storage: await runner(env, orgId, (c) => showStorage(c, uuid, true)), message: STORAGE_TOASTS.updated };
         },
@@ -213,7 +225,7 @@ export async function handleS3Storages(
         run: async (_w, body) => {
           const stored = await runner(env, orgId, (c) => loadStorage(c, uuid));
           if (!stored) return null;
-          const { saveSftpHostKey, ...outcome } = await validateStorage(stored, body, net);
+          const { saveSftpHostKey, ...outcome } = await validateStorage(stored, body, net, await loginOf(env, orgId, runner, stored, body));
           // Only the stored storage's status changes (and an SFTP storage's host key, DP-313); the email Coolify sends
           // on a failure is not sent.
           await runner(env, orgId, async (c) => {

@@ -98,6 +98,11 @@ export interface RcloneStorage {
   /** The password. */
   secret: string;
   sftpHostKey: string | null;
+  /**
+   * DP-325: the private key (PEM) an SFTP storage logs in with, decrypted (S3Storage::sftpPrivateKey()); null or absent
+   * logs in with the password.
+   */
+  privateKeyPem?: string | null;
 }
 
 /** S3Storage::basePath(): the endpoint's path, decoded, without its trailing slash; '' is the login directory. */
@@ -136,7 +141,11 @@ export async function rcloneObscure(value: string, iv: Uint8Array<ArrayBuffer> =
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** S3Storage::rcloneConfig(): the [storage] remote; the password obscured. SFTP needs its host key. */
+/**
+ * S3Storage::rcloneConfig(): the [storage] remote; the password obscured, or (DP-325) an SFTP storage's private key as
+ * key_pem. SFTP needs its host key: rclone 1.75's `host_keys` ("algo base64-key" entries, as ssh-keyscan prints them)
+ * refuses any other key the server offers.
+ */
 export async function rcloneConfig(s: RcloneStorage, iv?: Uint8Array<ArrayBuffer>): Promise<string> {
   const host = endpointHost(s.endpoint);
   let options: Array<[string, string]>;
@@ -149,7 +158,14 @@ export async function rcloneConfig(s: RcloneStorage, iv?: Uint8Array<ArrayBuffer
   } else {
     options = [["type", "webdav"], ["url", s.endpoint], ["vendor", "other"]];
   }
-  options.push(["user", s.key], ["pass", await rcloneObscure(s.secret, iv)]);
+  options.push(["user", s.key]);
+  const privateKey = s.type === "sftp" && s.privateKeyPem ? s.privateKeyPem : null;
+  if (privateKey !== null) {
+    // DP-325: rclone reads key_pem from one line, with \n for each line break.
+    options.push(["key_pem", privateKey.replace(/\r\n/g, "\n").trim().replace(/\n/g, "\\n")]);
+  } else {
+    options.push(["pass", await rcloneObscure(s.secret, iv)]);
+  }
   const lines = [`[${RCLONE_REMOTE}]`];
   for (const [name, value] of options) {
     if (hasControlCharacters(value)) throw new Error(RCLONE_MESSAGES.controlCharacters(name));

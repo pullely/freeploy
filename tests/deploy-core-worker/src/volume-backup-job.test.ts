@@ -387,6 +387,43 @@ describe("the job's own rules", () => {
     });
   });
 
+  it("DP-325: an SFTP storage gets the archive with rclone (its private key as key_pem); its copies outside the retention go with rclone deletefile", async () => {
+    // A storage of the schedule's own server reaches it: no S3 request, no MinIO client.
+    const old = "/data/coolify/backups/volumes/team-1/vol000000000000000000001/volume-appdata-1795000000.tar.gz";
+    const c = { ...caseOf("volume.s3"), executions: [{ uuid: "old00000000000000000001", status: "success", size: 100, filename: old, created_at: "2026-11-18 00:00:00", local_storage_deleted: true, replica: true }] } as Case;
+    await fixture.inCase(async (db) => {
+      const { backupUuid } = await world(db, c);
+      await rows(
+        db,
+        "UPDATE deploy.s3_storages SET type = 'sftp', bucket = '', endpoint = 'sftp://files.example.com:23/home/backups', sftp_host_key = 'ssh-ed25519 AAAAC3NzaPinned', private_key_id = (SELECT private_key_id FROM deploy.servers LIMIT 1)",
+      );
+      // One copy older than the retention of 1 on the storage.
+      await rows(db, "UPDATE deploy.scheduled_volume_backups SET retention_amount_s3 = 1");
+      const server = fakeServer(c.responses);
+      const { deps, s3 } = depsOf(db, server.fetch);
+      expect(await runVolumeBackupJob(steps(), deps, { orgId: ORG, volumeBackup: backupUuid, trigger: "manual" })).toEqual({ ran: true, ok: true });
+      // The old copy deleted from the storage, its execution with nothing left gone; the new copy uploaded.
+      expect(await rows(db, "SELECT r.s3_uploaded, r.s3_storage_deleted, r.message FROM deploy.volume_backup_s3_replicas r ORDER BY r.id")).toEqual([{ s3_uploaded: true, s3_storage_deleted: false, message: null }]);
+      const deletes = server.processes.filter((p) => p.script.includes(" deletefile "));
+      expect(deletes).toHaveLength(1);
+      expect(deletes[0]!.script).toMatch(/^docker exec 'rclone-delete-[a-z0-9]+' sh -c 'rclone --config \/tmp\/rclone\.conf --contimeout 15s deletefile '\\''storage:\/home\/backups\/data\/coolify\/backups\/volumes\/[^/]+\/vol000000000000000000001\/volume-appdata-1795000000\.tar\.gz'\\''; rc=\$\?; /);
+      const execution = (await rows(db, "SELECT uuid, filename FROM deploy.scheduled_volume_backup_executions ORDER BY id DESC LIMIT 1"))[0]!;
+      const container = `volume-upload-${String(execution.uuid)}`;
+      const file = String(execution.filename);
+      const scripts = server.processes.map((p) => p.script);
+      expect(scripts).toContain(
+        `docker rm -f '${container}' >/dev/null 2>&1 || true\ndocker run -d --rm --name '${container}' --label coolify.type=rclone --mount 'type=bind,source=${file},target=${file},readonly' --entrypoint sleep 'docker.io/rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5' 36300 >/dev/null`,
+      );
+      expect(scripts).toContain(`docker exec '${container}' rclone --config /tmp/rclone.conf --contimeout 15s 'copyto' '${file}' 'storage:/home/backups/${file.replace(/^\//, "")}'`);
+      expect(scripts).toContain(`docker rm -f '${container}' >/dev/null 2>&1 || true`);
+      const config = server.processes.find((p) => p.script === `docker exec -i '${container}' sh -c 'umask 077 && cat > /tmp/rclone.conf'`)!;
+      expect(config.stdin).toMatch(/^\[storage\]\ntype = sftp\nhost = files\.example\.com\nport = 23\nshell_type = none\nhost_keys = ssh-ed25519 AAAAC3NzaPinned\nuser = AKIAEXAMPLEKEY\nkey_pem = -----BEGIN [A-Z ]*PRIVATE KEY-----\\n.+\\n-----END [A-Z ]*PRIVATE KEY-----\n$/);
+      // No S3 request: neither the connection test nor an upload.
+      expect(s3).toEqual([]);
+      expect(scripts.some((p) => p.includes("mc "))).toBe(false);
+    });
+  });
+
   it("executionsOutsideRetention(): the amount, the days before now and the storage limit keeping the newest", () => {
     const x = (id: string, day: number, size = 100) => ({ id, filename: `/f${id}`, size: String(size), created_at: `2026-11-${String(day).padStart(2, "0")}T10:00:00Z` });
     const list = [x("4", 20), x("3", 19), x("2", 15), x("1", 10)];

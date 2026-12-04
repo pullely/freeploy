@@ -203,11 +203,13 @@ export interface BackupStorageRow extends SqlRow {
   skip_tls_verification: boolean;
   /** DP-313: an SFTP storage's pinned host key. */
   sftp_host_key: string | null;
+  /** DP-325: the private key an SFTP storage logs in with (null: the password). */
+  private_key_id: string | null;
   key: string;
   secret: string;
 }
 
-const STORAGE_COLUMNS = "s.id::text AS id, s.uuid, s.name, s.type, s.region, s.bucket, s.endpoint, s.use_path_style_endpoint, s.skip_tls_verification, s.sftp_host_key, s.key, s.secret";
+const STORAGE_COLUMNS = "s.id::text AS id, s.uuid, s.name, s.type, s.region, s.bucket, s.endpoint, s.use_path_style_endpoint, s.skip_tls_verification, s.sftp_host_key, s.private_key_id::text AS private_key_id, s.key, s.secret";
 
 /** selectedS3Storages(): the pivot's storages by name with the primary first, else the legacy s3_storage_id. */
 export async function selectedBackupStorages(tx: SqlExecutor, backupId: Id): Promise<BackupStorageRow[]> {

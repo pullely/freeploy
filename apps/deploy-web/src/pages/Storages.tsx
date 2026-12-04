@@ -37,6 +37,80 @@ interface StorageDetail extends StorageItem {
   skipTlsVerification: boolean;
   isPasswordHiddenForMember: boolean;
   backupCount: number;
+  /** DP-325: an SFTP storage's login. */
+  sftpAuth?: "password" | "key";
+  privateKeyUuid?: string | null;
+  privateKeys?: LoginKeyOption[];
+}
+
+/** DP-325: a private key of the team an SFTP storage may log in with (SelectsSftpLogin). */
+interface LoginKeyOption {
+  uuid: string;
+  name: string;
+  publicKey: string | null;
+}
+
+const SFTP_AUTH_OPTIONS = [
+  { value: "key", label: "Private key" },
+  { value: "password", label: "Password" },
+];
+
+/**
+ * livewire/storage/sftp-login-fields: an SFTP storage logs in with a password, or with a private key of the team whose
+ * public key goes to ~/.ssh/authorized_keys on the SFTP server.
+ */
+function SftpLoginFields(props: {
+  auth: "password" | "key";
+  onAuth: (auth: "password" | "key") => void;
+  keyUuid: string | null;
+  onKey: (uuid: string) => void;
+  keys: LoginKeyOption[];
+  secret: string;
+  onSecret: (secret: string) => void;
+  hasSavedSecret?: boolean;
+  disabled?: boolean;
+  errors: Record<string, string>;
+}) {
+  const selected = props.keys.find((k) => k.uuid === props.keyUuid) ?? null;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Listbox id="sftpAuth" label="Authentication" required options={SFTP_AUTH_OPTIONS} value={props.auth} onChange={(v) => props.onAuth(v === "key" ? "key" : "password")} disabled={props.disabled ?? false} error={props.errors.sftpAuth} />
+      {props.auth === "key" ? (
+        <>
+          <Listbox
+            id="privateKeyUuid"
+            label="Private key"
+            required
+            options={props.keys.map((k) => ({ value: k.uuid, label: k.name }))}
+            value={props.keyUuid}
+            onChange={props.onKey}
+            placeholder="Select a private key"
+            emptyText="No private keys yet. Add one under Keys & Tokens."
+            disabled={props.disabled ?? false}
+            error={props.errors.privateKeyUuid}
+          />
+          {selected?.publicKey ? (
+            <div className="lg:col-span-2">
+              <FormInput label="Public key" value={selected.publicKey} disabled />
+              <p className="mt-1 text-[12px] text-neutral-500 dark:text-fg-dim">Add this line to ~/.ssh/authorized_keys of the user on the SFTP server.</p>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <FormInput
+          id="secret"
+          label="Password"
+          type="password"
+          required={!(props.hasSavedSecret ?? false)}
+          placeholder={props.hasSavedSecret ? "Saved. Leave empty to keep it." : ""}
+          value={props.secret}
+          onChange={props.onSecret}
+          disabled={props.disabled ?? false}
+          error={props.errors.secret}
+        />
+      )}
+    </div>
+  );
 }
 
 const storagesApi = (orgId: string | undefined) => `/v1/organizations/${orgId ?? ""}/deploy/storages`;
@@ -176,9 +250,11 @@ const SERVER_STORAGE_NOTE =
   "Backups keep their full path on the server (for example data/coolify/backups/...) below this directory. Freeploy checks the connection from one of your servers, and each server uploads its backups with rclone.";
 
 /** livewire/storage/create: the New Storage dialog's form. */
-function NewStorageForm({ canCreate }: { canCreate: boolean }) {
+function NewStorageForm({ canCreate, privateKeys }: { canCreate: boolean; privateKeys: LoginKeyOption[] }) {
   const { me } = useSignedIn();
   const [type, setType] = useState("s3");
+  const [sftpAuth, setSftpAuth] = useState<"password" | "key">("password");
+  const [privateKeyUuid, setPrivateKeyUuid] = useState<string | null>(null);
   const [f, setF] = useState({ name: "", description: "", bucket: "", region: "us-east-1", key: "", secret: "" });
   const [parts, setParts] = useState<DomainUrlParts>({ ...EMPTY_PARTS });
   const [partsChanged, setPartsChanged] = useState(false);
@@ -207,7 +283,15 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
       storagesApi(me.team?.id),
       type === "s3"
         ? { type, ...f, endpoint: partsChanged ? composeUrl(parts) : "", usePathStyleEndpoint: usePathStyle, skipTlsVerification: skipTls }
-        : { type, name: f.name, description: f.description, key: f.key, secret: f.secret, ...(type === "webdav" ? { endpoint: partsChanged ? composeUrl(parts) : "" } : { serverParts }) },
+        : {
+            type,
+            name: f.name,
+            description: f.description,
+            key: f.key,
+            secret: type === "sftp" && sftpAuth === "key" ? "" : f.secret,
+            ...(type === "webdav" ? { endpoint: partsChanged ? composeUrl(parts) : "" } : { serverParts }),
+            ...(type === "sftp" ? { sftpAuth, privateKeyUuid: sftpAuth === "key" ? privateKeyUuid : null } : {}),
+          },
     );
     setSaving(false);
     if (!r.ok) return setErrors(fieldErrors(r.error, "Failed to create storage."));
@@ -263,10 +347,17 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
             ) : (
               <ServerEndpointFields parts={serverParts} onChange={setServerParts} defaultPort={type === "sftp" ? 22 : 21} error={errors.endpoint} />
             )}
-            <div className="flex gap-2">
-              <FormInput id="key" label="Username" required value={f.key} onChange={set("key")} error={errors.key} />
-              <FormInput id="secret" label="Password" required type="password" value={f.secret} onChange={set("secret")} error={errors.secret} />
-            </div>
+            {type === "sftp" ? (
+              <>
+                <FormInput id="key" label="Username" required value={f.key} onChange={set("key")} error={errors.key} />
+                <SftpLoginFields auth={sftpAuth} onAuth={setSftpAuth} keyUuid={privateKeyUuid} onKey={setPrivateKeyUuid} keys={privateKeys} secret={f.secret} onSecret={set("secret")} errors={errors} />
+              </>
+            ) : (
+              <div className="flex gap-2">
+                <FormInput id="key" label="Username" required value={f.key} onChange={set("key")} error={errors.key} />
+                <FormInput id="secret" label="Password" required type="password" value={f.secret} onChange={set("secret")} error={errors.secret} />
+              </div>
+            )}
             <p className="text-xs text-neutral-500 dark:text-fg-dim">{SERVER_STORAGE_NOTE}</p>
           </>
         )}
@@ -290,14 +381,14 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(10rem,.8fr)_9rem]";
 
 function StoragesContent() {
   const { me } = useSignedIn();
-  const [data, setData] = useState<{ storages: StorageItem[]; canCreate: boolean } | null>(null);
+  const [data, setData] = useState<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[] } | null>(null);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<ListViewMode>(storedView);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
-      const r = await getJson<{ storages: StorageItem[]; canCreate: boolean }>(storagesApi(me.team?.id));
+      const r = await getJson<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[] }>(storagesApi(me.team?.id));
       if (!r.data && r.status !== 401) notify.error("Failed to load storages.");
       setData(r.data ?? { storages: [], canCreate: false });
     })();
@@ -341,7 +432,7 @@ function StoragesContent() {
                 </button>
               }
             >
-              <NewStorageForm canCreate={data.canCreate} />
+              <NewStorageForm canCreate={data.canCreate} privateKeys={data.privateKeys ?? []} />
             </ModalInput>
           </div>
         ) : null}
@@ -465,6 +556,8 @@ interface FormState {
   secret: string;
   usePathStyleEndpoint: boolean;
   skipTlsVerification: boolean;
+  sftpAuth: "password" | "key";
+  privateKeyUuid: string | null;
 }
 
 const formOf = (s: StorageDetail): FormState => ({
@@ -478,6 +571,8 @@ const formOf = (s: StorageDetail): FormState => ({
   secret: "",
   usePathStyleEndpoint: s.usePathStyleEndpoint,
   skipTlsVerification: s.skipTlsVerification,
+  sftpAuth: s.sftpAuth ?? "password",
+  privateKeyUuid: s.privateKeyUuid ?? null,
 });
 
 /** livewire/storage/form: General. */
@@ -494,10 +589,19 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
   const set = <K extends keyof FormState>(k: K) => (v: FormState[K]) => setForm((x) => ({ ...x, [k]: v }));
   const isS3 = storage.type === "s3";
   const isServer = storage.type === "sftp" || storage.type === "ftps";
+  const isSftp = storage.type === "sftp";
   const body = () =>
     isS3
       ? { name: form.name, description: form.description, endpoint, bucket: form.bucket, region: form.region, key: form.key, secret: form.secret, usePathStyleEndpoint: form.usePathStyleEndpoint, skipTlsVerification: form.skipTlsVerification, isUsable: storage.isUsable }
-      : { name: form.name, description: form.description, ...(isServer ? { serverParts: form.serverParts } : { endpoint }), key: form.key, secret: form.secret, isUsable: storage.isUsable };
+      : {
+          name: form.name,
+          description: form.description,
+          ...(isServer ? { serverParts: form.serverParts } : { endpoint }),
+          key: form.key,
+          secret: isSftp && form.sftpAuth === "key" ? "" : form.secret,
+          ...(isSftp ? { sftpAuth: form.sftpAuth, privateKeyUuid: form.sftpAuth === "key" ? form.privateKeyUuid : null } : {}),
+          isUsable: storage.isUsable,
+        };
 
   async function submit() {
     setSaving(true);
@@ -577,6 +681,25 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
             <>
               <FormInput label={isS3 ? "Access key" : "Username"} disabled value="Hidden (only admins can view)" />
               <FormInput label={isS3 ? "Secret key" : "Password"} disabled value="Hidden (only admins can view)" />
+            </>
+          ) : isSftp ? (
+            <>
+              <FormInput id="key" label="Username" required value={form.key} onChange={set("key")} disabled={!canUpdate} error={errors.key} />
+              <div />
+              <div className="lg:col-span-2">
+                <SftpLoginFields
+                  auth={form.sftpAuth}
+                  onAuth={set("sftpAuth")}
+                  keyUuid={form.privateKeyUuid}
+                  onKey={set("privateKeyUuid")}
+                  keys={storage.privateKeys ?? []}
+                  secret={form.secret}
+                  onSecret={set("secret")}
+                  hasSavedSecret={storage.hasSavedSecret}
+                  disabled={!canUpdate}
+                  errors={errors}
+                />
+              </div>
             </>
           ) : (
             <>

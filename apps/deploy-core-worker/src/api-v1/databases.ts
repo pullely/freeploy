@@ -69,6 +69,7 @@ import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from 
 import { dispatchBackupJob } from "../databases/backup-job.js";
 import { RESERVATION_MESSAGES, RESERVATION_TTL_SECONDS } from "../databases/operation-reservation.js";
 import { deleteExecutionWithFiles, type ExecutionFile } from "../databases/backup-files.js";
+import { orgRcloneServer } from "../s3-storages/rclone-storage.js";
 import { importServerAccess } from "../databases/import-server.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import type { ExecutorConn } from "../executor.js";
@@ -1079,7 +1080,7 @@ async function filesToDelete(tx: SqlExecutor, c: ApiV1Context, f: FoundDatabase,
 /** Each execution's files and row (deleteBackupsLocally() on a functional server, deleteS3Copies() when asked). */
 async function deleteFiles(c: ApiV1Context, d: FilesToDelete): Promise<void> {
   const remote = d.server ? importServerAccess(c.env, d.server).remote : null;
-  const deps = { orgId: c.orgId, secret: c.env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => c.sql(c.env, c.orgId, fn), s3Http: c.s3.http };
+  const deps = { orgId: c.orgId, secret: c.env.DEPLOY_ENCRYPTION_KEY, inOrg: <T>(fn: (tx: SqlExecutor) => Promise<T>) => c.sql(c.env, c.orgId, fn), s3Http: c.s3.http, rcloneServer: () => orgRcloneServer(c.env, c.orgId) };
   for (const x of d.executions) await deleteExecutionWithFiles(deps, remote, x, d.deleteS3);
 }
 

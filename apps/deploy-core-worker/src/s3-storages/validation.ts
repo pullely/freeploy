@@ -54,6 +54,11 @@ export const STORAGE_MESSAGES = {
   /** Create::messages() / Form::messages() for SFTP, FTPS and WebDAV: 'key.regex' */
   usernameRegex: "The Username must not contain line breaks or quotes.",
   boolean: (attribute: string) => `The ${attribute} field must be true or false.`,
+  /** DP-325: SelectsSftpLogin's rules — Create::messages() / Form::messages()' 'privateKeyId.required', Laravel's defaults */
+  privateKeyRequired: "Select the private key to log in with.",
+  privateKeyInvalid: "The selected Private key is invalid.",
+  sftpAuthRequired: "The sftp auth field is required.",
+  sftpAuthInvalid: "The selected sftp auth is invalid.",
 } as const;
 
 /** Create::normalizeEndpoint(): a scheme where none is given, and a DigitalOcean Spaces bucket host reduced to its region. */
@@ -140,7 +145,36 @@ export interface StorageInput {
   secret: string;
   usePathStyleEndpoint: boolean;
   skipTlsVerification: boolean;
+  /** DP-325: an SFTP storage's login key (its uuid) when it logs in with a private key; null logs in with the password. */
+  privateKeyUuid?: string | null;
 }
+
+/** DP-325: whether a private key of the org that is not a Git key has this uuid (Rule::exists('private_keys', ...)). */
+export type LoginKeyExists = (uuid: string) => Promise<boolean>;
+
+/**
+ * DP-325: SelectsSftpLogin::withSftpLoginRules() — `sftpAuth` (password or key), `privateKeyUuid` required with a key
+ * login (a key of the org, not a Git key); the password required only with a password login (and no saved one).
+ * Returns the key's uuid, or null for a password login.
+ */
+async function sftpLoginRules(errors: FieldErrors, body: Record<string, unknown>, keyExists: LoginKeyExists | undefined): Promise<string | null> {
+  const auth = body.sftpAuth ?? "password";
+  if (blank(auth)) add(errors, "sftpAuth", STORAGE_MESSAGES.sftpAuthRequired);
+  else if (auth !== "password" && auth !== "key") add(errors, "sftpAuth", STORAGE_MESSAGES.sftpAuthInvalid);
+  if (auth !== "key") return null;
+  const uuid = body.privateKeyUuid;
+  if (blank(uuid)) {
+    add(errors, "privateKeyUuid", STORAGE_MESSAGES.privateKeyRequired);
+    return null;
+  }
+  if (typeof uuid !== "string" || !keyExists || !(await keyExists(uuid))) {
+    add(errors, "privateKeyUuid", STORAGE_MESSAGES.privateKeyInvalid);
+    return null;
+  }
+  return uuid;
+}
+
+const usesKeyLogin = (type: unknown, body: Record<string, unknown>): boolean => type === "sftp" && body.sftpAuth === "key";
 
 type Result<T> = { ok: true; input: T } | { ok: false; errors: FieldErrors };
 
@@ -185,7 +219,7 @@ export function formEndpoint(type: StorageType, body: Record<string, unknown>): 
 }
 
 /** Create::submit(): normalizeEndpoint(), then rules() with messages() and validationAttributes(). */
-export async function validateCreateStorage(body: Record<string, unknown>, resolve: HostResolver): Promise<Result<StorageInput & { type: StorageType }>> {
+export async function validateCreateStorage(body: Record<string, unknown>, resolve: HostResolver, keyExists?: LoginKeyExists): Promise<Result<StorageInput & { type: StorageType }>> {
   const errors: FieldErrors = {};
   const type = body.type ?? "s3";
   if (blank(type)) add(errors, "type", STORAGE_MESSAGES.typeRequired);
@@ -195,7 +229,8 @@ export async function validateCreateStorage(body: Record<string, unknown>, resol
   if (type !== "s3" && STORAGE_TYPES.includes(type as StorageType)) {
     // Create::submit(): a storage that is not S3 has no bucket, the default region and the TLS check on.
     const serverEndpointValue = formEndpoint(type as StorageType, body);
-    await serverConnectionRules(errors, type as StorageType, body, serverEndpointValue, null, true, resolve);
+    await serverConnectionRules(errors, type as StorageType, body, serverEndpointValue, null, !usesKeyLogin(type, body), resolve);
+    const privateKeyUuid = type === "sftp" ? await sftpLoginRules(errors, body, keyExists) : null;
     if (Object.keys(errors).length) return { ok: false, errors };
     return {
       ok: true,
@@ -207,9 +242,11 @@ export async function validateCreateStorage(body: Record<string, unknown>, resol
         bucket: "",
         region: "us-east-1",
         key: text(body.key),
-        secret: text(body.secret),
+        // A storage that logs in with a key has no password.
+        secret: privateKeyUuid !== null ? "" : text(body.secret),
         usePathStyleEndpoint: true,
         skipTlsVerification: false,
+        privateKeyUuid,
       },
     };
   }
@@ -244,6 +281,7 @@ export async function validateUpdateStorage(
   body: Record<string, unknown>,
   saved: { endpoint: string | null; hasSavedSecret: boolean; type?: string },
   resolve: HostResolver,
+  keyExists?: LoginKeyExists,
 ): Promise<Result<StorageInput & { isUsable: boolean | null }>> {
   const errors: FieldErrors = {};
   booleanRule(errors, "isUsable", body.isUsable, "Is Usable", true);
@@ -252,7 +290,8 @@ export async function validateUpdateStorage(
   const type = (saved.type ?? "s3") as StorageType;
   if (type !== "s3") {
     const serverEndpointValue = formEndpoint(type, body);
-    await serverConnectionRules(errors, type, body, serverEndpointValue, saved.endpoint, !saved.hasSavedSecret, resolve);
+    await serverConnectionRules(errors, type, body, serverEndpointValue, saved.endpoint, !saved.hasSavedSecret && !usesKeyLogin(type, body), resolve);
+    const privateKeyUuid = type === "sftp" ? await sftpLoginRules(errors, body, keyExists) : null;
     if (Object.keys(errors).length) return { ok: false, errors };
     return {
       ok: true,
@@ -264,9 +303,10 @@ export async function validateUpdateStorage(
         bucket: "",
         region: "us-east-1",
         key: text(body.key),
-        secret: text(body.secret),
+        secret: privateKeyUuid !== null ? "" : text(body.secret),
         usePathStyleEndpoint: true,
         skipTlsVerification: false,
+        privateKeyUuid,
       },
     };
   }

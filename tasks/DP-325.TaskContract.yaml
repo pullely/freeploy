@@ -1,0 +1,45 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-325
+  title: "SFTP, FTPS and WebDAV storages: private-key login, volume backup uploads, deletes and retention, /api/v1"
+spec:
+  goal: >-
+    DP-313 left SFTP, FTPS and WebDAV backup storages half ported. As Coolify does, an SFTP storage logs in with a
+    password or with a private key of the org that is not a Git key (rclone's key_pem; the console's Authentication and
+    Private key fields, SelectsSftpLogin's rules), the volume backup job uploads to these storages with rclone in a
+    container on the server, their copies are deleted (an execution's or a schedule's delete, the retention of the
+    database and the volume backup jobs, a failed volume upload's cleanup) with rclone deletefile on a server, and
+    /api/v1's storage endpoints create, update, show and validate them with Coolify's connectionFields(),
+    connectionRules() and private_key_uuid instead of answering 501.
+  affects:
+    - apps/deploy-core-worker/src/s3-storages/rclone.ts
+    - apps/deploy-core-worker/src/s3-storages/rclone-storage.ts
+    - apps/deploy-core-worker/src/s3-storages/service.ts
+    - apps/deploy-core-worker/src/s3-storages/validation.ts
+    - apps/deploy-core-worker/src/handlers/s3-storages.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/api-v1/s3-storages.ts
+    - apps/deploy-core-worker/src/api-v1/databases.ts
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-core-worker/src/databases/backup-files.ts
+    - apps/deploy-core-worker/src/volume-backups/job.ts
+    - apps/deploy-core-worker/src/volume-backups/files.ts
+    - apps/deploy-web/src/pages/Storages.tsx
+    - packages/db/src/deploy/s3-storages.ts
+    - packages/db/src/deploy/database-backup-runs.ts
+    - packages/db/src/deploy/volume-backup-runs.ts
+    - packages/db/src/deploy/index.ts
+    - tests/db/src/deploy-s3-storages.test.ts
+    - tests/deploy-core-worker/src/rclone-transfer.test.ts
+    - tests/deploy-core-worker/src/s3-storages.test.ts
+    - tests/deploy-core-worker/src/api-v1-tags-variables-storages.test.ts
+    - tests/deploy-core-worker/src/database-backup-job.test.ts
+    - tests/deploy-core-worker/src/volume-backup-job.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web, packages/db, tests/db and tests/deploy-core-worker"
+    - "rclone-transfer.test.ts, s3-storages.test.ts, api-v1-tags-variables-storages.test.ts (Coolify's golden of an SFTP create, no departure left), database-backup-job.test.ts, volume-backup-job.test.ts and tests/db deploy-s3-storages.test.ts pass"
+    - "on stage, an SFTP storage that logs in with a private key validates, a volume backup uploads to it, and deleting the execution with its copies removes the file from the storage"
+  gates: []
