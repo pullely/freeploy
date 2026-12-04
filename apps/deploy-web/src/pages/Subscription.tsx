@@ -22,6 +22,7 @@ import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson } from "../lib/api";
 import { notify } from "../lib/toast";
+import { passwordRefusal } from "../lib/password-confirmation";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, DangerCallout, DashboardTitle, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
 import {
@@ -211,12 +212,16 @@ function SubscriptionActions({ summary, base }: { summary: BillingSummary; base:
   const nextBillingDate = billingDate(cancelling ? sub.cancelAt : sub.currentPeriodEnd);
   const teamName = me.team?.name ?? "";
 
-  /** cancelAtPeriodEnd(): billing-worker asks Polar, which cancels at the end of the period. */
+  /**
+   * cancelAtPeriodEnd(): billing-worker asks Polar, which cancels at the end of the period. DP-321: api-edge checks the
+   * password confirmation first; its 423 asks for the password again.
+   */
   async function cancelAtPeriodEnd() {
     const r = await postJson<{ cancelAtPeriodEnd: boolean }>(`${base}/subscription/cancel`, {});
-    if (!r.ok) return notify.error(r.error.status === 503 ? PROVIDER_NOT_AVAILABLE : "Something went wrong with the cancellation.");
+    if (!r.ok) return passwordRefusal(r.error, () => notify.error(r.error.status === 503 ? PROVIDER_NOT_AVAILABLE : "Something went wrong with the cancellation."));
     notify.success(r.data.cancelAtPeriodEnd ? "Subscription will be cancelled at the end of the billing period." : "Subscription cancelled successfully.");
     navigate("/subscription");
+    return undefined;
   }
 
   return (

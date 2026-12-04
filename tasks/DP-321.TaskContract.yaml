@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-321
+  title: "Delete team and Cancel at period end check the password on the server"
+spec:
+  goal: >-
+    Delete team (membership-worker) and the subscription's cancellation (billing-worker) verify the password
+    confirmation on the server, without a new service binding: api-edge, which already binds deploy-core-worker and
+    fronts both routes, asks deploy-core's shouldSkipPasswordConfirmation() for the actor's session before it forwards
+    them and answers 423 password_confirmation_required otherwise. The console's two dialogs ask for the password again
+    on that 423.
+  affects:
+    - apps/api-edge/src/password-gate.ts
+    - apps/api-edge/src/org-facade.ts
+    - apps/api-edge/src/billing-facade.ts
+    - apps/deploy-web/src/pages/TeamDanger.tsx
+    - apps/deploy-web/src/pages/Subscription.tsx
+    - tests/api-edge/src/password-gate.test.ts
+    - tests/api-edge/src/org-facade.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/api-edge, apps/deploy-web and tests/api-edge"
+    - "tests/api-edge src/password-gate.test.ts passes, and tests/config-worker src/deployment-config.test.ts passes unchanged"
+    - "on stage, DELETE /v1/organizations/{org}/team without a password confirmed in the last 3 hours answers 423 and the team stays"
+  gates: []
