@@ -93,6 +93,12 @@ describe("placement next to the database (DP-275)", () => {
     }
   });
 
+  it("places policy-worker with deploy-core-worker, its caller on every request (DP-278)", () => {
+    const policy = WORKERS.find((w) => w.app === "policy-worker");
+    expect(policy).toBeDefined();
+    expect(policy!.config.placement).toEqual({ region });
+  });
+
   it("uses a hint shape wrangler accepts: one of mode, region, host or hostname", () => {
     for (const w of WORKERS) {
       const p = w.config.placement as Record<string, unknown> | undefined;
