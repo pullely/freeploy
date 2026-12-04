@@ -16,6 +16,7 @@
 import type { Env } from "./env.js";
 import { errorResponse } from "./http.js";
 import { resolveActor } from "./resolve-actor.js";
+import { hashToken } from "./actor-cache.js";
 import { currentTimingSink, recordTiming, timed } from "@saas/db/hyperdrive";
 import { importServerTiming } from "@saas/contracts/timing";
 
@@ -41,28 +42,83 @@ export const GATE_PASS_TTL_MS = 30_000;
 const GATE_MAX_ENTRIES = 2000;
 
 export interface GatePassStore {
-  passed(key: string): boolean;
-  remember(key: string): void;
-  forget(key: string): void;
+  passed(key: string): boolean | Promise<boolean>;
+  remember(key: string): void | Promise<void>;
+  forget(key: string): void | Promise<void>;
 }
 
-/** An isolate's store; `now` replaceable for tests. */
-export function memoryGatePasses(now: () => number = Date.now): GatePassStore {
+/** An isolate's store; `now` replaceable for tests. `remember(key, exp)` keeps a pass until `exp` (a shared copy's stamp). */
+export function memoryGatePasses(now: () => number = Date.now): GatePassStore & { remember(key: string, exp?: number): void } {
   const passes = new Map<string, number>();
   return {
     passed: (key) => (passes.get(key) ?? 0) > now(),
-    remember(key) {
+    remember(key: string, exp: number = now() + GATE_PASS_TTL_MS) {
       passes.delete(key);
-      passes.set(key, now() + GATE_PASS_TTL_MS);
+      passes.set(key, exp);
       while (passes.size > GATE_MAX_ENTRIES) passes.delete(passes.keys().next().value!);
     },
     forget: (key) => void passes.delete(key),
   };
 }
 
+type CacheLike = {
+  match(key: string): Promise<Response | undefined>;
+  put(key: string, res: Response): Promise<void>;
+  delete(key: string): Promise<boolean>;
+};
+
+/**
+ * DP-276: the data centre's copy of a pass (the Cache API, shared by every isolate there), behind the isolate's. A cold
+ * isolate's read then passes on a pass another isolate was given, instead of asking membership-worker. Bounds as the
+ * isolate's: the entry holds the expiry stamped when membership-worker answered (GATE_PASS_TTL_MS), and a copy keeps
+ * it; reads only (twoFactorGate asks for every other method); a refusal, an error or no answer deletes the entry here.
+ * The key is a SHA-256 of the org and the user; the value is the stamp alone. Best-effort: an error is a miss.
+ */
+export function cacheApiGatePasses(cache: CacheLike, now: () => number = Date.now): GatePassStore {
+  const local = memoryGatePasses(now);
+  const url = async (key: string) => `https://gate-pass.internal/v1/${await hashToken(`two-factor-gate\u0000${key}`)}`;
+  return {
+    async passed(key) {
+      if (local.passed(key)) return true;
+      try {
+        const res = await cache.match(await url(key));
+        if (!res) return false;
+        const { exp } = (await res.json()) as { exp?: unknown };
+        if (typeof exp !== "number" || exp <= now()) return false;
+        local.remember(key, exp);
+        recordTiming("edge_2fa_colo_hit", 0);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async remember(key) {
+      const exp = now() + GATE_PASS_TTL_MS;
+      local.remember(key, exp);
+      try {
+        await cache.put(await url(key), new Response(JSON.stringify({ exp }), { headers: { "content-type": "application/json", "cache-control": `max-age=${GATE_PASS_TTL_MS / 1000}` } }));
+      } catch {
+        /* best-effort */
+      }
+    },
+    async forget(key) {
+      local.forget(key);
+      try {
+        await cache.delete(await url(key));
+      } catch {
+        /* best-effort */
+      }
+    },
+  };
+}
+
 const noPasses: GatePassStore = { passed: () => false, remember: () => undefined, forget: () => undefined };
-// In a Worker (the Cache API exists): the isolate's copy. Under jest: none, so every test asks, as before.
-const isolatePasses: GatePassStore = typeof caches !== "undefined" ? memoryGatePasses() : noPasses;
+// In a Worker (the Cache API exists): the isolate's copy in front of the data centre's. Under jest: none, so every test
+// asks, as before.
+const isolatePasses: GatePassStore =
+  typeof caches !== "undefined" && (caches as unknown as { default?: CacheLike }).default
+    ? cacheApiGatePasses((caches as unknown as { default: CacheLike }).default)
+    : noPasses;
 
 /** Null to go on; Coolify's 403 when the team requires two-factor authentication the user has not confirmed. */
 export async function twoFactorGate(request: Request, env: Env, requestId: string, pathname: string, passes: GatePassStore = isolatePasses): Promise<Response | null> {
@@ -73,12 +129,22 @@ export async function twoFactorGate(request: Request, env: Env, requestId: strin
   if ("error" in actor || actor.subjectType !== "user") return null;
   const key = `${org}\u0000${actor.subjectId}`;
   const read = request.method === "GET" || request.method === "HEAD";
-  if (read && passes.passed(key)) {
+  if (read && (await timed("edge_2fa_cache", async () => passes.passed(key)))) {
     recordTiming("edge_2fa_hit", 0);
     return null;
   }
-  passes.forget(key);
-  if (!env.MEMBERSHIP_WORKER) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
+  // A "not blocked" answer is kept (it replaces the pass); anything else drops the pass — this isolate's and, DP-276,
+  // the data centre's — as DP-263 did before asking.
+  const answer = await askGate(env, requestId, org, actor.subjectId);
+  if (answer.pass) await passes.remember(key);
+  else await passes.forget(key);
+  return answer.response;
+}
+
+/** membership-worker's answer: `pass` only for "not blocked"; `response` null to go on, else the 403 or the 503. */
+async function askGate(env: Env, requestId: string, org: string, subjectId: string): Promise<{ pass: boolean; response: Response | null }> {
+  const refuse = (response: Response) => ({ pass: false, response });
+  if (!env.MEMBERSHIP_WORKER) return refuse(errorResponse("internal_error", "Membership service unavailable", 503, requestId));
   const membership = env.MEMBERSHIP_WORKER;
   try {
     // DP-274: membership-worker's call as `edge_2fa_call`, its own entries as `tfa_…`.
@@ -86,16 +152,16 @@ export async function twoFactorGate(request: Request, env: Env, requestId: strin
       const res = await membership.fetch("https://membership.internal/v1/internal/membership/two-factor-gate", {
         method: "POST",
         headers: { "content-type": "application/json", "x-request-id": requestId },
-        body: JSON.stringify({ orgId: org, subjectId: actor.subjectId }),
+        body: JSON.stringify({ orgId: org, subjectId }),
       });
       importServerTiming(currentTimingSink(), res.headers.get("server-timing"), "tfa_");
       return { res, body: res.ok ? ((await res.json()) as { data?: { blocked?: unknown } }) : null };
     });
-    if (!res.ok || !body) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
-    if (body.data?.blocked === true) return errorResponse("two_factor_required", TWO_FACTOR_REQUIRED_MESSAGE, 403, requestId);
-    if (body.data?.blocked === false) passes.remember(key);
-    return null;
+    if (!res.ok || !body) return refuse(errorResponse("internal_error", "Membership service unavailable", 503, requestId));
+    if (body.data?.blocked === true) return refuse(errorResponse("two_factor_required", TWO_FACTOR_REQUIRED_MESSAGE, 403, requestId));
+    // "Not blocked" is kept; any other answer goes on without being kept (DP-263's behaviour, unchanged).
+    return { pass: body.data?.blocked === false, response: null };
   } catch {
-    return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
+    return refuse(errorResponse("internal_error", "Membership service unavailable", 503, requestId));
   }
 }

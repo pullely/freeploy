@@ -225,8 +225,8 @@ Each is bounded, and none is ever used for a write:
 | What | Where | TTL | Writes | Invalidation |
 |---|---|---|---|---|
 | Bearer → actor (session or service key) | api-edge: the isolate's copy in front of the colo's Cache API, keyed by the token's SHA-256 | 30 s from identity's answer, across both layers (a copy keeps the stamp it was given) | never read from the cache: every POST/PATCH/PUT/DELETE is resolved by identity | logout and a password change evict the caller's own entry (this isolate and colo); every other copy ages out |
-| Membership facts (subject, org → role assignments and DP-264's access_grants fact) | deploy-core-worker, the isolate; within a request, its access scope (DP-264, never shared between requests) | 30 s | never read from the cache; a write's fresh answer replaces the copy and the scope's grants | none across isolates: the TTL is the bound |
-| Two-factor gate pass (org, user → not blocked) | api-edge, the isolate | 30 s | never read: every other method asks membership-worker | a refusal or a failure is never kept and drops the pass |
+| Membership facts (subject, org → role assignments and DP-264's access_grants fact) | deploy-core-worker: the isolate's copy in front of the data centre's Cache API (DP-276), keyed by a SHA-256 of subject and org; within a request, its access scope (DP-264, never shared between requests) | 30 s from membership's answer, across both layers (a copy keeps the stamp it was given) | never read from the cache; a write's fresh answer replaces the copy in both layers and the scope's grants | a failure drops both layers' copies (this isolate and data centre); a role change made through membership-worker ages out: the TTL is the bound |
+| Two-factor gate pass (org, user → not blocked) | api-edge: the isolate's copy in front of the data centre's Cache API (DP-276), keyed by a SHA-256 of org and user, the value the stamp alone | 30 s from membership's answer, across both layers | never read: every other method asks membership-worker | a refusal, a failure or a malformed answer is never kept and drops the pass in both layers (this isolate and data centre); elsewhere it ages out |
 | Policy decisions | deploy-core-worker, the isolate | 60 s | — | none needed: the key is the whole question, membership facts included, so a change of role is another question; platform actions (PLATFORM_OPERATORS) are never kept |
 
 So: **a revoked session, a revoked key, a removed member, a lost role, a
@@ -262,6 +262,22 @@ projects (404 within 30 s). If Hyperdrive turns out to cache inside a
 transaction, the bound for those reads would be 30 s plus Hyperdrive's
 `max_age`; the fix would then be a second Hyperdrive config with caching
 disabled for the authorization reads.
+
+*Shared tier (DP-276).* The bearer already had the data centre's Cache API
+behind the isolate (DP-260); the membership facts and the gate's pass now have
+it too, so a cold isolate's first read is answered by what another isolate of
+the same data centre was told, within the same 30 s from the authoritative
+answer. No KV: KV's shortest expiry is 60 s and its deletes take up to a minute
+to reach other locations, longer than these bounds, and a write per cache miss
+would spend its write quota; the one namespace the infra provisions
+(`IDEMPOTENCY_KV`, `infra/terraform/cloudflare-kv`) is api-edge's idempotency
+store. The Cache API is per data centre, so a revocation still reaches the
+other data centres only by the TTL — as before. **To check on stage:** whether
+the Cache API answers deploy-core-worker, which no route or domain reaches (only
+api-edge's service binding): `dc_mbr_colo_hit` in Server-Timing (DP-274) after
+a cold isolate shows it does; if it never appears, the tier is inert (each
+lookup a miss, `dc_mbr_colo` its cost) and the isolate's copy is the bound, as
+before.
 
 ## DP-R — The workers placed next to the database (RISK, accepted; DP-275; to be checked on stage)
 

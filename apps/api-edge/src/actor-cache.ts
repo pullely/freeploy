@@ -1,4 +1,5 @@
 import type { ActorInfo } from "./resolve-actor";
+import { recordTiming } from "@saas/db/hyperdrive";
 
 /**
  * Edge bearer→actor resolution cache (Task 0131 / PERF2).
@@ -141,6 +142,8 @@ export function cacheApiStore(now: () => number = Date.now): ActorCacheStore {
         // An entry without its stamp (written before DP-260) is a miss: its age is unknown.
         if (!stamped.actor || typeof stamped.exp !== "number" || stamped.exp <= now()) return null;
         rememberStamped(hash, { actor: stamped.actor, exp: stamped.exp });
+        // DP-276: which tier answered, in Server-Timing (DP-274).
+        recordTiming("edge_auth_colo_hit", 0);
         return stamped.actor;
       } catch {
         return null;

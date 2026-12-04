@@ -447,6 +447,25 @@ DP7 work was started while DP4–DP6 remain open: what is left of those mileston
   hint to the Supabase region and keeps api-edge unplaced. Expected on stage
   (not measurable here): `dc_db_*` entries drop to a few milliseconds each,
   `edge_downstream` gains about one caller-to-Singapore round trip. Risk DP-R.
+- **The hot caches shared by a data centre's isolates (DP-276).** About a third
+  of stage's calls landed on a cold isolate, whose per-isolate copies (DP-260,
+  DP-261, DP-263) were empty: it asked identity, the gate and membership again.
+  The bearer already had the data centre's Cache API behind the isolate; the
+  membership facts (deploy-core-worker, `facts-colo-cache.ts`) and the
+  two-factor gate's pass (api-edge, `cacheApiGatePasses`) now have it too.
+  Bounds unchanged (DP-Q): reads only, 30 s from the authoritative answer
+  across both layers (a copy keeps its stamp), keyed by a SHA-256 of
+  subject/org or org/user, a write's fresh facts replace the shared copy and a
+  failure drops it, the gate's refusal, failure or malformed answer drops its
+  pass in both layers, logout and a password change evict the bearer as before.
+  Not KV: 60 s minimum expiry and up to a minute for a delete to spread, both
+  beyond the bounds (DP-Q). Which tier answered shows in Server-Timing:
+  `edge_auth_colo_hit`, `edge_2fa_cache` / `edge_2fa_colo_hit`,
+  `dc_mbr_colo` / `dc_mbr_colo_hit` / `dc_mbr_colo_put`. Whether the Cache API
+  answers deploy-core-worker, reached only through a service binding, is to be
+  seen on stage (DP-Q's note); without it the isolate's copy is the bound, as
+  before. Policy decisions stay per isolate (60 s): policy-worker is pure, and
+  placed next to its caller since DP-275 its call costs milliseconds.
 
 ## Departures from the design
 
