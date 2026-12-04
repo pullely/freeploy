@@ -12,11 +12,16 @@
 // readAuditState() below: fixed queries, through withOrg()) and the route's `line` decides from both — the columns
 // that differ are the ones the handler changed, so no handler is rewritten for its line. A pivot Coolify compares on
 // its own (a backup's S3 storages) is read as one more column, `s3_storages`, after the row's own.
+//
+// DP-328 (also from app/Livewire/Project/Shared/Tags.php, app/Livewire/SharedVariables/*/Index.php (handleBulkSubmit),
+// app/Livewire/Server/CloudflareTunnel.php and app/Actions/ImageScan/UpdateResourceImage.php (audit)): a service
+// database's backup lines, the tags and shared variables created several at a time (one line per created row,
+// `more`), the tunnel's configuration and update lines, and Update image's line (written only when it started, `when`).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { FILE_VOLUME_MORPH_CLASS, PERSISTENT_VOLUME_MORPH_CLASS } from "@saas/db/deploy";
 import type { AuditContext } from "./audit-log.js";
 import type { AuditRoute } from "./request-audit.js";
-import { sameValue, type AuditRowValues } from "./model-mutations.js";
+import { AUDITABLE_MODELS, modelMutation, sameValue, type AuditRowValues } from "./model-mutations.js";
 
 /** The rows a route's line may compare, each read by one fixed query. */
 export type AuditStateQuery =
@@ -25,7 +30,11 @@ export type AuditStateQuery =
   | "application_preview_by_id"
   | "database_backup_by_uuid"
   | "volume_backup_by_uuid"
-  | "volume_backup_by_target";
+  | "volume_backup_by_target"
+  // DP-328
+  | "application_with_settings_by_uuid"
+  | "tags_by_names"
+  | "shared_variables_by_scope";
 
 /** A storage backup's columns, its S3 storages and its storage's uuid (`morph`: the persistent volume's morph class). */
 const volumeBackupColumns = (morph: string): string =>
@@ -47,6 +56,20 @@ function stateSql(query: AuditStateQuery): string {
       return `SELECT row_to_json(x) AS v FROM (SELECT ${volumeBackupColumns("$2")} FROM deploy.scheduled_volume_backups b WHERE b.uuid = $1 LIMIT 1) x`;
     case "volume_backup_by_target":
       return `SELECT row_to_json(x) AS v FROM (SELECT ${volumeBackupColumns("$3")} FROM deploy.scheduled_volume_backups b WHERE b.backupable_type = $1 AND b.backupable_id = $2::bigint ORDER BY b.id LIMIT 1) x`;
+    // DP-328: an application's row and its settings' (ApplicationsController::update_by_uuid()'s two saves).
+    case "application_with_settings_by_uuid":
+      return "SELECT json_build_object('application', row_to_json(a), 'settings', (SELECT row_to_json(s) FROM deploy.application_settings s WHERE s.application_id = a.id ORDER BY s.id LIMIT 1)) AS v FROM deploy.applications a WHERE a.uuid = $1 LIMIT 1";
+    // DP-328: the org's tags of these names (Tags::submit()'s Tag::create()).
+    case "tags_by_names":
+      return "SELECT json_build_object('rows', COALESCE(json_agg(row_to_json(t) ORDER BY t.id), '[]'::json)) AS v FROM deploy.tags t WHERE t.name = ANY($1::text[])";
+    // DP-328: a scope's shared variables (the developer view's create()).
+    case "shared_variables_by_scope":
+      return `SELECT json_build_object('rows', COALESCE(json_agg(row_to_json(v) ORDER BY v.id), '[]'::json)) AS v FROM deploy.shared_environment_variables v WHERE CASE $1::text
+        WHEN 'team' THEN v.type = 'team'
+        WHEN 'project' THEN v.type = 'project' AND v.project_id = (SELECT p.id FROM deploy.projects p WHERE p.uuid = $2 LIMIT 1)
+        WHEN 'environment' THEN v.type = 'environment' AND v.environment_id = (SELECT e.id FROM deploy.environments e WHERE e.uuid = $2 LIMIT 1)
+        WHEN 'server' THEN v.server_id = (SELECT s.id FROM deploy.servers s WHERE s.uuid = $2 LIMIT 1)
+        ELSE false END`;
   }
 }
 
@@ -64,6 +87,19 @@ function stateParams(query: AuditStateQuery, key: string): unknown[] | null {
     case "volume_backup_by_target": {
       const m = key.match(/^(volume|directory):([1-9]\d{0,17})$/);
       return m ? [m[1] === "volume" ? PERSISTENT_VOLUME_MORPH_CLASS : FILE_VOLUME_MORPH_CLASS, m[2], PERSISTENT_VOLUME_MORPH_CLASS] : null;
+    }
+    case "tags_by_names": {
+      // The key is the names as JSON (resourceTagNames()).
+      try {
+        const names = JSON.parse(key) as unknown;
+        return Array.isArray(names) && names.every((n) => typeof n === "string") ? [names] : null;
+      } catch {
+        return null;
+      }
+    }
+    case "shared_variables_by_scope": {
+      const m = key.match(/^(team)$|^(project|environment|server)\/([^/]+)$/);
+      return m ? (m[1] ? ["team", ""] : [m[2], m[3]]) : null;
     }
     default:
       return [key];
@@ -87,8 +123,12 @@ export function changedColumns(before: AuditRowValues | null, after: AuditRowVal
   return Object.keys(after).filter((f) => columns.includes(f) && f in before && !sameValue(before[f], after[f]));
 }
 
-/** What a route's `state` decides: the line's event (when not the route's own) and more of its context; null: no line. */
-export type AuditStateLine = { event?: string; context: AuditContext } | null;
+/**
+ * What a route's `state` decides: the line's event (when not the route's own) and more of its context; null: no line.
+ * DP-328: `more` — further lines of the same request (several tags or variables created at once), each with its own
+ * whole context.
+ */
+export type AuditStateLine = { event?: string; context: AuditContext; more?: Array<{ event: string; context: AuditContext }> } | null;
 
 const U = "([^/]+)";
 const int = (v: unknown): number | null => {
@@ -371,6 +411,142 @@ function volumeBackupRoutes(collection: "applications" | "services", path: "back
   ];
 }
 
+// ------------------------------------------------------------------ DP-328: a service's database backups
+
+/**
+ * CreateScheduledBackup, BackupEdit and ManagesDatabaseBackup for a service's database (the service's Backups page):
+ * the same lines as a standalone database's, named by the service database's uuid and name.
+ */
+const serviceDatabase = (m: RegExpMatchArray, looked: AuditContext): AuditContext => ({ database_uuid: decodeURIComponent(m[2]!), database_name: looked.database_name ?? null });
+const SERVICE_DATABASE_NAME = [{ as: "database_name", table: "service_databases", column: "name", group: 2 } as const];
+const SERVICE_DATABASE_BACKUP_ROUTES: AuditRoute[] = [
+  {
+    method: "POST",
+    pattern: new RegExp(`^services/${U}/databases/${U}/backups$`),
+    event: "ui.database.backup_schedule_created",
+    kind: null,
+    uuid: null,
+    lookups: SERVICE_DATABASE_NAME,
+    state: {
+      query: "database_backup_by_uuid",
+      key: () => null,
+      keyAfter: (_m, _b, answer) => str(answer.uuid),
+      line: (_before, after, { match, looked }) => (after ? { context: { ...serviceDatabase(match, looked), backup_uuid: str(after.uuid), frequency: str(after.frequency), save_s3: Boolean(after.save_s3) } } : null),
+    },
+  },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^services/${U}/databases/${U}/backups/${U}$`),
+    event: "ui.database.backup_schedule_updated",
+    kind: null,
+    uuid: null,
+    lookups: SERVICE_DATABASE_NAME,
+    state: {
+      query: "database_backup_by_uuid",
+      key: (m) => decodeURIComponent(m[3]!),
+      line: (before, after, { match, looked }) =>
+        ((fields) => (fields.length ? { context: { ...serviceDatabase(match, looked), backup_uuid: decodeURIComponent(match[3]!), changed_fields: fields } } : null))(changedColumns(before, after, DATABASE_BACKUP_COLUMNS)),
+    },
+  },
+  { method: "POST", pattern: new RegExp(`^services/${U}/databases/${U}/backups/${U}$`), event: "ui.database.backup_started", kind: null, uuid: null, lookups: SERVICE_DATABASE_NAME, extra: (m, _a, _u, { before }) => ({ ...serviceDatabase(m, before), backup_uuid: decodeURIComponent(m[3]!) }) },
+  { method: "DELETE", pattern: new RegExp(`^services/${U}/databases/${U}/backups/${U}$`), event: "ui.database.backup_schedule_deleted", kind: null, uuid: null, lookups: SERVICE_DATABASE_NAME, extra: (m, _a, _u, { before }) => ({ ...serviceDatabase(m, before), backup_uuid: decodeURIComponent(m[3]!) }) },
+];
+
+// ------------------------------------------------------------------ DP-328: Auditable rows created several at a time
+
+/** Auditable's created line of a model's row (recordAuditMutation(): no changed fields, the row's changes). */
+function createdLine(model: "tag" | "shared_environment_variable", row: AuditRowValues): { event: string; context: AuditContext } {
+  const spec = AUDITABLE_MODELS[model]!;
+  const mutation = modelMutation("created", spec, null, row)!;
+  const context: AuditContext = { [`${model}_uuid`]: str(row.uuid ?? null), [`${model}_name`]: str(row[spec.nameColumn ?? "name"] ?? row.key ?? null), changed_fields: mutation.changedFields };
+  if (Object.keys(mutation.changes).length > 0) context.audit_changes = mutation.changes;
+  return { event: `ui.${model}.created`, context };
+}
+
+/** The rows of `after` that `before` did not hold (by id), each its created line; null when there is none. */
+function createdLines(model: "tag" | "shared_environment_variable", before: AuditRowValues | null, after: AuditRowValues | null): AuditStateLine {
+  const rows = (v: AuditRowValues | null) => (Array.isArray(v?.rows) ? (v!.rows as AuditRowValues[]) : []);
+  const known = new Set(rows(before).map((r) => String(r.id)));
+  const lines = rows(after)
+    .filter((r) => !known.has(String(r.id)))
+    .map((r) => createdLine(model, r));
+  if (!lines.length) return null;
+  return { context: lines[0]!.context, ...(lines.length > 1 ? { more: lines.slice(1) } : {}) };
+}
+
+/** Tags::submit(): the names of `newTags` it would create (trimmed, split on spaces, at least two characters). */
+export function resourceTagNames(body: Record<string, unknown>): string | null {
+  if (typeof body.newTags !== "string") return null;
+  const names = body.newTags
+    .trim()
+    .split(" ")
+    .map((t) => t.replace(/<[^>]*>/g, ""))
+    .filter((t) => t.length >= 2);
+  return names.length ? JSON.stringify([...new Set(names)]) : null;
+}
+
+/**
+ * A resource's Tags page (Project\Shared\Tags::submit(): Tag::create() of each new name) and the shared variables'
+ * developer view (handleBulkSubmit(): environment_variables()->create() of each new key): Auditable's created line of
+ * each row the request created. The developer view's removed keys are a query delete and its changed values an
+ * encrypted column, so neither writes a line here (Coolify's mass delete writes none either).
+ */
+const CREATED_ROWS_ROUTES: AuditRoute[] = [
+  {
+    method: "POST",
+    pattern: new RegExp(`^(?:applications|databases|services)/${U}/tags$`),
+    event: "ui.tag.created",
+    kind: null,
+    uuid: null,
+    state: { query: "tags_by_names", key: (_m, body) => resourceTagNames(body), line: (before, after) => createdLines("tag", before, after) },
+  },
+  {
+    method: "POST",
+    pattern: /^shared-variables\/(team|(?:project|environment|server)\/[^/]+)\/bulk$/,
+    event: "ui.shared_environment_variable.created",
+    kind: null,
+    uuid: null,
+    state: { query: "shared_variables_by_scope", key: (m) => decodeURIComponent(m[1]!), line: (before, after) => createdLines("shared_environment_variable", before, after) },
+  },
+];
+
+// ------------------------------------------------------------------ DP-328: the Cloudflare Tunnel page
+
+// ------------------------------------------------------------------ DP-328: Update image
+
+/**
+ * UpdateResourceImage::audit(): the page's resource (the service, else the image's owner) as its morph class, uuid and
+ * name, the updated uuids, the first change's refs and kind (and every change when there are several), and who asked.
+ * Written only when the update started (the handler's `imageUpdated`); a refusal is a toast and writes nothing.
+ */
+const UPDATE_IMAGE_ROUTE: AuditRoute = {
+  method: "PATCH",
+  pattern: new RegExp(`^(?:applications|services|databases)/${U}/vulnerabilities$`),
+  event: "ui.image_scan.image_updated",
+  kind: null,
+  uuid: null,
+  when: (answer) => Boolean(answer.imageUpdated),
+  extra: (_m, a, _u, { actor }) => {
+    const u = (a.imageUpdated ?? {}) as Record<string, unknown>;
+    const changes = Array.isArray(u.changes) ? (u.changes as Array<Record<string, unknown>>) : [];
+    const first = changes[0] ?? {};
+    return {
+      resource_type: str(u.resourceType),
+      resource_uuid: str(u.resourceUuid),
+      resource_name: str(u.resourceName),
+      updated_uuids: Array.isArray(u.updatedUuids) ? u.updatedUuids : [],
+      old_ref: str(first.old_ref),
+      new_ref: str(first.new_ref),
+      kind: str(first.kind),
+      ...(changes.length > 1 ? { changes } : {}),
+      user_id: actor.subjectId,
+      actor_id: actor.subjectId,
+      actor_name: null,
+      actor_email: actor.email,
+    };
+  },
+};
+
 /** DP-317: the console's lines of the server settings, previews, database backups and storage backups pages. */
 export const COMPONENT_AUDIT_ROUTES: AuditRoute[] = [
   ...SERVER_ROUTES,
@@ -378,4 +554,8 @@ export const COMPONENT_AUDIT_ROUTES: AuditRoute[] = [
   ...DATABASE_BACKUP_ROUTES,
   ...volumeBackupRoutes("applications", "backups", "application"),
   ...volumeBackupRoutes("services", "storage-backups", "service"),
+  // DP-328
+  ...SERVICE_DATABASE_BACKUP_ROUTES,
+  ...CREATED_ROWS_ROUTES,
+  UPDATE_IMAGE_ROUTE,
 ];

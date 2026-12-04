@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-328
+  title: "The API's updated lines name their changed fields, and the remaining console lines are audited"
+spec:
+  goal: >-
+    Finish the audit-lines gap left by DP-317: the field changes of /api/v1's api.*.updated lines, a service
+    database's backup lines, a tag created from a resource's Tags page and the shared variables the developer view
+    creates, the Cloudflare Tunnel's configuration and update lines, and Update image's line, each as Coolify 91b7e3e
+    writes it and held to goldens regenerated with Coolify's PHP (fixtures/audit/emit.php). The service Backups page's
+    Back up now writes no line in Coolify. Left in Remaining gaps: the failure lines, api-edge's token denials,
+    ui.server.proxy.updated and the tunnel's api_configuration_started.
+  affects:
+    - apps/deploy-core-worker/src/audit/api-lines.ts
+    - apps/deploy-core-worker/src/audit/component-lines.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/handlers/image-scan-pages.ts
+    - tests/deploy-core-worker/fixtures/audit/emit.php
+    - tests/deploy-core-worker/fixtures/audit/goldens.json
+    - tests/deploy-core-worker/src/audit-lines-complete.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/src/audit-model-mutations.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/audit-lines-complete.test.ts, audit-log.test.ts, audit-model-mutations.test.ts, audit-component-lines.test.ts and image-scan-pages.test.ts pass"
+    - "on stage, PATCH /api/v1/servers/{uuid} with name and port writes api.server.updated with changed_fields [name, port]"
+  gates: []

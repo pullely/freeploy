@@ -60,7 +60,7 @@ import { canDeployApplications } from "../api-v1/application-deploy.js";
 import { findServerByUuid, findServiceComposeRaw } from "@saas/db/deploy";
 import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
 import { isFunctional } from "../servers/service.js";
-import { ImageUpdateForbidden, ImageUpdateRefused, UPDATE_IMAGE_MESSAGES, updateResourceImage, updateResourceImageParts, type UpdateImageEffects } from "../image-scan/update-image.js";
+import { ImageUpdateForbidden, ImageUpdateRefused, UPDATE_IMAGE_MESSAGES, updateResourceImage, updateResourceImageParts, type UpdateImageEffects, type UpdateLog } from "../image-scan/update-image.js";
 import { sqlUpdateImageEffects } from "../image-scan/update-image-sql.js";
 import { DeploymentError, queueDeployment } from "../deployments/service.js";
 import { deploymentServiceContext, sqlDeploymentDeps, startDeployment } from "./deployments.js";
@@ -292,7 +292,7 @@ const nullableText = (v: unknown): string | null => (v === null || v === undefin
  * SSH executor and the deployment Workflow), the refusal as the error toast, Coolify's own resources a 403, else
  * "Update started."; the deploy and the restart start after the commit. A service's compose file is read first.
  */
-async function runImageUpdate(c: ActionCtx, run: (fx: UpdateImageEffects) => Promise<unknown>): Promise<object> {
+async function runImageUpdate(c: ActionCtx, run: (fx: UpdateImageEffects) => Promise<UpdateLog>): Promise<object> {
   if (!canRunResourceJobs(c.env)) throw new PageRefusal(SSH_UNAVAILABLE.update, 501);
   if (c.resource.kind === "service") c.resource.dockerComposeRaw = (await findServiceComposeRaw(c.tx, c.resource.id)) ?? null;
   const fx = sqlUpdateImageEffects({
@@ -306,15 +306,19 @@ async function runImageUpdate(c: ActionCtx, run: (fx: UpdateImageEffects) => Pro
       return row !== null && isFunctional(row);
     },
   });
+  let log: UpdateLog;
   try {
-    await run(fx);
+    log = await run(fx);
   } catch (e) {
     if (e instanceof ImageUpdateRefused) return toast("error", e.message);
     if (e instanceof ImageUpdateForbidden) throw new PageRefusal(e.message, 403);
     // A failed statement has aborted the transaction: nothing can be stored, the request fails.
     throw e;
   }
-  return toast("success", UPDATE_IMAGE_MESSAGES.started);
+  // DP-328: what UpdateResourceImage::audit() records (ui.image_scan.image_updated, audit/component-lines.ts): the
+  // page's resource (the service, else the owner), what was updated and each image's old and new ref.
+  const imageUpdated = { resourceType: c.resource.morphClass, resourceUuid: c.resource.uuid, resourceName: c.resource.name ?? "", updatedUuids: log.updated, changes: log.changes };
+  return { ...toast("success", UPDATE_IMAGE_MESSAGES.started), imageUpdated };
 }
 
 interface ActionCtx {
