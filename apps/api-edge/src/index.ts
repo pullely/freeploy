@@ -3,6 +3,7 @@ import type { HealthStatus } from "@saas/contracts/health";
 import type { Env } from "./env";
 import { resolveRequestId, notFound } from "./http";
 import { handlePreflight, applyCorsHeaders } from "./cors";
+import { withJsonValidators } from "./http-cache";
 import { isAuthRoute, handleAuthRoute } from "./auth-facade";
 import { isOrgRoute, handleOrgRoute } from "./org-facade";
 import { isProjectRoute, handleProjectRoute } from "./project-facade";
@@ -101,6 +102,8 @@ export default {
       response = notFound(requestId, url.pathname);
     }
 
+    // DP-262: an ETag on a JSON read, and 304 when the browser already holds those bytes.
+    response = await withJsonValidators(request, response, url.pathname);
     return applyCorsHeaders(response, request, env);
   },
 } satisfies ExportedHandler<Env>;
