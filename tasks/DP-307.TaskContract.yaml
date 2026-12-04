@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-307
+  title: "The Docker installation gives a server without swap a swap file"
+spec:
+  goal: >-
+    The server installation that installs Docker over SSH also creates a swap file where the server has no active
+    swap: the server's memory, at most 2 GB, skipped when the disk is too full or the server refuses a swap file,
+    enabled, kept in /etc/fstab, with vm.swappiness 10. It is idempotent and never fails the installation. On prod a
+    1 GB Hetzner server without swap ran out of memory and stopped answering SSH.
+  affects:
+    - apps/deploy-core-worker/src/servers/install.ts
+    - tests/deploy-core-worker/src/server-swap.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker"
+    - "tests/deploy-core-worker server-swap.test.ts and the installation cases of server-connection.test.ts pass"
+    - "a new Hetzner server validated with installation shows 'Swap: … MB swap file enabled.' in its validation log and swapon --show lists /swapfile"
+  gates: []
