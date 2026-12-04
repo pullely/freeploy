@@ -276,6 +276,52 @@ test("the user is fetched once for the console and kept for the tab; a reload pa
   assert.equal(other.get().me, null);
 });
 
+test("DP-301: whether the user is an operator is asked once per session; a member's 404 is kept as 'no'", async () => {
+  const edge = fakeEdge();
+  const deps = { ...edge.deps, getJson: <T>(path: string) => (path === "/v1/platform/operator" ? (edge.calls.push(path), Promise.resolve({ status: 404, data: null as T | null })) : edge.deps.getJson<T>(path)) };
+  const probes = () => edge.calls.filter((c) => c === "/v1/platform/operator").length;
+  const store = createMeStore(deps);
+  store.ensure();
+  await settled();
+  assert.equal(store.get().operator, false);
+  assert.equal(probes(), 1);
+  // A write that changes the user, and a team switch: the session and orgs again, not the operator probe.
+  await store.revalidate();
+  await store.revalidate(true);
+  assert.equal(probes(), 1);
+  assert.equal(edge.calls.filter((c) => c === "/v1/auth/session").length, 3);
+  // A reload in the same tab: the kept answer.
+  const again = createMeStore(deps);
+  again.ensure();
+  await settled();
+  assert.equal(again.get().validated, true);
+  assert.equal(again.get().operator, false);
+  assert.equal(probes(), 1);
+  // Another session (a new sign-in) asks again.
+  const other = createMeStore({ ...deps, token: () => "other" });
+  other.ensure();
+  await settled();
+  assert.equal(probes(), 2);
+});
+
+test("DP-301: an operator's answer is kept for the session too; a failed probe is asked again", async () => {
+  const edge = fakeEdge();
+  let answer: { status: number; data: unknown } = { status: 503, data: null };
+  const deps = { ...edge.deps, getJson: <T>(path: string) => (path === "/v1/platform/operator" ? (edge.calls.push(path), Promise.resolve(answer as { status: number; data: T | null })) : edge.deps.getJson<T>(path)) };
+  const probes = () => edge.calls.filter((c) => c === "/v1/platform/operator").length;
+  const store = createMeStore(deps);
+  store.ensure();
+  await settled();
+  assert.equal(store.get().operator, false);
+  answer = { status: 200, data: { operator: true } };
+  await store.revalidate();
+  assert.equal(store.get().operator, true);
+  answer = { status: 404, data: null };
+  await store.revalidate();
+  assert.equal(store.get().operator, true);
+  assert.equal(probes(), 2);
+});
+
 test("a team switch holds the page back (the chrome stays) until the new team is known", async () => {
   const edge = fakeEdge();
   const store = createMeStore(edge.deps);
