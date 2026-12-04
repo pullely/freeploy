@@ -27,7 +27,8 @@
 // ReconcileGithubRunnersJob and a "github-runner-deregister" one DeregisterGithubRunnerJob
 // (servers/github-runner-reconcile.ts). DP-237: a "patch-check" instance is ServerPatchCheckJob and a "packages-update"
 // one the remote_process() of UpdatePackage or RemoveUnusedPackages with FinishServerPackagesUpdate
-// (servers/package-update-jobs.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
+// (servers/package-update-jobs.ts). DP-318: a "cloudflared" instance is the rest of ConfigureCloudflared's
+// remote_process() and CloudflareTunnelChanged's listener (servers/cloudflared.ts). Bound as SERVER_INSTALL_WORKFLOW (wrangler.template.jsonc, stage and prod) with
 // SSH_SESSION.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
@@ -59,6 +60,7 @@ import type { TraefikNotifier } from "./install-sql.js";
 import { runSysboxInstallJob } from "./sysbox-install-job.js";
 import { PROVISION_TIMEOUT_SECONDS, runGithubRunnerJob, type GithubRunnerJobDeps } from "./github-runner-jobs.js";
 import { deregisterRunner, runReconcileJob } from "./github-runner-reconcile.js";
+import { CLOUDFLARED_STEP_MINUTES, runCloudflaredJob } from "./cloudflared.js";
 import { PACKAGES_UPDATE_TIMEOUT_SECONDS, runPackagesUpdateJob, runPatchCheckJob, type PackageJobDeps } from "./package-update-jobs.js";
 
 /** ServerPatchCheckJob's $timeout (600 seconds), and a little more. */
@@ -148,7 +150,7 @@ export function dockerCleanupDeps(env: Env): DockerCleanupDeps {
 const STEP = { retries: { limit: 0, delay: 1000 }, timeout: `${Math.ceil(INSTALL_TIMEOUT_SECONDS / 60) + 5} minutes` } as const;
 
 export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflowParams> {
-  async run(event: WorkflowEvent<ServerWorkflowParams>, step: WorkflowStep): Promise<void> {
+  async run(event: WorkflowEvent<ServerWorkflowParams>, step: WorkflowStep): Promise<unknown> {
     // DP-246: runner jobs of a Freeploy GitHub App source mint its installation token through integrations-worker.
     bindPlatformGithub(this.env);
     if (!this.env.PLATFORM_DB) throw new Error("The installation Workflow needs PLATFORM_DB.");
@@ -194,10 +196,15 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "github-runner") await runGithubRunnerJob(this.scanSteps(step, Math.ceil(PROVISION_TIMEOUT_SECONDS / 60) + 5), githubRunnerJobDeps(this.env), params);
       else if (params.kind === "patch-check") await runPatchCheckJob(this.scanSteps(step, PATCH_CHECK_STEP_MINUTES), packageJobDeps(this.env), params);
       else if (params.kind === "packages-update") await runPackagesUpdateJob(this.scanSteps(step, Math.ceil(PACKAGES_UPDATE_TIMEOUT_SECONDS / 60) + 5), packageJobDeps(this.env), params);
+      else if (params.kind === "cloudflared") {
+        // The instance's output is the activity the page's monitor reads.
+        return await runCloudflaredJob(this.scanSteps(step, CLOUDFLARED_STEP_MINUTES), sentinelDeps(this.env), params);
+      }
       else await runInstallJob(steps, sqlInstallJobOps(db, this.env, params as ServerInstallParams, traefikNotifier(this.env)), params as ServerInstallParams);
     } finally {
       await db.dispose();
     }
+    return undefined;
   }
 
   /** DP-181: a scan's step may run as long as the server lock lasts (MAX_LOCK_TTL), never twice. */

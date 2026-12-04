@@ -24,7 +24,7 @@ export class ApplicationDeploymentWorkflow extends WorkflowEntrypoint<Env, Deplo
 
 // DP-128: bound as SERVER_INSTALL_WORKFLOW where SSH_SESSION is (stage).
 export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflowParams> {
-  async run(event: WorkflowEvent<ServerWorkflowParams>, step: WorkflowStep): Promise<void> {
+  async run(event: WorkflowEvent<ServerWorkflowParams>, step: WorkflowStep): Promise<unknown> {
     const { ServerInstallWorkflow: Impl } = await import("./servers/install-workflow.js");
     return Impl.prototype.run.call(asImplementation(Impl, this), event, step);
   }
