@@ -1,18 +1,17 @@
 // DP-310: the menu links whose pages Freeploy does not have and would need large new backend work for. Their links
 // are left out of the menus; their routes stay, and a direct address shows "This page is not available in Freeploy yet".
 //
-//   - Analytics (/analytics, and a server's, an application's and a service's …/analytics): Coolify's request traffic
-//     analytics, which Sentinel collects from the proxy's access logs and Coolify stores. Freeploy's Sentinel push
-//     carries health and container state only; nothing collects or stores traffic.
+//   (none left: DP-336 ported Files and DP-334 the Analytics pages)
 //
-// The global Metrics page (/metrics) is ported (pages/FleetMetrics.tsx) from each server's existing Metrics endpoint, and
-// DP-336 ported Files (pages/ContainerFiles.tsx, over DP-324's endpoints), so its menu entries show again.
+// The global Metrics page (/metrics) is ported (pages/FleetMetrics.tsx) from each server's existing Metrics endpoint;
+// DP-336 ported Files (pages/ContainerFiles.tsx, over DP-324's endpoints) and DP-334 the Analytics pages
+// (pages/Analytics.tsx, over DP-323's traffic analytics endpoints), so their menu entries show again.
 
 /** The sidebar's hrefs that are left out. */
-export const HIDDEN_SIDEBAR_HREFS: ReadonlySet<string> = new Set(["/analytics"]);
+export const HIDDEN_SIDEBAR_HREFS: ReadonlySet<string> = new Set<string>();
 
 /** The pages of a server, application, service or database (the path below the resource) that are left out of its menu. */
-export const HIDDEN_RESOURCE_PAGES: ReadonlySet<string> = new Set(["/analytics"]);
+export const HIDDEN_RESOURCE_PAGES: ReadonlySet<string> = new Set<string>();
 
 /** Whether a sidebar link is shown. */
 export const sidebarLinkShown = (href: string): boolean => !HIDDEN_SIDEBAR_HREFS.has(href);

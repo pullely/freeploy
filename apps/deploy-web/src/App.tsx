@@ -107,6 +107,9 @@ const ContainerFilesPage = lazyPage(() => import("./pages/ContainerFiles").then(
 const ServerMetricsPage = lazyPage(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
 const FleetMetricsPage = lazyPage(() => import("./pages/FleetMetrics").then((m) => ({ default: m.FleetMetricsPage })));
 const ResourceMetricsPage = lazyPage(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
+const TeamAnalyticsPage = lazyPage(() => import("./pages/Analytics").then((m) => ({ default: m.TeamAnalyticsPage })));
+const ServerAnalyticsPage = lazyPage(() => import("./pages/Analytics").then((m) => ({ default: m.ServerAnalyticsPage })));
+const ResourceAnalyticsPage = lazyPage(() => import("./pages/Analytics").then((m) => ({ default: m.ResourceAnalyticsPage })));
 const ServerSentinelLogsPage = lazyPage(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
 const ServerTransferPage = lazyPage(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
 const ServerResourcesPage = lazyPage(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
@@ -821,6 +824,23 @@ function routeElement(page: PageKey, pathname: string): ReactNode {
     case "project.database.metrics":
       return (
           <ResourceMetricsPage kind="database" />
+      );
+    // DP-334: the Analytics pages.
+    case "analytics":
+      return (
+          <TeamAnalyticsPage />
+      );
+    case "server.analytics":
+      return (
+          <ServerAnalyticsPage />
+      );
+    case "project.application.analytics":
+      return (
+          <ResourceAnalyticsPage kind="application" />
+      );
+    case "project.service.analytics":
+      return (
+          <ResourceAnalyticsPage kind="service" />
       );
     // DP-193: the Terminal pages.
     case "server.command":

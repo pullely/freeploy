@@ -15,7 +15,9 @@ export type OAuthLoginPageKey = "auth.redirect" | "auth.callback";
 export type RuntimeLogsPageKey = "project.application.logs" | "project.database.logs" | "project.service.logs";
 
 /** DP-212: the Metrics pages of a server (Server/Charts) and of an application and a standalone database (Project\Shared\Metrics). */
-export type MetricsPageKey = "server.metrics" | "project.application.metrics" | "project.database.metrics" | "metrics";
+export type MetricsPageKey = "server.metrics" | "project.application.metrics" | "project.database.metrics" | "metrics" | AnalyticsPageKey;
+/** DP-334: the Analytics pages: the team's, a server's, an application's and a service's. */
+export type AnalyticsPageKey = "analytics" | "server.analytics" | "project.application.analytics" | "project.service.analytics";
 
 /** DP-336: the Files pages of an application, a standalone database and a service (FileBrowser, experimental). */
 export type FilesPageKey = "project.application.files" | "project.database.files" | "project.service.files";
@@ -256,7 +258,7 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/project\/[^/]+\/environment\/[^/]+\/edit\/?$/, "project.environment.edit"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/canvas\/?$/, "project.environment.canvas"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/new\/?$/, "project.resource.create"],
-  // An application's configuration: General. Its other pages (…/analytics) are not ported, except the ones below.
+  // An application's configuration: General. Its other pages are the ones below.
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/?$/, "project.application.configuration"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/domains\/?$/, "project.application.domains"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/advanced\/?$/, "project.application.advanced"],
@@ -297,6 +299,9 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   // DP-212: the Metrics pages.
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/metrics\/?$/, "project.application.metrics"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/database\/[^/]+\/metrics\/?$/, "project.database.metrics"],
+  // DP-334: the Analytics pages of an application and a service.
+  [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/analytics\/?$/, "project.application.analytics"],
+  [/^\/project\/[^/]+\/environment\/[^/]+\/service\/[^/]+\/analytics\/?$/, "project.service.analytics"],
   // DP-114: the Security page and its SBOM downloads ({scan_uuid}/{format}).
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/vulnerabilities\/?$/, "project.application.vulnerabilities"],
   [/^\/project\/[^/]+\/environment\/[^/]+\/application\/[^/]+\/vulnerabilities\/sbom\/[^/]+\/[^/]+\/?$/, "project.application.vulnerabilities.sbom"],
@@ -408,6 +413,8 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/terminal\/?$/, "terminal"],
   // DP-212: the server's Metrics page.
   [/^\/server\/[^/]+\/metrics\/?$/, "server.metrics"],
+  // DP-334: the server's Analytics page.
+  [/^\/server\/[^/]+\/analytics\/?$/, "server.analytics"],
   [/^\/registries\/?$/, "registries.index"],
   // Integrations → Storage: New storage is a dialog of the list (no /storages/new page).
   [/^\/storages\/?$/, "storage.index"],
@@ -477,8 +484,9 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/select-team\/?$/, "team.select"],
   // DP-114: the team's Security page.
   [/^\/vulnerabilities\/?$/, "vulnerabilities"],
-  // DP-310: the team's Metrics page (fleet/metrics), from each server's Metrics endpoint. /analytics is not ported.
+  // DP-310: the team's Metrics page (fleet/metrics), from each server's Metrics endpoint; DP-334: the team's Analytics.
   [/^\/metrics\/?$/, "metrics"],
+  [/^\/analytics\/?$/, "analytics"],
   // The team's tags (DP-97): /tags/{tagName?}. The tags canvas (/canvas/tags) is not ported.
   [/^\/tags(?:\/[^/]+)?\/?$/, "tags.show"],
 ];
