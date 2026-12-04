@@ -6,9 +6,9 @@
 // those cases against an executor that plays the same server: it must start the same processes in the same
 // order, and leave the same log and the same statuses. Nothing is deployed anywhere: until the SSH executor is
 // deployed (WAITING.md W3) this replay and the PHP goldens are the only proof the engine has.
-import { goldenRun, runCases, type GoldenLog, type GoldenRun, type RunCase } from "./deployment-goldens";
+import { goldenRun, runCases, type GoldenLog, type GoldenRun, type Response, type RunCase } from "./deployment-goldens";
 import { compactLogs, contextOf, depsOf, newWorld, replayExecutor, withoutFingerprint, type World } from "./deployment-fixtures";
-import { DEPLOYMENT_STEPS, initialState, runDeployment, runStep, SWARM_BUILD_SERVER_UNAVAILABLE, thrownText, type DeploymentEffect, type EngineState } from "@deploy-core-worker/deployments/engine";
+import { DEPLOYMENT_STEPS, initialState, runDeployment, runStep, thrownText, type DeploymentEffect, type DeploymentExecutor, type EngineState } from "@deploy-core-worker/deployments/engine";
 import { buildSecretsHashKey, hmacSha256Hex } from "@deploy-core-worker/deployments/build";
 
 /**
@@ -209,6 +209,65 @@ describe("a build on a build server (DP-156)", () => {
     expect(on("up --pull always --build -d")).toBeUndefined();
     // The helper of a build server is in no Docker network of the deployment.
     expect(processes.find((p) => p.script.startsWith("docker run -d --name"))?.server).toBe("builder");
+  });
+});
+
+describe("DP-319: a build on a build server for a Docker Swarm server", () => {
+  /** The case's responses (each with the server it answers, as emit.php's) to whatever runs: the commands and where. */
+  function scripted(world: World, responses: Array<Response & { server?: string }>, ran: Array<{ script: string; server: string | null }>, server: string | null): DeploymentExecutor {
+    const matched = new Map<number, number>();
+    return {
+      async run(process, onOutput) {
+        world.processes.push(process);
+        ran.push({ script: process.script, server });
+        let answer: Omit<Response, "match" | "sequence"> = {};
+        for (const [index, rule] of responses.entries()) {
+          if (!process.script.includes(rule.match) || (rule.server !== undefined && rule.server !== server)) continue;
+          const count = (matched.get(index) ?? 0) + 1;
+          matched.set(index, count);
+          answer = rule.sequence ? (rule.sequence[count - 1] ?? rule.sequence[rule.sequence.length - 1]!) : rule;
+          break;
+        }
+        if (answer.output) await onOutput?.("out", answer.output);
+        if (answer.errorOutput) await onOutput?.("err", answer.errorOutput);
+        return { exitCode: answer.exitCode ?? 0, stdout: answer.output ?? "", stderr: answer.errorOutput ?? "" };
+      },
+    };
+  }
+
+  /** buildserver.<suffix>, on a Swarm manager whose destination is the overlay network (as swarm-cases.py makes a run). */
+  function swarmRun(suffix: string): RunCase {
+    const run = JSON.parse(JSON.stringify(runCases.find((r) => r.id === `buildserver.${suffix}`)!)) as RunCase;
+    run.serverSettings = { ...run.serverSettings, is_swarm_manager: true };
+    run.destination = { name: "coolify-overlay", network: "coolify-overlay" };
+    return run;
+  }
+
+  it.each(["dockerfile", "deployment-only"])("buildserver.%s: builds and pushes on the build server, then the Swarm server deploys the stack", async (suffix) => {
+    const run = swarmRun(suffix);
+    const world = newWorld(run);
+    const ran: Array<{ script: string; server: string | null }> = [];
+    const deps = depsOf(world, scripted(world, run.responses, ran, null), run);
+    deps.buildExecutor = async (server) => scripted(world, run.responses, ran, server.name);
+    const state = await runDeployment(deps, contextOf(run));
+    expect(thrownText(state)).toBeNull();
+    expect(world.deployment.status).toBe("finished");
+    const on = (text: string) => ran.filter((p) => p.script.includes(text)).map((p) => p.server);
+    expect(on("bash /artifacts/build.sh")).toEqual(["builder"]);
+    expect(on("docker push")).toEqual(["builder"]);
+    // The stack file of the Swarm server (generate_compose_file()'s deploy block) goes to it, and it deploys the stack.
+    const uuid = run.application.uuid as string;
+    const written = world.processes.find((p) => p.script.startsWith(`tee /data/coolify/applications/${uuid}/docker-compose.yaml`));
+    expect(written?.input).toContain("deploy:");
+    expect(ran.filter((p) => p.script.startsWith(`tee /data/coolify/applications/${uuid}/docker-compose.yaml`)).map((p) => p.server)).toEqual([null]);
+    const stack = ran.filter((p) => p.script.includes("docker stack deploy"));
+    expect(stack).toEqual([{ script: `docker stack deploy --detach=true --with-registry-auth -c /data/coolify/applications/${uuid}/docker-compose.yaml ${uuid}`, server: null }]);
+    // No container started with Docker Compose, no health check: Swarm updates the service.
+    expect(ran.some((p) => / up (--pull always )?--build -d/.test(p.script))).toBe(false);
+    const logs = compactLogs(world.deployment.logs).map((e) => e.output);
+    expect(logs).toContain("Rolling update started.");
+    expect(logs).toContain("Rolling update completed.");
+    expect(logs).not.toContain("Waiting for healthcheck to pass on the new container.");
   });
 });
 
@@ -448,16 +507,6 @@ describe("the engine, where no golden run reaches", () => {
     ],
     // DP-177: Railpack is deployed (the railpack.* golden runs); a build pack Coolify does not have is refused.
     ["another build pack", (run: RunCase): void => void (run.application.build_pack = "heroku"), "Deploying the heroku build pack is not available yet.", 1],
-    // DP-182: a Swarm server is deployed to (the swarm.* golden runs), but not from a build server.
-    [
-      "a build on a build server for a Docker Swarm server",
-      (run: RunCase): void => {
-        Object.assign(run.application, { build_pack: "dockerfile", docker_registry_image_name: "ghcr.io/acme/app" });
-        Object.assign(run.serverSettings, { is_swarm_manager: true, server_role: "deployment" });
-      },
-      SWARM_BUILD_SERVER_UNAVAILABLE,
-      1,
-    ],
   ] as const)("refuses %s before anything runs on the server", async (_what, change, message, processes) => {
     const run = JSON.parse(JSON.stringify(base)) as RunCase;
     change(run);

@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-319
+  title: "A build server builds for a Swarm server, and the Swarm server deploys the stack"
+spec:
+  goal: >-
+    A deployment that builds on a build server for a Docker Swarm server is no longer refused. The build and the push
+    run on the build server as for any server; the stack file goes to the Swarm server, which runs docker stack deploy
+    itself with its SSH user's registry logins. Coolify 91b7e3e would docker compose up the stack file on the Swarm
+    server (its rolling_update() asks isSwarm() of the build server), so this departs from it on purpose.
+  affects:
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - tests/deploy-core-worker/src/deployments-engine.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/deployments-engine.test.ts passes"
+    - "on stage, a Dockerfile application on a Swarm manager with Use a Build Server on builds on the build server and its service runs in the stack"
+  gates: []
