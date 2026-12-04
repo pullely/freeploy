@@ -9,9 +9,10 @@
 // The same component is a service's Scheduled Tasks page (ScheduledTasksContent with kind "service", DP-97:
 // configuration.blade.php's <livewire:project.shared.scheduled-task.all :resource="$service" />), whose Add
 // picks the container from the service's applications and databases.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
-import { getJson } from "../lib/api";
+import { fetchJson, getJson } from "../lib/api";
+import { awaitRun, POLL_MS, runSettled, shouldPoll, type AwaitedRun } from "../lib/scheduled-task-executions";
 import { Reicon } from "../components/Reicon";
 import { Button, Checkbox, DangerCallout, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { inlineErrors, resourceApi, resourceFrame, useResourceSection, type ResourceKind, type ResourceSectionData } from "./ApplicationSection";
@@ -149,7 +150,7 @@ function Executions({ executions }: { executions: Execution[] }) {
 }
 
 /** scheduled-task/show.blade.php */
-function ShowTask(props: { base: string; page: TaskPage; canUpdate: boolean; onSaved: (saved: Saved) => void; onDeleted: (saved: Saved) => void }) {
+function ShowTask(props: { base: string; page: TaskPage; canUpdate: boolean; onSaved: (saved: Saved) => void; onDeleted: (saved: Saved) => void; onRefreshed: (page: TaskPage) => void }) {
   const { page, canUpdate } = props;
   const { task } = page;
   const base = `${props.base}/${encodeURIComponent(task.uuid)}`;
@@ -163,6 +164,38 @@ function ShowTask(props: { base: string; page: TaskPage; canUpdate: boolean; onS
   const [saving, setSaving] = useState(false);
   const set = (field: "name" | "command" | "frequency" | "container" | "timeout") => (value: string) => setForm({ ...form, [field]: value });
   const dirty = canUpdate && (Object.keys(form) as Array<keyof typeof form>).some((k) => form[k] !== loaded[k]);
+
+  // DP-300: Executions::refreshExecutions() under wire:poll — read again after "Execute now" and while one is running.
+  const [executions, setExecutions] = useState(page.executions);
+  const [awaited, setAwaited] = useState<AwaitedRun | null>(null);
+  const [polls, setPolls] = useState(0);
+  const mounted = useRef(true);
+  const onRefreshed = useRef(props.onRefreshed);
+  useEffect(() => {
+    onRefreshed.current = props.onRefreshed;
+  });
+  const refresh = useCallback(async () => {
+    const r = await fetchJson<TaskPage>(base);
+    if (!mounted.current) return;
+    if (r.data) {
+      const next = r.data.executions;
+      setExecutions(next);
+      setAwaited((a) => (a && runSettled(a, next, Date.now()) ? null : a));
+      onRefreshed.current(r.data);
+    }
+    setPolls((n) => n + 1);
+  }, [base]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!shouldPoll(executions, awaited, Date.now())) return;
+    const timer = window.setTimeout(() => void refresh(), POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [executions, awaited, polls, refresh]);
 
   /** Show::submit() */
   async function submit() {
@@ -192,6 +225,10 @@ function ShowTask(props: { base: string; page: TaskPage; canUpdate: boolean; onS
       setDisabledReason(r.data.task.disabledReason);
     }
     props.onSaved(r.data);
+    if (path === "execute") {
+      setAwaited(awaitRun(executions, Date.now()));
+      void refresh();
+    }
   }
 
   async function remove() {
@@ -268,7 +305,7 @@ function ShowTask(props: { base: string; page: TaskPage; canUpdate: boolean; onS
 
       {section === "executions" ? (
         <SettingsSection id="task-executions-section" title="Recent executions" helper="Execution history refreshes automatically while a task is running." flush>
-          <Executions executions={page.executions} />
+          <Executions executions={executions} />
         </SettingsSection>
       ) : null}
 
@@ -333,6 +370,8 @@ export function ScheduledTasksContent({ kind }: { kind: ResourceKind }) {
   }, [ready, openTask]);
   if (!data) return null;
   const { canUpdate } = data;
+  /** The list's status badges follow the executions the dialog reads again. */
+  const refreshed = (page: TaskPage) => setData((d) => (d ? { ...d, tasks: page.tasks } : d));
   const apply = (saved: Saved) => {
     setData({ ...data, tasks: saved.tasks, containerNames: saved.containerNames, serverTimezone: saved.serverTimezone, isRunning: saved.isRunning });
     showSaved(saved);
@@ -343,7 +382,7 @@ export function ScheduledTasksContent({ kind }: { kind: ResourceKind }) {
       <div>
         {open ? (
           <ModalInput title="Edit scheduled task" subtitle={open.task.name} open onOpenChange={(next) => (next ? undefined : closeTask())}>
-            <ShowTask key={open.task.uuid} base={base} page={open} canUpdate={canUpdate} onSaved={(saved) => (apply(saved), saved.task ? setOpen({ ...open, task: saved.task }) : undefined)} onDeleted={(saved) => (closeTask(), apply(saved))} />
+            <ShowTask key={open.task.uuid} base={base} page={open} canUpdate={canUpdate} onSaved={(saved) => (apply(saved), saved.task ? setOpen({ ...open, task: saved.task }) : undefined)} onDeleted={(saved) => (closeTask(), apply(saved))} onRefreshed={refreshed} />
           </ModalInput>
         ) : null}
 
