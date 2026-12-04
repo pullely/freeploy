@@ -11,6 +11,7 @@ import type { Env } from "@deploy-core-worker/env";
 import { handleServerPages, isServerPageRoute, SERVER_PAGE_MESSAGES, type ServerPagesRunner } from "@deploy-core-worker/handlers/server-pages";
 import type { HostResolver } from "@deploy-core-worker/s3-storages/safe-url";
 import { generateSslCertificate } from "@deploy-core-worker/ssl/ssl-helper";
+import { CLOUDFLARED_HEALTH_COMMAND, cloudflaredCompose, cloudflaredStartCommands, cloudflaredWriteCommands, normalizeSshDomain, runCloudflaredJob } from "@deploy-core-worker/servers/cloudflared";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const ORG1 = ORG_UUID[1]!;
@@ -622,6 +623,135 @@ describe("Cloudflare Tunnel", () => {
       }
       const update = await c.call("POST", "cloudflare-tunnel/update");
       expect([update.status, update.body.error?.message]).toEqual([501, UNAVAILABLE("Updating cloudflared on the server")]);
+    });
+  });
+});
+
+describe("DP-318: the automated Cloudflare Tunnel setup with a tunnel token", () => {
+  const TOKEN = "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=";
+  /** A fake SSH_SESSION: every batch answered by `answer`, the scripts recorded. */
+  function executor(answer: (script: string) => { out?: string; exit?: number }) {
+    const scripts: string[] = [];
+    const fetch = async (request: Request) => {
+      const { commands } = JSON.parse(await request.text()) as { commands: string[] };
+      const script = commands.join("\n");
+      scripts.push(script);
+      const a = answer(script);
+      const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+      return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n", { status: 200 });
+    };
+    const binding = { idFromName: (name: string) => name, get: () => ({ fetch }) } as unknown as NonNullable<Env["SSH_SESSION"]>;
+    return { scripts, binding, fetch };
+  }
+
+  it("normalizes the SSH domain and writes ConfigureCloudflared's Compose file as Yaml::dump($config, 12, 2)", () => {
+    expect(normalizeSshDomain(" https://SSH.Example.com/ ")).toBe("ssh.example.com");
+    // str()->replace() is case-sensitive and runs before lower(), as Coolify's.
+    expect(normalizeSshDomain("HTTPS://ssh.example.com")).toBe("https:ssh.example.com");
+    expect(cloudflaredCompose("tok")).toBe(
+      [
+        "services:",
+        "  coolify-cloudflared:",
+        "    container_name: coolify-cloudflared",
+        "    image: 'cloudflare/cloudflared:latest'",
+        "    restart: unless-stopped",
+        "    network_mode: host",
+        "    command: 'tunnel run'",
+        "    environment:",
+        "      - TUNNEL_TOKEN=tok",
+        "      - 'TUNNEL_METRICS=127.0.0.1:60123'",
+        "    healthcheck:",
+        "      test:",
+        "        - CMD",
+        "        - cloudflared",
+        "        - tunnel",
+        "        - '--metrics'",
+        "        - '127.0.0.1:60123'",
+        "        - ready",
+        "      interval: 5s",
+        "      timeout: 30s",
+        "      retries: 5",
+        "      start_period: 120s",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("refuses without the executor or with a field missing, and on a server transferred away, starting nothing", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const none = client(db);
+      const r = await none.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "ssh.example.com" });
+      expect([r.status, r.body.error?.message]).toEqual([501, UNAVAILABLE("Configuring cloudflared on the server")]);
+      const ssh = executor(() => ({}));
+      const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+      const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+      const c = client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: workflow });
+      expect((await c.call("POST", "cloudflare-tunnel/automated", { sshDomain: "ssh.example.com" })).body.error?.message).toBe("The cloudflare token field is required.");
+      expect((await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "https:///" })).body.error?.message).toBe("The ssh domain field is required.");
+      await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
+      expect((await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "ssh.example.com" })).body.error?.message).toBe("This server is managed by another Coolify instance.");
+      expect([ssh.scripts, created]).toEqual([[], []]);
+      expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
+    });
+  });
+
+  it("writes the Compose file over SSH and starts the server's Workflow without the token; the activity is read back", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const ssh = executor(() => ({}));
+      const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+      const workflow = {
+        create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o),
+        get: async () => ({ status: async () => ({ status: "complete", output: { ran: true, message: null, output: "Pulling latest Cloudflare Tunnel image.", enabled: true } }) }),
+      } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+      const c = client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: workflow });
+      const r = await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "https://SSH.example.com/" });
+      expect(r.status).toBe(200);
+      expect(ssh.scripts).toEqual([cloudflaredWriteCommands(TOKEN).join("\n")]);
+      expect(ssh.scripts[0]).toContain(btoa(cloudflaredCompose(TOKEN)));
+      expect(created).toHaveLength(1);
+      expect(created[0]!.params).toMatchObject({ kind: "cloudflared", orgId: ORG1, serverUuid: SERVER1, sshDomain: "ssh.example.com" });
+      expect(JSON.stringify(created[0])).not.toContain(TOKEN);
+      expect(r.body.data).toEqual({ activityId: created[0]!.id, sshDomain: "ssh.example.com" });
+      // Nothing is marked until the container is healthy.
+      expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
+      const activity = await c.call("GET", `cloudflare-tunnel/activity/${created[0]!.id}`);
+      expect(activity.body.data).toEqual({ activity: { status: "finished", output: "Pulling latest Cloudflare Tunnel image.", done: true } });
+      expect((await c.call("GET", "cloudflare-tunnel/activity/sysbox-install-x-1")).status).toBe(404);
+    });
+  });
+
+  it("the job: the rest of ConfigureCloudflared, three health checks, then the tunnel on and the address the SSH domain", async () => {
+    await fixture.inCase(async (db) => {
+      await setSettings(db, "ssh_host_key = $1", [`ssh-ed25519 ${ED25519}`]);
+      const serverId = String((await withOrg(db, ORG1, (tx) => tx.execute<{ id: unknown }>("SELECT id FROM deploy.servers WHERE uuid = $1", [SERVER1]))).rows[0]!.id);
+      const params = { kind: "cloudflared" as const, orgId: ORG1, serverId, serverUuid: SERVER1, sshDomain: "ssh.example.com" };
+      const deps = (answer: (script: string) => { out?: string; exit?: number }) => {
+        const ssh = executor(answer);
+        return { ssh, deps: { db: () => ({ execute: db.execute.bind(db), transaction: db.transaction.bind(db), dispose: async () => undefined }) as never, executorFetch: () => (path: string, init: RequestInit) => ssh.fetch(new Request(`https://x${path}`, init)), secret: TEST_KEK } };
+      };
+      const sleeps: number[] = [];
+      const steps = { do: <T>(_name: string, fn: () => Promise<T>) => fn(), sleep: async (_name: string, seconds: number) => void sleeps.push(seconds) };
+
+      // Never healthy: three checks five seconds apart, nothing stored.
+      const sick = deps((script) => (script.includes("docker inspect") ? { out: "false", exit: 1 } : { out: "Pulling latest Cloudflare Tunnel image." }));
+      const failed = await runCloudflaredJob(steps, sick.deps as never, params);
+      expect(failed).toEqual({ ran: true, message: null, output: "Pulling latest Cloudflare Tunnel image.\nCloudflare Tunnels container failed all health checks.", enabled: false });
+      expect(sick.ssh.scripts[0]).toBe(cloudflaredStartCommands().join("\n"));
+      expect(sick.ssh.scripts.slice(1)).toEqual([CLOUDFLARED_HEALTH_COMMAND, CLOUDFLARED_HEALTH_COMMAND, CLOUDFLARED_HEALTH_COMMAND]);
+      expect(sleeps).toEqual([5, 5]);
+      expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
+      expect(await server(db, "ip")).toBe("203.0.113.10");
+
+      // Healthy on the second check: the tunnel on, the host key forgotten, the address the SSH domain.
+      let checks = 0;
+      const well = deps((script) => (script.includes("docker inspect") ? (++checks >= 2 ? { out: "true" } : { out: "false", exit: 1 }) : {}));
+      expect(await runCloudflaredJob(steps, well.deps as never, params)).toMatchObject({ ran: true, enabled: true });
+      expect(await settings(db, "is_cloudflare_tunnel")).toBe(true);
+      expect(await settings(db, "ssh_host_key")).toBeNull();
+      expect(await server(db, "ip")).toBe("ssh.example.com");
+      expect(await server(db, "ip_previous")).toBe("203.0.113.10");
     });
   });
 });

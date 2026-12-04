@@ -56,6 +56,11 @@
 //   POST  /security/patches/test-email    sendTestEmail — development only in Coolify: its error toast
 //   GET   /cloudflare-tunnel              CloudflareTunnel
 //   POST  /cloudflare-tunnel/manual       CloudflareTunnel::manualCloudflareConfig
+//   POST  /cloudflare-tunnel/automated    CloudflareTunnel::automatedCloudflareConfig { cloudflareToken, sshDomain } —
+//                                         DP-318: ConfigureCloudflared's Compose file written over SSH, the rest of it
+//                                         and CloudflareTunnelChanged in a "cloudflared" instance of the server's
+//                                         Workflow (servers/cloudflared.ts; 501 without SSH_SESSION and the Workflow)
+//   GET   /cloudflare-tunnel/activity/{id}  the activity monitor of that instance
 //   POST  /cloudflare-tunnel/disable      CloudflareTunnel::toggleCloudflareTunnels
 //   POST  /cloudflare-tunnel/update       CloudflareTunnel::updateCloudflareTunnel — UpdateCloudflared over SSH (501)
 //   GET   /sentinel/logs                  Sentinel/Logs (viewSentinel: writers)
@@ -115,6 +120,8 @@ import { getLogs } from "../runtime-logs/get-logs.js";
 import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
 import { proxyCertificates } from "../servers/proxy-certificates.js";
 import { DOCKER_LOGS_LOCAL_TIMEOUT } from "../servers/container-logs.js";
+import { cloudflaredWriteCommands, dispatchCloudflared, isCloudflaredOf, normalizeSshDomain } from "../servers/cloudflared.js";
+import { sysboxInstallActivity } from "../servers/sysbox-install-job.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -140,6 +147,10 @@ export const SERVER_PAGE_MESSAGES = {
   cloudflaredRemoveUnavailable: needsExecutor("Removing cloudflared from the server"),
   tunnelTeardownUnavailable: needsExecutor("Deleting the Cloudflare tunnel and removing cloudflared from the server"),
   cloudflaredUpdateUnavailable: needsExecutor("Updating cloudflared on the server"),
+  cloudflaredConfigureUnavailable: needsExecutor("Configuring cloudflared on the server"),
+  /** Laravel's required message of CloudflareTunnel's #[Validate] properties. */
+  tunnelTokenRequired: "The cloudflare token field is required.",
+  sshDomainRequired: "The ssh domain field is required.",
   unmanagedUnavailable: needsExecutor("Listing the containers on the server"),
   imagesUnavailable: needsExecutor("Reading the Docker images on the server"),
   /** /api/v1's migrate (DP-88). */
@@ -283,7 +294,9 @@ export async function handleServerPages(
   resolve: HostResolver = dohResolver,
 ): Promise<Response> {
   const method = request.method;
-  const path = segments.join("/");
+  // DP-318: …/cloudflare-tunnel/activity/{id} names the activity in its last segment.
+  const activityId = segments.length === 3 && segments[0] === "cloudflare-tunnel" && segments[1] === "activity" ? segments[2]! : null;
+  const path = activityId !== null ? "cloudflare-tunnel/activity" : segments.join("/");
   const notFound = () => errorResponse("not_found", "Not found", 404, requestId);
   type Op = { write: boolean; run: (canWrite: boolean) => Promise<Response> };
   const routes: Record<string, Partial<Record<string, Op>>> = {
@@ -317,6 +330,8 @@ export async function handleServerPages(
     "cloudflare-tunnel": { GET: { write: false, run: tunnelPage } },
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
+    "cloudflare-tunnel/automated": { POST: { write: true, run: automatedTunnel } },
+    "cloudflare-tunnel/activity": { GET: { write: true, run: tunnelActivity } },
     "cloudflare-tunnel/update": { POST: { write: true, run: () => onServer(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable) } },
     "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: (canWrite) => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable, "coolify-sentinel", canWrite) } },
     transfer: { GET: { write: true, run: transferPage } },
@@ -769,6 +784,46 @@ export async function handleServerPages(
         return { enabled: true, message: SERVER_PAGE_MESSAGES.tunnelEnabled, level: "success", unavailable: null };
       }),
     );
+  }
+
+  /**
+   * DP-318: automatedCloudflareConfig() — not transferred away, the SSH domain normalized, then ConfigureCloudflared:
+   * its Compose file (with the tunnel token) written over the SSH executor now, the pull, the container's
+   * replacement and CloudflareTunnelChanged's health checks in the server's Workflow, whose parameters never carry the
+   * token. The answer names the activity ($this->dispatch('activityMonitor', $activity->id)).
+   */
+  async function automatedTunnel(): Promise<Response> {
+    const body = await readJson(request);
+    const token = typeof body.cloudflareToken === "string" ? body.cloudflareToken.trim() : "";
+    const sshDomain = normalizeSshDomain(typeof body.sshDomain === "string" ? body.sshDomain : "");
+    const ssh = env.SSH_SESSION;
+    const workflow = env.SERVER_INSTALL_WORKFLOW;
+    return ok(
+      await page(async (l, tx) => {
+        if (transferredAway(l.f)) throw new PageError(SERVER_PAGE_MESSAGES.managedElsewhere);
+        if (token === "") throw new PageError(SERVER_PAGE_MESSAGES.tunnelTokenRequired);
+        if (sshDomain === "") throw new PageError(SERVER_PAGE_MESSAGES.sshDomainRequired);
+        if (!ssh || !workflow) throw new PageError(SERVER_PAGE_MESSAGES.cloudflaredConfigureUnavailable, 501);
+        const serverId = String(rowValue(l.f.server, "id"));
+        const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, serverId);
+        if (connection === null) throw new PageError("The server has no private key.");
+        try {
+          await instantRemoteProcess(sessionFetch(ssh, connection.serverUuid), connection.conn, cloudflaredWriteCommands(token), { throwError: true });
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+        const activityId = await dispatchCloudflared(workflow as unknown as Parameters<typeof dispatchCloudflared>[0], { kind: "cloudflared", orgId, serverId, serverUuid: l.row.uuid, sshDomain });
+        return { activityId, sshDomain };
+      }),
+    );
+  }
+
+  /** The activity monitor of a configuration of this server: its status and log, as the Sysbox installation's. */
+  async function tunnelActivity(): Promise<Response> {
+    const found = await page(async (l) => l.row.uuid);
+    if (found === null || activityId === null || !isCloudflaredOf(found, activityId)) return notFound();
+    const activity = await sysboxInstallActivity(env.SERVER_INSTALL_WORKFLOW as never, activityId);
+    return activity ? successResponse({ activity }, requestId) : notFound();
   }
 
   /**

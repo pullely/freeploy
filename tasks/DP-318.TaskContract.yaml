@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-318
+  title: "A server's Cloudflare Tunnel can be set up with its tunnel token"
+spec:
+  goal: >-
+    Port Coolify's automated Cloudflare Tunnel setup with a tunnel token (CloudflareTunnel::automatedCloudflareConfig,
+    ConfigureCloudflared, CloudflareTunnelChangedNotification). The request writes cloudflared's Compose file with the
+    token over the SSH executor; a "cloudflared" instance of the server's Workflow pulls and starts the container,
+    checks its health three times, then marks the server as using the tunnel and sets its address to the SSH domain.
+    The Workflow's parameters never carry the token; the page shows the activity's log until it ends.
+  affects:
+    - apps/deploy-core-worker/src/servers/cloudflared.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/workflow-entrypoints.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-web/src/pages/ServerCloudflareTunnel.tsx
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/server-pages.test.ts passes"
+    - "on stage, Configure tunnel with a tunnel token and SSH domain on a validated server runs cloudflared, and once healthy the server shows the tunnel enabled and the SSH domain as its address"
+  gates: []

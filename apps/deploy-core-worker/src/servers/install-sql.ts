@@ -43,7 +43,8 @@ export type ServerWorkflowParams =
   | import("./github-runner-jobs.js").GithubRunnerJobParams
   | import("./github-runner-jobs.js").DeregisterParams
   | import("./github-runner-reconcile.js").ReconcileParams
-  | import("./package-update-jobs.js").PackageJobParams;
+  | import("./package-update-jobs.js").PackageJobParams
+  | import("./cloudflared.js").CloudflaredParams;
 
 /** An executor whose every statement is one transaction confined to the org (DP-290: it lives in connection-sql.ts). */
 export { perStatement };
