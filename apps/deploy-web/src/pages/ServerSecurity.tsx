@@ -64,7 +64,7 @@ function sourceLabel(source: string | null): string {
     case "tofu":
       return "Saved on the first connection";
     case "upgrade":
-      return "Saved on the first connection after the Coolify upgrade";
+      return "Saved on the first connection after the Freeploy upgrade";
     case "transfer":
       return "Moved with the server transfer";
     case "manual":

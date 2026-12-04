@@ -256,12 +256,14 @@ export function PublicGitRepositoryForm(props: Target) {
     }
   }
 
-  /** instantSave(): the output type decides the port and the publish directory. */
+  /**
+   * instantSave(): the output type decides the port and the publish directory. Nothing is saved and no toast is shown
+   * here (DP-299): the application does not exist yet, and the choice goes with the create request.
+   */
   function setOutputType(value: boolean) {
     setIsStatic(value);
     setPort(value ? "80" : "3000");
     setPublishDirectory(value ? "/dist" : "");
-    notify.success("Application settings updated!");
   }
 
   /** detectRepository(): Smart Scan runs on the server. */

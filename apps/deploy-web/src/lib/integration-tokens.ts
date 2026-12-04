@@ -62,7 +62,7 @@ export function cloudflareTokenTemplateUrl(capabilities: readonly string[]): str
     ["permissionGroupKeys", JSON.stringify(permissions)],
     ["accountId", "*"],
     ["zoneId", "all"],
-    ["name", tunnel ? "Coolify DNS and Tunnel Management" : "Coolify DNS Management"],
+    ["name", tunnel ? "Freeploy DNS and Tunnel Management" : "Freeploy DNS Management"],
     ["ref", "coolify.io"],
   ])}`;
 }

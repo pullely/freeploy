@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-299
+  title: "The console names Freeploy, and choosing the output type of a new application shows no early toast"
+spec:
+  goal: >-
+    User-visible copy that named Coolify (Team → Security's "so Coolify cannot tell", Server → Transfer's "target
+    Coolify URL", the integration tokens and the host key source) names Freeploy. On the New Resource forms for a Git
+    repository, choosing Output type "Static site" no longer shows "Application settings updated!": nothing is saved
+    until the application is created, and the choice goes with the create request.
+  affects:
+    - apps/deploy-web/src/pages/ResourceCreateBuilt.tsx
+    - apps/deploy-web/src/pages/ResourceCreatePrivate.tsx
+    - apps/deploy-web/src/pages/ServerTransfer.tsx
+    - apps/deploy-web/src/pages/IntegrationTokens.tsx
+    - apps/deploy-web/src/pages/ServerSecurity.tsx
+    - apps/deploy-web/src/lib/integration-tokens.ts
+    - apps/deploy-web/test/integration-tokens.test.ts
+    - apps/deploy-web/test/new-resource-copy.test.ts
+    - apps/deploy-core-worker/src/image-scan/fleet-page.ts
+    - tests/deploy-core-worker/src/image-scan-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-web; its new-resource-copy and integration-tokens tests and deploy-core-worker's image-scan-pages test pass"
+    - "on prod, /vulnerabilities and a server's Transfer page say Freeploy, and switching Output type on a new Git application shows no toast"
+  gates: []

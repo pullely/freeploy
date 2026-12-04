@@ -39,7 +39,7 @@ test("selecting Cloudflare Tunnel also selects DNS", () => {
 test("the Cloudflare link pre-fills the permissions the capabilities need, as http_build_query(RFC 3986) writes it", () => {
   assert.equal(
     cloudflareTokenTemplateUrl(["dns"]),
-    "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=Coolify%20DNS%20Management&ref=coolify.io",
+    "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=Freeploy%20DNS%20Management&ref=coolify.io",
   );
   const tunnel = new URL(cloudflareTokenTemplateUrl(["dns", "tunnel"]));
   assert.deepEqual(JSON.parse(tunnel.searchParams.get("permissionGroupKeys")!), [
@@ -47,7 +47,7 @@ test("the Cloudflare link pre-fills the permissions the capabilities need, as ht
     { key: "zone", type: "read" },
     { key: "argotunnel", type: "edit" },
   ]);
-  assert.equal(tunnel.searchParams.get("name"), "Coolify DNS and Tunnel Management");
+  assert.equal(tunnel.searchParams.get("name"), "Freeploy DNS and Tunnel Management");
 });
 
 test("the labels, placeholders and helpers of the form and the editor", () => {
