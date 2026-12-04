@@ -60,10 +60,13 @@ export async function handleAuthorizationContext(
   };
 
   const executor = deps?.repo ? null : createSqlExecutor(env.PLATFORM_DB);
-  const repo = deps?.repo ?? createMembershipRepository(executor!);
 
   try {
-    const rolesResult = await repo.listRoleAssignments(asUuid(typedReq.orgId), typedReq.subject.id);
+    // DP-260: the facts every authorization decision rests on are read in a transaction, so Hyperdrive's query cache
+    // never answers them: a removed member or a lost role takes effect at once here (deploy-core-worker's own cache
+    // of these facts is the one bound, and only for reads).
+    const list = (repo: MembershipRepository) => repo.listRoleAssignments(asUuid(typedReq.orgId), typedReq.subject.id);
+    const rolesResult = deps?.repo ? await list(deps.repo) : await executor!.transaction((tx) => list(createMembershipRepository(tx)));
     if (!rolesResult.ok) {
       return errorResponse("internal_error", "Failed to retrieve authorization context", 500, requestId);
     }

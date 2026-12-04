@@ -1,5 +1,5 @@
 import { resolveActor, type ActorInfo, type ActorFailure } from "@api-edge/resolve-actor";
-import { hashToken, noopStore, type ActorCacheStore } from "@api-edge/actor-cache";
+import { ACTOR_CACHE_TTL_SECONDS, cacheApiStore, clearActorMemory, hashToken, memoryStore, noopStore, type ActorCacheStore } from "@api-edge/actor-cache";
 import type { Env } from "@api-edge/env";
 
 // In-memory cache store keyed by token (for asserting hit/miss/evict logic).
@@ -118,6 +118,74 @@ describe("resolveActor bearer cache (PERF2)", () => {
     await resolveActor(req("tok_1"), env, "r1", { cache: noopStore() });
     await resolveActor(req("tok_1"), env, "r2", { cache: noopStore() });
     expect(calls()).toBe(2);
+  });
+});
+
+describe("DP-260: reads only, and the isolate's copy", () => {
+  const writeReq = (token: string, method: string) => new Request("https://edge.test/v1/organizations/org_1/deploy/projects", { method, headers: { authorization: `Bearer ${token}` } });
+
+  it("a write never reads the cache: identity vouches for it every time (and the cache is refreshed)", async () => {
+    const { fetcher, calls } = identityFetcher();
+    const cache = memStore();
+    const env = { IDENTITY_WORKER: fetcher } as unknown as Env;
+    await resolveActor(req("tok_w"), env, "r1", { cache });
+    for (const method of ["POST", "PATCH", "PUT", "DELETE"]) await resolveActor(writeReq("tok_w", method), env, "r", { cache });
+    expect(calls()).toBe(5);
+  });
+
+  it("a write with a session identity no longer accepts is refused, even with a cached read", async () => {
+    const ok = identityFetcher();
+    const cache = memStore();
+    await resolveActor(req("tok_r"), { IDENTITY_WORKER: ok.fetcher } as unknown as Env, "r1", { cache });
+    const revoked = identityFetcher({ ok: false });
+    const r = await resolveActor(writeReq("tok_r", "POST"), { IDENTITY_WORKER: revoked.fetcher } as unknown as Env, "r2", { cache });
+    expect(isActor(r)).toBe(false);
+  });
+
+  it("the isolate's copy serves for the TTL after identity's answer, then misses", async () => {
+    clearActorMemory();
+    let t = 1_000_000;
+    const store = memoryStore(() => t);
+    const actor: ActorInfo = { subjectId: "usr_1", subjectType: "user", email: "a@x.io" };
+    await store.set("tok_m", actor);
+    t += ACTOR_CACHE_TTL_SECONDS * 1000 - 1;
+    expect(await store.get("tok_m")).toEqual(actor);
+    t += 1;
+    expect(await store.get("tok_m")).toBeNull();
+  });
+
+  it("with the Cache API: a hit there is copied with its own stamp, never a fresh one; an unstamped entry is a miss", async () => {
+    clearActorMemory();
+    const entries = new Map<string, string>();
+    const fakeCache = {
+      match: async (key: string) => (entries.has(key) ? new Response(entries.get(key)!) : undefined),
+      put: async (key: string, res: Response) => void entries.set(key, await res.text()),
+      delete: async (key: string) => entries.delete(key),
+    };
+    (globalThis as { caches?: unknown }).caches = { default: fakeCache };
+    try {
+      let t = 5_000_000;
+      const actor: ActorInfo = { subjectId: "usr_2", subjectType: "user", email: "b@x.io" };
+      await cacheApiStore(() => t).set("tok_c", actor);
+      clearActorMemory(); // another isolate in the colo: only the Cache API has it
+      t += 20_000;
+      expect(await cacheApiStore(() => t).get("tok_c")).toEqual(actor);
+      t += 10_000; // 30 s after identity's answer: the copy taken at 20 s does not outlive it
+      expect(await cacheApiStore(() => t).get("tok_c")).toBeNull();
+
+      const [key] = [...entries.keys()];
+      entries.set(key!, JSON.stringify(actor)); // a pre-DP-260 entry without a stamp
+      clearActorMemory();
+      expect(await cacheApiStore(() => t).get("tok_c")).toBeNull();
+
+      await cacheApiStore(() => t).set("tok_c", actor);
+      await cacheApiStore(() => t).evict("tok_c"); // logout: both layers
+      expect(await cacheApiStore(() => t).get("tok_c")).toBeNull();
+      expect(entries.size).toBe(0);
+    } finally {
+      delete (globalThis as { caches?: unknown }).caches;
+      clearActorMemory();
+    }
   });
 });
 

@@ -20,6 +20,13 @@ import type { ActorInfo } from "./resolve-actor";
  * Backed by the Workers Cache API (`caches.default`) — colo-local, no new
  * infra/resource. A `noopStore` is used when the Cache API is unavailable
  * (e.g. unit tests) so resolution always still works.
+ *
+ * DP-260: an in-isolate copy sits in front of the Cache API (no I/O on a hit),
+ * and the bound is the same 30 s from identity's answer, across both layers.
+ * A request that is not a GET/HEAD never reads the cache: it resolves live
+ * (resolveActor), so a revoked session or key cannot change anything once
+ * identity says so. Logout and a password change evict the caller's own entry
+ * here (this isolate and colo); any other copy ages out within the TTL.
  */
 
 export interface ActorCacheStore {
@@ -64,26 +71,86 @@ type CacheLike = {
   delete(key: string): Promise<boolean>;
 };
 
-/** Cache-API-backed store. Falls back to a no-op store when unavailable. */
-export function cacheApiStore(): ActorCacheStore {
+/** A cached actor with the epoch milliseconds it stops being served at (DP-260). */
+interface Stamped {
+  actor: ActorInfo;
+  exp: number;
+}
+
+/**
+ * DP-260: the isolate's own copy, in front of the Cache API: a hit costs no I/O at all (the Cache API's match is a
+ * colo-local round trip, and on a workers.dev host it always misses). Keyed by the token's hash; bounded in size
+ * (oldest out first). An entry keeps the expiry it was stamped with when identity answered, also when it is copied
+ * from the Cache API, so the two layers together never serve an actor longer than ACTOR_CACHE_TTL_SECONDS after
+ * identity last vouched for it.
+ */
+const MEMORY_MAX_ENTRIES = 1000;
+const memory = new Map<string, Stamped>();
+
+function rememberStamped(hash: string, stamped: Stamped): void {
+  memory.delete(hash);
+  memory.set(hash, stamped);
+  while (memory.size > MEMORY_MAX_ENTRIES) memory.delete(memory.keys().next().value!);
+}
+
+/** For tests: forget the isolate's copy. */
+export function clearActorMemory(): void {
+  memory.clear();
+}
+
+/** The isolate's copy alone (DP-260). `now` is replaceable for tests. */
+export function memoryStore(now: () => number = Date.now): ActorCacheStore {
+  return {
+    async get(token) {
+      const hash = await hashToken(token);
+      const hit = memory.get(hash);
+      if (!hit) return null;
+      if (hit.exp <= now()) {
+        memory.delete(hash);
+        return null;
+      }
+      return hit.actor;
+    },
+    async set(token, actor) {
+      rememberStamped(await hashToken(token), { actor, exp: now() + ACTOR_CACHE_TTL_SECONDS * 1000 });
+    },
+    async evict(token) {
+      memory.delete(await hashToken(token));
+    },
+  };
+}
+
+/** Cache-API-backed store, with the isolate's copy in front (DP-260). Falls back to the isolate's copy alone. */
+export function cacheApiStore(now: () => number = Date.now): ActorCacheStore {
   const c =
     typeof caches !== "undefined" && (caches as unknown as { default?: CacheLike }).default
       ? ((caches as unknown as { default: CacheLike }).default)
       : null;
+  // Without the Cache API (jest), nothing is cached, as before: tests see every resolution.
   if (!c) return noopStore();
+  const local = memoryStore(now);
   return {
     async get(token) {
+      const inMemory = await local.get(token);
+      if (inMemory) return inMemory;
       try {
-        const res = await c.match(keyUrl(await hashToken(token)));
+        const hash = await hashToken(token);
+        const res = await c.match(keyUrl(hash));
         if (!res) return null;
-        return (await res.json()) as ActorInfo;
+        const stamped = (await res.json()) as Partial<Stamped>;
+        // An entry without its stamp (written before DP-260) is a miss: its age is unknown.
+        if (!stamped.actor || typeof stamped.exp !== "number" || stamped.exp <= now()) return null;
+        rememberStamped(hash, { actor: stamped.actor, exp: stamped.exp });
+        return stamped.actor;
       } catch {
         return null;
       }
     },
     async set(token, actor) {
+      await local.set(token, actor);
       try {
-        const res = new Response(JSON.stringify(actor), {
+        const stamped: Stamped = { actor, exp: now() + ACTOR_CACHE_TTL_SECONDS * 1000 };
+        const res = new Response(JSON.stringify(stamped), {
           status: 200,
           headers: {
             "content-type": "application/json",
@@ -96,6 +163,7 @@ export function cacheApiStore(): ActorCacheStore {
       }
     },
     async evict(token) {
+      await local.evict(token);
       try {
         await c.delete(keyUrl(await hashToken(token)));
       } catch {

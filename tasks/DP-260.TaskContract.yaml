@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-260
+  title: "The bearer is answered by the isolate on a read, never on a write; the authorization reads bypass Hyperdrive's query cache"
+spec:
+  goal: >-
+    api-edge resolved every bearer through the colo's Cache API (30 s), which is a round trip of its own and always
+    misses on a workers.dev host, and it answered writes from that cache too. An isolate copy now sits in front of it:
+    a hit costs no I/O, and an entry keeps the expiry stamped when identity answered, also when copied from the Cache
+    API, so the two layers never serve an actor more than 30 s after identity vouched for it. A request that is not a
+    GET or HEAD never reads the cache: identity resolves it, so a revoked session or key cannot change anything after
+    its revocation. A password change evicts the caller's entry as a logout does. Behind that, identity's session and
+    key lookup, the terminal's session check (DP-235) and membership's role assignments were plain SELECTs, which
+    Hyperdrive's query cache (on, 60 s plus 15 s stale) could answer after a revocation, for writes too; they now run
+    in a transaction, which Hyperdrive does not cache. The bounds are in risks-and-open-questions.md (DP-O).
+  affects:
+    - apps/api-edge/src/actor-cache.ts
+    - apps/api-edge/src/resolve-actor.ts
+    - apps/api-edge/src/auth-facade.ts
+    - apps/identity-worker/src/handlers/resolve-bearer.ts
+    - apps/identity-worker/src/handlers/session-status.ts
+    - apps/membership-worker/src/handlers/authorization-context.ts
+    - tests/api-edge/src/resolve-actor.test.ts
+    - tasks/**
+  doneWhen:
+    - "a POST, PATCH, PUT or DELETE always asks identity, and one identity refuses is refused even with a cached read (resolve-actor.test.ts)"
+    - "the isolate copy serves for exactly the TTL after identity's answer; a copy taken from the Cache API keeps the original stamp; an unstamped (older) entry is a miss; logout evicts both layers (resolve-actor.test.ts)"
+    - "without the Cache API (jest) nothing is cached, as before, so every other suite still sees each resolution"
+    - "tests: api-edge 3332 passed, identity-worker 291, membership-worker 374, policy-worker 242; typecheck and lint of the touched apps clean"
+  gates: []

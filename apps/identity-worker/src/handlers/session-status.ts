@@ -25,9 +25,9 @@ export type SessionActive = (env: Env, sessionUuid: string) => Promise<boolean>;
 export const sessionActiveInDb: SessionActive = async (env, sessionUuid) => {
   const executor = createSqlExecutor(env.PLATFORM_DB!);
   try {
-    const r = await executor.execute<{ active: boolean }>(
-      "SELECT (revoked_at IS NULL AND expires_at > now()) AS active FROM identity.sessions WHERE id = $1",
-      [sessionUuid],
+    // DP-260: in a transaction, so Hyperdrive's query cache never answers it (the terminal's check must see a logout).
+    const r = await executor.transaction((tx) =>
+      tx.execute<{ active: boolean }>("SELECT (revoked_at IS NULL AND expires_at > now()) AS active FROM identity.sessions WHERE id = $1", [sessionUuid]),
     );
     return r.rows[0]?.active === true;
   } finally {
