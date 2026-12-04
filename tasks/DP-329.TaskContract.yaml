@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-329
+  title: "The proxy page's Routing behavior, Switch proxy and Traefik version callouts are ported"
+spec:
+  goal: >-
+    Server → Proxy → Configuration does what Coolify's Server\Proxy does beyond DP-305's file: the Routing behavior
+    section (generated labels and unknown requests saved at once, the redirect URL, certificate resolver and custom
+    error page saved with the form, with Coolify's rules; the proxy's default redirect and, for a new resolver,
+    Coolify's dynamic file rewritten over SSH), Switch proxy (changeProxy, and the choice of Traefik, Caddy or a custom
+    proxy that stores the type and starts the proxy in the server's Workflow), the Traefik version callouts (the
+    running or configured version against the versions Freeploy knows) and Caddy's outdated image callout. The
+    settings form writes ui.server.proxy.updated with the changed fields.
+  affects:
+    - apps/deploy-core-worker/src/servers/proxy-page.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and apps/deploy-web"
+    - "tests/deploy-core-worker server-pages.test.ts and apps/deploy-web test/server-pages.test.ts pass"
+    - "on stage, changing Generated labels writes ui.server.proxy.updated with changed_fields [generate_exact_labels]"
+  gates: []

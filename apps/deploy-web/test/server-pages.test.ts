@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, tunnelDisableActions, tunnelDnsConflictOf, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, tunnelDisableActions, tunnelDnsConflictOf, proxySwitchConfirmable, traefikCallouts, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -181,4 +181,24 @@ test("DP-327: Disable Cloudflare Tunnel names the managed tunnel's deletion and 
     "The server IP address will be restored to its previous value.",
   ]);
   assert.deepEqual(tunnelDisableActions(false, null), ["Cloudflare Tunnel will be disabled for this server.", "You must manually restore the direct server IP address.", "The server may become inaccessible until the IP is corrected."]);
+});
+
+test("DP-329: Switch proxy is confirmed only for an exited or removing proxy", () => {
+  assert.equal(proxySwitchConfirmable("exited"), true);
+  assert.equal(proxySwitchConfirmable("removing"), true);
+  assert.equal(proxySwitchConfirmable("running"), false);
+  assert.equal(proxySwitchConfirmable(null), false);
+});
+
+test("DP-329: the Traefik callouts of proxy.blade.php, in its order", () => {
+  const none = { versionForWarning: null, detected: false, latestVersion: null, isOutdated: false, newerBranch: null, latestNewerVersion: null };
+  assert.deepEqual(traefikCallouts(none), []);
+  assert.deepEqual(
+    traefikCallouts({ versionForWarning: "3.5.2", detected: true, latestVersion: "v3.5.6", isOutdated: true, newerBranch: "v3.7", latestNewerVersion: "v3.7.16" }).map((c) => [c.type, c.title, c.text]),
+    [
+      ["warning", "Traefik patch update available", "Running version v3.5.2. The latest patch for this branch is v3.5.6. Test the update before applying it to production servers."],
+      ["info", "New Traefik minor version available", "v3.7 is available (latest patch: v3.7.16). Review the Traefik changelog for breaking changes before upgrading."],
+    ],
+  );
+  assert.deepEqual(traefikCallouts({ ...none, versionForWarning: "latest", latestVersion: "v3.7.16" }).map((c) => c.text), ["The proxy uses the latest tag. Pin traefik:v3.7.16 for predictable updates."]);
 });
