@@ -74,6 +74,7 @@ import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.j
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
 import { handleResourceMetrics, isResourceMetricsRoute } from "./resource-metrics.js";
 import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
+import { handleFiles, isFilesRoute } from "./files.js";
 import { sqliteConnectedApplicationNames } from "../databases/sqlite.js";
 import {
   DatabaseError,
@@ -227,6 +228,8 @@ export async function handleDatabases(
   if (isResourceMetricsRoute(segments)) return handleResourceMetrics(env, requestId, actor, orgId, "database", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).
   if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "database", segments, request);
+  // DP-324: the Files page (FileBrowser).
+  if (isFilesRoute(segments)) return handleFiles(env, requestId, actor, orgId, "database", segments, request);
   // DP-64: the pages that are Coolify's shared components (environment variables, storage, tags, …).
   if (isDatabaseResourceRoute(segments)) return handleDatabaseResources(env, requestId, actor, orgId, segments, request);
   // …/databases/{uuid}/backups[/{backup}]: the backup schedules (DP-65).
