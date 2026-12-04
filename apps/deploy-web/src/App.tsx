@@ -103,6 +103,7 @@ const RuntimeLogsPage = lazyPage(() => import("./pages/RuntimeLogs").then((m) =>
 const ServerTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
 const ResourceTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
 const GlobalTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.GlobalTerminalPage })));
+const ContainerFilesPage = lazyPage(() => import("./pages/ContainerFiles").then((m) => ({ default: m.ContainerFilesPage })));
 const ServerMetricsPage = lazyPage(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
 const FleetMetricsPage = lazyPage(() => import("./pages/FleetMetrics").then((m) => ({ default: m.FleetMetricsPage })));
 const ResourceMetricsPage = lazyPage(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
@@ -837,6 +838,19 @@ function routeElement(page: PageKey, pathname: string): ReactNode {
     case "project.service.command":
       return (
           <ResourceTerminalPage kind="service" />
+      );
+    // DP-336: the Files pages.
+    case "project.application.files":
+      return (
+          <ContainerFilesPage kind="application" />
+      );
+    case "project.database.files":
+      return (
+          <ContainerFilesPage kind="database" />
+      );
+    case "project.service.files":
+      return (
+          <ContainerFilesPage kind="service" />
       );
     // DP-236: the global Terminal page.
     case "terminal":
