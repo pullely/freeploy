@@ -1,6 +1,8 @@
 // DP-255: the signed-in user, their current team and whether they are a platform operator, fetched once for the whole
 // console (not once per page) and kept for the tab, so the layout paints at once on a reload and is revalidated in
 // the background. Pure: the requests and the storage come in, so it is tested in Node.
+// DP-301: whether the user is a platform operator is asked once per session (sign-in token), not on every load: the
+// answer (a member's is a 404, read as "no") is kept with the tab's copy and reused by every later load and revalidation.
 
 export interface Me {
   user: { id: string; email: string; displayName: string | null; lastOrgSlug?: string | null };
@@ -99,6 +101,8 @@ export function stateFrom(session: Session, orgs: Org[], operator: boolean, edge
 export function createMeStore(deps: MeDeps): MeStore {
   let state: MeState = EMPTY;
   let loading: Promise<void> | null = null;
+  /** The session token `state.operator` was answered for; GET /v1/platform/operator is asked again only for another. */
+  let operatorToken: string | null = null;
   const listeners = new Set<() => void>();
   const set = (next: MeState) => {
     state = next;
@@ -108,7 +112,7 @@ export function createMeStore(deps: MeDeps): MeStore {
     const token = deps.token();
     if (!deps.storage || !token) return;
     try {
-      if (state.status === "ready") deps.storage.set(STORAGE_KEY, JSON.stringify({ token, state: { ...state, validated: false } }));
+      if (state.status === "ready") deps.storage.set(STORAGE_KEY, JSON.stringify({ token, state: { ...state, validated: false }, ...(operatorToken === token ? { operatorKnown: true } : {}) }));
       else deps.storage.remove(STORAGE_KEY);
     } catch {
       /* storage blocked */
@@ -118,8 +122,11 @@ export function createMeStore(deps: MeDeps): MeStore {
     const token = deps.token();
     if (!deps.storage || !token) return;
     try {
-      const saved = JSON.parse(deps.storage.get(STORAGE_KEY) ?? "null") as { token?: string; state?: MeState } | null;
-      if (saved?.token === token && saved.state?.status === "ready") set({ ...saved.state, validated: false });
+      const saved = JSON.parse(deps.storage.get(STORAGE_KEY) ?? "null") as { token?: string; state?: MeState; operatorKnown?: boolean } | null;
+      if (saved?.token === token && saved.state?.status === "ready") {
+        set({ ...saved.state, validated: false });
+        if (saved.operatorKnown === true) operatorToken = token;
+      }
     } catch {
       /* a broken copy is no copy */
     }
@@ -134,14 +141,23 @@ export function createMeStore(deps: MeDeps): MeStore {
         if (!session.data) {
           // A signed-out session goes to /login; any other failure leaves what is shown.
           set(session.status === 401 ? { ...EMPTY, status: "signed-out" } : { ...state, status: state.me || state.chromeMe ? state.status : "failed" });
-          if (session.status === 401) persist();
+          if (session.status === 401) {
+            operatorToken = null;
+            persist();
+          }
           return;
         }
+        const token = deps.token();
+        const known = token !== null && operatorToken === token;
         const [orgs, operator] = await Promise.all([
           deps.getJson<{ organizations: Org[] }>("/v1/organizations"),
-          deps.getJson<{ operator: boolean }>("/v1/platform/operator"),
+          known ? Promise.resolve(null) : deps.getJson<{ operator: boolean }>("/v1/platform/operator"),
         ]);
-        set(stateFrom(session.data, orgs.data?.organizations ?? [], operator.data?.operator === true, deps.edgeBase()));
+        // A 404 (not an operator) is an answer; a failure (no answer, a 5xx) is asked again on the next load.
+        const answered = operator !== null && (operator.data !== null || operator.status === 403 || operator.status === 404);
+        const isOperator = answered ? operator.data?.operator === true : state.operator;
+        if (answered) operatorToken = token;
+        set(stateFrom(session.data, orgs.data?.organizations ?? [], isOperator, deps.edgeBase()));
         persist();
       } finally {
         loading = null;
@@ -170,6 +186,7 @@ export function createMeStore(deps: MeDeps): MeStore {
       persist();
     },
     clear() {
+      operatorToken = null;
       set(EMPTY);
       try {
         deps.storage?.remove(STORAGE_KEY);

@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-301
+  title: "The console asks whether the user is a platform operator once per session"
+spec:
+  goal: >-
+    GET /v1/platform/operator, which answers 404 to every member, is no longer sent on every console load. The store
+    keeps the answer for the session token with the tab's copy and reuses it on later loads, reloads and
+    revalidations; a new sign-in asks again, and a failed probe is retried. The API is unchanged.
+  affects:
+    - apps/deploy-web/src/lib/me-store.ts
+    - apps/deploy-web/test/spa-navigation.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and spa-navigation.test.ts pass for apps/deploy-web"
+    - "on prod, a member's reloads of the console send GET /v1/platform/operator once per tab session"
+  gates: []
