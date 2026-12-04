@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-327
+  title: "The Cloudflare Tunnel is set up through a Cloudflare token, updated, and removed on disable"
+spec:
+  goal: >-
+    The server's Cloudflare Tunnel page does what Coolify's does beyond DP-318's tunnel-token setup: the setup through
+    a Cloudflare integration token with the tunnel capability (CloudflareTunnelService: the tunnel created or reused by
+    name, its ingress, a proxied CNAME tracked as a managed DNS record of the server, a DNS conflict to confirm, then
+    cloudflared with the tunnel token Cloudflare returned), Update Cloudflare Tunnel (UpdateCloudflared over the SSH
+    executor and the server's Workflow), and disabling, which removes cloudflared over SSH and tears a managed tunnel
+    down (its DNS record and the tunnel deleted, the previous address restored). The configuration and update audit
+    lines are written.
+  affects:
+    - apps/deploy-core-worker/src/servers/cloudflare-tunnel-api.ts
+    - apps/deploy-core-worker/src/servers/cloudflared.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/api-v1/cloud-providers.ts
+    - apps/deploy-web/src/pages/ServerCloudflareTunnel.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and apps/deploy-web"
+    - "tests/deploy-core-worker server-pages.test.ts and audit-log.test.ts, and apps/deploy-web test/server-pages.test.ts pass"
+    - "on stage, Set up tunnel with a Cloudflare token creates the tunnel coolify-{server uuid} and its CNAME, and Disable Cloudflare Tunnel deletes both"
+  gates: []

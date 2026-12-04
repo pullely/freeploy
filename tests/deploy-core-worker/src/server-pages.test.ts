@@ -11,7 +11,8 @@ import type { Env } from "@deploy-core-worker/env";
 import { handleServerPages, isServerPageRoute, SERVER_PAGE_MESSAGES, type ServerPagesRunner } from "@deploy-core-worker/handlers/server-pages";
 import type { HostResolver } from "@deploy-core-worker/s3-storages/safe-url";
 import { generateSslCertificate } from "@deploy-core-worker/ssl/ssl-helper";
-import { CLOUDFLARED_HEALTH_COMMAND, cloudflaredCompose, cloudflaredStartCommands, cloudflaredWriteCommands, normalizeSshDomain, runCloudflaredJob } from "@deploy-core-worker/servers/cloudflared";
+import { CLOUDFLARED_FIND_DIRECTORY, CLOUDFLARED_HEALTH_COMMAND, cloudflaredCompose, cloudflaredUpdateCommands, cloudflaredStartCommands, cloudflaredWriteCommands, normalizeSshDomain, runCloudflaredJob } from "@deploy-core-worker/servers/cloudflared";
+import type { ProviderNetwork } from "@deploy-core-worker/api-v1/cloud-providers";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const ORG1 = ORG_UUID[1]!;
@@ -40,7 +41,7 @@ const resolve: HostResolver = async (host) => (host === "private.example" ? ["10
 type Body = { data?: Record<string, unknown>; error?: { code: string; message: string } };
 
 /** The handler over the case's database: policy-worker allows read and write as given. */
-function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}, extra: Partial<Env> = {}) {
+function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: boolean } = {}, extra: Partial<Env> = {}, net?: ProviderNetwork) {
   const asked: string[] = [];
   const env: Env = {
     ...extra,
@@ -64,7 +65,7 @@ function client(db: TransactionalSqlExecutor, allow: { read?: boolean; write?: b
   const call = async (method: string, path: string, body?: unknown, opts: { org?: string; server?: string } = {}) => {
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handleServerPages(env, "req_1", actor, opts.org ?? ORG1, opts.server ?? SERVER1, path.split("/"), new Request(`https://x/${path}`, init), runner, resolve);
+    const res = await handleServerPages(env, "req_1", actor, opts.org ?? ORG1, opts.server ?? SERVER1, path.split("/"), new Request(`https://x/${path}`, init), runner, resolve, net);
     return { status: res.status, body: (await res.json()) as Body };
   };
   return { asked, orgs, call };
@@ -596,6 +597,7 @@ describe("Cloudflare Tunnel", () => {
         enabled: false,
         message: "Cloudflare Tunnel disabled. Action required: Update the server IP address to its real IP address in the Advanced settings.",
         level: "warning",
+        warnings: [],
         unavailable: UNAVAILABLE("Removing cloudflared from the server"),
       });
       expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
@@ -752,6 +754,269 @@ describe("DP-318: the automated Cloudflare Tunnel setup with a tunnel token", ()
       expect(await settings(db, "ssh_host_key")).toBeNull();
       expect(await server(db, "ip")).toBe("ssh.example.com");
       expect(await server(db, "ip_previous")).toBe("203.0.113.10");
+    });
+  });
+});
+
+describe("DP-327: the Cloudflare Tunnel through the Cloudflare API, its update and its removal", () => {
+  const TUNNEL_TOKEN = "eyJ0dW5uZWwiOiJ0b2tlbiJ9";
+  const TOKEN_UUID = "i2paritycloudflaretun002";
+  /** A fake SSH_SESSION: every batch answered by `answer`, the scripts recorded. */
+  function executor(answer: (script: string) => { out?: string; exit?: number } = () => ({})) {
+    const scripts: string[] = [];
+    const fetch = async (request: Request) => {
+      const { commands } = JSON.parse(await request.text()) as { commands: string[] };
+      const script = commands.join("\n");
+      scripts.push(script);
+      const a = answer(script);
+      const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+      return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n", { status: 200 });
+    };
+    const binding = { idFromName: (name: string) => name, get: () => ({ fetch }) } as unknown as NonNullable<Env["SSH_SESSION"]>;
+    return { scripts, binding, fetch };
+  }
+  function workflowOf() {
+    const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+    const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+    return { created, workflow };
+  }
+  /** Cloudflare's API as a test answers it: `route` gets "METHOD path?query" and the JSON body; the calls recorded. */
+  function cloudflare(route: (call: string, body: unknown) => { status?: number; json: unknown } | undefined) {
+    const calls: Array<{ call: string; body: unknown; auth: string | null }> = [];
+    const sleeps: number[] = [];
+    const net: ProviderNetwork = {
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const call = `${init?.method ?? "GET"} ${url.pathname.replace("/client/v4", "")}${url.search}`;
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+        calls.push({ call, body, auth: new Headers(init?.headers).get("authorization") });
+        const r = route(call, body) ?? { status: 404, json: { success: false, errors: [{ message: "not found" }] } };
+        return new Response(JSON.stringify(r.json), { status: r.status ?? 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
+      sleep: async (ms) => void sleeps.push(ms),
+    };
+    return { net, calls, sleeps };
+  }
+  const ok = (result: unknown) => ({ json: { success: true, result } });
+  const serverId = async (db: TransactionalSqlExecutor) => String((await withOrg(db, ORG1, (tx) => tx.execute<{ id: unknown }>("SELECT id FROM deploy.servers WHERE uuid = $1", [SERVER1]))).rows[0]!.id);
+  const records = (db: TransactionalSqlExecutor) =>
+    withOrg(db, ORG1, async (tx) =>
+      (
+        await tx.execute<{ name: string; type: string; content: string; owned: boolean; provider_record_id: string; resource_type: string }>(
+          `SELECT r.name, r.type, r.content, r.owned, r.provider_record_id, f.resource_type FROM deploy.managed_dns_records r JOIN deploy.managed_dns_record_references f ON f.managed_dns_record_id = r.id ORDER BY r.id`,
+        )
+      ).rows,
+    );
+
+  it("the page lists the org's Cloudflare tokens that can manage tunnels, for writers only", async () => {
+    await fixture.inCase(async (db) => {
+      expect((await client(db).call("GET", "cloudflare-tunnel")).body.data).toMatchObject({ tokens: [{ uuid: TOKEN_UUID, name: "Parity Tunnel" }], hasCloudflareTokens: true });
+      expect((await client(db, { write: false }).call("GET", "cloudflare-tunnel")).body.data).toMatchObject({ tokens: [], hasCloudflareTokens: false, canUpdate: false });
+    });
+  });
+
+  it("refuses a missing or invalid field, a token without the tunnel capability and a server transferred away, asking Cloudflare nothing", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const cf = cloudflare(() => undefined);
+      const c = client(db, {}, { SSH_SESSION: executor().binding, SERVER_INSTALL_WORKFLOW: workflowOf().workflow }, cf.net);
+      const message = async (body: unknown) => (await c.call("POST", "cloudflare-tunnel/api", body)).body.error?.message;
+      expect(await message({ sshDomain: "ssh.example.net" })).toBe("The Cloudflare token field is required.");
+      expect(await message({ integrationTokenUuid: TOKEN_UUID })).toBe("The SSH hostname field is required.");
+      expect(await message({ integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh_bad.example.net" })).toBe("The SSH hostname contains invalid characters. Only letters (a-z, A-Z), numbers (0-9), hyphens (-), and dots (.) are allowed.");
+      expect(await message({ integrationTokenUuid: "i1paritycloudflaredns001", sshDomain: "ssh.example.net" })).toBe("Select a Cloudflare token of this server team with the Cloudflare Tunnel capability.");
+      expect(await message({ integrationTokenUuid: "i6othercloudflare0000006", sshDomain: "ssh.example.net" })).toBe("Select a Cloudflare token of this server team with the Cloudflare Tunnel capability.");
+      await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
+      expect(await message({ integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.net" })).toBe("This server is managed by another Coolify instance.");
+      expect(cf.calls).toEqual([]);
+    });
+  });
+
+  it("sets up the tunnel: created by name, its ingress, a proxied CNAME tracked for the server, then cloudflared with the tunnel token", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const ssh = executor();
+      const wf = workflowOf();
+      const cf = cloudflare((call) => {
+        if (call === "GET /accounts/acc-1/cfd_tunnel?name=coolify-s1parityserveruuid000001&is_deleted=false") return ok([]);
+        if (call === "POST /accounts/acc-1/cfd_tunnel") return ok({ id: "tun-1", token: TUNNEL_TOKEN });
+        if (call === "PUT /accounts/acc-1/cfd_tunnel/tun-1/configurations") return ok({});
+        if (call === "GET /zones/zone-net/dns_records?name=ssh.example.net&per_page=100") return ok([]);
+        if (call === "POST /zones/zone-net/dns_records") return ok({ id: "rec-1" });
+        return undefined;
+      });
+      const c = client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: wf.workflow }, cf.net);
+      const r = await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "https://SSH.example.net/" });
+      expect(r.status).toBe(200);
+      expect(cf.calls.map((x) => x.call)).toEqual([
+        "GET /accounts/acc-1/cfd_tunnel?name=coolify-s1parityserveruuid000001&is_deleted=false",
+        "POST /accounts/acc-1/cfd_tunnel",
+        "PUT /accounts/acc-1/cfd_tunnel/tun-1/configurations",
+        "GET /zones/zone-net/dns_records?name=ssh.example.net&per_page=100",
+        "POST /zones/zone-net/dns_records",
+      ]);
+      expect(cf.calls.every((x) => x.auth === "Bearer cf-team1-tunnel")).toBe(true);
+      expect(cf.calls[1]!.body).toEqual({ name: `coolify-${SERVER1}`, config_src: "cloudflare" });
+      expect(cf.calls[2]!.body).toEqual({ config: { ingress: [{ hostname: "ssh.example.net", service: "ssh://localhost:22" }, { service: "http_status:404" }] } });
+      expect(cf.calls[4]!.body).toMatchObject({ type: "CNAME", name: "ssh.example.net", content: "tun-1.cfargotunnel.com", ttl: 1, proxied: true });
+      expect(String((cf.calls[4]!.body as { comment: string }).comment)).toMatch(/^managed-by: freeploy test\//);
+      expect(await records(db)).toEqual([{ name: "ssh.example.net", type: "CNAME", content: "tun-1.cfargotunnel.com", owned: true, provider_record_id: "rec-1", resource_type: "App\\Models\\Server" }]);
+      expect([await settings(db, "cloudflare_tunnel_id"), await settings(db, "cloudflare_tunnel_account_id"), String(await settings(db, "cloudflare_tunnel_integration_token_id"))]).toEqual(["tun-1", "acc-1", "2"]);
+      // ConfigureCloudflared with the tunnel token Cloudflare returned; the Workflow's parameters never carry it.
+      expect(ssh.scripts).toEqual([cloudflaredWriteCommands(TUNNEL_TOKEN).join("\n")]);
+      expect(wf.created[0]!.params).toMatchObject({ kind: "cloudflared", serverUuid: SERVER1, sshDomain: "ssh.example.net" });
+      expect(JSON.stringify(wf.created)).not.toContain(TUNNEL_TOKEN);
+      expect(r.body.data).toEqual({ activityId: wf.created[0]!.id, sshDomain: "ssh.example.net", integrationTokenUuid: TOKEN_UUID });
+      expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
+    });
+  });
+
+  it("synchronizes the token's zones once when none manages the hostname, and reuses a tunnel by name", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const cf = cloudflare((call) => {
+        if (call === "GET /zones?page=1&per_page=50") return { json: { success: true, result: [{ id: "zone-io", name: "Example.IO", account: { id: "acc-2", name: "Two" } }], result_info: { total_pages: 1 } } };
+        if (call.startsWith("GET /accounts/acc-2/cfd_tunnel?")) return ok([{ id: "tun-9", name: `coolify-${SERVER1}` }]);
+        if (call === "GET /accounts/acc-2/cfd_tunnel/tun-9/token") return ok(TUNNEL_TOKEN);
+        if (call === "PUT /accounts/acc-2/cfd_tunnel/tun-9/configurations") return ok({});
+        if (call.startsWith("GET /zones/zone-io/dns_records")) return ok([{ id: "rec-9", type: "CNAME", name: "ssh.example.io", content: "tun-9.cfargotunnel.com", comment: null }]);
+        return undefined;
+      });
+      const c = client(db, {}, { SSH_SESSION: executor().binding, SERVER_INSTALL_WORKFLOW: workflowOf().workflow }, cf.net);
+      expect((await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.io" })).status).toBe(200);
+      expect(cf.calls.map((x) => x.call.split("?")[0])).toEqual(["GET /zones", "GET /accounts/acc-2/cfd_tunnel", "GET /accounts/acc-2/cfd_tunnel/tun-9/token", "PUT /accounts/acc-2/cfd_tunnel/tun-9/configurations", "GET /zones/zone-io/dns_records"]);
+      // The record already pointed to the tunnel: adopted, never owned.
+      expect(await records(db)).toEqual([{ name: "ssh.example.io", type: "CNAME", content: "tun-9.cfargotunnel.com", owned: false, provider_record_id: "rec-9", resource_type: "App\\Models\\Server" }]);
+    });
+  });
+
+  it("a record in the way answers 409 with the conflict and deletes the tunnel it created; confirmed, the record is replaced and proxied", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const ssh = executor();
+      const wf = workflowOf();
+      let tunnels = 0;
+      const cf = cloudflare((call) => {
+        if (call.startsWith("GET /accounts/acc-1/cfd_tunnel?")) return ok([]);
+        if (call === "POST /accounts/acc-1/cfd_tunnel") return ok({ id: `tun-${++tunnels}`, token: TUNNEL_TOKEN });
+        if (call.startsWith("PUT ")) return ok({});
+        if (call.startsWith("DELETE /accounts/acc-1/cfd_tunnel/")) return ok({});
+        if (call.startsWith("GET /zones/zone-net/dns_records")) return ok([{ id: "rec-a", type: "A", name: "ssh.example.net", content: "198.51.100.7" }]);
+        if (call === "PATCH /zones/zone-net/dns_records/rec-a") return ok({ id: "rec-a" });
+        return undefined;
+      });
+      const c = client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: wf.workflow }, cf.net);
+      const r = await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.net" });
+      expect([r.status, r.body.error?.message]).toEqual([409, "DNS record already points to 198.51.100.7."]);
+      expect((r.body.error as unknown as { details: unknown }).details).toEqual({ dnsConflict: { recordId: "rec-a", current: "198.51.100.7", hostname: "ssh.example.net", integrationTokenUuid: TOKEN_UUID } });
+      expect(cf.calls.at(-1)!.call).toBe("DELETE /accounts/acc-1/cfd_tunnel/tun-1");
+      expect([ssh.scripts, wf.created, await records(db), await settings(db, "cloudflare_tunnel_id")]).toEqual([[], [], [], null]);
+
+      const replaced = await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.net", conflict: { recordId: "rec-a", current: "198.51.100.7" } });
+      expect(replaced.status).toBe(200);
+      expect(cf.calls.find((x) => x.call === "PATCH /zones/zone-net/dns_records/rec-a")!.body).toEqual({ content: "tun-2.cfargotunnel.com", type: "CNAME", proxied: true });
+      expect(await records(db)).toEqual([{ name: "ssh.example.net", type: "CNAME", content: "tun-2.cfargotunnel.com", owned: false, provider_record_id: "rec-a", resource_type: "App\\Models\\Server" }]);
+      // A conflict that is no longer there.
+      const gone = await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.net", conflict: { recordId: "rec-b", current: "198.51.100.7" } });
+      expect([gone.status, gone.body.error?.message]).toEqual([422, "The DNS conflict is no longer available. Check the record again."]);
+    });
+  });
+
+  it("Cloudflare's refusal is the error toast (the missing tunnel permission)", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const cf = cloudflare(() => ({ status: 403, json: { success: false } }));
+      const c = client(db, {}, { SSH_SESSION: executor().binding, SERVER_INSTALL_WORKFLOW: workflowOf().workflow }, cf.net);
+      const r = await c.call("POST", "cloudflare-tunnel/api", { integrationTokenUuid: TOKEN_UUID, sshDomain: "ssh.example.net" });
+      expect([r.status, r.body.error?.message]).toEqual([422, "The Cloudflare token needs the Account → Cloudflare Tunnel → Edit permission."]);
+    });
+  });
+
+  it("disabling a managed tunnel stops cloudflared detached, deletes the record it created and the tunnel, forgets it and restores the address", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      const id = await serverId(db);
+      await setSettings(db, "is_cloudflare_tunnel = true, cloudflare_tunnel_id = 'tun-1', cloudflare_tunnel_account_id = 'acc-1', cloudflare_tunnel_integration_token_id = 2");
+      await setServer(db, "ip = 'ssh.example.net', ip_previous = '203.0.113.10'");
+      const comment = "managed-by: freeploy test/rec0000000000000000001";
+      await withOrg(db, ORG1, async (tx) => {
+        const r = await tx.execute<{ id: string }>(
+          `INSERT INTO deploy.managed_dns_records (uuid, integration_token_id, dns_provider_zone_id, provider_record_id, type, name, content, owned, org_id) VALUES ('rec0000000000000000001', 2, 3, 'rec-1', 'CNAME', 'ssh.example.net', 'tun-1.cfargotunnel.com', true, $1) RETURNING id`,
+          [ORG1],
+        );
+        await tx.execute(`INSERT INTO deploy.managed_dns_record_references (managed_dns_record_id, resource_type, resource_id, org_id) VALUES ($1, 'App\\Models\\Server', $2, $3)`, [r.rows[0]!.id, id, ORG1]);
+      });
+      let deletes = 0;
+      const cf = cloudflare((call) => {
+        if (call === "GET /zones/zone-net/dns_records/rec-1") return ok({ id: "rec-1", type: "CNAME", name: "ssh.example.net", content: "tun-1.cfargotunnel.com", comment });
+        if (call === "DELETE /zones/zone-net/dns_records/rec-1") return ok({});
+        if (call === "DELETE /accounts/acc-1/cfd_tunnel/tun-1/connections") return ok({});
+        // The connector still disconnects on the first attempt.
+        if (call === "DELETE /accounts/acc-1/cfd_tunnel/tun-1") return ++deletes < 2 ? { status: 400, json: { success: false } } : ok({});
+        return undefined;
+      });
+      const ssh = executor();
+      const c = client(db, {}, { SSH_SESSION: ssh.binding }, cf.net);
+      const r = await c.call("POST", "cloudflare-tunnel/disable");
+      expect(r.body.data).toEqual({ enabled: false, message: "Cloudflare Tunnel disabled. Manually updated the server IP address to its previous IP address.", level: "success", warnings: [], unavailable: null });
+      expect(ssh.scripts).toEqual(["nohup setsid sh -c 'sleep 2; docker rm -f coolify-cloudflared' > /dev/null 2>&1 < /dev/null &"]);
+      expect(cf.calls.map((x) => x.call)).toEqual([
+        "GET /zones/zone-net/dns_records/rec-1",
+        "DELETE /zones/zone-net/dns_records/rec-1",
+        "DELETE /accounts/acc-1/cfd_tunnel/tun-1/connections",
+        "DELETE /accounts/acc-1/cfd_tunnel/tun-1",
+        "DELETE /accounts/acc-1/cfd_tunnel/tun-1/connections",
+        "DELETE /accounts/acc-1/cfd_tunnel/tun-1",
+      ]);
+      expect(cf.sleeps).toEqual([2000]);
+      expect(await records(db)).toEqual([]);
+      expect([await settings(db, "is_cloudflare_tunnel"), await settings(db, "cloudflare_tunnel_id"), await settings(db, "cloudflare_tunnel_integration_token_id"), await server(db, "ip")]).toEqual([false, null, null, "203.0.113.10"]);
+    });
+  });
+
+  it("a managed tunnel whose token is gone is still disabled, with tearDown()'s warnings", async () => {
+    await fixture.inCase(async (db) => {
+      await setSettings(db, "is_cloudflare_tunnel = true, cloudflare_tunnel_id = 'tun-1', cloudflare_tunnel_account_id = 'acc-1', cloudflare_tunnel_integration_token_id = 99");
+      const c = client(db, {}, { SSH_SESSION: executor().binding }, cloudflare(() => undefined).net);
+      const r = await c.call("POST", "cloudflare-tunnel/disable");
+      expect(r.body.data).toMatchObject({ enabled: false, warnings: [`The Cloudflare token of the tunnel no longer exists. Delete the tunnel coolify-${SERVER1} in Cloudflare.`] });
+      expect(await settings(db, "cloudflare_tunnel_id")).toBeNull();
+    });
+  });
+
+  it("disabling a tunnel configured by hand removes cloudflared over SSH", async () => {
+    await fixture.inCase(async (db) => {
+      await setSettings(db, "is_cloudflare_tunnel = true");
+      const ssh = executor();
+      const r = await client(db, {}, { SSH_SESSION: ssh.binding }).call("POST", "cloudflare-tunnel/disable");
+      expect(r.body.data).toMatchObject({ enabled: false, warnings: [], unavailable: null });
+      expect(ssh.scripts).toEqual(["docker rm -f coolify-cloudflared"]);
+    });
+  });
+
+  it("Update Cloudflare Tunnel finds the Compose file's directory, then the Workflow pulls and recreates it detached", async () => {
+    await fixture.inCase(async (db) => {
+      await setSettings(db, "is_cloudflare_tunnel = true");
+      const wf = workflowOf();
+      const none = executor(() => ({ out: "" }));
+      const missing = await client(db, {}, { SSH_SESSION: none.binding, SERVER_INSTALL_WORKFLOW: wf.workflow }).call("POST", "cloudflare-tunnel/update");
+      expect([missing.status, missing.body.error?.message]).toEqual([422, "The cloudflared configuration was not found on the server. Configure the tunnel again with the automated setup."]);
+      expect(none.scripts).toEqual([CLOUDFLARED_FIND_DIRECTORY]);
+      const ssh = executor(() => ({ out: "/tmp/cloudflared" }));
+      const r = await client(db, {}, { SSH_SESSION: ssh.binding, SERVER_INSTALL_WORKFLOW: wf.workflow }).call("POST", "cloudflare-tunnel/update");
+      expect(r.status).toBe(200);
+      expect(wf.created).toHaveLength(1);
+      expect(wf.created[0]!.params).toMatchObject({ kind: "cloudflared", serverUuid: SERVER1, mode: "update", directory: "/tmp/cloudflared" });
+      expect(r.body.data).toEqual({ activityId: wf.created[0]!.id });
+      expect(wf.created[0]!.id).toMatch(new RegExp(`^cloudflared-${SERVER1}-u[0-9a-z]+$`));
+
+      // The job: UpdateCloudflared's commands, no health check, nothing stored.
+      const steps = { do: <T>(_name: string, fn: () => Promise<T>) => fn(), sleep: async () => undefined };
+      const job = executor(() => ({ out: "Pulling latest Cloudflare Tunnel image." }));
+      const deps = { db: () => ({ execute: db.execute.bind(db), transaction: db.transaction.bind(db), dispose: async () => undefined }) as never, executorFetch: () => (path: string, init: RequestInit) => job.fetch(new Request(`https://x${path}`, init)), secret: TEST_KEK };
+      const result = await runCloudflaredJob(steps, deps as never, wf.created[0]!.params as never);
+      expect(result).toEqual({ ran: true, message: null, output: "Pulling latest Cloudflare Tunnel image.", enabled: true });
+      expect(job.scripts).toEqual([cloudflaredUpdateCommands("/tmp/cloudflared").join("\n")]);
     });
   });
 });

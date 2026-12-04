@@ -271,6 +271,18 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
   ),
   { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/manual$`), event: "ui.server.cloudflare_tunnel.enabled", kind: "server", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/disable$`), event: "ui.server.cloudflare_tunnel.disabled", kind: "server", uuid: 1 },
+  // DP-327: CloudflareTunnel's configuration and update lines (auditContext(): the server, and the setup's SSH domain
+  // and token). A DNS conflict answers 409, so its setup, which started nothing, writes no line.
+  { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/automated$`), event: "ui.server.cloudflare_tunnel.configuration_started", kind: "server", uuid: 1, extra: (_m, a) => ({ ssh_domain: str(a.sshDomain) ?? "" }) },
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/api$`),
+    event: "ui.server.cloudflare_tunnel.api_configuration_started",
+    kind: "server",
+    uuid: 1,
+    extra: (_m, a) => ({ ssh_domain: str(a.sshDomain) ?? "", integration_token_uuid: str(a.integrationTokenUuid) ?? null }),
+  },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/update$`), event: "ui.server.cloudflare_tunnel.update_started", kind: "server", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/restart$`), event: "ui.server.sentinel.restarted", kind: "server", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/regenerate-token$`), event: "ui.server.sentinel.token_regenerated", kind: "server", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/restore-defaults$`), event: "ui.server.sentinel.defaults_restored", kind: "server", uuid: 1 },

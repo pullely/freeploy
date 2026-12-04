@@ -228,3 +228,30 @@ export function silentServerNotice(s: { validationLogs: string | null; lastError
   const show = !s.isTransferredAway && (isSilentServerMessage(s.lastError) || isSilentServerMessage(s.validationLogs));
   return { show, powerCycle: show && s.canPowerCycle && s.canUpdate };
 }
+
+/** DP-327: CloudflareTunnel's $dnsConflict — the record already on the SSH hostname, to replace with the tunnel's. */
+export interface TunnelDnsConflict {
+  recordId: string;
+  current: string;
+  hostname: string;
+  integrationTokenUuid: string;
+}
+
+/** The conflict a 409 of `…/cloudflare-tunnel/api` carries in its details, or null for any other failure. */
+export function tunnelDnsConflictOf(error: { status: number; details?: Record<string, unknown> }): TunnelDnsConflict | null {
+  const c = error.status === 409 ? error.details?.dnsConflict : null;
+  if (!c || typeof c !== "object") return null;
+  const v = c as Record<string, unknown>;
+  return typeof v.recordId === "string" && typeof v.current === "string" && typeof v.hostname === "string" && typeof v.integrationTokenUuid === "string"
+    ? { recordId: v.recordId, current: v.current, hostname: v.hostname, integrationTokenUuid: v.integrationTokenUuid }
+    : null;
+}
+
+/** DP-327: the Disable Cloudflare Tunnel confirmation's actions (array_merge() of the view's three lists). */
+export function tunnelDisableActions(managed: boolean, ipPrevious: string | null): string[] {
+  return [
+    "Cloudflare Tunnel will be disabled for this server.",
+    ...(managed ? ["The Cloudflare tunnel and the DNS record that Freeploy created will be deleted."] : []),
+    ...(ipPrevious ? ["The server IP address will be restored to its previous value."] : ["You must manually restore the direct server IP address.", "The server may become inaccessible until the IP is corrected."]),
+  ];
+}

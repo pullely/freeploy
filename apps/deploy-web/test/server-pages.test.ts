@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, tunnelDisableActions, tunnelDnsConflictOf, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -164,4 +164,21 @@ test("DP-308: a server that accepts connections but does not answer gets the hin
   assert.deepEqual(silentServerNotice({ ...base, lastError: handshake, isTransferredAway: true }), { show: false, powerCycle: false });
   // Another failure: nothing.
   assert.deepEqual(silentServerNotice({ ...base, lastError: "Server is not reachable. Error: connection refused" }), { show: false, powerCycle: false });
+});
+
+test("DP-327: the tunnel setup's DNS conflict comes from a 409's details only", () => {
+  const dnsConflict = { recordId: "rec-a", current: "198.51.100.7", hostname: "ssh.example.net", integrationTokenUuid: "tok" };
+  assert.deepEqual(tunnelDnsConflictOf({ status: 409, details: { dnsConflict } }), dnsConflict);
+  assert.equal(tunnelDnsConflictOf({ status: 422, details: { dnsConflict } }), null);
+  assert.equal(tunnelDnsConflictOf({ status: 409, details: { dnsConflict: { recordId: "rec-a" } } }), null);
+  assert.equal(tunnelDnsConflictOf({ status: 409 }), null);
+});
+
+test("DP-327: Disable Cloudflare Tunnel names the managed tunnel's deletion and the address restored or not", () => {
+  assert.deepEqual(tunnelDisableActions(true, "203.0.113.10"), [
+    "Cloudflare Tunnel will be disabled for this server.",
+    "The Cloudflare tunnel and the DNS record that Freeploy created will be deleted.",
+    "The server IP address will be restored to its previous value.",
+  ]);
+  assert.deepEqual(tunnelDisableActions(false, null), ["Cloudflare Tunnel will be disabled for this server.", "You must manually restore the direct server IP address.", "The server may become inaccessible until the IP is corrected."]);
 });

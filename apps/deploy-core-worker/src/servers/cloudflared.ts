@@ -12,6 +12,10 @@
 // a "cloudflared" instance of the server's Workflow runs the rest of ConfigureCloudflared's commands and the
 // listener: its parameters carry the SSH domain, never the token. Its answer is the activity's log, read by the
 // page's activity monitor as the Sysbox installation's is (sysboxInstallActivity()).
+//
+// DP-327: UpdateCloudflared (Update Cloudflare Tunnel) is the same instance with `mode: "update"`: the request finds
+// the Compose file's directory over SSH (findConfigurationDirectory()), the Workflow runs the pull and the detached
+// recreate, and no health check follows (Coolify's update dispatches no event).
 import { withOrg } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { execBatch, instantRemoteProcess, remoteErrorMessage, sudoCommands, type ExecutorFetch } from "../executor.js";
@@ -92,6 +96,29 @@ export function cloudflaredStartCommands(): string[] {
   ];
 }
 
+/** UpdateCloudflared::findConfigurationDirectory()'s command: the new directory, else older Coolify versions' /tmp one. */
+export const CLOUDFLARED_FIND_DIRECTORY = `for dir in ${CLOUDFLARED_DIRECTORY} /tmp/cloudflared; do if [ -f "$dir/docker-compose.yml" ]; then echo "$dir"; break; fi; done`;
+
+/** findConfigurationDirectory()'s RuntimeException. */
+export const CLOUDFLARED_NO_CONFIGURATION = "The cloudflared configuration was not found on the server. Configure the tunnel again with the automated setup.";
+
+/** The found directory (only the two known paths can be), or null: none. */
+export function cloudflaredDirectoryOf(output: string | null): string | null {
+  const directory = (output ?? "").trim();
+  return directory === CLOUDFLARED_DIRECTORY || directory === "/tmp/cloudflared" ? directory : null;
+}
+
+/** UpdateCloudflared::handle()'s commands from the found directory: the recreate runs detached, after the session ends. */
+export function cloudflaredUpdateCommands(directory: string): string[] {
+  return [
+    `cd ${directory}`,
+    "echo Pulling latest Cloudflare Tunnel image.",
+    "docker compose pull",
+    "echo Recreating the Cloudflare Tunnel container in the background. SSH through the tunnel reconnects in a few seconds.",
+    "nohup setsid sh -c 'sleep 2; docker compose up -d --force-recreate --remove-orphans' > /dev/null 2>&1 < /dev/null &",
+  ];
+}
+
 /** CloudflareTunnelChangedNotification's health check of the container. */
 export const CLOUDFLARED_HEALTH_COMMAND = 'docker inspect coolify-cloudflared | jq -e ".[0].State.Health.Status == \\"healthy\\""';
 
@@ -110,6 +137,9 @@ export interface CloudflaredParams {
   serverUuid: string;
   /** The normalized SSH domain: the server's address once the tunnel is healthy. */
   sshDomain: string;
+  /** DP-327: UpdateCloudflared from this directory instead of ConfigureCloudflared. */
+  mode?: "update";
+  directory?: string;
 }
 
 export interface CloudflaredDeps {
@@ -144,14 +174,16 @@ async function connection(deps: CloudflaredDeps, params: CloudflaredParams) {
 }
 
 export async function runCloudflaredJob(steps: CloudflaredSteps, deps: CloudflaredDeps, params: CloudflaredParams): Promise<CloudflaredResult> {
+  const update = params.mode === "update";
+  const commands = update ? cloudflaredUpdateCommands(cloudflaredDirectoryOf(params.directory ?? null) ?? CLOUDFLARED_DIRECTORY) : cloudflaredStartCommands();
   // remote_process(): the commands, each output line kept for the activity log; the finish event runs whatever they answer.
   const ran = JSON.parse(
-    await steps.do("configure cloudflared", async () => {
+    await steps.do(update ? "update cloudflared" : "configure cloudflared", async () => {
       const loaded = await connection(deps, params);
       if (!loaded) return JSON.stringify({ ran: false, message: "The server has no private key.", output: "" });
       const lines: string[] = [];
       try {
-        const r = await execBatch(deps.executorFetch(loaded.serverUuid), loaded.conn, sudoCommands(loaded.conn, cloudflaredStartCommands()), CLOUDFLARED_STEP_MINUTES * 60 - 60, (_stream, line) => void lines.push(line));
+        const r = await execBatch(deps.executorFetch(loaded.serverUuid), loaded.conn, sudoCommands(loaded.conn, commands), CLOUDFLARED_STEP_MINUTES * 60 - 60, (_stream, line) => void lines.push(line));
         const message = r.error ?? (r.exitCode !== 0 ? remoteErrorMessage(r.stderr.join("\n"), r.exitCode) : null);
         return JSON.stringify({ ran: message === null, message: message === null ? null : message.slice(0, 500), output: sysboxInstallLog(lines) });
       } catch (e) {
@@ -159,6 +191,8 @@ export async function runCloudflaredJob(steps: CloudflaredSteps, deps: Cloudflar
       }
     }),
   ) as Omit<CloudflaredResult, "enabled">;
+  // UpdateCloudflared: no finish event; the tunnel stays as it is.
+  if (update) return { ...ran, enabled: true };
 
   // CloudflareTunnelChangedNotification: three health checks, five seconds apart.
   let healthy = false;
@@ -201,8 +235,8 @@ export async function runCloudflaredJob(steps: CloudflaredSteps, deps: Cloudflar
 
 type ServerWorkflow = { create(options: { id: string; params: CloudflaredParams }): Promise<unknown> };
 
-/** One configuration per server and minute. */
-export const cloudflaredInstanceId = (serverUuid: string, at: Date): string => `cloudflared-${serverUuid}-${Math.floor(at.getTime() / 60_000).toString(36)}`;
+/** One configuration (and one update, `u`) per server and minute. */
+export const cloudflaredInstanceId = (serverUuid: string, at: Date, update = false): string => `cloudflared-${serverUuid}-${update ? "u" : ""}${Math.floor(at.getTime() / 60_000).toString(36)}`;
 
 /** An activity id of this server's configurations only. */
 export const isCloudflaredOf = (serverUuid: string, id: string): boolean =>
@@ -210,7 +244,7 @@ export const isCloudflaredOf = (serverUuid: string, id: string): boolean =>
 
 /** The configuration's Activity: the instance id. */
 export async function dispatchCloudflared(workflow: ServerWorkflow, params: CloudflaredParams, at: Date = new Date()): Promise<string> {
-  const id = cloudflaredInstanceId(params.serverUuid, at);
+  const id = cloudflaredInstanceId(params.serverUuid, at, params.mode === "update");
   await workflow.create({ id, params });
   return id;
 }
