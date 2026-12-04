@@ -49,6 +49,9 @@
         }
       ]
     },
+    "setupFilesAfterEnv": [
+      "<rootDir>/src/setup-caches.ts"
+    ],
     "testMatch": [
       "<rootDir>/src/**/*.test.ts"
     ]

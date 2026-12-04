@@ -6,6 +6,25 @@ export interface AuthorizeResult {
   reason?: string;
 }
 
+/**
+ * DP-260: policy-worker's decisions, remembered by the isolate. A decision is a pure function of what is sent (the
+ * subject, the action, the resource and the membership facts), so the same question has the same answer: it is kept
+ * by the whole question, facts included, and a change of role is a different question. Only well-formed decisions are
+ * kept, never a failure to get one; platform actions (decided by policy-worker's PLATFORM_OPERATORS, not by the
+ * question) are always asked.
+ */
+export const POLICY_DECISION_TTL_MS = 60_000;
+const DECISIONS_MAX_ENTRIES = 5000;
+const decisions = new Map<string, { result: AuthorizeResult; exp: number }>();
+
+let decisionCaching = true;
+
+/** For tests: forget the isolate's decisions, and (with `enabled`) turn keeping them on or off. */
+export function clearPolicyDecisionCache(enabled = decisionCaching): void {
+  decisions.clear();
+  decisionCaching = enabled;
+}
+
 export async function authorizeViaPolicy(
   policyWorker: Fetcher,
   subjectId: string,
@@ -14,7 +33,33 @@ export async function authorizeViaPolicy(
   resource: PolicyResource,
   memberships: MembershipFact[],
   requestId: string,
+  now: () => number = Date.now,
 ): Promise<AuthorizeResult> {
+  const memo = decisionCaching && resource.kind !== "platform";
+  const key = memo ? JSON.stringify([subjectType, subjectId, action, resource, memberships]) : "";
+  if (memo) {
+    const hit = decisions.get(key);
+    if (hit && hit.exp > now()) return hit.result;
+  }
+  const decided = await askPolicy(policyWorker, subjectId, subjectType, action, resource, memberships, requestId);
+  if (memo && decided.decided) {
+    decisions.delete(key);
+    decisions.set(key, { result: decided.result, exp: now() + POLICY_DECISION_TTL_MS });
+    while (decisions.size > DECISIONS_MAX_ENTRIES) decisions.delete(decisions.keys().next().value!);
+  }
+  return decided.result;
+}
+
+async function askPolicy(
+  policyWorker: Fetcher,
+  subjectId: string,
+  subjectType: string,
+  action: string,
+  resource: PolicyResource,
+  memberships: MembershipFact[],
+  requestId: string,
+): Promise<{ decided: boolean; result: AuthorizeResult }> {
+  const undecided = (reason: string) => ({ decided: false, result: { allow: false, reason } });
   const subject: PolicySubject = {
     type: subjectType as PolicySubject["type"],
     id: subjectId,
@@ -41,22 +86,22 @@ export async function authorizeViaPolicy(
       },
     );
   } catch {
-    return { allow: false, reason: "policy_unreachable" };
+    return undecided("policy_unreachable");
   }
 
   if (!response.ok) {
-    return { allow: false, reason: `policy_status_${response.status}` };
+    return undecided(`policy_status_${response.status}`);
   }
 
   let parsed: unknown;
   try {
     parsed = await response.json();
   } catch {
-    return { allow: false, reason: "policy_bad_body" };
+    return undecided("policy_bad_body");
   }
 
   if (!parsed || typeof parsed !== "object" || !("data" in parsed)) {
-    return { allow: false, reason: "policy_bad_body" };
+    return undecided("policy_bad_body");
   }
 
   const data = (parsed as { data: unknown }).data;
@@ -66,9 +111,9 @@ export async function authorizeViaPolicy(
     !("allow" in data) ||
     typeof (data as AuthorizationResponse).allow !== "boolean"
   ) {
-    return { allow: false, reason: "policy_bad_body" };
+    return undecided("policy_bad_body");
   }
 
   const decision = data as AuthorizationResponse & { reason?: unknown };
-  return decision.allow ? { allow: true } : { allow: false, reason: typeof decision.reason === "string" ? decision.reason : "denied" };
+  return { decided: true, result: decision.allow ? { allow: true } : { allow: false, reason: typeof decision.reason === "string" ? decision.reason : "denied" } };
 }

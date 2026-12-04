@@ -222,7 +222,7 @@ export async function handleApiV1(request: Request, env: Env, requestId: string,
   const allows =
     r.allows ??
     (async (action: "deploy.resource.read" | "deploy.resource.write") => {
-      membershipFacts ??= await fetchAuthorizationContext(env.MEMBERSHIP_WORKER!, actor.subjectId, actor.subjectType, orgId, requestId);
+      membershipFacts ??= await fetchAuthorizationContext(env.MEMBERSHIP_WORKER!, actor.subjectId, actor.subjectType, orgId, requestId, { cached: method === "GET" });
       if (!membershipFacts.ok) return false;
       const res = await authorizeViaPolicy(env.POLICY_WORKER!, actor.subjectId, actor.subjectType, action, { kind: "organization", orgId: orgId as never }, membershipFacts.memberships, requestId);
       return res.allow;

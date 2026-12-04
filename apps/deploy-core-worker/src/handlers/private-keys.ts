@@ -179,7 +179,7 @@ export async function handlePrivateKeys(
   if (!env.PLATFORM_DB || !env.MEMBERSHIP_WORKER || !env.POLICY_WORKER) {
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
-  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId);
+  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId, { cached: !op.write });
   if (!ctx.ok) return deniedResponse(env.ENVIRONMENT, requestId, ctx.reason);
   const ask = (action: string) =>
     authorizeViaPolicy(env.POLICY_WORKER!, actor.subjectId, actor.subjectType, action, { kind: "organization", orgId: orgId as never }, ctx.memberships, requestId);

@@ -89,7 +89,9 @@ export async function withRequestAccess(
     // the database before the grants are known, whatever order it authorizes in. Unread (no binding, or
     // membership-worker failed): the scope's deploy queries are refused, and the handler denies on its own read.
     if (!env.MEMBERSHIP_WORKER) return fn();
-    const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId);
+    // DP-261: a GET may rest on the isolate's copy of the facts (30 s); any other method asks membership-worker. A
+    // handler that needs a fresh answer for a GET asks again, and its answer replaces the scope's grants.
+    const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId, { cached: request.method === "GET" });
     const below = new URL(request.url).pathname.match(CONSOLE_ORG_RE)?.[2];
     if (below !== undefined && isTeamWideDeployPath(below) && env.POLICY_WORKER) {
       if (ctx.ok && !grantsCoverWholeTeam(contextAccessGrants(ctx.memberships, orgId))) {

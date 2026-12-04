@@ -133,7 +133,7 @@ export async function authorizeDeploy(
   if (!env.PLATFORM_DB || !env.MEMBERSHIP_WORKER || !env.POLICY_WORKER) {
     return { ok: false, response: errorResponse("internal_error", "Service unavailable", 503, requestId) };
   }
-  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId);
+  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId, { cached: !needsWrite });
   if (!ctx.ok) return { ok: false, response: deniedResponse(env.ENVIRONMENT, requestId, ctx.reason) };
   const ask = (action: string) =>
     authorizeViaPolicy(env.POLICY_WORKER!, actor.subjectId, actor.subjectType, action, { kind: "organization", orgId: orgId as never }, ctx.memberships, requestId);

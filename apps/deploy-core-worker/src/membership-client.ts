@@ -6,8 +6,45 @@ export type MembershipContextResult =
   | { ok: true; memberships: MembershipFact[] }
   | { ok: false; reason: string };
 
-/** DP-264: the authorization context of the request's own actor, read once per request (router.ts's access scope). */
-const requestContexts = new WeakMap<DeployAccessScope, { key: string; result: Promise<MembershipContextResult> }>();
+/**
+ * DP-264: the authorization context of the request's own actor, read once per request (router.ts's access scope).
+ * DP-261: `fresh` — whether it came from membership-worker during this request (a write's) or may be the isolate's
+ * copy (a read's); a call that needs a fresh answer never takes a kept copy. Kept per access scope, which is the
+ * request's own: nothing is shared between requests but the isolate's copy of the facts below.
+ */
+const requestContexts = new WeakMap<DeployAccessScope, { key: string; fresh: boolean; result: Promise<MembershipContextResult> }>();
+
+/**
+ * DP-260: how long a read may rest on membership facts this isolate already fetched — the role facts and (DP-264) the
+ * access_grants fact, which travel together. A removed member, a lost role or a narrowed grant can keep *reading* for
+ * at most this long on an isolate that holds the facts; a write (and the terminal's check) always asks
+ * membership-worker, and its answer replaces the isolate's copy. There is no cross-isolate invalidation: the TTL is
+ * the bound.
+ */
+export const MEMBERSHIP_FACTS_TTL_MS = 30_000;
+const FACTS_MAX_ENTRIES = 2000;
+
+interface CachedFacts {
+  memberships: MembershipFact[];
+  exp: number;
+}
+
+const factsCache = new Map<string, CachedFacts>();
+
+let factsCaching = true;
+
+/** For tests: forget the isolate's facts, and (with `enabled`) turn answering reads from them on or off. */
+export function clearMembershipFactsCache(enabled = factsCaching): void {
+  factsCache.clear();
+  factsCaching = enabled;
+}
+
+export interface AuthorizationContextOptions {
+  /** Whether a fresh copy of the facts may answer (reads only; DP-260). False by default: ask membership-worker. */
+  cached?: boolean;
+  /** Epoch milliseconds; replaceable for tests. */
+  now?: () => number;
+}
 
 /**
  * membership-worker's authorization context: the subject's role facts in the org and (DP-264) its access_grants fact.
@@ -20,18 +57,43 @@ export async function fetchAuthorizationContext(
   subjectType: string,
   orgId: string,
   requestId: string,
+  options: AuthorizationContextOptions = {},
 ): Promise<MembershipContextResult> {
   const scope = currentDeployAccess();
-  if (!scope || scope.orgId !== orgId) return readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId);
+  if (!scope || scope.orgId !== orgId) return readFacts(membershipWorker, subjectId, subjectType, orgId, requestId, options);
   const key = `${subjectType}:${subjectId}`;
   const kept = requestContexts.get(scope);
-  if (kept && kept.key === key) return kept.result;
-  const result = readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId).then((r) => {
+  if (kept && kept.key === key && (kept.fresh || options.cached)) return kept.result;
+  const result = readFacts(membershipWorker, subjectId, subjectType, orgId, requestId, options).then((r) => {
     // Only the request's actor sets the grants: the scope is opened for it (router.ts), and nobody else is asked about.
     if (r.ok && scope.subject === key) setDeployAccessGrants(orgId, contextAccessGrants(r.memberships, orgId));
     return r;
   });
-  if (scope.subject === key) requestContexts.set(scope, { key, result });
+  if (scope.subject === key) requestContexts.set(scope, { key, fresh: !options.cached, result });
+  return result;
+}
+
+/** The facts: the isolate's copy for a read that allows it (DP-260), else membership-worker's answer, which replaces it. */
+async function readFacts(
+  membershipWorker: Fetcher,
+  subjectId: string,
+  subjectType: string,
+  orgId: string,
+  requestId: string,
+  options: AuthorizationContextOptions,
+): Promise<MembershipContextResult> {
+  const now = options.now ?? Date.now;
+  const key = `${subjectType}\u0000${subjectId}\u0000${orgId}`;
+  if (options.cached && factsCaching) {
+    const hit = factsCache.get(key);
+    if (hit && hit.exp > now()) return { ok: true, memberships: hit.memberships };
+  }
+  const result = await readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId);
+  factsCache.delete(key);
+  if (result.ok) {
+    factsCache.set(key, { memberships: result.memberships, exp: now() + MEMBERSHIP_FACTS_TTL_MS });
+    while (factsCache.size > FACTS_MAX_ENTRIES) factsCache.delete(factsCache.keys().next().value!);
+  }
   return result;
 }
 
