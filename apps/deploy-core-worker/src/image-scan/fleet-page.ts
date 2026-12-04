@@ -69,11 +69,11 @@ export function byStatus<T extends TeamEntry>(entries: readonly T[]): T[] {
     .map(({ e }) => e);
 }
 
-/** "3 resources on 2 servers were not scanned, so Coolify cannot tell." */
+/** "3 resources on 2 servers were not scanned, so Freeploy cannot tell." */
 export function notScannedSentence(resources: number, servers: number): string {
   let subject = `${resources} ${resources === 1 ? "resource" : "resources"}`;
   if (servers > 0) subject += ` on ${servers} ${servers === 1 ? "server" : "servers"}`;
-  return `${subject}${resources === 1 ? " was" : " were"} not scanned, so Coolify cannot tell.`;
+  return `${subject}${resources === 1 ? " was" : " were"} not scanned, so Freeploy cannot tell.`;
 }
 
 /** listing(): the resources in scope, the ones the table shows on all its pages, and the filter options. */

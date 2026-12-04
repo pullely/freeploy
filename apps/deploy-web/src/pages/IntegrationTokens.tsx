@@ -116,7 +116,7 @@ function CloudflarePermissions({ capabilities, editor }: { capabilities: string[
         </a>
       ) : (
         <>
-          <p>Limit zone resources to the zones Coolify should manage.</p>
+          <p>Limit zone resources to the zones Freeploy should manage.</p>
           <a href={cloudflareTokenTemplateUrl(capabilities)} target="_blank" rel="noopener noreferrer" className="button mt-2">
             Create token at Cloudflare
             <ExternalLink />
@@ -211,7 +211,7 @@ function IntegrationTokenForm({ base, onAdded }: { base: string; onAdded: () => 
           <div className={NOTE}>
             <div className="font-medium text-black dark:text-fg">Capability: Secrets (read-only)</div>
             <p>
-              Coolify reads secrets from this provider at deployment time and writes them into the generated <code>.env</code> file. Secret values are never stored in the Coolify database.
+              Freeploy reads secrets from this provider at deployment time and writes them into the generated <code>.env</code> file. Secret values are never stored in the Freeploy database.
             </p>
           </div>
         )}
@@ -336,7 +336,7 @@ function IntegrationTokenEditor({ base, uuid, onSaved, onDeleted }: { base: stri
         ) : (
           <div className={NOTE}>
             <div className="font-medium text-black dark:text-fg">Capability: Secrets (read-only)</div>
-            <p>Coolify reads secrets from this provider at deployment time. Secret values are never stored in the Coolify database.</p>
+            <p>Freeploy reads secrets from this provider at deployment time. Secret values are never stored in the Freeploy database.</p>
           </div>
         )}
 

@@ -50,11 +50,11 @@ function useBuild() {
       if (value === "static") return { ...b, buildPack: value, isStatic: false, port: "80" };
       return { ...b, buildPack: value, isStatic: false };
     });
-  /** instantSave(): the output type decides the port and the publish directory. */
-  const setOutputType = (value: boolean, toast: boolean) => {
-    setBuild((b) => ({ ...b, isStatic: value, port: value ? "80" : "3000", publishDirectory: value ? "/dist" : "" }));
-    if (toast) notify.success("Application settings updated!");
-  };
+  /**
+   * instantSave(): the output type decides the port and the publish directory. Nothing is saved and no toast is shown
+   * here (DP-299): the application does not exist yet, and the choice goes with the create request.
+   */
+  const setOutputType = (value: boolean) => setBuild((b) => ({ ...b, isStatic: value, port: value ? "80" : "3000", publishDirectory: value ? "/dist" : "" }));
   const body = () => ({
     build_pack: build.buildPack,
     port: build.port,
@@ -67,7 +67,7 @@ function useBuild() {
   return { build, setBuild, setBuildPack, setOutputType, body };
 }
 
-function BuildFields({ state, errors, toastOnOutput, publishRequired = false }: { state: ReturnType<typeof useBuild>; errors: Record<string, string>; toastOnOutput: boolean; publishRequired?: boolean }) {
+function BuildFields({ state, errors, publishRequired = false }: { state: ReturnType<typeof useBuild>; errors: Record<string, string>; publishRequired?: boolean }) {
   const { build, setBuild, setBuildPack, setOutputType } = state;
   const showIsStatic = build.buildPack === "nixpacks" || build.buildPack === "railpack";
   return (
@@ -83,7 +83,7 @@ function BuildFields({ state, errors, toastOnOutput, publishRequired = false }: 
               { value: "true", label: "Static site" },
             ]}
             value={String(build.isStatic)}
-            onChange={(v) => setOutputType(v === "true", toastOnOutput)}
+            onChange={(v) => setOutputType(v === "true")}
           />
           <FormInput id="port" type="number" label="Port" readOnly={build.isStatic} helper="Port the application listens on." value={build.port} onChange={(port) => setBuild((b) => ({ ...b, port }))} error={errors.port} />
         </>
@@ -376,7 +376,7 @@ export function GithubPrivateRepositoryForm(props: Target) {
                   <SmartScan />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Listbox id="selected_branch_name" label="Branch" required options={branches.map((b) => ({ value: b, label: b }))} value={branch} onChange={setBranch} />
-                    <BuildFields state={state} errors={errors} toastOnOutput />
+                    <BuildFields state={state} errors={errors} />
                   </div>
                   <BuildExtras state={state} errors={errors} />
                   <Paths state={state} errors={errors} />
@@ -488,7 +488,7 @@ export function DeployKeyRepositoryForm(props: Target) {
               <FormInput id="repository_url" required label="Repository URL" placeholder="git@github.com:owner/repository.git" value={repositoryUrl} onChange={setRepositoryUrl} error={errors.repository_url} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormInput id="branch" required label="Branch" value={branch} onChange={setBranch} error={errors.git_branch} />
-                <BuildFields state={state} errors={errors} toastOnOutput={false} publishRequired />
+                <BuildFields state={state} errors={errors} publishRequired />
               </div>
               <BuildExtras state={state} errors={errors} />
               <Paths state={state} errors={errors} />

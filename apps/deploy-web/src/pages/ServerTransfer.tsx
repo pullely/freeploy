@@ -140,11 +140,11 @@ function ServerTransferContent() {
                   <div>
                     <h3 className="text-sm font-semibold text-neutral-950 dark:text-fg">Transfer to another instance</h3>
                     <p className="mt-1 text-xs leading-5 text-neutral-500 dark:text-fg-dim">
-                      Enter the target Coolify URL and an API token from that instance (root recommended). This exports the server and imports it on the target, which then manages it. Management is then disabled here.
+                      Enter the target Freeploy URL and an API token from that instance (root recommended). This exports the server and imports it on the target, which then manages it. Management is then disabled here.
                     </p>
                   </div>
                   <div className="flex flex-col gap-3 md:max-w-xl">
-                    <FormInput id="targetUrl" label="Target instance URL" required placeholder="https://coolify.example.com" helper="Base URL of the other Coolify instance (no trailing path). It must use https." value={targetUrl} onChange={setTargetUrl} />
+                    <FormInput id="targetUrl" label="Target instance URL" required placeholder="https://freeploy.example.com" helper="Base URL of the other Freeploy instance (no trailing path). It must use https." value={targetUrl} onChange={setTargetUrl} />
                     <FormInput
                       id="targetToken"
                       type="password"

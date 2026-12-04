@@ -117,9 +117,9 @@ describe("routing and rules", () => {
     expect(markdownLink("CVE-1 [x]", "https://a/b c)")).toBe("[CVE-1 \\[x\\]](https://a/b%20c%29)");
     expect(csvDocument(["a", "b"], [["=SUM(1)", true], ["x y", null]])).toBe('a,b\n\'=SUM(1),yes\n"x y",\n');
     expect([notScannedSentence(1, 1), notScannedSentence(3, 2), notScannedSentence(2, 0)]).toEqual([
-      "1 resource on 1 server was not scanned, so Coolify cannot tell.",
-      "3 resources on 2 servers were not scanned, so Coolify cannot tell.",
-      "2 resources were not scanned, so Coolify cannot tell.",
+      "1 resource on 1 server was not scanned, so Freeploy cannot tell.",
+      "3 resources on 2 servers were not scanned, so Freeploy cannot tell.",
+      "2 resources were not scanned, so Freeploy cannot tell.",
     ]);
   });
 });
