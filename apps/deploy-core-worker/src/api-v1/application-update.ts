@@ -277,7 +277,7 @@ export async function updateApplicationApi(c: ApiV1Context, uuid: string, labelD
       if (other) return validationFailed([["docker_registry_image_name", [APPLICATION_CREATE_MESSAGES.sharedImageName(other.name, String(requested.docker_registry_image_name))]]]);
     }
     if (!blank(applicationSettings.custom_internal_name) && applicationSettings.is_consistent_container_name_enabled === false) {
-      return validationFailed([["custom_internal_name", ["Set is_consistent_container_name_enabled to true to use custom_internal_name. Coolify ignores the custom internal name while consistent container naming is turned off."]]]);
+      return validationFailed([["custom_internal_name", ["Set is_consistent_container_name_enabled to true to use custom_internal_name. Freeploy ignores the custom internal name while consistent container naming is turned off."]]]);
     }
     const requestedBuildPack = has(all, "build_pack") ? all.build_pack : original.build_pack;
     if (applicationSettings.is_raw_compose_deployment_enabled === true && requestedBuildPack !== "dockercompose") {

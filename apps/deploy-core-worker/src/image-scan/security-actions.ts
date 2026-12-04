@@ -16,8 +16,8 @@ import { activeComposeImageOverrides, findings, runsOtherImage } from "./resourc
 import { isRelevant, type RelevanceRules } from "./rules.js";
 
 
-export const BUILDER_TEXT = "A fix exists, but it reaches this app only with a builder update in a Coolify release. To choose the base image yourself, use the Dockerfile build pack.";
-export const COOLIFY_TEXT = "Update Coolify to get a newer version.";
+export const BUILDER_TEXT = "A fix exists, but it reaches this app only with a builder update in a Freeploy release. To choose the base image yourself, use the Dockerfile build pack.";
+export const COOLIFY_TEXT = "Update Freeploy to get a newer version.";
 const OS_PACKAGE_TYPES = ["apk", "deb", "rpm"];
 const LANGUAGE_PACKAGE_TYPES = ["npm", "python", "go-module", "java-archive", "gem", "php-composer", "rust-crate", "dotnet"];
 const BUTTON_TYPES: readonly SecurityActionType[] = ["update_image", "pull_latest", "rebuild"];
@@ -393,7 +393,7 @@ export function baseImage(scan: ImageScanRow, rules: RelevanceRules, data: ScanD
 
 // ── UpdateResourceImage::blockedReason() ────────────────────────────────────
 
-const NO_COMPOSE_SERVICE = "No service of the compose file runs this image in a way Coolify can change. Change the version in the compose file.";
+const NO_COMPOSE_SERVICE = "No service of the compose file runs this image in a way Freeploy can change. Change the version in the compose file.";
 
 class ImageUpdateRefused extends Error {}
 
@@ -410,7 +410,7 @@ export function blockedReason(scan: ImageScanRow, owner: ScanOwner, data: ScanDa
     }
   }
   const image = str(owner.kind === "application" ? null : owner.image);
-  if (ComposeImageVariable.hasVariable(image) && ComposeImageVariable.parse(image) === null) return "The compose file sets this image in a way Coolify cannot change. Change the version in the compose file.";
+  if (ComposeImageVariable.hasVariable(image) && ComposeImageVariable.parse(image) === null) return "The compose file sets this image in a way Freeploy cannot change. Change the version in the compose file.";
   if (runsOtherImage(scan, owner, data)) return "The running image is not the scanned image. Scan it again to check for newer versions.";
   return null;
 }
@@ -418,8 +418,8 @@ export function blockedReason(scan: ImageScanRow, owner: ScanOwner, data: ScanDa
 function composeRefusal(application: Extract<ScanOwner, { kind: "application" }>): string | null {
   if (application.settings?.isRawComposeDeploymentEnabled) return "This app deploys its compose file as written. Change the version in the compose file, then redeploy.";
   if (int(application.composeParsingVersion) < 3) return "Change the version in the compose file of this app, then redeploy.";
-  if (filled(application.dockerComposeCustomBuildCommand)) return "This app uses a custom build command, so Coolify cannot choose the image. Change the image in your compose file.";
-  if (filled(application.dockerComposeCustomStartCommand)) return "This app uses a custom start command, so Coolify cannot choose the image. Change the image in your compose file.";
+  if (filled(application.dockerComposeCustomBuildCommand)) return "This app uses a custom build command, so Freeploy cannot choose the image. Change the image in your compose file.";
+  if (filled(application.dockerComposeCustomStartCommand)) return "This app uses a custom start command, so Freeploy cannot choose the image. Change the image in your compose file.";
   return null;
 }
 

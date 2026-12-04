@@ -21,6 +21,7 @@ import type { NotificationInput } from "@deploy-core-worker/notifications/payloa
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
 import { query, seedScans, seedVariables, type Dp113Case } from "./image-scan-seed.js";
+import { productName } from "./product-name.js";
 
 const ORG = ORG_UUID[1]!;
 const POSTGRES = "b1paritypostgres00000001";
@@ -321,14 +322,14 @@ describe("Scan now, Prepare scanner and Delete scanner data", () => {
       const server = await scanServer(db);
       const created: Array<{ id: string; params: ImageScanWorkflowParams }> = [];
       const h = handlers(db, created);
-      expect((await h.serverPage(server.uuid, "PATCH", { action: "prepareScanner" })).body.data!.toasts).toEqual([{ type: "success", message: "Coolify is getting the scanner." }]);
+      expect((await h.serverPage(server.uuid, "PATCH", { action: "prepareScanner" })).body.data!.toasts).toEqual(productName([{ type: "success", message: "Coolify is getting the scanner." }]));
       expect(created.map((c) => c.params)).toEqual([{ kind: "image-scan-prepare", orgId: ORG, serverId: server.id }]);
       expect(((await h.serverPage(server.uuid)).body.data!.scanning as Record<string, unknown>).prepareState).toBe("pulling");
       expect((await h.serverPage(server.uuid, "PATCH", { action: "deleteScannerData" }, async () => "busy")).body.data!.toasts).toEqual([{ type: "error", message: "A scan or a scanner update is running on this server. Try again when it is complete." }]);
       expect((await h.serverPage(server.uuid, "PATCH", { action: "deleteScannerData" }, async () => "deleted")).body.data!.toasts).toEqual([{ type: "success", message: "Scanner data deleted." }]);
       expect((await h.serverPage(server.uuid, "PATCH", { action: "disable" })).body.data!.toasts).toEqual([{ type: "success", message: "Image scanning turned off." }]);
       expect(((await h.serverPage(server.uuid)).body.data!.scanning as Record<string, unknown>).prepareState).toBeNull();
-      expect((await h.serverPage(server.uuid, "PATCH", { action: "enable" })).body.data!.toasts).toEqual([{ type: "success", message: "Image scanning turned on. Coolify is getting the scanner." }]);
+      expect((await h.serverPage(server.uuid, "PATCH", { action: "enable" })).body.data!.toasts).toEqual(productName([{ type: "success", message: "Image scanning turned on. Coolify is getting the scanner." }]));
       expect(created).toHaveLength(2);
     });
   });

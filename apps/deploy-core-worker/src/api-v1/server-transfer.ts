@@ -43,7 +43,7 @@ export const SERVER_TRANSFER_API_MESSAGES = {
   /** Freeploy's: the import writes the bundle's rows and claims the server over SSH; the importer is not ported. */
   importUnavailable: needsExecutor("Importing a server"),
   adoptNeedsUuids: "Adopt mode keeps the running containers, so it needs the original UUIDs. Import with preserve_uuids=true.",
-  runnersReleased: "The server was transferred to another Coolify instance. This instance stopped managing its runners.",
+  runnersReleased: "The server was transferred to another Freeploy instance. This instance stopped managing its runners.",
   transferred: "Server marked as transferred. Automations disabled on this instance.",
 } as const;
 

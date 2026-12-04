@@ -29,7 +29,7 @@ export const COUNT_MEDIUM_OPTIONS = [
 ];
 const GATE_LABELS: Record<string, string> = { off: "Off", on: "On", strict: "Strict" };
 const ON_ERROR_LABELS: Record<string, string> = { deploy: "Deploy anyway", block: "Block the deploy" };
-const LEVEL_NAMES: Record<string, string> = { instance: "Coolify", team: "team", server: "server" };
+const LEVEL_NAMES: Record<string, string> = { instance: "Freeploy", team: "team", server: "server" };
 
 export const SETTINGS_MESSAGES = { saved: "Saved.", removed: "Removed.", scanFirst: "Turn on the scan for this app first." } as const;
 

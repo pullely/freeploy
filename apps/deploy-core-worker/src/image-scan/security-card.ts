@@ -352,13 +352,13 @@ export function candidateMessage(scan: ImageScanRow, base: boolean, data: ScanDa
   const server = str(data.servers.get(scan.serverId)?.name ?? "the server");
   switch (status) {
     case "no_better":
-      return `No newer version of ${name} is better yet. Coolify checks again every day.`;
+      return `No newer version of ${name} is better yet. Freeploy checks again every day.`;
     case "cannot_compare":
-      return "Coolify cannot compare versions of this image. Check the image page for a newer version.";
+      return "Freeploy cannot compare versions of this image. Check the image page for a newer version.";
     case "auth_required":
-      return `Coolify cannot read the tags of ${name}. Log in to ${image.registry} on ${server}.`;
+      return `Freeploy cannot read the tags of ${name}. Log in to ${image.registry} on ${server}.`;
     case "failed":
-      return dataGet(result, "error") === "daily_limit" ? `Coolify reached the daily limit of version checks on ${server}. It checks again tomorrow.` : `Coolify could not check for newer versions of ${name}. It tries again tomorrow.`;
+      return dataGet(result, "error") === "daily_limit" ? `Freeploy reached the daily limit of version checks on ${server}. It checks again tomorrow.` : `Freeploy could not check for newer versions of ${name}. It tries again tomorrow.`;
     default:
       return null;
   }
@@ -435,7 +435,7 @@ function button(resource: ScanResource, a: SecurityAction, stats: Record<string,
       title: "Rebuild without cache?",
       submit: { action: "rebuild" },
       actions: [`Rebuild commit ${commit} without cache.`, "Redeploy the app."],
-      warning: `Coolify rebuilds commit ${commit} without cache and redeploys it.`,
+      warning: `Freeploy rebuilds commit ${commit} without cache and redeploys it.`,
     };
   }
   if (!(a.type === "update_image" || a.type === "pull_latest") || !viewer.canUpdate) return null;
@@ -456,8 +456,8 @@ function button(resource: ScanResource, a: SecurityAction, stats: Record<string,
       label: "Pull latest and restart",
       title: `Pull the newest build of ${image}?`,
       submit,
-      actions: [`Pull the build of ${image} that Coolify scanned.`, restart],
-      warning: `Coolify pulls exactly the build that it scanned, not a build pushed after the check. The settings keep ${image}, so later restarts pull its newest build as usual.`,
+      actions: [`Pull the build of ${image} that Freeploy scanned.`, restart],
+      warning: `Freeploy pulls exactly the build that it scanned, not a build pushed after the check. The settings keep ${image}, so later restarts pull its newest build as usual.`,
     };
   }
 
@@ -503,9 +503,9 @@ export function subResourcesUsing(service: Extract<ScanResource, { kind: "servic
 function updateWarning(resource: ScanResource, image: string, ref: string): string {
   if (resource.kind === "service") return "One-click services pin versions that work together. Check the service template before you update.";
   if (resource.kind === "application" && resource.buildPack === "dockercompose") {
-    return "Coolify redeploys the app with the new image. Your compose file in Git does not change: Coolify keeps using the new image until the file names another one.";
+    return "Freeploy redeploys the app with the new image. Your compose file in Git does not change: Freeploy keeps using the new image until the file names another one.";
   }
-  if (resource.kind === "application") return "Coolify redeploys the app with the new image.";
+  if (resource.kind === "application") return "Freeploy redeploys the app with the new image.";
   const fromTag = ImageRef.tryParse(image)?.tag ?? null;
   const toTag = ImageRef.tryParse(ref)?.tag ?? null;
   const name = DATABASE_NAMES[resource.engine] ?? null;

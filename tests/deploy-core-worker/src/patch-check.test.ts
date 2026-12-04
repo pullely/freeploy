@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import * as updates from "@deploy-core-worker/servers/package-updates";
 import { REBOOT_CHECK_DELAY_SECONDS } from "@deploy-core-worker/servers/package-update-jobs";
 import { RemoteProcessError, remoteErrorMessage, sudoCommands } from "@deploy-core-worker/executor";
+import { productName } from "./product-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (name: string): unknown => JSON.parse(readFileSync(resolve(HERE, "../fixtures/patch-check", name), "utf8"));
@@ -112,14 +113,14 @@ describe("UpdatePackage::run() and RemoveUnusedPackages::run()", () => {
     const server = fakeServer(c.unreachable ? unreachable : reachable, c.user);
     const answer = await updates.updatePackage(server.serverStatus, c.packageManager, c.packages, c.all);
     // remote_process(): the commands of the activity, sudo for a non-root user.
-    expect("error" in answer ? { error: answer.error } : { command: sudoCommands({ user: c.user ?? "root" }, answer.commands).join("\n") }).toEqual("error" in golden ? { error: golden.error } : { command: golden.command });
+    expect("error" in answer ? { error: answer.error } : { command: sudoCommands({ user: c.user ?? "root" }, answer.commands).join("\n") }).toEqual("error" in golden ? { error: productName(golden.error) } : { command: golden.command });
     expect(server.processes).toEqual(golden.processes);
   });
   it.each(CASES.removals.map((c) => [c.id, c] as const))("removal: %s", async (id, c) => {
     const golden = GOLDENS.removals[id]!;
     const server = fakeServer(c.unreachable ? unreachable : reachable);
     const answer = await updates.removeUnusedPackagesRun(server.serverStatus, c.packageManager);
-    expect("error" in answer ? { error: answer.error } : { command: answer.commands.join("\n") }).toEqual("error" in golden ? { error: golden.error } : { command: golden.command });
+    expect("error" in answer ? { error: answer.error } : { command: answer.commands.join("\n") }).toEqual("error" in golden ? { error: productName(golden.error) } : { command: golden.command });
     expect(server.processes).toEqual(golden.processes);
   });
 });
@@ -129,7 +130,7 @@ describe("RebootServer::run()", () => {
     const golden = GOLDENS.reboots[id]!;
     const server = fakeServer([{ match: ["REBOOT_SCHEDULED"], ...(c.output !== undefined ? { output: c.output } : {}), ...(c.errorOutput !== undefined ? { errorOutput: c.errorOutput } : {}), ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}) }]);
     const thrown = await updates.rebootServerRun({ transferredAway: c.transferred === true, functional: c.functional ?? true }, server.remote);
-    expect(thrown).toBe(golden.thrown);
+    expect(thrown).toBe(productName(golden.thrown));
     expect(server.processes).toEqual(golden.processes);
     // ServerPatchCheckJob::dispatch($server, true)->delay(5 minutes) after a scheduled reboot only.
     expect(thrown === null ? [{ manual: true, delay_seconds: REBOOT_CHECK_DELAY_SECONDS }] : []).toEqual(golden.patch_checks);

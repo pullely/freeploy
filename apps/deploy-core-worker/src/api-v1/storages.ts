@@ -61,7 +61,7 @@ const NOT_FOUND = {
 const denied = async (c: ApiV1Context, write: boolean, policyMessage?: string): Promise<CoolifyAnswer | null> => ((await c.allows(write)) ? null : COOLIFY_API.unauthorized(policyMessage));
 const deployForbidden = (c: ApiV1Context, reason: string): CoolifyAnswer | null => (hasDeployAbility(c) ? null : message(`Missing required permissions: deploy. ${reason}`, 403));
 const OUTSIDE_REASON = "A mount outside the resource directory needs a token with the deploy permission.";
-const CONTENT_REASON = "Coolify writes the file content on the server immediately, so it needs a token with the deploy permission.";
+const CONTENT_REASON = "Freeploy writes the file content on the server immediately, so it needs a token with the deploy permission.";
 
 /** PHP's falsiness (`! $request->name`). */
 const phpFalsy = (v: unknown): boolean => v === undefined || v === null || v === false || v === 0 || v === "" || v === "0" || (Array.isArray(v) && v.length === 0);

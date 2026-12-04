@@ -42,7 +42,7 @@ import { CLOUDFLARE_DNS_MESSAGES, asciiLower, conflictingRecords, createRemoteRe
 export { DnsRecordConflictError };
 
 /** Server::assertNotTransferredAway() */
-export const TRANSFERRED_AWAY = "This server is managed by another Coolify instance.";
+export const TRANSFERRED_AWAY = "This server is managed by another Freeploy instance.";
 
 /** A ValidationException of ResourceDnsRecords: the field's messages. */
 export class DnsValidationError extends Error {

@@ -246,13 +246,13 @@ export const SERVER_PAGE_MESSAGES = {
   /** SaveProxyConfiguration::handle(string $configuration): what an empty editor sends. */
   proxyConfigurationRequired: "The configuration field is required.",
   /** HostKey::changeHostKey(): canBeValidated(). */
-  transferred: "This server was transferred to another Coolify instance.",
+  transferred: "This server was transferred to another Freeploy instance.",
   /** Server::assertNotTransferredAway(). */
-  managedElsewhere: "This server is managed by another Coolify instance.",
+  managedElsewhere: "This server is managed by another Freeploy instance.",
   noPendingKey: "There is no new host key to trust.",
   pendingKeyChanged: "The server sent another new host key. Reload the page and compare the key again.",
   checkDisabled: "The host key check is disabled for this server. Reload the page and enable the check first.",
-  localhostTransfer: "The Coolify host (localhost) cannot be transferred.",
+  localhostTransfer: "The Freeploy host (localhost) cannot be transferred.",
   tunnelEnabled: "Cloudflare Tunnel enabled.",
   tunnelDisabledRestored: "Cloudflare Tunnel disabled. Manually updated the server IP address to its previous IP address.",
   tunnelDisabledActionRequired: "Cloudflare Tunnel disabled. Action required: Update the server IP address to its real IP address in the Advanced settings.",

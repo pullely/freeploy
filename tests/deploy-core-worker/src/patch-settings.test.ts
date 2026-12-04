@@ -19,6 +19,7 @@ import {
   type PatchSettingsDeps,
   type PatchSettingsServer,
 } from "@deploy-core-worker/servers/patch-settings";
+import { productName } from "./product-name.js";
 
 interface Goldens {
   now: string;
@@ -122,7 +123,7 @@ describe("the Patching page's settings (DP-251)", () => {
     expect((await toggleAutomaticSecurityUpdates(off.d, server({ autoSecurityUpdates: true }), { time: "03:00" })).message).toBe(PATCH_SETTINGS_MESSAGES.autoUpdatesOff);
     expect(off.ran).toEqual([autoSecurityUpdatesCommands("apt", false, "03:00")]);
     await expect(toggleAutomaticSecurityUpdates(deps().d, server({ packageManager: "zypper" }), { time: "03:00" })).rejects.toThrow(PATCH_SETTINGS_MESSAGES.unsupported);
-    await expect(toggleAutomaticSecurityUpdates(deps().d, server({ transferredAway: true }), { time: "03:00" })).rejects.toThrow("This server is managed by another Coolify instance.");
+    await expect(toggleAutomaticSecurityUpdates(deps().d, server({ transferredAway: true }), { time: "03:00" })).rejects.toThrow(productName("This server is managed by another Coolify instance."));
     const none = deps(false);
     await expect(toggleAutomaticSecurityUpdates(none.d, server(), { time: "03:00" })).rejects.toMatchObject({ unavailable: true });
     expect(none.saved).toEqual([]);

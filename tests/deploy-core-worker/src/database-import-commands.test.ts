@@ -17,6 +17,7 @@ import {
   streamFromHelper,
   type ImportResource,
 } from "@deploy-core-worker/databases/import-commands";
+import { productName } from "./product-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOLDENS = JSON.parse(readFileSync(resolve(here, "../fixtures/database-imports/goldens.json"), "utf8")) as {
@@ -56,7 +57,7 @@ describe("buildRestoreCommand() is Coolify's (DP-148)", () => {
     const golden = GOLDENS.restore[key]!;
     const run = () => buildRestoreCommand(c.resource, c.path, { dumpAll: c.dumpAll, replaceExisting: c.replace, keepOwners: c.keepOwners, sqliteDatabase: c.file, restoreMysqlUsers: c.users }, "{{suffix}}");
     if (golden.startsWith("!")) expect(run).toThrow(golden.slice(1));
-    else expect(run()).toBe(golden);
+    else expect(run()).toBe(productName(golden));
   });
   it("covers every engine Coolify imports, and refuses the others", () => {
     expect(Object.keys(GOLDENS.restore).length).toBe(8 * 16 + 2 * 16 + 2);

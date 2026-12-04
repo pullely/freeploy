@@ -28,7 +28,7 @@ export function headline(s: ResourceSecurity, now: Date): string {
     case "ok":
       return "No action needed.";
     case "check_needed":
-      return `Coolify needs to check this image again: ${CHECK_REASONS.includes(s.checkReason ?? "") ? checkReason(str(s.checkReason), checkContext(s), now) : "the last check is incomplete"}.`;
+      return `Freeploy needs to check this image again: ${CHECK_REASONS.includes(s.checkReason ?? "") ? checkReason(str(s.checkReason), checkContext(s), now) : "the last check is incomplete"}.`;
     case "not_checked":
       return checkReason(s.checkReason ?? NOT_SCANNED, s.checkContext, now);
   }
@@ -57,7 +57,7 @@ export function checkReason(code: string, context: Record<string, unknown>, now:
     case REASON_IMAGE_CHANGED:
       return "the running image is not the checked image";
     case REASON_VERSIONS_UNCHECKED:
-      return "Coolify has not checked for newer versions yet";
+      return "Freeploy has not checked for newer versions yet";
     case "server":
       return "Image scanning is off for this server.";
     case "application":
@@ -116,13 +116,13 @@ export function imageSentence(s: ResourceSecurity, imageRef: string, now: Date, 
 
 /** The sentence of an image row while its queued version check runs. */
 export function versionCheckRunning(imageRef: string, scan: ImageScanRow | null = null, data: ScanData | null = null): string {
-  return `Coolify is checking for newer versions of ${builtByCoolify(scan, data) ? "this app" : imageRef}.`;
+  return `Freeploy is checking for newer versions of ${builtByCoolify(scan, data) ? "this app" : imageRef}.`;
 }
 
 /** The short action text of a no_fix status for the team page; null for other statuses. */
 export function noFixAction(s: ResourceSecurity): string | null {
   if (s.status !== "no_fix") return null;
-  return s.builderImage ? "Needs a builder update in a Coolify release." : "No fix released yet. Coolify checks daily.";
+  return s.builderImage ? "Needs a builder update in a Freeploy release." : "No fix released yet. Freeploy checks daily.";
 }
 
 function builtByCoolify(scan: ImageScanRow | null, data: ScanData | null): boolean {
@@ -132,15 +132,15 @@ function builtByCoolify(scan: ImageScanRow | null, data: ScanData | null): boole
 }
 
 function noFixState(scan: ImageScanRow | null, s: ResourceSecurity): string {
-  const none = "No fixed version exists yet, and Coolify checks every day.";
+  const none = "No fixed version exists yet, and Freeploy checks every day.";
   const found = scan === null ? [] : whyFindings(scan, s);
   const withFix = found.filter(hasPackageFix).length;
   if (found.length === 0 || withFix === 0) return none;
   const many = s.problemCount > 1;
-  if (withFix < found.length) return "Some of them have a fix that the image does not include yet. Coolify checks every day.";
+  if (withFix < found.length) return "Some of them have a fix that the image does not include yet. Freeploy checks every day.";
   const newest = newestImageWithout(scan!, found);
-  if (newest !== null) return `${many ? "The fixes are" : "The fix is"} not in the newest ${newest} image yet. Coolify checks every day.`;
-  return many ? "A fix exists for each, but the image does not include them yet. Coolify checks every day." : "A fix exists, but the image does not include it yet. Coolify checks every day.";
+  if (newest !== null) return `${many ? "The fixes are" : "The fix is"} not in the newest ${newest} image yet. Freeploy checks every day.`;
+  return many ? "A fix exists for each, but the image does not include them yet. Freeploy checks every day." : "A fix exists, but the image does not include it yet. Freeploy checks every day.";
 }
 
 function newestImageWithout(scan: ImageScanRow, found: readonly Finding[]): string | null {
@@ -191,14 +191,14 @@ export function provenance(scan: ImageScanRow, action: SecurityAction | null, s:
       const tag = str(action.target ?? tagOf(str(action.ref)));
       const line = releaseLine(tagOf(scan.imageRef), tag);
       const intro = action.type === "pull_latest" ? `${registry} has a newer build of ${tag}.` : line === null ? `${tag} is the newest release of this line on ${registry}.` : `${tag} is the newest ${line} release on ${registry}.`;
-      return `${intro} Coolify scanned it${scannedAt(entry.scanned_at ?? null, now)}${candidateFindings(entry)}`;
+      return `${intro} Freeploy scanned it${scannedAt(entry.scanned_at ?? null, now)}${candidateFindings(entry)}`;
     }
     case "change_base": {
       const base = dataGet(scan.candidates, "base");
       const entries = isRecord(base) ? list(base.entries) : [];
       const entry = entries.find((e): e is Record<string, unknown> => isRecord(e) && e.kind === "line" && e.better === true && str(e.ref ?? "") !== "" && tagOf(str(e.ref)) === tagOf(str(action.target)));
       if (entry === undefined) return null;
-      return `${action.target ?? ""} is the newest release of your base image. Coolify scanned it${scannedAt(entry.scanned_at ?? null, now)}${candidateFindings(entry)}`;
+      return `${action.target ?? ""} is the newest release of your base image. Freeploy scanned it${scannedAt(entry.scanned_at ?? null, now)}${candidateFindings(entry)}`;
     }
     case "upgrade_package":
     case "upgrade_in_dockerfile": {
@@ -244,7 +244,7 @@ function noFixProvenance(scan: ImageScanRow, s: ResourceSecurity, now: Date): st
   const one = s.problemCount <= 1;
   const entries = candidateEntries(scan);
   const tag = tagOf(scan.imageRef);
-  const checked = `Coolify checked ${registryName(scan.imageRef)}${scannedAt(checkedAt, now)}`;
+  const checked = `Freeploy checked ${registryName(scan.imageRef)}${scannedAt(checkedAt, now)}`;
   const newer = unique(entries.filter((e) => e.kind === "same_tag" || e.kind === "line").map((e) => (e.kind === "same_tag" ? `a newer build of ${tag ?? ""}` : str(tagOf(str(e.ref ?? ""))))));
   const line = releaseLine(tag, tag);
   const sentences: Array<string | null> = [
@@ -259,7 +259,7 @@ function noFixProvenance(scan: ImageScanRow, s: ResourceSecurity, now: Date): st
     const ref = str(majorEntry.ref ?? "");
     sentences.push(
       majorEntry.fixes_problems === true && fixedWhy > 0
-        ? `${ref}, a new major version, fixes ${fixedWhy < whyIds.length ? "some of them" : one ? "it" : "them"}. Coolify does not change major versions for you, because they can need a data migration or code changes: read its upgrade notes first.`
+        ? `${ref}, a new major version, fixes ${fixedWhy < whyIds.length ? "some of them" : one ? "it" : "them"}. Freeploy does not change major versions for you, because they can need a data migration or code changes: read its upgrade notes first.`
         : `The newest major version, ${ref}, is not better either.`,
     );
   }
@@ -379,7 +379,7 @@ function noFix(s: ResourceSecurity, subject = "This image"): string {
   const use = s.anyExploited ? "are using" : "are likely to use";
   if (s.builderImage) return `${subject} has ${problemsText} that attackers ${use}. ${BUILDER_TEXT}`;
   const ignore = s.problemCount > 1 ? "ignore the problems if the affected parts are not used" : "ignore the problem if the affected part is not used";
-  return `${subject} has ${problemsText} that attackers ${use}, and no fixed version exists yet. Coolify checks every day and tells you when a fix is out. Until then, limit who can reach this app, or ${ignore}.`;
+  return `${subject} has ${problemsText} that attackers ${use}, and no fixed version exists yet. Freeploy checks every day and tells you when a fix is out. Until then, limit who can reach this app, or ${ignore}.`;
 }
 
 function pullInstruction(sentence: string): string {

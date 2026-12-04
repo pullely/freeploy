@@ -19,6 +19,7 @@ import { dockerProxyNetworkEnsureCommand } from "@deploy-core-worker/helpers/pro
 import { fingerprintSha256, generateSSHKey } from "@deploy-core-worker/keys/ssh-keys";
 import type { FieldCipher } from "@deploy-core-worker/servers/settings";
 import type { DeployDestinationRow, DeployServerRow, DeploySslCertificateWithSecretRow } from "@saas/db/deploy";
+import { productName } from "./product-name.js";
 
 const golden = JSON.parse(readFileSync(join(process.cwd(), "fixtures", "server-ssh-actions", "php-goldens.json"), "utf8")) as { authorizedKeysRemove: string[]; networkRemove: string; networkEnsure: string };
 
@@ -334,7 +335,7 @@ describe("AuthorizedKeys::remove", () => {
     for (const over of [{ transferredAway: true }, { ip: "1.2.3.4" }, { forceDisabled: true }]) {
       expect(canRunOn(keyServer(over))).toBe(false);
       const x = fakeExecutor();
-      await expect(removeAuthorizedKey((await x.remote(1))!, keyServer(over), "KEY", [])).rejects.toThrow("Coolify does not run commands on this server.");
+      await expect(removeAuthorizedKey((await x.remote(1))!, keyServer(over), "KEY", [])).rejects.toThrow(productName("Coolify does not run commands on this server."));
       expect(x.batches).toEqual([]);
     }
   });

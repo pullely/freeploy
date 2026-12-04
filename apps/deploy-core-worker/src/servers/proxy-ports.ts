@@ -247,7 +247,7 @@ export function containerNameError(configuration: string): string | null {
     if (!isArray(services) || !services.has(service)) continue;
     let name = dataGet(services, `${service}.container_name`);
     if (name instanceof TaggedValue) name = name.value;
-    if (name !== "coolify-proxy") return `The ${service} container_name must be coolify-proxy. Coolify uses this name to manage the proxy.`;
+    if (name !== "coolify-proxy") return `The ${service} container_name must be coolify-proxy. Freeploy uses this name to manage the proxy.`;
   }
   return null;
 }

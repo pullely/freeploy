@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { fromJs, isObj, obj, phpJsonEncode, type PhpValue } from "@saas/contracts/coolify-api";
+import { productName } from "./product-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const API_FIXTURES = resolve(HERE, "../fixtures/api");
@@ -212,11 +213,14 @@ const PUBLIC_ID = /^[a-z0-9]{24}$/;
 /** Keys whose values are the team's id (Coolify's integer, Freeploy's org_…), or a secret neither side can reproduce. */
 const TEAM_KEYS = new Set(["team_id", "current_team_id"]);
 const SECRET_KEYS = new Set(["sentinel_token"]);
+/** DP-332: the keys whose text is a message to the user (a toast, a validation error, a runner's or a scan's sentence). */
+const MESSAGE_KEYS = new Set(["message", "errors", "warnings", "error_message", "action"]);
 
 /**
  * The masking: dates (both formats) as <date> or <sql-date>; a uuid the fixture did not give (made by the
  * request) as <new-uuid>, also where a connection URL names it as its host; the team id as <team>; a member's id as <user:email>; the id of a server's settings
- * row (an auto-increment neither side fixes) as <settings-id>; the Sentinel token as <secret>.
+ * row (an auto-increment neither side fixes) as <settings-id>; the Sentinel token as <secret>; DP-332: in a message
+ * (MESSAGE_KEYS), the product's name (productName()).
  */
 export function mask(value: PhpValue, context: { teamIdKey?: boolean } = {}, parentKey = ""): PhpValue {
   if (Array.isArray(value)) return value.map((v) => mask(v, context, parentKey));
@@ -240,6 +244,8 @@ export function mask(value: PhpValue, context: { teamIdKey?: boolean } = {}, par
         if (k === "id" && typeof v === "number" && madeByRequest) return [k, "<new-id>"];
         // A server's default destination: Coolify names it "coolify", Freeploy "freeploy" (a label; the network is "coolify" on both, DP-71).
         if (k === "name" && parentKey === "destination" && (v === "coolify" || v === "freeploy")) return [k, "<default-destination-name>"];
+        // DP-332: a message names the product (productName(): Coolify's "Coolify" is Freeploy's "Freeploy").
+        if (MESSAGE_KEYS.has(k)) return [k, productName(mask(v, context, k))];
         return [k, mask(v, context, k)];
       }),
     );

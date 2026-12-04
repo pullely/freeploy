@@ -12,6 +12,7 @@ import { SERVER_TRANSFER_API_MESSAGES } from "@deploy-core-worker/api-v1/server-
 import { apiRows, withOrg } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { API_V1_HEADERS } from "@saas/contracts/coolify-api";
+import { productName } from "./product-name.js";
 import { CASES, golden, maskedJson, type Case, type FixtureToken } from "./api-v1-goldens.js";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
@@ -137,7 +138,8 @@ describe("Freeploy checks an import and marks a transfer complete as Coolify doe
     else expect(got.body).toBe(g.body.text);
     if (c.after) {
       if (process.env.API_DIFF && JSON.stringify(got.after) !== JSON.stringify(g.after)) console.warn(`${name}\nfreeploy: ${JSON.stringify(got.after)}\ncoolify:  ${JSON.stringify(g.after)}`);
-      expect(got.after).toEqual(g.after);
+      // DP-332: a cancelled runner's error_message is a message, in Freeploy's name (productName()).
+      expect(got.after).toEqual(productName(g.after));
     }
   });
 });

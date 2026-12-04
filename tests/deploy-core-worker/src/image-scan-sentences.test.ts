@@ -10,6 +10,7 @@ import { securityFromArray, primaryOf } from "@deploy-core-worker/image-scan/sec
 import * as sentences from "@deploy-core-worker/image-scan/security-sentences";
 import { action, imagesLine, marker, statusLabel } from "@deploy-core-worker/image-scan/team-vulnerabilities";
 import { CASES } from "./api-v1-goldens.js";
+import { productName } from "./product-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOW = new Date("2026-01-01T00:00:00Z");
@@ -86,16 +87,16 @@ describe("the security status copy (DP-113)", () => {
       marker: marker(s),
     };
     const want = Object.fromEntries(Object.keys(got).map((k) => [k, e[k]]));
-    expect(got).toEqual(want);
+    expect(got).toEqual(productName(want));
   });
 
   it("says the rest as Coolify does", () => {
     const x = FIXTURE.extra;
-    expect([0, 1, 2].map((n) => sentences.imagesNeedingUpdate(n, 3))).toEqual(x.images_needing_update);
-    expect([0, 1, 12].map(sentences.knownIssues)).toEqual(x.known_issues);
-    expect([null, "nginx@sha256:3f1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081", "abcdef"].map(sentences.shortDigest)).toEqual(x.short_digest);
-    expect([sentences.databaseUpdateConfirmation("PostgreSQL", "16.4-alpine", "16.6-alpine"), sentences.databaseUpdateConfirmation("Redis", "latest", "alpine")]).toEqual(x.database_update_confirmation);
+    expect([0, 1, 2].map((n) => sentences.imagesNeedingUpdate(n, 3))).toEqual(productName(x.images_needing_update));
+    expect([0, 1, 12].map(sentences.knownIssues)).toEqual(productName(x.known_issues));
+    expect([null, "nginx@sha256:3f1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081", "abcdef"].map(sentences.shortDigest)).toEqual(productName(x.short_digest));
+    expect([sentences.databaseUpdateConfirmation("PostgreSQL", "16.4-alpine", "16.6-alpine"), sentences.databaseUpdateConfirmation("Redis", "latest", "alpine")]).toEqual(productName(x.database_update_confirmation));
     const context = { checked: 1, total: 3, time: "2025-12-20T08:00:00+00:00" };
-    expect(["images_unchecked", "truncated", "stale", "db_outdated", "image_changed", "versions_unchecked", "server", "application", "not_scanned", "other"].map((code) => sentences.checkReason(code, context, NOW))).toEqual(x.check_reasons);
+    expect(["images_unchecked", "truncated", "stale", "db_outdated", "image_changed", "versions_unchecked", "server", "application", "not_scanned", "other"].map((code) => sentences.checkReason(code, context, NOW))).toEqual(productName(x.check_reasons));
   });
 });
