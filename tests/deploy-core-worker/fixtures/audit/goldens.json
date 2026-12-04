@@ -1410,6 +1410,214 @@
                 "server_uuid": "srv000000000000000000001",
                 "server_name": "my-server"
             }
+        },
+        {
+            "event": "ui.proxy.started",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "proxy",
+            "action": "started",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Started",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.proxy.restarted",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "proxy",
+            "action": "restarted",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Restarted",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.proxy.stopped",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "force": true
+            },
+            "source": "ui",
+            "resource_type": "proxy",
+            "action": "stopped",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Stopped",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "force": true
+            }
+        },
+        {
+            "event": "ui.server.cloudflare_tunnel.enabled",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "enabled",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Enabled",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.cloudflare_tunnel.disabled",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "disabled",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Disabled",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.sentinel.restarted",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "restarted",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Restarted",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.sentinel.token_regenerated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "token_regenerated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Token Regenerated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.sentinel.defaults_restored",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "defaults_restored",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Defaults Restored",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.docker_cleanup_started",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "delete_unused_volumes": true,
+                "delete_unused_networks": false
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "docker_cleanup_started",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Docker Cleanup Started",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "delete_unused_volumes": true,
+                "delete_unused_networks": false
+            }
+        },
+        {
+            "event": "ui.s3_storage.created",
+            "context": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "s3_storage",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "s3s000000000000000000001",
+            "resource_name": "backups",
+            "description": "backups Created",
+            "metadata": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.s3_storage.deleted",
+            "context": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "s3_storage",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "s3s000000000000000000001",
+            "resource_name": "backups",
+            "description": "backups Deleted",
+            "metadata": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": []
+            }
         }
     ]
 }

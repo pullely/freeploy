@@ -164,7 +164,8 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
     if (!queued) return c.notFound();
     const q = queued.queue;
     await dispatchDockerCleanup(env.SERVER_INSTALL_WORKFLOW, q.serverUuid, { kind: "cleanup", orgId, serverId: q.serverId, trigger: "manual", deleteUnusedVolumes: q.deleteUnusedVolumes, deleteUnusedNetworks: q.deleteUnusedNetworks });
-    return ok({ message: queued.message });
+    // DP-267: what ui.server.docker_cleanup_started records (the stored switches the cleanup runs with).
+    return ok({ message: queued.message, deleteUnusedVolumes: q.deleteUnusedVolumes, deleteUnusedNetworks: q.deleteUnusedNetworks });
   }
   // DP-178: each queues its restart after the transaction.
   const restarted = async <T extends { restart?: { serverId: string; serverUuid: string } }>(saved: T | null | false): Promise<T | null | false> => {

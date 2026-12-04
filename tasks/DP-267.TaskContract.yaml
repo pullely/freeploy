@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-267
+  title: "The console's own audit lines of the proxy, Sentinel, Cloudflare Tunnel, Docker cleanup and S3 pages"
+spec:
+  goal: >-
+    DP-252 left the console's own ui.* lines of several pages out. Coolify 91b7e3e's Server\Navbar,
+    CloudflareTunnel, Sentinel and DockerCleanup components and the Auditable S3Storage model write ui.proxy.started,
+    restarted, stopped, ui.server.cloudflare_tunnel.enabled / disabled, ui.server.sentinel.restarted /
+    token_regenerated / defaults_restored, ui.server.docker_cleanup_started and ui.s3_storage.created / deleted. The
+    console's routes now write them through DP-241's request wrapper, with goldens from Coolify's AuditEvent. The field
+    changes and the update lines, and the other pages' lines, stay in Remaining gaps.
+  affects:
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "each of the 11 lines is written after a 2xx answer of its console route with the context of its golden (tests/deploy-core-worker audit-log.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "after the merge deploys stage, restarting the proxy from the console adds a ui.proxy.restarted line to Team → Audit Log"
+  gates: []

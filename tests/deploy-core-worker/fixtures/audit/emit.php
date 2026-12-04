@@ -96,6 +96,18 @@ $cases = [
     ['ui.server.github_runners.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-runners', 'changed_fields' => ['labels', 'max_runners']]],
     ['ui.server.github_runners.enabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
     ['ui.server.github_runners.disabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    // DP-267: the console's own lines of the proxy, Cloudflare Tunnel, Sentinel, Docker cleanup and S3 pages.
+    ['ui.proxy.started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.proxy.restarted', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.proxy.stopped', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'force' => true]],
+    ['ui.server.cloudflare_tunnel.enabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.cloudflare_tunnel.disabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.restarted', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.token_regenerated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.defaults_restored', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.docker_cleanup_started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'delete_unused_volumes' => true, 'delete_unused_networks' => false]],
+    ['ui.s3_storage.created', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
+    ['ui.s3_storage.deleted', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');

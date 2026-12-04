@@ -18,9 +18,11 @@
 // Patching page's lines, and Handler::render()'s api.auth.policy_denied (withPolicyDenialAudit()). A deleted
 // sub-resource's key, path or name is read before the request (`lookups`).
 //
+// DP-267: the console's own lines of the proxy (Navbar), Cloudflare Tunnel, Sentinel, Docker cleanup and S3 pages.
+//
 // Not ported: the field changes (Auditable's `changes`, encrypted, and `changed_fields`: the handlers do not
-// report which columns they changed), the console's own lines of those pages (Livewire's `ui.*` of variables,
-// storages, previews, tags, backups, proxy, Sentinel, tunnels, Docker cleanup, registries, Git sources and S3),
+// report which columns they changed) and so the update lines, the console's own lines of the other pages
+// (Livewire's `ui.*` of variables, storages, previews, tags, backups, registries and Git sources),
 // the failure lines of an action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
@@ -83,7 +85,8 @@ export type AuditLookupTable =
   | "scheduled_tasks"
   | "standalone_dockers"
   | "swarm_dockers"
-  | "s3_storages";
+  | "s3_storages"
+  | "servers";
 
 /** One value read before the request: the first lookup of the same `as` that finds a row wins, with its `tag` values. */
 export interface AuditLookup {
@@ -168,6 +171,44 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
     kind: "server",
     uuid: 1,
     extra: (_m, a, _u, { body }) => ({ enabled: a.autoSecurityUpdates === true, time: str(body.time)?.trim() ?? null, result: "success" }),
+  },
+  // DP-267: the console's own lines of the proxy (Server\Navbar), Cloudflare Tunnel, Sentinel, Docker cleanup and S3
+  // pages. A proxy line names the server (Navbar's context), read before the request.
+  ...(["started", "restarted", "stopped"] as const).map(
+    (action): AuditRoute => ({
+      method: "POST",
+      pattern: new RegExp(`^servers/${U}/proxy/${action === "started" ? "start" : action === "restarted" ? "restart" : "stop"}$`),
+      event: `ui.proxy.${action}`,
+      kind: null,
+      uuid: null,
+      lookups: [{ as: "server_name", table: "servers", column: "name", group: 1 }],
+      // Navbar::stop(true): the console's Stop Proxy is the forced stop.
+      extra: (m, _a, _u, { before }) => ({ server_uuid: decodeURIComponent(m[1]!), server_name: before.server_name ?? null, ...(action === "stopped" ? { force: true } : {}) }),
+    }),
+  ),
+  { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/manual$`), event: "ui.server.cloudflare_tunnel.enabled", kind: "server", uuid: 1 },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/disable$`), event: "ui.server.cloudflare_tunnel.disabled", kind: "server", uuid: 1 },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/restart$`), event: "ui.server.sentinel.restarted", kind: "server", uuid: 1 },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/regenerate-token$`), event: "ui.server.sentinel.token_regenerated", kind: "server", uuid: 1 },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/sentinel/restore-defaults$`), event: "ui.server.sentinel.defaults_restored", kind: "server", uuid: 1 },
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/docker-cleanup/run$`),
+    event: "ui.server.docker_cleanup_started",
+    kind: "server",
+    uuid: 1,
+    extra: (_m, a) => ({ delete_unused_volumes: a.deleteUnusedVolumes === true, delete_unused_networks: a.deleteUnusedNetworks === true }),
+  },
+  // S3Storage is Auditable: its created and deleted lines carry no changed fields.
+  { method: "POST", pattern: /^storages$/, event: "ui.s3_storage.created", kind: null, uuid: "response", extra: (_m, a, _u, { body }) => ({ s3_storage_name: str(a.name ?? body.name), changed_fields: [] }) },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^storages/${U}$`),
+    event: "ui.s3_storage.deleted",
+    kind: null,
+    uuid: 1,
+    lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }],
+    extra: (_m, _a, _u, { before }) => ({ s3_storage_name: before.s3_storage_name ?? null, changed_fields: [] }),
   },
 ];
 
@@ -430,7 +471,7 @@ export async function readAuditRow(tx: SqlExecutor, kind: Kind, uuid: string): P
 /** DP-252: one column of a row of the org, by its uuid or id; null when there is none. */
 export type AuditFieldReader = (table: AuditLookupTable, column: string, by: "uuid" | "id", value: string) => Promise<unknown>;
 
-const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages"];
+const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages", "servers"];
 
 /** One column of a row of the org, through withOrg() (row-level security). The table and column are the routes' own. */
 export async function readAuditField(tx: SqlExecutor, table: AuditLookupTable, column: string, by: "uuid" | "id", value: string): Promise<unknown> {
