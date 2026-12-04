@@ -7,8 +7,8 @@
 // /server/{uuid}/proxy, /proxy/dynamic, /proxy/certificates and /proxy/logs. Each reads the server's proxy from its
 // row (GET …/proxy). DP-209: the dynamic configurations are read, added, edited and deleted on the server over the SSH
 // executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar). What else Coolify reads on the
-// server — the proxy's configuration file, Traefik's acme.json and the proxy container's logs — answers that it is not
-// available yet. A server that is not validated shows Coolify's "Server validation required" (the
+// server — the proxy's configuration file — answers that it is not available yet. DP-303: TLS Certificates lists the
+// certificates of Traefik's acme.json (and of Caddy's certificate store) read over SSH, without their keys. A server that is not validated shows Coolify's "Server validation required" (the
 // logs page its empty log viewer, as GetLogs reads nothing from such a server).
 //
 // The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
@@ -20,8 +20,9 @@ import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Empty, FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { headline, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning } from "../lib/server-pages";
-import { toast } from "../lib/toast";
+import { certificatesListState, headline, proxyCanBeStopped, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
+import { postJson, summarize } from "../lib/api";
+import { notify, toast } from "../lib/toast";
 
 interface ProxyData extends ServerPageData {
   proxy: { type: string | null; status: string | null };
@@ -297,18 +298,117 @@ function DynamicConfigurations({ canUpdate, act }: { canUpdate: boolean; act: <R
   );
 }
 
+/**
+ * DP-303: Certificates (loadTraefikCertificates on x-init and Refresh): the proxy's certificates read over SSH — their
+ * domains, resolver and expiry, never their keys — Coolify's "No TLS certificates found", or the read's error. Deleting
+ * certificates and the acme.json backups are not ported.
+ */
+function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [certificates, setCertificates] = useState<ProxyCertificateRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const r = await postJson<{ certificates: ProxyCertificateRow[] }>(`${base}/proxy/certificates`, {});
+    if (r.ok) {
+      setCertificates(r.data.certificates);
+      setError(null);
+    } else {
+      // handleError(): the error toast; the section keeps the message so the page is never blank.
+      const message = summarize(r.error.messages);
+      notify.error(message);
+      setCertificates([]);
+      setError(message);
+    }
+    setLoading(false);
+    setLoaded(true);
+  }, [base]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const state = certificatesListState({ loaded: loaded && !loading, error, count: certificates.length });
+  return (
+    <div className="application-settings-form flex w-full flex-col gap-6">
+      <SettingsSection
+        id="server-proxy-certificates-section"
+        title="TLS certificates"
+        helper={
+          caddy
+            ? "Review certificates stored in Caddy's certificate store on this server. Caddy renews them while a route uses their domain."
+            : "Review certificates stored in Traefik's acme.json file. Traefik renews every certificate in this file, also when no route uses its domain any more."
+        }
+        actions={
+          <Button disabled={loading} onClick={() => void load()}>
+            Refresh
+          </Button>
+        }
+      >
+        {state === "loading" ? (
+          <div role="status" className="p-4">
+            <Loading />
+            <span className="sr-only">Reading the TLS certificates on the server</span>
+          </div>
+        ) : state === "error" ? (
+          <div role="alert">
+            <Callout type="warning" title="Could not read the TLS certificates on this server">
+              {error}
+            </Callout>
+          </div>
+        ) : state === "empty" ? (
+          <Empty size="sm" title="No TLS certificates found" description={caddy ? "Caddy's certificate store does not contain certificates." : "Traefik's ACME storage does not contain certificate entries."} iconName="shield-star" />
+        ) : (
+          <div className="overflow-hidden rounded-lg ring-1 ring-neutral-200 dark:ring-white/[0.08]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-3xl">
+                <thead>
+                  <tr>
+                    <th>Domain</th>
+                    <th>{caddy ? "Issuer" : "Resolver"}</th>
+                    <th>Alternative names</th>
+                    <th>Expires</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {certificates.map((c) => (
+                    <tr key={c.id}>
+                      <td className="font-medium text-neutral-950 dark:text-fg">{c.main_domain}</td>
+                      <td>
+                        <span className="font-mono text-xs">{c.resolver}</span>
+                        {c.store ? <span className="text-xs text-neutral-500 dark:text-fg-dim"> ({c.store})</span> : null}
+                      </td>
+                      <td>
+                        {c.sans.length > 0 ? (
+                          <div className="flex max-w-md flex-wrap gap-1">
+                            {c.sans.map((d) => (
+                              <span key={d} className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700 dark:bg-white/[0.06] dark:text-fg-dim">
+                                {d}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-neutral-500 dark:text-fg-dim">None</span>
+                        )}
+                      </td>
+                      <td>{c.expires_at ?? "Unknown"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </SettingsSection>
+    </div>
+  );
+}
+
 function ServerProxyContent({ page }: { page: ProxyPage }) {
   const title = useCallback(() => TITLES[page], [page]);
-  const { me, data, act, reload } = useServerPage<ProxyData>("proxy", title);
+  const { me, base, data, act, reload } = useServerPage<ProxyData>("proxy", title);
   const loadLogs = useCallback(async () => (await act<{ logs: string }>("proxy/logs"))?.logs ?? null, [act]);
-  // DynamicConfigurations::initLoadDynamicConfigurations and Certificates' x-init: the first load.
-  const functional = data?.server.isFunctional ?? false;
-  const traefik = data?.proxy.type === "TRAEFIK";
-  useEffect(() => {
-    if (!functional) return;
-    // DynamicConfigurations loads its files itself (DP-209).
-    if (page === "certificates" && traefik) void act("proxy/certificates");
-  }, [functional, traefik, page, act]);
+  // DynamicConfigurations and TlsCertificates (DP-303) load themselves.
+  const withCertificates = proxyHasCertificates(data?.proxy.type);
 
   if (!data) return null;
   const { server, proxy, canUpdate } = data;
@@ -341,22 +441,15 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
     );
   } else if (page === "certificates") {
     content =
-      server.isFunctional && traefik ? (
-        <div className="application-settings-form flex w-full flex-col gap-6">
-          <SettingsSection
-            id="server-proxy-certificates-section"
-            title="TLS certificates"
-            helper="Review certificates stored in Traefik's acme.json file. Traefik renews every certificate in this file, also when no route uses its domain any more. Deleting an entry removes it from local ACME storage. It does not revoke the certificate at the certificate authority. If a route still uses the domain, Traefik requests a new certificate after the restart."
-            actions={<Button onClick={() => void act("proxy/certificates")}>Refresh</Button>}
-          />
-        </div>
+      server.isFunctional && withCertificates ? (
+        <TlsCertificates base={base} caddy={proxy.type === "CADDY"} />
       ) : (
         <div className="application-settings-form w-full">
-          <SettingsSection title="TLS certificates" helper="Review certificates stored by Traefik for this server.">
+          <SettingsSection title="TLS certificates" helper="Review certificates stored by the proxy for this server.">
             <Empty
               size="sm"
-              title={server.isFunctional ? "Traefik required" : "Server validation required"}
-              description={server.isFunctional ? "TLS certificate management is available for the Traefik proxy." : "Validate this server before viewing its TLS certificates."}
+              title={server.isFunctional ? "Traefik or Caddy required" : "Server validation required"}
+              description={server.isFunctional ? "TLS certificates are listed for the Traefik and Caddy proxies." : "Validate this server before viewing its TLS certificates."}
               iconName="servers"
             />
           </SettingsSection>

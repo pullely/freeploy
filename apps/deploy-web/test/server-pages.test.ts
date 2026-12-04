@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, imagesListState, plainMessage, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, plainMessage, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -21,6 +21,18 @@ test("DP-302: a failed read shows its error, never No images found", () => {
   assert.equal(imagesListState({ loaded: true, error: null, shown: 0, search: "" }), "empty");
   assert.equal(imagesListState({ loaded: true, error: null, shown: 0, search: "nginx" }), "no-match");
   assert.equal(imagesListState({ loaded: true, error: null, shown: 2, search: "" }), "list");
+});
+
+
+test("DP-303: the TLS Certificates page always shows something: loading, the error, the empty state or the list", () => {
+  assert.equal(certificatesListState({ loaded: false, error: null, count: 0 }), "loading");
+  assert.equal(certificatesListState({ loaded: true, error: "SSH command failed with exit code: 1", count: 0 }), "error");
+  assert.equal(certificatesListState({ loaded: true, error: null, count: 0 }), "empty");
+  assert.equal(certificatesListState({ loaded: true, error: null, count: 3 }), "list");
+  assert.equal(proxyHasCertificates("TRAEFIK"), true);
+  assert.equal(proxyHasCertificates("CADDY"), true);
+  assert.equal(proxyHasCertificates("NONE"), false);
+  assert.equal(proxyHasCertificates(null), false);
 });
 
 test("Str::headline() of a resource type and of a status", () => {

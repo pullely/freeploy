@@ -162,3 +162,26 @@ export function imagesListState(s: { loaded: boolean; error: string | null; show
   if (s.shown > 0) return "list";
   return s.search.trim() !== "" ? "no-match" : "empty";
 }
+
+/** DP-303: a certificate of POST /servers/{uuid}/proxy/certificates (TraefikAcmeService::certificates(), no key). */
+export interface ProxyCertificateRow {
+  id: string;
+  resolver: string;
+  main_domain: string;
+  sans: string[];
+  store: string | null;
+  expires_at: string | null;
+}
+
+/** DP-303: the proxies whose certificates the TLS Certificates page reads (Coolify: Traefik; Freeploy adds Caddy). */
+export const proxyHasCertificates = (type: string | null | undefined): boolean => type === "TRAEFIK" || type === "CADDY";
+
+/**
+ * DP-303: what the TLS Certificates page shows: a loading row, the read's error, Coolify's "No TLS certificates
+ * found", or the table. Never nothing.
+ */
+export function certificatesListState(s: { loaded: boolean; error: string | null; count: number }): "loading" | "error" | "empty" | "list" {
+  if (!s.loaded) return "loading";
+  if (s.error !== null) return "error";
+  return s.count > 0 ? "list" : "empty";
+}

@@ -13,6 +13,7 @@ import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { passwordRefusal } from "../lib/password-confirmation";
+import { proxyHasCertificates } from "../lib/server-pages";
 import { Empty, SettingsSection } from "../components/Coolify";
 import { Reicon } from "../components/Reicon";
 
@@ -263,7 +264,7 @@ export function ServerSidebar({ server, active, activeSub, canUpdate, proxy }: {
       children: [
         { label: "Configuration", path: "/proxy", icon: "settings", active: activeSub === "configuration" },
         { label: "Dynamic Configurations", path: "/proxy/dynamic", icon: "sliders", active: activeSub === "dynamic-confs", visible: proxy?.proxySet ?? false },
-        { label: "TLS Certificates", path: "/proxy/certificates", icon: "shield-star", active: activeSub === "certificates", visible: proxy?.type === "TRAEFIK" },
+        { label: "TLS Certificates", path: "/proxy/certificates", icon: "shield-star", active: activeSub === "certificates", visible: proxyHasCertificates(proxy?.type) },
         { label: "Logs", path: "/proxy/logs", icon: "file-content", active: activeSub === "logs", visible: proxy?.proxySet ?? false },
       ],
     },
