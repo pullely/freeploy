@@ -18,8 +18,13 @@ import { parseUrl, type HostResolver } from "./safe-url.js";
 import { formEndpoint, type StorageInput, type StorageType } from "./validation.js";
 import { RCLONE_MESSAGES, testRcloneStorage, type RcloneRemote, type RcloneStorageType } from "./rclone.js";
 import { redactSensitiveText } from "../helpers/remote-process.js";
+import { FILE_DOWNLOAD_MESSAGES, ensureBucketIsPrivate, ensureLifecycleRule } from "./file-downloads.js";
 
 export interface S3StorageStore {
+  /** DP-326: the uuid of the org's backup download storage; null when downloads stream. */
+  fileDownloadStorageUuid(): Promise<string | null>;
+  /** DP-326: set (a storage's id) or clear (null) the org's backup download storage. */
+  setFileDownloadStorage(id: string | number | null): Promise<void>;
   list(): Promise<DeployS3StorageRow[]>;
   findByUuid(uuid: string): Promise<DeployS3StorageWithSecretRow | null>;
   insert(storage: Omit<NewS3Storage, "orgId">): Promise<DeployS3StorageRow>;
@@ -482,4 +487,38 @@ export async function moveBackup(c: S3StorageContext, uuid: string, backupUuid: 
   if (!target) throw new StorageError(STORAGE_TOASTS.storageNotFound, 422, STORAGE_TOASTS.storageNotFound);
   await replaceStorage(c, found.storage.id, found.backup, target.id);
   return { title: STORAGE_TOASTS.moved, message: STORAGE_TOASTS.movedTo(target.name) };
+}
+
+/** DP-326: the toasts of the backup download storage's choice. */
+export const FILE_DOWNLOAD_TOASTS = {
+  downloadsStream: "Backup downloads stream from the server.",
+  downloadsThrough: (name: string) => `Backup downloads go through ${name}.`,
+} as const;
+
+/**
+ * DP-326: Advanced::saveFileDownloadStorageSetting(), per org — null streams the downloads; else one of the org's S3
+ * storages that is usable, whose bucket anonymous users cannot list, and that takes the auto-delete lifecycle rule. The
+ * storage already chosen is kept without a new check. The S3 checks run outside any transaction; `save` stores.
+ */
+export async function chooseFileDownloadStorage(c: S3StorageContext, storageUuid: unknown, net: Pick<S3StorageNetwork, "http" | "now">): Promise<{ id: string | number; name: string } | null | "unchanged"> {
+  if (storageUuid === null || storageUuid === undefined || storageUuid === "" || storageUuid === "stream") return null;
+  const row = typeof storageUuid === "string" ? await c.store.findByUuid(storageUuid) : null;
+  if (!row || row.type !== "s3" || !row.is_usable) throw new StorageError(FILE_DOWNLOAD_MESSAGES.notAvailable);
+  if ((await c.store.fileDownloadStorageUuid()) === row.uuid) return "unchanged";
+  const conn = {
+    name: row.name,
+    endpoint: row.endpoint,
+    bucket: row.bucket,
+    region: row.region,
+    key: await c.cipher("s3_storages.key").decrypt(row.key),
+    secret: await c.cipher("s3_storages.secret").decrypt(row.secret),
+    usePathStyleEndpoint: row.use_path_style_endpoint,
+  };
+  try {
+    await ensureBucketIsPrivate(conn, net.http);
+    await ensureLifecycleRule(conn, net.http, net.now);
+  } catch (e) {
+    throw new StorageError(e instanceof Error ? e.message : String(e));
+  }
+  return { id: row.id, name: row.name };
 }

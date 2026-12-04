@@ -28,6 +28,7 @@ import { deleteS3Objects } from "../s3-storages/objects.js";
 import { RCLONE_FILES_MESSAGES, deleteRcloneFiles, rcloneStorageOf, streamRcloneCopy } from "../s3-storages/rclone-storage.js";
 import type { RcloneStorage } from "../s3-storages/rclone.js";
 import { presignedDownloadUrl } from "../s3-storages/curl-transfer.js";
+import { FILE_DOWNLOAD_MESSAGES, orgFileDownloadStorage, prepareBackupDownloadLink } from "../s3-storages/file-downloads.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { deleteBackupsLocally } from "../databases/backup-job.js";
 import { VOLUME_BACKUP_DEFAULT_TIMEOUT } from "./job.js";
@@ -62,6 +63,11 @@ export interface VolumeBackupFileDeps {
   server(): Promise<{ remote: Remote; download(path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null> } | null>;
   s3Http?: S3Http;
   now?: () => Date;
+  /**
+   * DP-326: prepareBackupDownload() — the presigned link of the archive after the server uploaded it to the org's
+   * download storage; null when the org has none (or the file is not there, or too large): the archive streams then.
+   */
+  downloadStorageLink?(remote: Remote, path: string): Promise<string | null>;
 }
 
 async function decrypted(tx: SqlExecutor, deps: VolumeBackupFileDeps, s: BackupStorageRow): Promise<BackupStorageRow> {
@@ -136,6 +142,7 @@ export function volumeBackupFileDeps(env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCR
     orgId,
     secret: env.DEPLOY_ENCRYPTION_KEY,
     inOrg,
+    downloadStorageLink: async (remote, path) => prepareBackupDownloadLink(await inOrg((tx) => orgFileDownloadStorage(tx, orgId, env.DEPLOY_ENCRYPTION_KEY)), remote, path),
     server: async () => {
       const c = await inOrg(async (tx) => {
         const b = await findVolumeBackupForRun(tx, backupUuid);
@@ -168,6 +175,9 @@ export async function downloadVolumeBackup(deps: VolumeBackupFileDeps, execution
     if (!execution.filename) return { kind: "error", status: 404, message: VOLUME_BACKUP_FILE_MESSAGES.notFoundLocally };
     const server = execution.local_storage_deleted ? null : await deps.server();
     if (server) {
+      // DP-326: through the org's download storage when it has one.
+      const link = deps.downloadStorageLink ? await deps.downloadStorageLink(server.remote, execution.filename) : null;
+      if (link) return { kind: "redirect", url: link };
       const file = await server.download(execution.filename);
       // FileNotFoundException: fall back to an S3 copy.
       if (file) return { kind: "file", body: file.body, size: file.size, filename: basename(execution.filename) };
@@ -194,7 +204,9 @@ export async function downloadVolumeBackup(deps: VolumeBackupFileDeps, execution
     }
     if (!execution.local_storage_deleted && !server) return { kind: "error", status: 404, message: VOLUME_BACKUP_FILE_MESSAGES.serverNotFound };
     return { kind: "error", status: 404, message: VOLUME_BACKUP_FILE_MESSAGES.notFoundLocally };
-  } catch {
+  } catch (e) {
+    // DP-326: PrepareFileDownloadJob's own message for a failed upload to the download storage.
+    if (e instanceof Error && e.message === FILE_DOWNLOAD_MESSAGES.failed) return { kind: "error", status: 500, message: e.message };
     return { kind: "error", status: 500, message: VOLUME_BACKUP_FILE_MESSAGES.failed };
   }
 }

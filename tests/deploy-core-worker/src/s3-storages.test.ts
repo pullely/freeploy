@@ -242,6 +242,14 @@ const ED25519 = readFileSync(join(dir, "..", "ssh-keys", "ed25519.openssh"), "ut
 class MemoryStore implements S3StorageStore {
   rows: DeployS3StorageWithSecretRow[] = [];
   keys: Array<{ id: string; uuid: string; name: string; private_key: string; is_git_related: boolean }> = [];
+  /** DP-326: the org's backup download storage. */
+  downloadStorageId: string | number | null = null;
+  async fileDownloadStorageUuid() {
+    return this.rows.find((r) => r.id === this.downloadStorageId)?.uuid ?? null;
+  }
+  async setFileDownloadStorage(id: string | number | null) {
+    this.downloadStorageId = id;
+  }
   backups: Array<DeployStorageBackupRow & { storageIds: string[] }> = [];
   private next = 1;
   private strip(r: DeployS3StorageWithSecretRow): DeployS3StorageRow {
@@ -503,7 +511,7 @@ describe("GET /storages and /storages/{uuid}", () => {
   it("lists by name; shows the key only to who may update, never the secret", async () => {
     const t = await withStorage();
     const list = await t.call("GET");
-    expect(list.body.data).toEqual({ storages: [{ uuid: "stor1", name: "Main", description: null, type: "s3", typeLabel: "S3", isUsable: false }], canCreate: true, privateKeys: [] });
+    expect(list.body.data).toEqual({ storages: [{ uuid: "stor1", name: "Main", description: null, type: "s3", typeLabel: "S3", isUsable: false }], canCreate: true, privateKeys: [], fileDownloadStorageUuid: null });
     const show = await t.call("GET", "stor1");
     expect(show.body.data!.storage).toMatchObject({ key: "AKID", hasSavedSecret: true, isPasswordHiddenForMember: false, backupCount: 0, usePathStyleEndpointChosen: false });
     expect(JSON.stringify(show.body)).not.toContain("shh");
@@ -512,6 +520,46 @@ describe("GET /storages and /storages/{uuid}", () => {
     expect(shown.body.data).toMatchObject({ canUpdate: false, storage: { key: "", hasSavedSecret: false, isPasswordHiddenForMember: true } });
     expect((await t.call("GET", "nope")).status).toBe(404);
     expect((await setup({ read: false }).call("GET")).status).toBe(404);
+  });
+});
+
+describe("PUT /storages/file-download (DP-326)", () => {
+  it("picks a usable S3 storage of the org after its bucket checks, keeps it, and clears it to stream again", async () => {
+    const t = await withStorage();
+    const requests: string[] = [];
+    t.s3.answer = async (url, init) => {
+      requests.push(`${init.method} ${url}`);
+      if (init.method === "GET" && url.includes("?lifecycle")) return { status: 404, headers: new Headers({ "content-type": "application/xml" }), body: "<Error><Code>NoSuchLifecycleConfiguration</Code></Error>" };
+      if (init.method === "GET") return { status: 403, headers: new Headers({ "content-type": "application/xml" }), body: "<Error><Code>AccessDenied</Code></Error>" };
+      return { status: 200, headers: new Headers(), body: "" };
+    };
+    // Not usable yet: refused.
+    const unusable = await t.call("PUT", "file-download", { storage_uuid: "stor1" });
+    expect([unusable.status, unusable.body.error!.message]).toEqual([422, "The selected file download storage is not available."]);
+    t.store.rows[0]!.is_usable = true;
+    const chosen = await t.call("PUT", "file-download", { storage_uuid: "stor1" });
+    expect(chosen.body.data).toEqual({ fileDownloadStorageUuid: "stor1", message: "Backup downloads go through Main." });
+    expect(requests).toEqual([
+      "GET https://s3.test.example/ok-bucket/?list-type=2&max-keys=1&prefix=coolify-file-downloads%2F",
+      "GET https://s3.test.example/ok-bucket/?lifecycle",
+      "PUT https://s3.test.example/ok-bucket/?lifecycle",
+    ]);
+    // The storage already chosen is kept without a new check.
+    expect((await t.call("PUT", "file-download", { storage_uuid: "stor1" })).status).toBe(200);
+    expect(requests).toHaveLength(3);
+    expect((await t.call("GET")).body.data!.fileDownloadStorageUuid).toBe("stor1");
+    const cleared = await t.call("PUT", "file-download", { storage_uuid: null });
+    expect(cleared.body.data).toEqual({ fileDownloadStorageUuid: null, message: "Backup downloads stream from the server." });
+    expect((await (await withStorage({ write: false })).call("PUT", "file-download", { storage_uuid: null })).status).toBe(404);
+  });
+
+  it("refuses a bucket anyone can list", async () => {
+    const t = await withStorage();
+    t.store.rows[0]!.is_usable = true;
+    t.s3.answer = async () => ({ status: 200, headers: new Headers({ "content-type": "application/xml" }), body: "<ListBucketResult/>" });
+    const r = await t.call("PUT", "file-download", { storage_uuid: "stor1" });
+    expect([r.status, r.body.error!.message]).toEqual([422, 'Bucket "ok-bucket" allows anonymous listing. Make the bucket private before you use it for file downloads.']);
+    expect(t.store.downloadStorageId).toBeNull();
   });
 });
 

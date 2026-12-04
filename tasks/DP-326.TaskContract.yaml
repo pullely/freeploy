@@ -1,0 +1,40 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-326
+  title: "Backup downloads through a team's download S3 storage"
+spec:
+  goal: >-
+    Coolify can route backup downloads through an instance-wide "file download" S3 storage
+    (PreparesBackupDownloads::prepareBackupDownload, instance_settings.file_download_s3_storage_id): the server uploads
+    the backup to it with a presigned PUT and the browser downloads it with a presigned link. Freeploy has no instance
+    settings for tenants, so each team picks one of its own S3 storages (deploy.team_file_download_storages); choosing
+    one checks that anonymous users cannot list its bucket and adds the auto-delete lifecycle rule. With one set,
+    database and volume backup downloads answer the presigned link; direct streaming through the SSH executor stays the
+    default.
+  affects:
+    - apps/deploy-core-worker/src/s3-storages/file-downloads.ts
+    - apps/deploy-core-worker/src/s3-storages/connection.ts
+    - apps/deploy-core-worker/src/s3-storages/service.ts
+    - apps/deploy-core-worker/src/handlers/s3-storages.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/databases/backup-download.ts
+    - apps/deploy-core-worker/src/volume-backups/files.ts
+    - apps/deploy-web/src/pages/Storages.tsx
+    - packages/db/src/migrations/992_deploy_team_file_download_storages/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/s3-storages.ts
+    - packages/db/src/deploy/index.ts
+    - tests/db/src/deploy-s3-storages.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - tests/deploy-core-worker/src/file-download-storage.test.ts
+    - tests/deploy-core-worker/src/s3-storages.test.ts
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web, packages/db, tests/db and tests/deploy-core-worker"
+    - "file-download-storage.test.ts, s3-storages.test.ts, database-backup-download.test.ts, volume-backup-actions.test.ts, tests/db deploy-s3-storages.test.ts, deploy-schema-parity.test.ts and migrations.test.ts pass"
+    - "on stage, a team that picks a private S3 bucket as its download storage downloads a database backup through a presigned link, and a team without one still streams it"
+  gates: []
