@@ -6,10 +6,12 @@
 //
 // /server/{uuid}/proxy, /proxy/dynamic, /proxy/certificates and /proxy/logs. Each reads the server's proxy from its
 // row (GET …/proxy). DP-209: the dynamic configurations are read, added, edited and deleted on the server over the SSH
-// executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar). What else Coolify reads on the
-// server — the proxy's configuration file — answers that it is not available yet. DP-303: TLS Certificates lists the
-// certificates of Traefik's acme.json (and of Caddy's certificate store) read over SSH, without their keys. A server that is not validated shows Coolify's "Server validation required" (the
-// logs page its empty log viewer, as GetLogs reads nothing from such a server).
+// executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar); the logs page shows the proxy
+// container's last lines, or the read's error (DP-304). What else Coolify reads on the server — the proxy's
+// configuration file — answers that it is not available yet. DP-303: TLS Certificates lists the certificates of
+// Traefik's acme.json (and of Caddy's certificate store) read over SSH, without their keys. A server that is not
+// validated shows Coolify's "Server validation required" (the logs page its empty log viewer, as GetLogs reads
+// nothing from such a server).
 //
 // The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
 // update it: Start Proxy, or Restart Proxy and Stop Proxy (each confirmed, with Coolify's dialogs), and Refresh Proxy
@@ -20,7 +22,7 @@ import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Empty, FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { certificatesListState, headline, proxyCanBeStopped, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
+import { certificatesListState, headline, logsReadState, proxyCanBeStopped, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
 import { postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 
@@ -41,24 +43,35 @@ const TITLES: Record<ProxyPage, string> = {
 /** Freeploy's: the proxy component (Server\Proxy) loads and saves its configuration file over SSH. */
 export const PROXY_CONFIGURATION_UNAVAILABLE = "Reading the proxy configuration on the server needs the SSH executor, which is not available yet.";
 
+/** DP-304: Traefik writes only errors to its container output (its default log level; the access log is a file). */
+export const TRAEFIK_LOGS_HINT = "Traefik logs only errors here by default, so a proxy that serves traffic without errors can have none.";
+
 /** <x-status-badge> of the proxy's status: str($status)->headline(), success while running. */
 function ProxyStatus({ status }: { status: string | null }) {
   const s = status ?? "";
   return <StatusBadge label={headline(s)} type={s.includes("running") ? "success" : "neutral"} />;
 }
 
+/** DP-304: one read of a server container's logs (POST {base}/{path}): its lines, or its error. */
+export async function readServerLogs(base: string, path: string): Promise<{ logs: string; error: string | null }> {
+  return logsReadState(await postJson<{ logs: string }>(`${base}/${path}`, {}));
+}
+
 /**
- * <livewire:project.shared.get-logs> without a container to read: the viewport's "No logs yet". Refresh asks the
- * API, which reads nothing from a server that is not functional and answers that a functional one needs the executor.
+ * <livewire:project.shared.get-logs> of one server container: the container's last lines, or the viewport's "No logs
+ * yet" (with `emptyHint` under it). Refresh asks the API, which reads nothing from a server that is not functional;
+ * DP-304: a read that fails shows its error in the viewport.
  */
-export function LogsPanel({ load }: { load: () => Promise<string | null> }) {
+export function LogsPanel({ load, emptyHint }: { load: () => Promise<{ logs: string; error: string | null }>; emptyHint?: string | undefined }) {
   const [logs, setLogs] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const refresh = useCallback(async () => {
     setLoading(true);
-    const text = await load();
+    const r = await load();
     setLoading(false);
-    if (text !== null) setLogs(text);
+    setLogs(r.logs);
+    setError(r.error);
   }, [load]);
   useEffect(() => {
     void refresh();
@@ -72,11 +85,18 @@ export function LogsPanel({ load }: { load: () => Promise<string | null> }) {
         </button>
       </div>
       <div className="runtime-log-viewport logs-viewer-viewport relative flex min-w-0 w-full flex-col overflow-x-hidden overflow-y-auto scrollbar max-h-[min(40rem,70dvh)] sm:max-h-[40rem]">
-        {lines.length === 0 ? (
+        {error !== null ? (
+          <div className="runtime-log-empty" role="alert">
+            <div>
+              <p>Could not load the logs</p>
+              <span>{error}</span>
+            </div>
+          </div>
+        ) : lines.length === 0 ? (
           <div className="runtime-log-empty" role="status">
             <div>
               <p>No logs yet</p>
-              <span>Logs will appear here when the container produces output.</span>
+              <span>Logs will appear here when the container produces output.{emptyHint ? ` ${emptyHint}` : ""}</span>
             </div>
           </div>
         ) : (
@@ -406,7 +426,7 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
 function ServerProxyContent({ page }: { page: ProxyPage }) {
   const title = useCallback(() => TITLES[page], [page]);
   const { me, base, data, act, reload } = useServerPage<ProxyData>("proxy", title);
-  const loadLogs = useCallback(async () => (await act<{ logs: string }>("proxy/logs"))?.logs ?? null, [act]);
+  const loadLogs = useCallback(() => readServerLogs(base, "proxy/logs"), [base]);
   // DynamicConfigurations and TlsCertificates (DP-303) load themselves.
   const withCertificates = proxyHasCertificates(data?.proxy.type);
 
@@ -466,7 +486,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
           actions={<ProxyStatus status={proxy.status} />}
         >
           <div className="settings-log-panel">
-            <LogsPanel load={loadLogs} />
+            <LogsPanel load={loadLogs} emptyHint={proxy.type === "TRAEFIK" ? TRAEFIK_LOGS_HINT : undefined} />
           </div>
         </SettingsSection>
       </div>

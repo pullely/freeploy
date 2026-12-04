@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-304
+  title: "Proxy dynamic configurations list the proxy's own files; proxy logs show the container's lines or the error"
+spec:
+  goal: >-
+    Server → Proxy → Dynamic Configurations lists only the files the server's proxy reads (Traefik's yaml, yml and toml
+    files; Caddy's Caddyfile and *.caddy files), so a Traefik server no longer shows the Caddyfile StartProxy writes for
+    every proxy type. Server → Proxy → Logs (and Sentinel → Logs) send the bounded docker logs command as GetLogs does,
+    without the sudo rewrite that made it a syntax error for a non-root SSH user, answer a failed SSH batch with its
+    error instead of an empty log, read nothing for a member who may not update the server, and the console shows that
+    error in the log viewer in place of "No logs yet".
+  affects:
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/servers/proxy-files.ts
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/pages/ServerSentinelLogs.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - tests/deploy-core-worker/src/proxy-files.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and the scoped tests pass for apps/deploy-web, apps/deploy-core-worker and tests/deploy-core-worker"
+    - "on prod, a Traefik server's Proxy → Dynamic Configurations lists no Caddyfile"
+    - "on prod, Proxy → Logs shows the coolify-proxy container's last lines, or an error message when the read fails"
+  gates: []

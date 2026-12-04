@@ -2,13 +2,13 @@
 // app/Livewire/Server/Sentinel/Logs.php (Apache-2.0), modified.
 //
 // /server/{uuid}/sentinel/logs: the Sentinel container's logs (viewSentinel: writers). A server that is not
-// validated has no logs to read, as GetLogs reads nothing from it; reading them from a validated one needs the SSH
-// executor, which the log viewer's error toast says.
+// validated has no logs to read, as GetLogs reads nothing from it; a validated one's are read over the SSH
+// executor, and a read that fails shows its error in the log viewer (DP-304).
 import { useCallback } from "react";
 import { Layout } from "../layout/Layout";
 import { Empty, SettingsSection, StatusBadge } from "../components/Coolify";
 import { limit, ServerWorkspace, useServerPage, type ServerPageData } from "./ServerChrome";
-import { LogsPanel } from "./ServerProxy";
+import { LogsPanel, readServerLogs } from "./ServerProxy";
 import { sentinelBadge, type SentinelStatus } from "../lib/server-pages";
 
 interface SentinelLogsData extends ServerPageData {
@@ -17,8 +17,8 @@ interface SentinelLogsData extends ServerPageData {
 
 function ServerSentinelLogsContent() {
   const title = useCallback((name: string) => `${limit(name, 10)} > Sentinel Logs | Freeploy`, []);
-  const { me, data, act } = useServerPage<SentinelLogsData>("sentinel/logs", title);
-  const load = useCallback(async () => (await act<{ logs: string }>("sentinel/logs"))?.logs ?? null, [act]);
+  const { me, base, data } = useServerPage<SentinelLogsData>("sentinel/logs", title);
+  const load = useCallback(() => readServerLogs(base, "sentinel/logs"), [base]);
   if (!data) return null;
   const { server, sentinel, canUpdate } = data;
   const badge = sentinelBadge(sentinel.status);

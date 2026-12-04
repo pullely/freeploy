@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { certificatesListState, headline, imagesListState, plainMessage, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -132,4 +132,10 @@ test("DP-292: the validate button shows a validation that runs, and an installat
   assert.equal(installing.disabled, true);
   // Without the right to update, the button is there but disabled.
   assert.equal(validateButton({ functional: false, canUpdate: false, requesting: false, installing: false }).disabled, true);
+});
+
+test("DP-304: a server container's log read shows its lines, or its error in their place", () => {
+  assert.deepEqual(logsReadState({ ok: true, data: { logs: "a\nb" } }), { logs: "a\nb", error: null });
+  assert.deepEqual(logsReadState({ ok: false, error: { messages: ["Could not read the logs from the server: connection refused"] } }), { logs: "", error: "Could not read the logs from the server: connection refused" });
+  assert.deepEqual(logsReadState({ ok: false, error: { messages: [] } }), { logs: "", error: "Something went wrong." });
 });

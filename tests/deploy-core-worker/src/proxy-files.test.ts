@@ -14,6 +14,7 @@ import {
   checkTraefikVersionForServer,
   deleteDynamicConfiguration,
   loadDynamicConfigurations,
+  readByProxy,
   saveDynamicConfiguration,
   serviceMaintenance,
   setupDefaultRedirect,
@@ -279,5 +280,31 @@ describe("Coolify's proxy files over SSH (goldens)", () => {
       expect(events).toContainEqual(["success", DYNAMIC_CONFIGURATION_MESSAGES.saved]);
     }
     if (c.call === "dynamicDelete" && !error) expect(events).toContainEqual(["success", DYNAMIC_CONFIGURATION_MESSAGES.deleted]);
+  });
+});
+
+describe("DP-304: the dynamic configurations of the server's proxy only", () => {
+  const listing = async (type: string): Promise<string[]> => {
+    const c = merged(FILE.defaults as RunCase, {
+      id: "dp304",
+      call: "dynamicLoad",
+      server: { proxy: { type } },
+      responses: [
+        { match: "ls -1", output: "Caddyfile\ncoolify.caddy\ndefault_redirect_503.yaml\nmy.yml\nrules.toml\nsite.caddy\nnotes.txt\n" },
+        { match: "head -c", output: "x" },
+      ],
+    });
+    const loaded = await loadDynamicConfigurations(world(c).deps, true);
+    return loaded.contents.map(([k]) => k.replaceAll("|", "."));
+  };
+
+  it("lists Traefik's yaml and toml files on a Traefik server, not the Caddyfile StartProxy writes for every proxy", async () => {
+    expect(await listing("TRAEFIK")).toEqual(["default_redirect_503.yaml", "my.yml", "rules.toml"]);
+    expect(readByProxy("TRAEFIK", "Caddyfile")).toBe(false);
+  });
+
+  it("lists the Caddyfile and the *.caddy files on a Caddy server, not files left from Traefik", async () => {
+    expect(await listing("CADDY")).toEqual(["Caddyfile", "coolify.caddy", "site.caddy"]);
+    expect(readByProxy("CADDY", "default_redirect_503.yaml")).toBe(false);
   });
 });

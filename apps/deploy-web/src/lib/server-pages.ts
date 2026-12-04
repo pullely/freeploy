@@ -185,3 +185,12 @@ export function certificatesListState(s: { loaded: boolean; error: string | null
   if (s.error !== null) return "error";
   return s.count > 0 ? "list" : "empty";
 }
+
+/**
+ * DP-304: what the log viewer of a server container (the proxy's, Sentinel's) shows after a read: the lines, or the
+ * read's error in their place (it used to be only a toast, and the viewer kept saying "No logs yet").
+ */
+export function logsReadState(r: { ok: true; data: { logs: string } } | { ok: false; error: { messages: string[] } }): { logs: string; error: string | null } {
+  if (r.ok) return { logs: r.data.logs, error: null };
+  return { logs: "", error: r.error.messages.filter((m) => m !== "").join(" ") || "Something went wrong." };
+}
