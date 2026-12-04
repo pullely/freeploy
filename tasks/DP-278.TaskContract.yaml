@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-278
+  title: "policy-worker placed with deploy-core-worker"
+spec:
+  goal: >-
+    deploy-core-worker, placed next to the database since DP-275, asks policy-worker two questions per request;
+    policy-worker ran at the edge, so on stage each answer crossed back to the caller (dc_pol_call 30-240 ms).
+    policy-worker now carries the same placement hint, so the call stays in the region.
+  acceptance:
+    - "apps/policy-worker/wrangler.jsonc has placement region aws:ap-southeast-1."
+    - "tests/platform-limits asserts policy-worker is placed with its caller."

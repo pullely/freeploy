@@ -6,6 +6,10 @@
   // Free plan caps a Worker at 3MB gzipped (10MB on paid) — minify fleet-wide
   // so the ceiling is never the thing that blocks a deploy.
   "minify": true,
+  // DP-278: no database, but deploy-core-worker (placed next to the database, DP-275) asks it two policy questions
+  // per request. At the edge each answer crossed the distance back (30–240 ms on stage); placed with its caller it is
+  // a same-region call.
+  "placement": { "region": "aws:ap-southeast-1" },
   "vars": {
     "ENVIRONMENT": "local"
   },
