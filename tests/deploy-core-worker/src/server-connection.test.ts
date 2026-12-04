@@ -59,6 +59,8 @@ interface Answer {
   out?: string;
   err?: string;
   exit?: number;
+  /** DP-291: the connection breaks on this command (the executor's error event, e.g. a timed-out handshake). */
+  broken?: string;
 }
 
 interface Server {
@@ -116,7 +118,11 @@ function fakeExecutor(server: Server, calls: Call[]): ExecutorFetch {
       else if (server.accepts && !server.accepts(req.conn.privateKey)) events.push({ t: "error", code: 255, message: "ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]" });
       else {
         const command = req.commands.join("\n");
-        const answer = server.answers[command] ?? (command.startsWith("sh -c 'net=") ? { exit: 0 } : command.startsWith('echo "---PRETTY_NAME---"') ? { out: METADATA_OUTPUT } : { err: `bash: ${command.split(" ")[0]}: command not found`, exit: 127 });
+        const answer: Answer = server.answers[command] ?? (command.startsWith("sh -c 'net=") ? { exit: 0 } : command.startsWith('echo "---PRETTY_NAME---"') ? { out: METADATA_OUTPUT } : { err: `bash: ${command.split(" ")[0]}: command not found`, exit: 127 });
+        if (answer.broken) {
+          events.push({ t: "error", code: 255, message: answer.broken });
+          return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n", { status: 200, headers: { "content-type": "application/x-ndjson" } });
+        }
         for (const line of (answer.out ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "out", line });
         for (const line of (answer.err ?? "").split("\n").filter((l) => l !== "")) events.push({ t: "err", line });
         events.push({ t: "exit", code: answer.exit ?? 0 });
@@ -797,6 +803,30 @@ describe("installing the prerequisites and Docker Engine during a validation (DP
       const noInstall = await t.call("POST", `${SERVER}/validate`, { install: false });
       expect([noInstall.status, noInstall.body.error?.message]).toEqual([422, "Prerequisites (jq) are not installed. Please install them before continuing."]);
       expect(wf.created).toHaveLength(1);
+    });
+  });
+
+  it("DP-291: a connection that breaks after it was validated is unreachable, not Docker missing — nothing is installed", async () => {
+    await fixture.inCase(async (db) => {
+      const handshake = "the SSH handshake timed out after 10s (the server accepted the connection but did not answer): i/o timeout";
+      for (const command of ["command -v git", "command -v docker", "docker version", "docker compose version"]) {
+        await set(db, "UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = 1");
+        const wf = workflow();
+        const t = consoleOf(db, healthy({}, { [command]: { broken: handshake } }), { SERVER_INSTALL_WORKFLOW: wf.binding });
+        const r = await t.call("POST", `${SERVER}/validate`);
+        expect(r.status).toBe(422);
+        expect(r.body.error?.message).toContain("Server is not reachable.");
+        expect(r.body.error?.message).toContain("i/o timeout");
+        expect(wf.created).toEqual([]);
+        // Docker was not marked unusable by a check that never reached it.
+        expect((await settings(db)).is_usable).toBe(true);
+      }
+      // The job's run saves the reason as an unreachable server's.
+      const wf = workflow();
+      const api = apiOf(db, healthy({}, { "command -v docker": { broken: handshake } }), { SERVER_INSTALL_WORKFLOW: wf.binding });
+      expect((await api.call("POST", `/servers/${SERVER}/validate`, { install: true })).status).toBe(201);
+      expect(wf.created).toEqual([]);
+      expect((await server(db)).validation_logs).toContain("i/o timeout");
     });
   });
 
