@@ -40,7 +40,14 @@ Until they are set, connect and the token mint answer 412 `not_configured`.
 - `POST /ingress/github/webhook` — every tenant's deliveries; the signature
   is checked here, once. A new `push` / `pull_request` / `workflow_job` of an
   active connection carries `x-freeploy-relay-*`, and api-edge relays it to
-  deploy-core-worker.
+  deploy-core-worker. An `installation` (deleted / suspend / unsuspend /
+  new_permissions_accepted) or `installation_repositories` delivery is
+  processed here, inline (DP-270): the connection is revoked, suspended or
+  reactivated and the installation's facts updated before GitHub gets its
+  answer, on every environment — stage has no drain cron. The row is leased
+  for two minutes so prod's drain does not take it twice; an inline pass that
+  fails is left to prod's drain, and on stage to GitHub's **Redeliver**,
+  which processes a still-pending row.
 - `GET /v1/internal/organizations/{org}/github/connections`,
   `POST /v1/internal/organizations/{org}/github/installation-token` —
   deploy-core-worker's, over its service binding only.

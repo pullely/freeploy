@@ -283,6 +283,103 @@ describe("POST /ingress/github/webhook — verify, insert, ack", () => {
   });
 });
 
+// ── DP-270: installation lifecycle at the ingress ─────────────
+
+describe("POST /ingress/github/webhook — installation lifecycle processed inline (DP-270)", () => {
+  function lifecycleDb(opts: { inserted?: boolean; claimable?: boolean; connectionStatus?: string; failEmit?: boolean } = {}) {
+    return fakeExecutor((text, params) => {
+      if (text.includes("INSERT INTO integrations.inbound_deliveries")) {
+        if (opts.inserted === false) return [];
+        return [deliveryRow({ delivery_key: params[2], event_type: params[3], action: params[4], payload: JSON.parse(params[5] as string), next_attempt_at: params[7] })];
+      }
+      if (text.includes("WHERE provider = $1 AND delivery_key = $2"))
+        return [deliveryRow({ event_type: "installation", action: "deleted", payload: { action: "deleted", installation: { id: INSTALLATION_ID } } })];
+      if (text.includes("SET next_attempt_at = $2"))
+        return opts.claimable ? [deliveryRow({ event_type: "installation", action: "deleted", payload: { action: "deleted", installation: { id: INSTALLATION_ID } } })] : [];
+      if (text.includes("FROM integrations.github_installations WHERE installation_id")) return [installationRow()];
+      if (text.includes("FROM integrations.connections WHERE id = $1")) return [connectionRow()];
+      if (text.includes("SET status = $3")) return [connectionRow({ status: opts.connectionStatus ?? "revoked" })];
+      if (text.includes("events.event_log")) {
+        if (opts.failEmit) throw new Error("boom");
+        return [{ ...EVENT_ROW, _event: { ...EVENT_ROW._event, type: "integration.revoked" } }];
+      }
+      if (text.includes("UPDATE integrations.inbound_deliveries")) return [deliveryRow({ status: "emitted" })];
+      if (text.includes("INSERT INTO integrations.github_installations")) return [installationRow()];
+      return [];
+    });
+  }
+
+  async function send(executor: SqlExecutor, event: string, body: Record<string, unknown>, delivery = "gh-life-1") {
+    const raw = JSON.stringify(body);
+    return handleGithubWebhookIngest(
+      ingestRequest(raw, { "x-github-delivery": delivery, "x-github-event": event, "x-hub-signature-256": await signBody(WEBHOOK_SECRET, raw) }),
+      createEnv(),
+      "req_1",
+      { executor, now: () => NOW },
+    );
+  }
+
+  it("an uninstall on GitHub revokes the connection, drops its cached token and emits integration.revoked — no cron needed", async () => {
+    const { executor, queries } = lifecycleDb();
+    const res = await send(executor, "installation", { action: "deleted", installation: { id: INSTALLATION_ID } });
+    expect(res.status).toBe(202);
+    // Inserted with a lease, so a drain running meanwhile leaves it to this request.
+    const insert = queries.find((q) => q.text.includes("INSERT INTO integrations.inbound_deliveries"))!;
+    expect(insert.params[7]).toBe(new Date(NOW.getTime() + 2 * 60_000).toISOString());
+    expect(queries.some((q) => q.text.includes("SET status = $3") && q.params[2] === "revoked")).toBe(true);
+    expect(queries.some((q) => q.text.includes("DELETE FROM integrations.installation_tokens"))).toBe(true);
+    expect(queries.some((q) => q.text.includes("events.event_log"))).toBe(true);
+    const mark = queries.filter((q) => q.text.includes("UPDATE integrations.inbound_deliveries") && q.text.includes("status = COALESCE($4, status)")).at(-1)!;
+    expect(mark.params[3]).toBe("emitted");
+  });
+
+  it("suspend and unsuspend flip the connection at once", async () => {
+    for (const [action, status] of [["suspend", "suspended"], ["unsuspend", "active"]] as const) {
+      const { executor, queries } = lifecycleDb({ connectionStatus: status });
+      const res = await send(executor, "installation", { action, installation: { id: INSTALLATION_ID } }, `gh-${action}`);
+      expect(res.status).toBe(202);
+      expect(queries.some((q) => q.text.includes("SET status = $3") && q.params[2] === status)).toBe(true);
+    }
+  });
+
+  it("a repository-selection change updates the installation facts", async () => {
+    const { executor, queries } = lifecycleDb();
+    const res = await send(executor, "installation_repositories", { action: "added", installation: { id: INSTALLATION_ID, repository_selection: "all" } });
+    expect(res.status).toBe(202);
+    const upsert = queries.find((q) => q.text.includes("INSERT INTO integrations.github_installations"))!;
+    expect(upsert.params[6]).toBe("all");
+  });
+
+  it("never processes a push inline, and never leases it", async () => {
+    const { executor, queries } = lifecycleDb();
+    const res = await send(executor, "push", { ref: "refs/heads/main", installation: { id: 1 } });
+    expect(res.status).toBe(202);
+    expect(queries.find((q) => q.text.includes("INSERT INTO integrations.inbound_deliveries"))!.params[7]).toBeNull();
+    expect(queries.some((q) => q.text.includes("SET status = $3"))).toBe(false);
+  });
+
+  it("a redelivery is processed only while its row is still pending and due (claimed with a lease)", async () => {
+    const done = lifecycleDb({ inserted: false, claimable: false });
+    expect((await send(done.executor, "installation", { action: "deleted", installation: { id: INSTALLATION_ID } })).status).toBe(200);
+    expect(done.queries.some((q) => q.text.includes("SET status = $3"))).toBe(false);
+
+    const pending = lifecycleDb({ inserted: false, claimable: true });
+    expect((await send(pending.executor, "installation", { action: "deleted", installation: { id: INSTALLATION_ID } })).status).toBe(200);
+    const claim = pending.queries.find((q) => q.text.includes("SET next_attempt_at = $2"))!;
+    expect(claim.text).toContain("status IN ('received', 'attributed')");
+    expect(pending.queries.some((q) => q.text.includes("SET status = $3") && q.params[2] === "revoked")).toBe(true);
+  });
+
+  it("a failure inside the inline pass leaves the row to the drain's backoff and still acks GitHub", async () => {
+    const { executor, queries } = lifecycleDb({ failEmit: true });
+    const res = await send(executor, "installation", { action: "deleted", installation: { id: INSTALLATION_ID } });
+    expect(res.status).toBe(202);
+    const retry = queries.filter((q) => q.text.includes("UPDATE integrations.inbound_deliveries")).at(-1)!;
+    expect(retry.params[4]).toBe(1); // attempts
+    expect(retry.params[6]).toBe("emit_failed");
+  });
+});
+
 // ── Drain ───────────────────────────────────────────────────
 
 describe("inbox drain — attribute, lifecycle, normalize, emit", () => {

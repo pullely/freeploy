@@ -403,6 +403,32 @@ describe("IntegrationsRepository — inbound deliveries (durable inbox)", () => 
     expect(sql).toContain("ORDER BY received_at ASC, id ASC");
   });
 
+  it("DP-270: leases a new row on insert and claims a pending row only when it is due", async () => {
+    const lease = new Date("2026-06-11T10:02:00Z");
+    const inserted = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    await createIntegrationsRepository(inserted.executor).insertInboundDelivery({
+      id: DELIVERY_ID,
+      provider: "github",
+      deliveryKey: "gh-delivery-uuid-1",
+      eventType: "installation",
+      payload: {},
+      signatureOk: true,
+      nextAttemptAt: lease,
+    });
+    expect(inserted.queries[0]!.params[7]).toBe(lease.toISOString());
+
+    const claimed = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    const ok = await createIntegrationsRepository(claimed.executor).claimInboundDelivery(DELIVERY_ID, lease);
+    expect(ok.ok).toBe(true);
+    expect(claimed.queries[0]!.text).toContain("status IN ('received', 'attributed')");
+    expect(claimed.queries[0]!.text).toContain("next_attempt_at IS NULL OR next_attempt_at <= now()");
+    expect(claimed.queries[0]!.params).toEqual([DELIVERY_ID, lease.toISOString()]);
+
+    const taken = createFakeExecutor({ rows: [] });
+    const none = await createIntegrationsRepository(taken.executor).claimInboundDelivery(DELIVERY_ID, lease);
+    expect(none.ok).toBe(false);
+  });
+
   it("marks attribution and emission transitions", async () => {
     const attributed = { ...SAMPLE_DELIVERY_ROW, org_id: ORG_ID, status: "attributed" };
     const { executor, queries } = createFakeExecutor({ rows: [attributed] });

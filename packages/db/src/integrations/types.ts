@@ -187,6 +187,11 @@ export interface InsertInboundDeliveryInput {
   action?: string | null;
   payload: Record<string, unknown>;
   signatureOk: boolean;
+  /**
+   * DP-270: a lease on the new row — the cron drain leaves it until then, because the ingress processes it inline
+   * (installation lifecycle). NULL (the default) = due at once.
+   */
+  nextAttemptAt?: Date | null;
 }
 
 /** Result of an idempotent inbox insert: created=false on a redelivery. */
@@ -312,6 +317,11 @@ export interface IntegrationsRepository {
   ): Promise<IntegrationsResult<PagedResult<InboundDelivery>>>;
   /** Cron drain scan: due pending work, oldest first. */
   listDueInboundDeliveries(limit: number): Promise<IntegrationsResult<InboundDelivery[]>>;
+  /**
+   * DP-270: take a still-pending row for inline processing — leases it until `until` when it is due now (not leased,
+   * not backing off, not processed). not_found when it is not.
+   */
+  claimInboundDelivery(id: Uuid, until: Date): Promise<IntegrationsResult<InboundDelivery>>;
   markInboundDelivery(
     id: Uuid,
     input: MarkInboundDeliveryInput,

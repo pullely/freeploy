@@ -444,6 +444,44 @@ async function emitScmEvents(
   }
 }
 
+/**
+ * DP-270: how long the ingress holds a lifecycle delivery it processes inline. The row is inserted (or claimed, on a
+ * redelivery) with this lease, so a cron drain running meanwhile (prod) leaves it alone; if the inline pass dies
+ * before marking it, the drain takes it after the lease.
+ */
+export const INLINE_LEASE_MS = 2 * 60_000;
+
+/**
+ * DP-270: process one installation lifecycle delivery (`installation`, `installation_repositories`) at the ingress,
+ * right after it is kept. Stage has no drain cron (the account's cron budget is spent; specs/profiles/free-tier.md), so
+ * without this an uninstall, a suspension or a repository-selection change on GitHub never reached the connection
+ * there; on prod it lands at once instead of within the minute. Same function as the drain (processDelivery), so the
+ * connection status, the installation facts, the cached token and the integration.* event are exactly the drain's.
+ * Never throws: a failure is marked for the drain's backoff, and the ingress's answer to GitHub stands.
+ */
+export async function processLifecycleDeliveryInline(
+  executor: SqlExecutor,
+  delivery: InboundDelivery,
+  now: () => Date = () => new Date(),
+): Promise<DeliveryOutcome | null> {
+  if (!LIFECYCLE_EVENT_TYPES.has(delivery.eventType)) return null;
+  const ctx: ProcessCtx = {
+    executor,
+    repo: createIntegrationsRepository(executor),
+    events: createEventsRepository(executor),
+    now,
+  };
+  try {
+    return await processDelivery(ctx, delivery);
+  } catch {
+    try {
+      return await markRetryOrFail(ctx, delivery, "processing_error");
+    } catch {
+      return null;
+    }
+  }
+}
+
 /** One cron tick: claim due inbox rows oldest-first and process each. */
 export async function drainInboundDeliveries(
   executor: SqlExecutor,

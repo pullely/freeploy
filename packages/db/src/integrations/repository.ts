@@ -588,8 +588,8 @@ export function createIntegrationsRepository(executor: SqlExecutor): Integration
         const inserted = await executor.execute<Record<string, unknown>>(
           `INSERT INTO integrations.inbound_deliveries
              (id, provider, delivery_key, event_type, action, payload,
-              signature_ok, status, received_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'received', now(), now())
+              signature_ok, status, next_attempt_at, received_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'received', $8, now(), now())
            ON CONFLICT (provider, delivery_key) DO NOTHING
            RETURNING *`,
           [
@@ -600,6 +600,7 @@ export function createIntegrationsRepository(executor: SqlExecutor): Integration
             input.action ?? null,
             JSON.stringify(input.payload),
             input.signatureOk,
+            isoOrNull(input.nextAttemptAt),
           ],
         );
         if (inserted.rowCount > 0) {
@@ -673,6 +674,24 @@ export function createIntegrationsRepository(executor: SqlExecutor): Integration
         return { ok: true, value: result.rows.map(mapInboundDelivery) };
       } catch {
         return safeError("Failed to list due inbound deliveries");
+      }
+    },
+
+    async claimInboundDelivery(id: Uuid, until: Date): Promise<IntegrationsResult<InboundDelivery>> {
+      try {
+        const result = await executor.execute<Record<string, unknown>>(
+          `UPDATE integrations.inbound_deliveries
+              SET next_attempt_at = $2, updated_at = now()
+            WHERE id = $1
+              AND status IN ('received', 'attributed')
+              AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+            RETURNING *`,
+          [id, until.toISOString()],
+        );
+        if (result.rowCount === 0) return { ok: false, error: { kind: "not_found" } };
+        return { ok: true, value: mapInboundDelivery(result.rows[0]!) };
+      } catch {
+        return safeError("Failed to claim inbound delivery");
       }
     },
 
