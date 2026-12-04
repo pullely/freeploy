@@ -25,7 +25,8 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
-import { RCLONE_FILES_MESSAGES, deleteRcloneFiles, rcloneStorageOf } from "../s3-storages/rclone-storage.js";
+import { RCLONE_FILES_MESSAGES, deleteRcloneFiles, rcloneStorageOf, streamRcloneCopy } from "../s3-storages/rclone-storage.js";
+import type { RcloneStorage } from "../s3-storages/rclone.js";
 import { presignedDownloadUrl } from "../s3-storages/curl-transfer.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { deleteBackupsLocally } from "../databases/backup-job.js";
@@ -172,13 +173,25 @@ export async function downloadVolumeBackup(deps: VolumeBackupFileDeps, execution
       if (file) return { kind: "file", body: file.body, size: file.size, filename: basename(execution.filename) };
     }
     const storages = await deps.inOrg(async (tx) => {
-      const out: BackupStorageRow[] = [];
-      // Only S3 storages are created in Freeploy: the streamed download of SFTP, FTPS and WebDAV copies is not ported.
-      for (const s of await downloadableVolumeBackupReplicas(tx, execution.id, execution.s3_storage_id)) if (s.type === "s3") out.push(await decrypted(tx, deps, s));
+      const out: Array<BackupStorageRow & { rclone: RcloneStorage | null }> = [];
+      for (const s of await downloadableVolumeBackupReplicas(tx, execution.id, execution.s3_storage_id)) {
+        const d = await decrypted(tx, deps, s);
+        out.push({ ...d, rclone: d.type === "s3" ? null : await rcloneStorageOf(tx, deps.orgId, deps.secret, d) });
+      }
       return out;
     });
-    const s = storages[0];
-    if (s) return { kind: "redirect", url: await presignedDownloadUrl(connection(s), execution.filename, deps.now?.() ?? new Date()) };
+    for (const s of storages) {
+      if (s.rclone) {
+        // DP-338: streamedDownload() — the copy brought to the schedule's server with rclone and streamed from there; a
+        // storage that cannot be reached, or has no such file, gives way to the next copy.
+        const via = server ?? (await deps.server());
+        if (!via) continue;
+        const file = await streamRcloneCopy(via.remote, (path) => via.download(path), s.rclone, execution.filename);
+        if (file) return { kind: "file", body: file.body, size: file.size, filename: basename(execution.filename) };
+        continue;
+      }
+      return { kind: "redirect", url: await presignedDownloadUrl(connection(s), execution.filename, deps.now?.() ?? new Date()) };
+    }
     if (!execution.local_storage_deleted && !server) return { kind: "error", status: 404, message: VOLUME_BACKUP_FILE_MESSAGES.serverNotFound };
     return { kind: "error", status: 404, message: VOLUME_BACKUP_FILE_MESSAGES.notFoundLocally };
   } catch {

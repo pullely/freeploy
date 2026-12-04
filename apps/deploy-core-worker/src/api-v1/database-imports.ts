@@ -20,6 +20,7 @@ import { COOLIFY_API, POLICY_DENIALS, coolifyJson, obj, type CoolifyAnswer, type
 import { needsExecutor } from "../applications/resources.js";
 import { validS3BucketName } from "../s3-storages/validation.js";
 import { columnCipher } from "../handlers/cloud-tokens.js";
+import { rcloneStorageOf } from "../s3-storages/rclone-storage.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
 import { importDatabaseType, sqliteDatabaseFiles } from "../databases/import-commands.js";
 import {
@@ -187,21 +188,26 @@ export async function findImportTarget(tx: SqlExecutor, kind: "standalone" | "se
 
 /** S3Storage::ownedByCurrentTeamAPI(): by uuid, or by id when the value is digits; usable; its key and secret decrypted. */
 export async function findImportStorage(tx: SqlExecutor, orgId: string, secret: string | undefined, wanted: string): Promise<ImportStorage | null> {
-  const r = await tx.execute<{ type: string | null; region: string | null; bucket: string | null; endpoint: string | null; use_path_style_endpoint: boolean | null; skip_tls_verification: boolean | null; key: string; secret: string }>(
-    "SELECT type, region, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, key, secret FROM deploy.s3_storages WHERE is_usable = true AND (uuid = $1 OR id = $2) ORDER BY id LIMIT 1",
+  const r = await tx.execute<{ type: string | null; region: string | null; bucket: string | null; endpoint: string | null; use_path_style_endpoint: boolean | null; skip_tls_verification: boolean | null; sftp_host_key: string | null; private_key_id: string | null; key: string; secret: string }>(
+    "SELECT type, region, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, sftp_host_key, private_key_id::text AS private_key_id, key, secret FROM deploy.s3_storages WHERE is_usable = true AND (uuid = $1 OR id = $2) ORDER BY id LIMIT 1",
     [wanted, /^\d+$/.test(wanted) ? Number(wanted) : -1],
   );
   const s = r.rows[0];
   if (!s) return null;
+  const type = s.type ?? "s3";
+  const key = await columnCipher(tx, orgId, secret, "s3_storages.key").decrypt(s.key);
+  const password = await columnCipher(tx, orgId, secret, "s3_storages.secret").decrypt(s.secret);
   return {
-    type: s.type ?? "s3",
+    type,
     region: s.region ?? "",
     bucket: s.bucket,
     endpoint: s.endpoint,
     usePathStyleEndpoint: s.use_path_style_endpoint === true,
     skipTlsVerification: s.skip_tls_verification === true,
-    key: await columnCipher(tx, orgId, secret, "s3_storages.key").decrypt(s.key),
-    secret: await columnCipher(tx, orgId, secret, "s3_storages.secret").decrypt(s.secret),
+    key,
+    secret: password,
+    // DP-338: an SFTP, FTPS or WebDAV storage is read with rclone on the server (its login key decrypted).
+    rclone: type === "s3" ? null : await rcloneStorageOf(tx, orgId, secret, { type, endpoint: s.endpoint, key, secret: password, sftp_host_key: s.sftp_host_key, private_key_id: s.private_key_id }),
   };
 }
 

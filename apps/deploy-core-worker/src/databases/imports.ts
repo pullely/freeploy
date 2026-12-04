@@ -41,6 +41,8 @@ import { s3ObjectSize } from "../s3-storages/objects.js";
 import { validS3BucketName } from "../s3-storages/validation.js";
 import { BACKUP_DIR, usesCurlTransfer } from "./backup-job.js";
 import { prepareCurlDownload } from "../s3-storages/curl-transfer.js";
+import { rcloneDownloadCommand, rcloneRemoveCommand, startRclone, type RcloneStorage } from "../s3-storages/rclone.js";
+import { rcloneFileSize } from "../s3-storages/rclone-storage.js";
 import type { Remote } from "./backup-files.js";
 import {
   buildPostgresSafetyCommand,
@@ -107,7 +109,8 @@ export const DATABASE_IMPORT_MESSAGES = {
   /** Freeploy's */
   uploadRequestTooLarge: "An upload request carries at most 8 MiB. Send a larger backup in chunks of at most 8 MiB (dzuuid, dzchunkindex, dztotalchunkcount).",
   uploadChunksMissing: "A chunk of the upload is missing. Upload the file again.",
-  notS3: "Restoring from an SFTP, FTPS or WebDAV storage is not available yet.",
+  /** DP-338: StartDatabaseImport's RcloneTransfer start failure */
+  restoreHelper: "Unable to start the restore helper.",
 } as const;
 
 export class DatabaseImportError extends Error {
@@ -275,6 +278,8 @@ export interface ImportStorage {
   skipTlsVerification: boolean;
   key: string;
   secret: string;
+  /** DP-338: an SFTP, FTPS or WebDAV storage as rclone reads it; null or absent for S3. */
+  rclone?: RcloneStorage | null;
 }
 
 /** Everything the import needs that the database holds; read in one transaction, before anything runs. */
@@ -315,7 +320,6 @@ export async function prepareImport(
     key = String(request.path ?? "").replace(/^\/+/, "");
     if (!validS3Key(key)) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.invalidS3Path);
     if (!allowsSourcePath(teamWide, orgPublicId, target.directorySuffix, key)) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.ownBackupsOnly, 403);
-    if (storage.type !== "s3") throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.notS3, 501);
   }
   const connection = await loadServerConnection(tx, orgId, secret, target.serverId!);
   if (!connection) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.invalidTarget, 400);
@@ -391,6 +395,25 @@ export async function planImport(p: PreparedImport, rt: ImportRuntime): Promise<
     if (size < 1 || size > IMPORT_MAX_BYTES) throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.tooLarge);
     const magic = (await rt.remote([`head -c 6 -- ${escapeshellarg(path)} | od -An -tx1`], true)).output ?? "";
     commands = await copyIntoContainer(rt, path, magic, operation, container, containerPath, cleanup);
+  } else if (p.storage?.rclone) {
+    // DP-338: an SFTP, FTPS or WebDAV storage — RcloneTransfer's container as the restore helper (its image has the
+    // BusyBox tools streamFromHelper() needs), on the database's network; the file's size read there first.
+    const storage = p.storage.rclone;
+    const key = p.key!;
+    const helper = s3RestoreHelperName(operation);
+    try {
+      await startRclone(rt.remote, storage, helper, { network: target.network });
+    } catch {
+      await rt.remote([rcloneRemoveCommand(helper)], false).catch(() => undefined);
+      throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.restoreHelper);
+    }
+    const size = await rcloneFileSize(rt.remote, storage, helper, key).catch(() => null);
+    if (size === null || size > IMPORT_MAX_BYTES) {
+      await rt.remote([rcloneRemoveCommand(helper)], false).catch(() => undefined);
+      throw new DatabaseImportError(DATABASE_IMPORT_MESSAGES.s3TooLarge);
+    }
+    commands = [rcloneDownloadCommand(storage, helper, key, "/tmp/restore"), ...streamFromHelper(helper, container, containerPath), `docker rm -f ${escapeshellarg(helper)} 2>/dev/null || true`];
+    cleanup.containerName = helper;
   } else {
     const storage = p.storage!;
     const key = p.key!;
