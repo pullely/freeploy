@@ -22,8 +22,6 @@ import { Container } from "@cloudflare/containers";
 import type { Env } from "./env.js";
 import { terminalTokenRequest, type TokenStorage } from "./terminal/tokens.js";
 import { LIVE_PATH, TERMINAL_SESSION_CHECK_INTERVAL_SECONDS, liveTerminalRequest, runLiveChecks, type LiveExecutor } from "./terminal/live.js";
-import { checkLiveTerminal, sessionCheckDeps } from "./terminal/session-check.js";
-import { terminalAuditOf } from "./terminal/audit.js";
 
 /** When the next checkTerminals() is due (epoch ms); absent when none is scheduled. */
 const CHECK_AT = "terminal-check-at";
@@ -84,6 +82,8 @@ export class SshSession extends Container {
         if (!res.ok) throw new Error(`the executor answered ${res.status}`);
       },
     };
+    // DP-277: the check's modules (the server lookups, the audit) load on the first round, not with every isolate.
+    const [{ checkLiveTerminal, sessionCheckDeps }, { terminalAuditOf }] = await Promise.all([import("./terminal/session-check.js"), import("./terminal/audit.js")]);
     const deps = sessionCheckDeps(env);
     const outcome = await runLiveChecks(this.storage, executor, (live) => checkLiveTerminal(live, deps));
     // DP-236: terminal.session.ended for each session that ended since the last round.

@@ -1,41 +1,66 @@
 import type { Env } from "./env.js";
 import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
 import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, hyperdriveSnapshotReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader, type AuditSnapshotReader } from "./audit/request-audit.js";
-import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
-import { handleDatabases } from "./handlers/databases.js";
-import { handleDestinations } from "./handlers/destinations.js";
-import { handleHealth } from "./handlers/health.js";
-import { handleCloudTokens } from "./handlers/cloud-tokens.js";
-import { handleIntegrationTokens } from "./handlers/integration-tokens.js";
-import { handleCloudInitScripts } from "./handlers/cloud-init-scripts.js";
-import { handleProjects } from "./handlers/projects.js";
-import { handlePrivateKeys } from "./handlers/private-keys.js";
-import { handleRegistries } from "./handlers/registries.js";
-import { handleServers } from "./handlers/servers.js";
-import { handleCloudServerCreate } from "./handlers/cloud-server-create.js";
-import { handleSharedVariables } from "./handlers/shared-variables.js";
-import { handleServices } from "./handlers/services.js";
-import { handleS3Storages, ORG_DEPLOY_STORAGES_RE } from "./handlers/s3-storages.js";
-import { handleNotifications } from "./handlers/notifications.js";
 import { errorResponse, notFound } from "./http.js";
 import { generateRequestId, parseOrgPublicId } from "./ids.js";
-import { API_V1_INTERNAL_RE, handleApiV1 } from "./api-v1/handler.js";
-import { handleSources } from "./handlers/sources.js";
-import { GIT_WEBHOOK_INTERNAL_RE, handleGitWebhook } from "./handlers/git-webhooks.js";
-import { handlePlatformGithubWebhook, PLATFORM_WEBHOOK_INTERNAL_PATH } from "./handlers/platform-webhooks.js";
-import { SENTINEL_PUSH_INTERNAL_PATH, handleSentinelPush } from "./handlers/sentinel-push.js";
-import { PLATFORM_RE, handlePlatform } from "./handlers/platform.js";
-import { ORG_DEPLOY_CANVAS_RE, handleDeployCanvas } from "./handlers/deploy-canvas.js";
-import { handleCanvasApi } from "./handlers/canvas-api.js";
-import { ORG_DEPLOY_TAGS_RE, handleTagPages } from "./handlers/tag-pages.js";
-import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.js";
-import { ORG_DEPLOY_PASSWORD_CONFIRMATION_RE, handlePasswordConfirmation } from "./handlers/password-confirmation.js";
 import { passwordConfirmedRoute, passwordGate, type PasswordConfirmationDeps } from "./password-confirmation.js";
-import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
-import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
-import { handleEnvironmentClone } from "./handlers/environment-clone.js";
-import { TERMINAL_PAGE_RE, TERMINAL_WS_RE, handleGlobalTerminal, handleTerminalSocket } from "./handlers/terminal.js";
 import { withRequestAccess } from "./access-scope.js";
+import {
+  API_V1_INTERNAL_RE,
+  ENVIRONMENT_RESOURCE_PAGES,
+  GIT_WEBHOOK_INTERNAL_RE,
+  ORG_DEPLOY_CANVAS_RE,
+  ORG_DEPLOY_DASHBOARD_RE,
+  ORG_DEPLOY_PASSWORD_CONFIRMATION_RE,
+  ORG_DEPLOY_STORAGES_RE,
+  ORG_DEPLOY_TAGS_RE,
+  ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE,
+  ORG_DEPLOY_VULNERABILITIES_RE,
+  PLATFORM_RE,
+  PLATFORM_WEBHOOK_INTERNAL_PATH,
+  SENTINEL_PUSH_INTERNAL_PATH,
+  TERMINAL_PAGE_RE,
+  TERMINAL_WS_RE,
+} from "./routes.js";
+
+/**
+ * DP-277: each route family's handlers load on the family's first request, so an isolate starts with the router alone
+ * and a console read initialises its own family's modules (the projects list: about 100 KB of the bundle's 4.8 MB),
+ * not the servers', the deployments' or Coolify's API. After the first, an import is a resolved promise.
+ */
+const handlers = {
+  applications: () => import("./handlers/applications.js"),
+  databases: () => import("./handlers/databases.js"),
+  destinations: () => import("./handlers/destinations.js"),
+  health: () => import("./handlers/health.js"),
+  cloudTokens: () => import("./handlers/cloud-tokens.js"),
+  integrationTokens: () => import("./handlers/integration-tokens.js"),
+  cloudInitScripts: () => import("./handlers/cloud-init-scripts.js"),
+  projects: () => import("./handlers/projects.js"),
+  privateKeys: () => import("./handlers/private-keys.js"),
+  registries: () => import("./handlers/registries.js"),
+  servers: () => import("./handlers/servers.js"),
+  cloudServerCreate: () => import("./handlers/cloud-server-create.js"),
+  sharedVariables: () => import("./handlers/shared-variables.js"),
+  services: () => import("./handlers/services.js"),
+  s3Storages: () => import("./handlers/s3-storages.js"),
+  notifications: () => import("./handlers/notifications.js"),
+  apiV1: () => import("./api-v1/handler.js"),
+  sources: () => import("./handlers/sources.js"),
+  gitWebhooks: () => import("./handlers/git-webhooks.js"),
+  platformWebhooks: () => import("./handlers/platform-webhooks.js"),
+  sentinelPush: () => import("./handlers/sentinel-push.js"),
+  platform: () => import("./handlers/platform.js"),
+  deployCanvas: () => import("./handlers/deploy-canvas.js"),
+  canvasApi: () => import("./handlers/canvas-api.js"),
+  tagPages: () => import("./handlers/tag-pages.js"),
+  dashboard: () => import("./handlers/dashboard.js"),
+  passwordConfirmation: () => import("./handlers/password-confirmation.js"),
+  imageScanPages: () => import("./handlers/image-scan-pages.js"),
+  imageScanSettings: () => import("./handlers/image-scan-settings.js"),
+  environmentClone: () => import("./handlers/environment-clone.js"),
+  terminal: () => import("./handlers/terminal.js"),
+};
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 
@@ -159,7 +184,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const requestId = resolveRequestId(request);
   try {
-    if (url.pathname === "/health" && request.method === "GET") return handleHealth(env, requestId);
+    if (url.pathname === "/health" && request.method === "GET") return (await handlers.health()).handleHealth(env, requestId);
 
     // Coolify's /api/v1 (DP-70), from api-edge once it has resolved the token: Coolify's answers, not Freeploy's envelope.
     const apiV1 = url.pathname.match(API_V1_INTERNAL_RE);
@@ -167,22 +192,22 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const orgId = parseOrgPublicId(apiV1[1]!);
       const actor = resolveActor(request);
       if (!orgId || !actor) return new Response('{"message":"Unauthenticated."}', { status: 401, headers: { "content-type": "application/json" } });
-      return handleApiV1(request, env, requestId, actor, orgId, apiV1[1]!, apiV1[2]!);
+      return (await handlers.apiV1()).handleApiV1(request, env, requestId, actor, orgId, apiV1[1]!, apiV1[2]!);
     }
 
     // The Git webhooks (DP-72), from api-edge's public /webhooks/source/*: no actor, the signature is the authentication.
     const gitWebhook = url.pathname.match(GIT_WEBHOOK_INTERNAL_RE);
-    if (gitWebhook) return await handleGitWebhook(request, env, requestId, gitWebhook[1]!, gitWebhook[2] === "/manual");
+    if (gitWebhook) return await (await handlers.gitWebhooks()).handleGitWebhook(request, env, requestId, gitWebhook[1]!, gitWebhook[2] === "/manual");
 
     // DP-247: the Freeploy GitHub App's deliveries, relayed by api-edge once integrations-worker verified and routed them.
-    if (url.pathname === PLATFORM_WEBHOOK_INTERNAL_PATH) return await handlePlatformGithubWebhook(request, env, requestId);
+    if (url.pathname === PLATFORM_WEBHOOK_INTERNAL_PATH) return await (await handlers.platformWebhooks()).handlePlatformGithubWebhook(request, env, requestId);
 
     // Sentinel's push (DP-178), from api-edge's public /api/v1/sentinel/push: no actor, the Sentinel token is the authentication.
-    if (url.pathname === SENTINEL_PUSH_INTERNAL_PATH) return await handleSentinelPush(request, env);
+    if (url.pathname === SENTINEL_PUSH_INTERNAL_PATH) return await (await handlers.sentinelPush()).handleSentinelPush(request, env);
 
     // The terminal's WebSocket (DP-192), from api-edge: no actor, the one-time token is the authentication.
     const terminalSocket = url.pathname.match(TERMINAL_WS_RE);
-    if (terminalSocket) return await handleTerminalSocket(env, requestId, request, terminalSocket[1]!);
+    if (terminalSocket) return await (await handlers.terminal()).handleTerminalSocket(env, requestId, request, terminalSocket[1]!);
     // The global Terminal page (DP-236).
     const terminalPage = url.pathname.match(TERMINAL_PAGE_RE);
     if (terminalPage) {
@@ -190,12 +215,12 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
-      return await handleGlobalTerminal(env, requestId, actor, orgId, request);
+      return await (await handlers.terminal()).handleGlobalTerminal(env, requestId, actor, orgId, request);
     }
 
     // The platform operator's pages (DP-79): no org; policy-worker's platform actions decide, a denial is a 404.
     const platform = url.pathname.match(PLATFORM_RE);
-    if (platform) return await handlePlatform(env, requestId, resolveActor(request), platform[1] ?? "", request);
+    if (platform) return await (await handlers.platform()).handlePlatform(env, requestId, resolveActor(request), platform[1] ?? "", request);
 
     const sources = url.pathname.match(ORG_DEPLOY_SOURCES_RE);
     if (sources) {
@@ -203,7 +228,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
-      return await handleSources(env, requestId, actor, orgId, sources[1]!, (sources[2] ?? "").split("/").filter(Boolean), request);
+      return await (await handlers.sources()).handleSources(env, requestId, actor, orgId, sources[1]!, (sources[2] ?? "").split("/").filter(Boolean), request);
     }
 
     // The deploy canvas (DP-94): /canvas's page data, its option lists, its "New project" rows and its run.
@@ -216,8 +241,8 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const below = (deployCanvas[2] ?? "").split("/").filter(Boolean);
       // /canvas/api/… (Coolify's paths): the projects, servers, dashboard, shared variable and tag canvases (DP-98), and the
       // GETs Coolify answers with its /api/v1 controllers and the environment canvas's (DP-119).
-      if (below[0] === "api") return await handleCanvasApi(env, requestId, actor, orgId, deployCanvas[1]!, below.slice(1), request);
-      return await handleDeployCanvas(env, requestId, actor, orgId, deployCanvas[1]!, below, request);
+      if (below[0] === "api") return await (await handlers.canvasApi()).handleCanvasApi(env, requestId, actor, orgId, deployCanvas[1]!, below.slice(1), request);
+      return await (await handlers.deployCanvas()).handleDeployCanvas(env, requestId, actor, orgId, deployCanvas[1]!, below, request);
     }
 
     const projects = url.pathname.match(ORG_DEPLOY_PROJECTS_RE);
@@ -231,17 +256,17 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const segments = (projects[2] ?? "").split("/").filter(Boolean);
       // …/projects/{uuid}/environments/{env_uuid}/{new,resources}: the New Resource page and the environment's resources.
       if (segments.length === 4 && segments[1] === "environments" && ENVIRONMENT_RESOURCE_PAGES.includes(segments[3]!)) {
-        return handleEnvironmentResources(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]!, page: segments[3]! }, request);
+        return (await handlers.applications()).handleEnvironmentResources(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]!, page: segments[3]! }, request);
       }
       // …/projects/{uuid}/environments/{env_uuid}/clone: the environment's Clone page (DP-100).
       if (segments.length === 4 && segments[1] === "environments" && segments[3] === "clone") {
-        return handleEnvironmentClone(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]! }, request);
+        return (await handlers.environmentClone()).handleEnvironmentClone(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]! }, request);
       }
       // …/projects/{uuid}/environments/{env_uuid}/canvas/{positions,links[/{link_uuid}]}: the canvas's save actions (DP-92).
       if (segments.length > 4 && segments[1] === "environments" && segments[3] === "canvas") {
-        return handleEnvironmentCanvas(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]!, rest: segments.slice(4) }, request);
+        return (await handlers.applications()).handleEnvironmentCanvas(env, requestId, actor, orgId, { projectUuid: segments[0]!, environmentUuid: segments[2]!, rest: segments.slice(4) }, request);
       }
-      return handleProjects(env, requestId, actor, orgId, segments, request);
+      return (await handlers.projects()).handleProjects(env, requestId, actor, orgId, segments, request);
     }
 
     const applications = url.pathname.match(ORG_DEPLOY_APPLICATIONS_RE);
@@ -251,7 +276,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (applications[2] ?? "").split("/").filter(Boolean);
-      return handleApplications(env, requestId, actor, orgId, segments, request);
+      return (await handlers.applications()).handleApplications(env, requestId, actor, orgId, segments, request);
     }
 
     const databases = url.pathname.match(ORG_DEPLOY_DATABASES_RE);
@@ -261,7 +286,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (databases[2] ?? "").split("/").filter(Boolean);
-      return handleDatabases(env, requestId, actor, orgId, segments, request);
+      return (await handlers.databases()).handleDatabases(env, requestId, actor, orgId, segments, request);
     }
 
     const cloudTokens = url.pathname.match(ORG_DEPLOY_CLOUD_TOKENS_RE);
@@ -272,7 +297,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (cloud[2] ?? "").split("/").filter(Boolean);
-      return (cloudTokens ? handleCloudTokens : handleCloudInitScripts)(env, requestId, actor, orgId, segments, request);
+      return (cloudTokens ? (await handlers.cloudTokens()).handleCloudTokens : (await handlers.cloudInitScripts()).handleCloudInitScripts)(env, requestId, actor, orgId, segments, request);
     }
 
     const integrationTokens = url.pathname.match(ORG_DEPLOY_INTEGRATION_TOKENS_RE);
@@ -282,7 +307,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (integrationTokens[2] ?? "").split("/").filter(Boolean);
-      return handleIntegrationTokens(env, requestId, actor, orgId, segments, request);
+      return (await handlers.integrationTokens()).handleIntegrationTokens(env, requestId, actor, orgId, segments, request);
     }
 
     // DP-243: shouldSkipPasswordConfirmation() for the console's password steps.
@@ -292,7 +317,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
-      return handlePasswordConfirmation(env, requestId, actor, orgId, request);
+      return (await handlers.passwordConfirmation()).handlePasswordConfirmation(env, requestId, actor, orgId, request);
     }
 
     const privateKeys = url.pathname.match(ORG_DEPLOY_PRIVATE_KEYS_RE);
@@ -302,7 +327,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (privateKeys[2] ?? "").split("/").filter(Boolean);
-      return handlePrivateKeys(env, requestId, actor, orgId, segments, request);
+      return (await handlers.privateKeys()).handlePrivateKeys(env, requestId, actor, orgId, segments, request);
     }
 
     const servers = url.pathname.match(ORG_DEPLOY_SERVERS_RE);
@@ -313,8 +338,8 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (servers[2] ?? "").split("/").filter(Boolean);
       // DP-118: /servers/new/{type}[/{token_uuid}[/catalog]], the console's create-a-cloud-server flow.
-      if (segments[0] === "new" && segments.length >= 2) return handleCloudServerCreate(env, requestId, actor, orgId, servers[1]!, segments.slice(1), request);
-      return handleServers(env, requestId, actor, orgId, segments, request);
+      if (segments[0] === "new" && segments.length >= 2) return (await handlers.cloudServerCreate()).handleCloudServerCreate(env, requestId, actor, orgId, servers[1]!, segments.slice(1), request);
+      return (await handlers.servers()).handleServers(env, requestId, actor, orgId, segments, request);
     }
 
     const destinations = url.pathname.match(ORG_DEPLOY_DESTINATIONS_RE);
@@ -324,7 +349,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (destinations[2] ?? "").split("/").filter(Boolean);
-      return handleDestinations(env, requestId, actor, orgId, segments, request);
+      return (await handlers.destinations()).handleDestinations(env, requestId, actor, orgId, segments, request);
     }
 
     const registries = url.pathname.match(ORG_DEPLOY_REGISTRIES_RE);
@@ -333,7 +358,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
-      return handleRegistries(env, requestId, actor, orgId, [], request);
+      return (await handlers.registries()).handleRegistries(env, requestId, actor, orgId, [], request);
     }
 
     const sharedVariables = url.pathname.match(ORG_DEPLOY_SHARED_VARIABLES_RE);
@@ -343,7 +368,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (sharedVariables[2] ?? "").split("/").filter(Boolean);
-      return handleSharedVariables(env, requestId, actor, orgId, segments, request);
+      return (await handlers.sharedVariables()).handleSharedVariables(env, requestId, actor, orgId, segments, request);
     }
     const services = url.pathname.match(ORG_DEPLOY_SERVICES_RE);
     if (services) {
@@ -352,7 +377,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (services[2] ?? "").split("/").filter(Boolean);
-      return handleServices(env, requestId, actor, orgId, segments, request);
+      return (await handlers.services()).handleServices(env, requestId, actor, orgId, segments, request);
     }
     const storages = url.pathname.match(ORG_DEPLOY_STORAGES_RE);
     if (storages) {
@@ -361,7 +386,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (storages[2] ?? "").split("/").filter(Boolean);
-      return handleS3Storages(env, requestId, actor, orgId, segments, request);
+      return (await handlers.s3Storages()).handleS3Storages(env, requestId, actor, orgId, segments, request);
     }
 
     const notifications = url.pathname.match(ORG_DEPLOY_NOTIFICATIONS_RE);
@@ -371,7 +396,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (notifications[2] ?? "").split("/").filter(Boolean);
-      return handleNotifications(env, requestId, actor, orgId, segments, request);
+      return (await handlers.notifications()).handleNotifications(env, requestId, actor, orgId, segments, request);
     }
 
     // The dashboard at / (DP-100).
@@ -382,7 +407,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (dashboard[2] ?? "").split("/").filter(Boolean);
-      return handleDashboard(env, requestId, actor, orgId, segments, request);
+      return (await handlers.dashboard()).handleDashboard(env, requestId, actor, orgId, segments, request);
     }
 
     // The team's Security page at /vulnerabilities (DP-114).
@@ -393,7 +418,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (vulnerabilities[2] ?? "").split("/").filter(Boolean);
-      return handleFleetVulnerabilities(env, requestId, actor, orgId, vulnerabilities[1]!, segments, request);
+      return (await handlers.imageScanPages()).handleFleetVulnerabilities(env, requestId, actor, orgId, vulnerabilities[1]!, segments, request);
     }
 
     // The team's Image Scanning settings at /team/image-scanning (DP-116).
@@ -403,7 +428,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
       const actor = resolveActor(request);
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
-      return handleTeamImageScanning(env, requestId, actor, orgId, teamImageScanning[1]!, request);
+      return (await handlers.imageScanSettings()).handleTeamImageScanning(env, requestId, actor, orgId, teamImageScanning[1]!, request);
     }
 
     // The team's Tags page (DP-97): a tag is named in the path, so each segment is decoded.
@@ -419,7 +444,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       } catch {
         return errorResponse("not_found", "Not found", 404, requestId);
       }
-      return handleTagPages(env, requestId, actor, orgId, segments, request);
+      return (await handlers.tagPages()).handleTagPages(env, requestId, actor, orgId, segments, request);
     }
     return notFound(requestId, url.pathname);
   } catch {

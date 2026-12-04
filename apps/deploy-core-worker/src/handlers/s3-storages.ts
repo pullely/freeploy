@@ -65,7 +65,7 @@ import {
 } from "../s3-storages/service.js";
 
 /** Storages: the collection and up to four segments below it (a storage, its action, a schedule of its Resources tab, its move). */
-export const ORG_DEPLOY_STORAGES_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/storages((?:\/[^/]+){0,4})\/?$/;
+export { ORG_DEPLOY_STORAGES_RE } from "../routes.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 

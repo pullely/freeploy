@@ -20,7 +20,7 @@ import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { createTagFromPage, deleteTagFromPage, listTagSummaries, redeployTag, showTagPage, TagPageError, type TagPagesStore } from "../tags/page.js";
 
-export const ORG_DEPLOY_TAGS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/tags((?:\/[^/]+){0,2})\/?$/;
+export { ORG_DEPLOY_TAGS_RE } from "../routes.js";
 
 export type TagPagesRunner = <T>(env: Env, orgId: string, fn: (store: TagPagesStore) => Promise<T>) => Promise<T>;
 

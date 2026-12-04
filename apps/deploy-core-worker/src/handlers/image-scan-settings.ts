@@ -227,7 +227,7 @@ export async function handleInstanceImageScanning(env: Env, requestId: string, r
 
 // ── /team/image-scanning ────────────────────────────────────────────────────
 
-export const ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/team\/image-scanning\/?$/;
+export { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE } from "../routes.js";
 
 /** What the team page reads from membership-worker and writes there: the org's switch and who may change it. */
 export interface TeamSettingsClient {

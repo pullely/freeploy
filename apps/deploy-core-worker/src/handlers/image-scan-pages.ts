@@ -120,7 +120,7 @@ import { fleetExportEntries, fleetListing, fleetState, renderFleet, vulnerabilit
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 export type ImageScanResourceKind = "application" | "service" | "database";
 
-export const ORG_DEPLOY_VULNERABILITIES_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/vulnerabilities((?:\/[^/]+){0,1})\/?$/;
+export { ORG_DEPLOY_VULNERABILITIES_RE } from "../routes.js";
 
 /** Whether handleImageScanPages serves the route. segments: what follows /applications, /services or /databases. */
 export const isImageScanPageRoute = (segments: readonly string[]): boolean => segments.length >= 2 && segments[1] === "vulnerabilities";

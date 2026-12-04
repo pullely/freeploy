@@ -15,7 +15,7 @@ import { authorizeDeploy } from "./cloud-tokens.js";
 import { errorResponse, methodNotAllowed, successResponse } from "../http.js";
 import { passwordConfirmationDeps, shouldSkipPasswordConfirmation, type PasswordConfirmationDeps } from "../password-confirmation.js";
 
-export const ORG_DEPLOY_PASSWORD_CONFIRMATION_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/password-confirmation\/?$/;
+export { ORG_DEPLOY_PASSWORD_CONFIRMATION_RE } from "../routes.js";
 
 export async function handlePasswordConfirmation(
   env: Env,

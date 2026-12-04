@@ -61,7 +61,7 @@ import { checkGithubAppPermissions, credentialsOf, type SourceContext } from "..
 import { sourceFetch, sqlSourceStore } from "./sources.js";
 import { dohResolver } from "../s3-storages/safe-url.js";
 
-export const GIT_WEBHOOK_INTERNAL_RE = /^\/v1\/internal\/webhooks\/source\/(github|gitlab|gitea|bitbucket)\/events(\/manual)?$/;
+export { GIT_WEBHOOK_INTERNAL_RE } from "../routes.js";
 
 /** GitHub's largest delivery is 25 MB; a bigger body is refused before it is read. */
 export const WEBHOOK_MAX_BODY_BYTES = 25 * 1024 * 1024;

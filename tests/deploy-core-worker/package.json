@@ -29,6 +29,7 @@
     ],
     "moduleNameMapper": {
       "^(\\.{1,2}/.*)\\.js$": "$1",
+      "^cloudflare:workers$": "<rootDir>/src/stubs/cloudflare-workers.ts",
       "^@saas/contracts$": "<rootDir>/../../packages/contracts/src/index.ts",
       "^@saas/contracts/(.*)$": "<rootDir>/../../packages/contracts/src/$1.ts",
       "^@deploy-core-worker/(.*)$": "<rootDir>/../../apps/deploy-core-worker/src/$1.ts",

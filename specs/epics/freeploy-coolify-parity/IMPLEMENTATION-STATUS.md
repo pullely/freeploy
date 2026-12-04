@@ -466,6 +466,32 @@ DP7 work was started while DP4–DP6 remain open: what is left of those mileston
   seen on stage (DP-Q's note); without it the isolate's copy is the bound, as
   before. Policy decisions stay per isolate (60 s): policy-worker is pure, and
   placed next to its caller since DP-275 its call costs milliseconds.
+- **A smaller start for deploy-core-worker's isolates (DP-277).** Bundles
+  (`wrangler deploy --dry-run`, minified): deploy-core-worker 4.91 MB (1.39 MB
+  gzipped), api-edge 0.14 MB (42 KB). In deploy-core every module was part of
+  start-up: index.ts exported the two Workflow classes (whose modules reach
+  the deployment engine, the server jobs, the image scans: about 3 MB),
+  imported the sixteen cron jobs, and the router imported every route family
+  statically; the start-up's static import closure was the whole 4.8 MB. Now
+  index.ts exports thin Workflow entrypoints (`workflow-entrypoints.ts`,
+  which load the real class on a run and run it with the instance's env and
+  ctx), the cron tick loads `scheduled.ts` on its first tick, the router loads
+  a family's handlers on its first request (the paths it matches moved to
+  `routes.ts`, re-exported by the handler modules), and the Durable Object's
+  terminal check loads its modules on its first round: the start-up closure is
+  513 KB, and a projects list adds its own family (about 430 KB, mostly shared
+  with the start-up). Measured on Node 22 importing the dry-run bundle (this
+  build machine, loaded; two runs, medians of 7): 169 → 116 ms and
+  157 → 131 ms; in a CPU profile the
+  module's top-level evaluation went from 36–48 ms to 4 ms, and the compile
+  (about 90 ms) did not change — it scales with the script's size, which did
+  not change. The size is the next lever: the Coolify template catalogue is
+  1.4 MB of it, a string literal parsed on first use
+  (`services/catalogue-data.ts`); shipping it as a Text module (wrangler's
+  `**/*.txt` rule) would take it out of the JavaScript that is compiled, but
+  needs the catalogue regenerated from the Coolify checkout, which this build
+  machine's guard did not allow, so it is left for a follow-up. api-edge (12 ms
+  to import) is unchanged.
 
 ## Departures from the design
 

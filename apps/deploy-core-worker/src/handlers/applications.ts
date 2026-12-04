@@ -109,6 +109,7 @@ import { destroyCanvasLink, environmentCanvas, storeCanvasLink, updateCanvasLink
 import { readApiBody } from "../api-v1/request.js";
 import { canRunApplicationJobs, checkApplicationStatus, dispatchApplicationJob, STOP_QUEUED_MESSAGE } from "../deployments/application-jobs.js";
 import { sessionFetch } from "../deployments/session-executor.js";
+import { ENVIRONMENT_RESOURCE_PAGES } from "../routes.js";
 import {
   ApplicationError,
   createDockerImageApplication,
@@ -131,7 +132,7 @@ export const APPLICATION_HANDLER_MESSAGES = {
 } as const;
 
 /** The pages of a project's environment that this handler serves. */
-export const ENVIRONMENT_RESOURCE_PAGES: readonly string[] = ["new", "resources", "canvas"];
+export { ENVIRONMENT_RESOURCE_PAGES };
 
 /** Runs fn with one org's application store and cipher, in one transaction confined to that org. */
 export type ApplicationRunner = <T>(env: Env, orgId: string, fn: (ctx: ApplicationContext) => Promise<T>) => Promise<T>;

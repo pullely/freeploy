@@ -55,7 +55,7 @@ import {
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
 /** The WebSocket's path, at the edge and here. */
-export const TERMINAL_WS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/terminal\/ws\/?$/;
+export { TERMINAL_WS_RE } from "../routes.js";
 
 /** terminal-utils.js' TERMINAL_CLOSE_CODES. */
 export const TERMINAL_CLOSE_CODES = { AUTH_REJECTED: 4401, TOKEN_REJECTED: 4403, AUTH_UNAVAILABLE: 1011 } as const;
@@ -164,7 +164,7 @@ export async function handleResourceTerminal(
 // ── DP-236: the global Terminal page ────────────────────────────────────────
 
 /** GET|POST /v1/organizations/{org}/deploy/terminal (the WebSocket is …/terminal/ws). */
-export const TERMINAL_PAGE_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/terminal\/?$/;
+export { TERMINAL_PAGE_RE } from "../routes.js";
 
 /** /terminal: Terminal\Index's servers and containers, and a target's token. */
 export async function handleGlobalTerminal(env: Env, requestId: string, actor: ActorContext, orgId: string, request: Request, runner: TerminalRunner = runTerminalInOrg, issuer?: GrantIssuer): Promise<Response> {

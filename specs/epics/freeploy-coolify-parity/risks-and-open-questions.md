@@ -314,3 +314,17 @@ What it costs or risks:
   `dc_db_tx_q` (DP-274) before and after the deploy — they should drop to a few
   milliseconds — and `edge_downstream` should grow by about one round trip
   from the caller's colo to Singapore, less than it saves.
+
+## DP-S — The Workflow classes behind thin entrypoints (RISK, accepted; DP-277; to be checked on stage)
+
+To keep deploy-core-worker's start-up small, the classes bound as
+SERVER_INSTALL_WORKFLOW and DEPLOYMENT_WORKFLOW are now entrypoints
+(`workflow-entrypoints.ts`) that import the real class on a run and call its
+`run` on an object of the real class's prototype carrying the instance's `env`
+and `ctx`. The real classes use nothing of their instance but `env`, `ctx` and
+their own methods today; a future change that relies on another instance
+field the runtime sets would not see it. Only the installation Workflow's
+delegation is covered by a test (the deployment Workflow's modules reach
+`@cloudflare/containers`, which jest cannot load). **To check on stage:**
+validate a server (an installation instance) and deploy an application (a
+deployment instance) after the deploy.

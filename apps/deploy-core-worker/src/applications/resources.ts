@@ -141,7 +141,11 @@ export function rowId(value: string | undefined): string | null {
 export const text = (v: unknown): unknown => (typeof v === "number" && Number.isFinite(v) ? String(v) : v);
 
 /** "<What> needs the SSH executor, which is not available yet." */
-export const needsExecutor = (what: string): string => `${what} needs the SSH executor, which is not available yet.`;
+// A function declaration (DP-277): modules that use it at their top level and sit on an import cycle with this one
+// (applications/source.ts) then see it whichever of them a route family loads first.
+export function needsExecutor(what: string): string {
+  return `${what} needs the SSH executor, which is not available yet.`;
+}
 
 // ---------------------------------------------------------------- any resource
 

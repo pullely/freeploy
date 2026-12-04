@@ -33,7 +33,7 @@ import { dispatchDatabaseProxyJob } from "../servers/database-proxy-check.js";
 /** Server's morph class: the HighDiskUsage throttle's subject. */
 const SERVER_MORPH_CLASS = "App\\Models\\Server";
 
-export const SENTINEL_PUSH_INTERNAL_PATH = "/v1/internal/sentinel/push";
+export { SENTINEL_PUSH_INTERNAL_PATH } from "../routes.js";
 
 /** Sentinel's push body: its containers and their labels; a larger one is refused before it is read. */
 export const SENTINEL_PUSH_MAX_BYTES = 8 * 1024 * 1024;
