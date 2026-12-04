@@ -10,6 +10,8 @@
   // Free plan caps a Worker at 3MB gzipped (10MB on paid) — minify fleet-wide
   // so the ceiling is never the thing that blocks a deploy.
   "minify": true,
+  // DP-275: run next to the database (Supabase in AWS ap-southeast-1); see deploy-core-worker's template.
+  "placement": { "region": "aws:ap-southeast-1" },
   "vars": {
     "ENVIRONMENT": "local",
     "DEBUG_DELIVERY": "true"

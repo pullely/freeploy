@@ -10,6 +10,10 @@
   // Free plan caps a Worker at 3MB gzipped (10MB on paid) — minify fleet-wide
   // so the ceiling is never the thing that blocks a deploy.
   "minify": true,
+  // DP-275: run next to the database (Supabase in AWS ap-southeast-1, infra/terraform/supabase), not next to the
+  // caller: each request's Postgres round trips (Hyperdrive) stay short and only api-edge's one hop crosses the
+  // distance. Every environment inherits it; tests/platform-limits pins it to the Supabase region.
+  "placement": { "region": "aws:ap-southeast-1" },
   // SshSession (DP4) is a SQLite-backed Durable Object class with a container.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SshSession"] }],
   "vars": {

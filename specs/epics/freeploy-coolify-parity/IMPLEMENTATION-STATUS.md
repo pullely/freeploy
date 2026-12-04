@@ -430,6 +430,23 @@ DP7 work was started while DP4–DP6 remain open: what is left of those mileston
   line carries the same names (sampled, PERF14). The round trips are
   unchanged (`tools/perf/db-round-trips.mjs` at 40 ms: withOrg + the projects
   list 7 flights, 299 ms).
+- **The database's workers placed next to it (DP-275).** Supabase is in AWS
+  `ap-southeast-1` (`infra/terraform/supabase/component.yaml`); a Worker runs
+  where the request arrived, so a caller in another region paid every database
+  round trip across the world (withOrg + the projects list is 7 flights, the
+  dashboard 10, identity's and membership's lookups 6 each with the connect).
+  Every worker that binds Hyperdrive — deploy-core, identity, membership,
+  projects, config, billing, webhooks, notifications, events, integrations,
+  metering, admin — now carries the Placement Hint
+  `"placement": { "region": "aws:ap-southeast-1" }` in its
+  `wrangler.template.jsonc` (inherited by every environment); api-edge has
+  none and stays next to the caller, and policy-worker (no database) runs
+  where its caller runs. A hint rather than Smart Placement: the region is
+  known, and Smart Placement waits for steady traffic from several locations
+  (stage has little). `tests/platform-limits/src/placement.test.ts` ties the
+  hint to the Supabase region and keeps api-edge unplaced. Expected on stage
+  (not measurable here): `dc_db_*` entries drop to a few milliseconds each,
+  `edge_downstream` gains about one caller-to-Singapore round trip. Risk DP-R.
 
 ## Departures from the design
 

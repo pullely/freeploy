@@ -262,3 +262,39 @@ projects (404 within 30 s). If Hyperdrive turns out to cache inside a
 transaction, the bound for those reads would be 30 s plus Hyperdrive's
 `max_age`; the fix would then be a second Hyperdrive config with caching
 disabled for the authorization reads.
+
+## DP-R — The workers placed next to the database (RISK, accepted; DP-275; to be checked on stage)
+
+The twelve workers that bind Hyperdrive (all but api-edge) carry a Placement
+Hint, `"placement": { "region": "aws:ap-southeast-1" }`, the AWS region
+Supabase is provisioned in (`infra/terraform/supabase/component.yaml`):
+Cloudflare runs their fetch handlers in the data centre nearest that region,
+so a request's 3–10 database round trips are a few milliseconds each instead
+of a trip across the world each, and only api-edge's one service-binding hop
+crosses the distance. A hint was chosen over `"mode": "smart"`: the region is
+known and single-homed, and Smart Placement needs steady traffic from several
+locations before it moves anything (stage has little), and only places a
+Worker where it already ran. (Cloudflare's placement documentation, read for
+this: the hint is `{provider}:{region}`, it applies to fetch handlers, not RPC
+methods, crons, queues or Durable Objects.)
+
+What it costs or risks:
+
+- **The far hop moves, it does not vanish.** A caller far from Singapore
+  still pays one round trip to the placed worker per binding call that misses
+  api-edge's caches (identity's bearer resolution, the two-factor gate,
+  deploy-core). Warm reads cross once (api-edge → deploy-core).
+- **Stage and prod share the region**, and the hint is top-level, so every
+  environment inherits it; `tests/platform-limits/src/placement.test.ts` fails
+  if the Supabase region changes without the hints, if an environment
+  overrides one, or if api-edge is placed.
+- **Isolates near the database are shared by every caller**, which helps the
+  per-isolate caches (DP-Q, DP-276): all of a member's reads land in the same
+  few data centres.
+- **policy-worker is not placed** (no database); called from a placed worker it
+  runs where its caller runs.
+- **To check on stage**: the `cf-placement` response header of a placed
+  worker is not visible through api-edge; compare `dc_db_connect` and
+  `dc_db_tx_q` (DP-274) before and after the deploy — they should drop to a few
+  milliseconds — and `edge_downstream` should grow by about one round trip
+  from the caller's colo to Singapore, less than it saves.

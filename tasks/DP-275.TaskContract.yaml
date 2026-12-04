@@ -1,0 +1,38 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-275
+  title: "The workers that query Postgres placed next to the database (Placement Hint aws:ap-southeast-1); api-edge stays at the edge"
+spec:
+  goal: >-
+    Supabase is provisioned in AWS ap-southeast-1 (infra/terraform/supabase/component.yaml). A Worker runs in the data
+    centre that received the request, so a caller in another region paid each of a request's 3-10 Postgres round
+    trips (through Hyperdrive) across that distance. Every worker that binds Hyperdrive now carries the Placement Hint
+    "placement": { "region": "aws:ap-southeast-1" } in its wrangler.template.jsonc, inherited by every environment,
+    so its fetch handler runs next to the database; api-edge carries none and stays next to the caller, crossing the
+    distance once per binding call. A hint rather than Smart Placement because the region is known and single-homed
+    and Smart Placement waits for steady traffic from several locations. tests/platform-limits pins the hint to the
+    Supabase region, forbids per-environment overrides and keeps api-edge unplaced. Risk DP-R.
+  affects:
+    - apps/admin-worker/wrangler.template.jsonc
+    - apps/billing-worker/wrangler.template.jsonc
+    - apps/config-worker/wrangler.template.jsonc
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - apps/events-worker/wrangler.template.jsonc
+    - apps/identity-worker/wrangler.template.jsonc
+    - apps/integrations-worker/wrangler.template.jsonc
+    - apps/membership-worker/wrangler.template.jsonc
+    - apps/metering-worker/wrangler.template.jsonc
+    - apps/notifications-worker/wrangler.template.jsonc
+    - apps/projects-worker/wrangler.template.jsonc
+    - apps/webhooks-worker/wrangler.template.jsonc
+    - tests/platform-limits/src/placement.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - tasks/**
+  doneWhen:
+    - "every worker that binds Hyperdrive, api-edge excepted, has placement.region equal to aws: plus the Supabase component's supabaseRegion, and no environment overrides it (placement.test.ts)"
+    - "api-edge has no placement (placement.test.ts)"
+    - "wrangler 4.166 renders and dry-runs the placed configs (wire:fixture, wrangler deploy --dry-run)"
+    - "tests/platform-limits and tests/config-worker pass"
+  gates: []
