@@ -130,6 +130,7 @@ export {
   updateServerValidation,
   appendServerValidationLogs,
   mergeServerMetadata,
+  listMetricsServers,
   type DeployServerSshStateRow,
   type ServerSshSettingsChanges,
   type DeployServerListRow,

@@ -35,6 +35,16 @@ export async function listServers(tx: SqlExecutor): Promise<DeployServerListRow[
   return r.rows;
 }
 
+/** DP-330: Fleet\Metrics::refreshServers(): the org's servers whose metrics are on (isMetricsEnabled()), by name. */
+export async function listMetricsServers(tx: SqlExecutor): Promise<Array<{ uuid: string; name: string }>> {
+  const r = await tx.execute<{ uuid: string; name: string }>(
+    `SELECT s.uuid, s.name FROM deploy.servers s JOIN deploy.server_settings ss ON ss.server_id = s.id
+      WHERE s.deleted_at IS NULL AND ss.is_metrics_enabled
+      ORDER BY s.name, s.id`,
+  );
+  return r.rows;
+}
+
 /** A server with its settings (Show, PrivateKey/Show, Delete). */
 export interface DeployServerRow extends SqlRow {
   id: string | number;

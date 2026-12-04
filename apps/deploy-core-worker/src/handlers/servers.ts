@@ -68,7 +68,7 @@ import {
   findPrivateKeyByUuid,
   type OrgDek,
 } from "@saas/db/deploy";
-import { runServerSettingsInOrg, serverSettingsRoute, SETTINGS_ACTIONS, SETTINGS_SECTIONS, settingsNeedsWrite, type ServerSettingsRunner, type SettingsSection } from "./server-settings.js";
+import { fleetMetricsRoute, runServerSettingsInOrg, serverSettingsRoute, SETTINGS_ACTIONS, SETTINGS_SECTIONS, settingsNeedsWrite, type ServerSettingsRunner, type SettingsSection } from "./server-settings.js";
 import { runDestinationsInOrg, SERVER_DESTINATION_ACTIONS, serverDestinationsRoute, type DestinationRunner } from "./destinations.js";
 import { fetchAuthorizationContext } from "../membership-client.js";
 import { authorizeViaPolicy, type AuthorizeResult } from "../policy-client.js";
@@ -255,6 +255,9 @@ export async function handleServers(
     else if (method === "POST") op = { write: true, run: async () => create() };
   } else if (segments.length === 1 && first === "new") {
     if (method === "GET") op = { write: true, run: async () => createOptions() };
+  } else if (segments.length === 1 && first === "fleet-metrics") {
+    // DP-330: the global Metrics page's fleet totals and charts (Fleet\Metrics; view: deploy.resource.read).
+    if (method === "GET") op = { write: false, run: async () => fleetMetricsRoute(env, orgId, requestId, new URL(request.url).searchParams, settingsRunner) };
   } else if (segments.length === 1 && UUID_RE.test(first!)) {
     if (method === "GET") op = { write: false, run: async () => show(first!) };
     else if (method === "PATCH") op = { write: true, run: async () => update(first!) };
