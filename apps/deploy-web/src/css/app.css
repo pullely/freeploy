@@ -7233,3 +7233,36 @@ html.dark .project-card-stats-dot {
 [data-ec-root] .ec-missing {
     stroke-dasharray: 5 5;
 }
+
+/* FREEPLOY (DP-336): the Files page, from Coolify's .file-table-grid and .file-editor-monaco.
+   Every column is a fixed width except the flexible name column, so the
+   header grid and each row grid resolve identical tracks and stay aligned. */
+.file-table-grid {
+    grid-template-columns: 1.75rem minmax(10rem, 1fr) 5rem 6rem 6rem 5rem 11rem 10rem;
+}
+
+@media (max-width: 768px) {
+    .data-table-header.file-table-grid {
+        display: none;
+    }
+
+    .data-table-row.file-table-grid {
+        grid-template-columns: 1.75rem minmax(0, 1fr) 10rem;
+        gap: 0.75rem;
+    }
+
+    /* Hide perms, owner, group, size and modified columns on small screens */
+    .data-table-row.file-table-grid > :nth-child(3),
+    .data-table-row.file-table-grid > :nth-child(4),
+    .data-table-row.file-table-grid > :nth-child(5),
+    .data-table-row.file-table-grid > :nth-child(6),
+    .data-table-row.file-table-grid > :nth-child(7) {
+        display: none;
+    }
+}
+
+/* The file editor (Coolify's .file-editor-monaco frame; a textarea here). */
+.file-editor-text {
+    height: 60vh;
+    min-height: 320px;
+}

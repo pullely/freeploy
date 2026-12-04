@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-336
+  title: "The Files page of an application, a database and a service"
+spec:
+  goal: >-
+    The console has Coolify's experimental file browser on …/application/{uuid}/files, …/database/{uuid}/files and
+    …/service/{uuid}/files, over DP-324's deploy-core endpoints: the container, the breadcrumb, the folder's entries,
+    Upload, New file, New folder, Refresh, and per entry Edit, Download, Rename, the permissions and Delete, with
+    Coolify's beta badge. Files is no longer in lib/unported.ts, so the resource menus show it.
+  affects:
+    - apps/deploy-web/src/pages/ContainerFiles.tsx
+    - apps/deploy-web/src/lib/container-files.ts
+    - apps/deploy-web/src/lib/unported.ts
+    - apps/deploy-web/src/routes.ts
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/src/css/app.css
+    - apps/deploy-web/test/container-files.test.ts
+    - apps/deploy-web/test/unported-pages.test.ts
+    - apps/deploy-web/test/routes.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and the touched tests pass for apps/deploy-web"
+    - "with DP-324 deployed, an application's Files entry opens its running container's working directory on stage"
+  gates: []

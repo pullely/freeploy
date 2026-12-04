@@ -4,16 +4,15 @@
 //   - Analytics (/analytics, and a server's, an application's and a service's …/analytics): Coolify's request traffic
 //     analytics, which Sentinel collects from the proxy's access logs and Coolify stores. Freeploy's Sentinel push
 //     carries health and container state only; nothing collects or stores traffic.
-//   - Files (an application's, a service's and a database's …/files): Coolify's experimental file browser of a
-//     container (list, read, write, upload and download over docker exec). Freeploy has no such endpoints.
 //
-// The global Metrics page (/metrics) is ported (pages/FleetMetrics.tsx) from each server's existing Metrics endpoint.
+// The global Metrics page (/metrics) is ported (pages/FleetMetrics.tsx) from each server's existing Metrics endpoint, and
+// DP-336 ported Files (pages/ContainerFiles.tsx, over DP-324's endpoints), so its menu entries show again.
 
 /** The sidebar's hrefs that are left out. */
 export const HIDDEN_SIDEBAR_HREFS: ReadonlySet<string> = new Set(["/analytics"]);
 
 /** The pages of a server, application, service or database (the path below the resource) that are left out of its menu. */
-export const HIDDEN_RESOURCE_PAGES: ReadonlySet<string> = new Set(["/analytics", "/files"]);
+export const HIDDEN_RESOURCE_PAGES: ReadonlySet<string> = new Set(["/analytics"]);
 
 /** Whether a sidebar link is shown. */
 export const sidebarLinkShown = (href: string): boolean => !HIDDEN_SIDEBAR_HREFS.has(href);
