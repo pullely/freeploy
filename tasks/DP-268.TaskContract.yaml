@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-268
+  title: "The team avatar in the team switcher"
+spec:
+  goal: >-
+    Coolify 91b7e3e's team switcher (livewire/switch-team.blade.php) shows each team with <x-team.avatar>: the
+    team's avatar where it has one, else the first letter of its name. DP-214 stored the avatar (Team → General) but
+    the console's switcher kept the initial. The layout now reads the current team's avatar from membership-worker's
+    GET /team and shows it in the switcher's button, its list and the collapsed sidebar's, and reads it again after
+    an upload or a removal.
+  affects:
+    - apps/deploy-web/src/layout/Layout.tsx
+    - apps/deploy-web/src/layout/generated/LayoutMarkup.tsx
+    - apps/deploy-web/src/lib/team-avatar.ts
+    - apps/deploy-web/test/team-avatar.test.ts
+    - tools/parity/port/patches/AppShellMarkup.json
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "the switcher shows the team's avatar (Coolify's img classes) where the team has one, else its initial (apps/deploy-web/test/team-avatar.test.ts)"
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "after the merge deploys stage, uploading a team avatar on /team shows it in the team switcher without a reload"
+  gates: []

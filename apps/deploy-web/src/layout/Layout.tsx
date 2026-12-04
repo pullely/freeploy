@@ -12,7 +12,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LayoutMarkup } from "./generated/LayoutMarkup";
-import { clearSession, getJson, postJson, sessionToken } from "../lib/api";
+import { clearSession, fetchJson, getJson, postJson, sessionToken } from "../lib/api";
 import { appearance, type PageWidth } from "../theme";
 import { closeAll, useDisclosures } from "./disclosures";
 import { activeSubmenu, childActive, mainMenuActive, sidebarMenu, type NavSwap } from "./sidebar";
@@ -22,6 +22,7 @@ import { showMonthlyReminder } from "../lib/reminder";
 import { redirect, useLocation } from "../lib/nav";
 import { meStore } from "../lib/session";
 import { onEdgeWrite } from "../lib/page-data";
+import { changesTeamAvatar, teamAvatarOf, teamAvatarPath, type TeamAvatarAnswer } from "../lib/team-avatar";
 import type { Me } from "../lib/me-store";
 import { ShellHostContext, type ShellProps } from "./ShellHost";
 
@@ -189,6 +190,18 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
       if (p.includes("/notifications")) read();
     });
   }, [teamId]);
+  // DP-268: <x-team.avatar :team="$currentTeam"> — the team's avatar (Team → General, DP-214) where it has one, else
+  // its initial; read again after the avatar changed.
+  const [teamAvatar, setTeamAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    setTeamAvatar(null);
+    if (!teamId) return;
+    const read = (fresh: boolean) => void (fresh ? fetchJson : getJson)<TeamAvatarAnswer>(teamAvatarPath(teamId)).then((r) => setTeamAvatar(teamAvatarOf(r.data)));
+    read(false);
+    return onEdgeWrite((p) => {
+      if (changesTeamAvatar(p, teamId)) read(true);
+    });
+  }, [teamId]);
   if (!me) return null;
 
   const userName = me.user.displayName?.trim() || me.user.email;
@@ -226,6 +239,7 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
       shellClass={slot.fullBleed ? SHELL_CANVAS : SHELL}
       teamName={teamName}
       teamInitial={initial(teamName)}
+      teamAvatar={teamAvatar}
       userName={userName}
       userInitial={initial(userName)}
       userEmail={me.user.email}
