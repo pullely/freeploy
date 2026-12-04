@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-322
+  title: "The Sysbox installation's log dialog shows the installation's log"
+spec:
+  goal: >-
+    The server Workflow's run() returned nothing, so the Sysbox installation's activity monitor (DP-269), which reads
+    the Workflow instance's output, always showed an empty, finished log. A "sysbox-install" instance now answers
+    runSysboxInstallJob()'s result, so the dialog shows the log and a failed installation's error.
+  affects:
+    - apps/deploy-core-worker/src/servers/install-workflow.ts
+    - apps/deploy-core-worker/src/workflow-entrypoints.ts
+    - tests/deploy-core-worker/src/startup.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/startup.test.ts passes"
+    - "on stage, Install Sysbox on a server's GitHub runners page shows the installation's output in its logs dialog"
+  gates: []
