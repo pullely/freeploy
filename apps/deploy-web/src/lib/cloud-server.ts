@@ -160,11 +160,25 @@ export function hetznerAdvancedSummary(a: HetznerAdvanced): string[] {
 
 export const hetznerLocationOptions = (locations: Item[]): Option[] => locations.map((l) => ({ value: s(l.name), label: `${s(l.city)} · ${s(l.country)}` }));
 
+/**
+ * Freeploy (DP-306): a server type with less memory than this (Hetzner lists `memory` in GB) is marked in the picker:
+ * most one-click services, and Docker builds, do not fit in it, and a server that runs out of memory stops answering.
+ */
+export const SMALL_SERVER_MEMORY_GB = 2;
+export const TOO_SMALL_LABEL = "Too small for most services";
+
+/** The type's memory in GB is known and below SMALL_SERVER_MEMORY_GB. */
+export const isTooSmallServerType = (type: Item): boolean => {
+  const memory = Number(type.memory);
+  return isset(type.memory) && Number.isFinite(memory) && memory > 0 && memory < SMALL_SERVER_MEMORY_GB;
+};
+
 export function hetznerServerTypeOptions(types: Item[]): Option[] {
   return types.map((type) => {
     const price = grossPrice(type);
     let label = `${s(or(type.description, type.name))} · ${s(or(type.cores, "?"))} vCPU · ${s(or(type.memory, "?"))} GB RAM · ${s(or(type.disk, "?"))} GB`;
     label = truthy(price) ? `${label} · €${numberFormat(price, 2)}/mo` : label;
+    if (isTooSmallServerType(type)) label = `${label} · ${TOO_SMALL_LABEL}`;
     return { value: s(type.name), label: type.out_of_stock ? `${label} · Out of stock` : label, disabled: type.out_of_stock === true };
   });
 }

@@ -295,7 +295,7 @@ describe("deploy.applications", () => {
     expect(await names(A, "build")).toEqual([]);
     await withOrg(ex, A, (tx) => tx.execute(`UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = $1`, [fx.a!.serverId]));
     expect(await withOrg(ex, A, (tx) => listResourceServers(tx, "deployment"))).toEqual([
-      { id: fx.a!.serverId, uuid: "srva", name: "server-a", description: null, ip: "203.0.113.10", is_swarm_manager: false, is_swarm_worker: false },
+      { id: fx.a!.serverId, uuid: "srva", name: "server-a", description: null, ip: "203.0.113.10", is_swarm_manager: false, is_swarm_worker: false, server_metadata: null },
     ]);
     expect(await names(A, "build")).toEqual([]);
     await withOrg(ex, A, (tx) => tx.execute(`UPDATE deploy.server_settings SET server_role = 'build' WHERE server_id = $1`, [fx.a!.serverId]));

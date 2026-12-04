@@ -1,7 +1,7 @@
 // The New Resource page's service list (DP-59): Select's search, sort and category filter.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterCategories, filterServices, isOneClickType, oneClickType, servicePath, serviceUuidFromPath, templateDescription, templateStatus, type ServiceTemplate } from "../src/lib/service-templates.ts";
+import { filterCategories, filterServices, heavyServiceMemoryWarning, HEAVY_SERVICES, isOneClickType, oneClickType, servicePath, serviceUuidFromPath, templateDescription, templateStatus, type ServiceTemplate } from "../src/lib/service-templates.ts";
 import { pageFor } from "../src/routes.ts";
 
 const service = (over: Partial<ServiceTemplate>): ServiceTemplate => ({
@@ -67,4 +67,24 @@ test("a service is created by its type and opened by its path", () => {
   assert.equal(serviceUuidFromPath(path), "svc");
   assert.equal(pageFor(path), "project.service.configuration");
   assert.equal(pageFor(`${path}/`), "project.service.configuration");
+});
+
+test("a heavy service warns before it lands on a server with less memory than it needs, and only then (DP-306)", () => {
+  const gb = 1024 ** 3;
+  // The incident: Supabase on a 1 GB server.
+  const warning = heavyServiceMemoryWarning(oneClickType("supabase"), 0.95 * gb);
+  assert.ok(warning);
+  assert.match(warning, /^Supabase needs about 4 GB of memory; this server has 1 GB\./);
+  assert.match(warning, /deploy anyway/);
+  // A 4 GB server reads a little less with free -b: no warning.
+  assert.equal(heavyServiceMemoryWarning(oneClickType("supabase"), 3.7 * gb), null);
+  assert.ok(heavyServiceMemoryWarning(oneClickType("supabase"), 1.9 * gb));
+  // Memory never read: no warning. A service without a minimum, or not a one-click service: none.
+  assert.equal(heavyServiceMemoryWarning(oneClickType("supabase"), null), null);
+  assert.equal(heavyServiceMemoryWarning(oneClickType("supabase"), 0), null);
+  assert.equal(heavyServiceMemoryWarning(oneClickType("umami"), 0.5 * gb), null);
+  assert.equal(heavyServiceMemoryWarning("postgresql", 0.5 * gb), null);
+  assert.equal(heavyServiceMemoryWarning(oneClickType("elasticsearch"), 1.9 * gb), null);
+  assert.ok(heavyServiceMemoryWarning(oneClickType("elasticsearch"), 0.95 * gb));
+  assert.ok(Object.values(HEAVY_SERVICES).every((h) => h.memoryMb >= 2048));
 });
