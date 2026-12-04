@@ -843,18 +843,23 @@ export interface DatabaseDeleted {
  * directory and its volumes on the server, and then deletes the rows. A
  * database that was never started has nothing on any server: its rows are
  * removed at once, with everything deleteLocalResource() and the model's
- * hooks remove. Any other database answers 501 — removing only its rows
- * would leave its container running with nothing managing it. Null when the
- * database is not the org's.
+ * hooks remove. Any other database is handed to DeleteResourceJob (`queue`:
+ * the deployment Workflow's delete job, where it and the SSH executor are
+ * bound), which stops it on the server and then removes the rows; without
+ * `queue` it answers 501 — removing only its rows would leave its container
+ * running with nothing managing it. Null when the database is not the org's.
  */
-export async function deleteDatabaseNow(ctx: DatabaseContext, uuid: string, options: DeleteOptions): Promise<DatabaseDeleted | null> {
+export async function deleteDatabaseNow(ctx: DatabaseContext, uuid: string, options: DeleteOptions, queue?: (uuid: string, options: DeleteOptions) => void): Promise<DatabaseDeleted | null> {
   const row = await ctx.store.findByUuid(uuid);
   if (!row) return null;
   // "if ($this->resource instanceof StandaloneSqlite && $this->resource->hasConnectedApplications())": nothing is deleted.
   const mounts = row.engine === "sqlite" && ctx.store.sqliteMounts ? await ctx.store.sqliteMounts(row.id, row.server_id) : null;
   if (mounts !== null) throw new DatabaseError(DATABASE_SERVICE_MESSAGES.sqliteMounted(mounts));
-  if (!neverStarted(row)) throw new DatabaseError(DATABASE_SERVICE_MESSAGES.deleteUnavailable, 501);
-  await ctx.store.delete(row.engine, row.id);
+  if (!neverStarted(row)) {
+    if (!queue) throw new DatabaseError(DATABASE_SERVICE_MESSAGES.deleteUnavailable, 501);
+    // DeleteResourceJob::dispatch($database, $delete_volumes, $delete_connected_networks, $delete_configurations, $docker_cleanup)
+    queue(row.uuid, options);
+  } else await ctx.store.delete(row.engine, row.id);
   return { deleted: true, projectUuid: row.project_uuid, environmentUuid: row.environment_uuid, options };
 }
 

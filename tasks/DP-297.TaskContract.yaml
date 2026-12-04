@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-297
+  title: "Deleting a deployed application, service or database works from its Danger Zone"
+spec:
+  goal: >-
+    The Danger Zone of a deployed resource no longer says that deleting it needs the SSH executor. The callout was
+    written before the executor existed; an application's and a service's delete were already queued as
+    DeleteResourceJob, but a started database's console delete still answered 501. It is now queued as the deployment
+    Workflow's delete job, as the API's delete_by_uuid does, where the SSH executor and the Workflow are bound.
+  affects:
+    - apps/deploy-web/src/pages/ApplicationDanger.tsx
+    - apps/deploy-web/test/danger-zone.test.ts
+    - apps/deploy-core-worker/src/databases/service.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - tests/deploy-core-worker/src/databases.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-web and apps/deploy-core-worker; databases.test.ts and danger-zone.test.ts pass"
+    - "on prod, the Danger Zone of a running database shows no 'Not available yet' notice, and Delete removes its container and then the database"
+  gates: []

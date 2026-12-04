@@ -14,8 +14,9 @@
 //                                         environment, destination and server, its connection URLs and SSL state
 //   PATCH  /databases/{uuid}              General::submit, or — named by `action` — "instantSave" (the Access
 //                                         listbox), "instantSaveAdvanced" (the Log drain listbox), "instantSaveSSL"
-//   DELETE /databases/{uuid}              Danger::delete: a database that was never started; else 501 (a SQLite
-//                                         database an application mounts: Coolify's 422)
+//   DELETE /databases/{uuid}              Danger::delete: a database that was never started is removed at once; any
+//                                         other is queued as DeleteResourceJob (the deployment Workflow), else 501 (a
+//                                         SQLite database an application mounts: Coolify's 422)
 //   POST   /databases/{uuid}/start        Heading::start     501 without the SSH executor (env.SSH_SESSION);
 //   POST   /databases/{uuid}/restart      Heading::restart   with it, the engine of databases/start-engine.ts
 //   POST   /databases/{uuid}/stop         Heading::stop      runs and the answer carries what it did; stop takes
@@ -63,7 +64,8 @@ import { sqlReservations } from "../databases/operation-reservation.js";
 import { loadDatabaseOperationContext, sqlDatabaseOperationStore, type DatabaseOperationTarget, type OrgRun } from "../databases/start-sql.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
-import { deleteOptions } from "../applications/danger.js";
+import { deleteOptions, type DeleteOptions } from "../applications/danger.js";
+import { canRunResourceJobs, dispatchResourceJob } from "../deployments/resource-jobs.js";
 import { handleDatabaseBackups } from "./database-backups.js";
 import { handleDatabaseImports } from "./database-imports.js";
 import { validateCreateDatabase } from "../databases/validation.js";
@@ -238,6 +240,10 @@ export async function handleDatabases(
   const [uuid, second, third] = segments;
   const query = new URL(request.url).searchParams;
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
+  // DeleteResourceJob for a database that was started: handed to the deployment Workflow once the transaction has
+  // committed, where it and the SSH executor are bound (the API's delete_by_uuid does the same, DP-140).
+  const queuedDeletes: { uuid: string; options: DeleteOptions }[] = [];
+  const queueDelete = canRunResourceJobs(env) ? (queued: string, options: DeleteOptions) => void queuedDeletes.push({ uuid: queued, options }) : undefined;
   /** The route's operation; null for a method it does not have; undefined for a path that does not exist. */
   let op: Op | null | undefined;
 
@@ -270,7 +276,7 @@ export async function handleDatabases(
           throw new DatabaseFieldErrors({ action: ["The selected action is invalid."] });
         },
       },
-      DELETE: { write: true, run: (c) => deleteDatabaseNow(c, uuid, deleteOptions(query)) },
+      DELETE: { write: true, run: (c) => deleteDatabaseNow(c, uuid, deleteOptions(query), queueDelete) },
     });
   } else if (segments.length === 2 && ACTIONS.includes(second!)) {
     // @can('manage', $database)
@@ -309,6 +315,10 @@ export async function handleDatabases(
   try {
     const body = method === "POST" || method === "PATCH" ? await readJson(request) : {};
     const data = await runner(env, orgId, (c) => run(c, auth.canWrite, body));
+    for (const { uuid: queued, options: o } of queuedDeletes) {
+      const onServer = { deleteVolumes: o.delete_volumes, deleteConnectedNetworks: o.delete_connected_networks, deleteConfigurations: o.delete_configurations, dockerCleanup: o.docker_cleanup };
+      await dispatchResourceJob(env, { orgId, resource: "database", job: "delete", uuid: queued, dockerCleanup: o.docker_cleanup, delete: onServer });
+    }
     return data ? successResponse(data, requestId, op.status ?? 200) : notFound();
   } catch (e) {
     return failure(e, requestId);
