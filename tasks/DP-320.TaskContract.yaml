@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-320
+  title: "A server dedicated to GitHub Actions runners takes no deployment builds"
+spec:
+  goal: >-
+    Check the GitHub runners port against Coolify 91b7e3e's PHP (endpoints, labels, registration, removal, messages)
+    and fix the differences found. The one difference: Server::buildServers() leaves out a server whose enabled runner
+    configuration is dedicated to GitHub Actions, and Freeploy's build server pick, its role-change check and the
+    application page's build server option did not.
+  affects:
+    - packages/db/src/deploy/build-servers.ts
+    - packages/db/src/deploy/servers.ts
+    - apps/deploy-core-worker/src/handlers/application-create.ts
+    - tests/db/src/deploy-deployments.test.ts
+    - tests/db/src/deploy-servers.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for packages/db, tests/db and apps/deploy-core-worker"
+    - "tests/db src/deploy-deployments.test.ts and src/deploy-servers.test.ts pass"
+    - "on stage, a build server with dedicated, enabled GitHub runners is not picked for an application's build"
+  gates: []

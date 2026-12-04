@@ -666,6 +666,30 @@ describe("build servers (DP-156)", () => {
     });
   });
 
+  it("DP-320: a build server dedicated to enabled GitHub Actions runners is no candidate (Server::buildServers())", async () => {
+    await withBuildServer(async (buildServerId) => {
+      const runners = (dedicated: boolean, enabled: boolean) =>
+        asPlatformAdmin(ex, async (tx) => {
+          await tx.execute("DELETE FROM deploy.github_runner_configs WHERE server_id = $1", [buildServerId]);
+          await tx.execute(
+            `INSERT INTO deploy.github_runner_configs (uuid, org_id, server_id, github_app_id, labels, is_enabled, is_dedicated) VALUES ('runnercfg', $1::uuid, $2, 1, '["coolify"]'::json, $3, $4)`,
+            [A, buildServerId, enabled, dedicated],
+          );
+        });
+      const candidates = () => withOrg(ex, A, async (tx) => (await listBuildServerCandidates(tx, fx.a!.app1, fx.a!.serverId)).map((s) => s.id));
+      try {
+        await runners(false, true);
+        expect(await candidates()).toEqual([buildServerId]);
+        await runners(true, false);
+        expect(await candidates()).toEqual([buildServerId]);
+        await runners(true, true);
+        expect(await candidates()).toEqual([]);
+      } finally {
+        await asPlatformAdmin(ex, (tx) => tx.execute("DELETE FROM deploy.github_runner_configs WHERE server_id = $1", [buildServerId]));
+      }
+    });
+  });
+
   it("admission reserves a build slot of the build server, not of the deployment's server, and saves it with the start", async () => {
     await withBuildServer(async (buildServerId) => {
       await asPlatformAdmin(ex, (tx) => tx.execute("UPDATE deploy.server_settings SET concurrent_builds = 1 WHERE server_id IN ($1, $2)", [buildServerId, fx.a!.serverId]));
