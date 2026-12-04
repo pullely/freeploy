@@ -1,0 +1,39 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-323
+  title: "Traffic analytics: deploy-core reads Sentinel's traffic over SSH, and a server's settings turn it on"
+spec:
+  goal: >-
+    Coolify's Analytics pages (the team's /analytics, a server's, an application's and a service's) read the request
+    traffic Sentinel collects from the proxy's access log, through Sentinel's traffic API inside the coolify-sentinel
+    container over SSH; a server's TrafficAnalyticsSettings turns the collection on or off (ConfigureTrafficAnalytics:
+    the proxy configuration updated, the setting saved, Caddy's managed labels regenerated, the proxy and Sentinel
+    restarted) and saves its retention, sampling, GeoIP and client IP settings. deploy-core had no endpoint for any of
+    it. It now serves GET …/deploy/analytics, GET|PATCH …/servers/{uuid}/analytics, POST
+    …/servers/{uuid}/analytics/toggle, GET …/applications/{uuid}/analytics and GET …/services/{uuid}/analytics over
+    SSH_SESSION, with Coolify's permissions (view: deploy.resource.read; update: deploy.resource.write) and audit lines.
+    The console pages are DP-334.
+  affects:
+    - apps/deploy-core-worker/src/audit/component-lines.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/handlers/services.ts
+    - apps/deploy-core-worker/src/handlers/traffic-analytics.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/routes.ts
+    - apps/deploy-core-worker/src/servers/proxy.ts
+    - apps/deploy-core-worker/src/servers/settings-validation.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/servers/traffic.ts
+    - apps/deploy-core-worker/src/servers/traffic-analytics.ts
+    - apps/deploy-core-worker/src/servers/traffic-sql.ts
+    - tests/deploy-core-worker/src/audit-component-lines.test.ts
+    - tests/deploy-core-worker/src/traffic-analytics.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker traffic-analytics.test.ts and audit-component-lines.test.ts pass"
+    - "on stage, POST …/servers/{uuid}/analytics/toggle on a Traefik server restarts the proxy and Sentinel, and after some requests to an application GET …/servers/{uuid}/analytics answers its overview, paths and breakdowns"
+  gates: []

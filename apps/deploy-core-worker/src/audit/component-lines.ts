@@ -108,6 +108,8 @@ const SENTINEL_COLUMNS = ["is_metrics_enabled", "sentinel_custom_url", "is_senti
 const SENTINEL_SUBMIT_FIELDS = ["is_metrics_enabled", "sentinel_token", "sentinel_custom_url", "is_sentinel_debug_enabled"];
 /** Charts::saveMetricsSettings(). */
 const METRICS_COLUMNS = ["sentinel_metrics_refresh_rate_seconds", "sentinel_metrics_history_days", "sentinel_push_interval_seconds"];
+/** TrafficAnalyticsSettings::saveTrafficAnalyticsSettings()'s changed_fields. */
+const TRAFFIC_ANALYTICS_FIELDS = ["traffic_topn", "traffic_sample_threshold", "traffic_retention_1h_days", "traffic_retention_1d_days", "is_geoip_enabled", "geoip_refresh_days", "geoip_maxmind_license_key", "traffic_ip_mode"];
 
 const changedOrNothing = (fields: string[]): AuditStateLine => (fields.length ? { context: { changed_fields: fields } } : null);
 
@@ -135,6 +137,24 @@ const SERVER_ROUTES: AuditRoute[] = [
   // Charts: "Metrics settings belong to Sentinel, so they use the same event as the Sentinel page and API."
   serverSettings("metrics", "ui.server.sentinel.updated", METRICS_COLUMNS),
   { method: "POST", pattern: new RegExp(`^servers/${U}/metrics/toggle$`), event: "ui.server.sentinel.updated", kind: "server", uuid: 1, extra: () => ({ changed_fields: ["is_metrics_enabled"] }) },
+  // DP-323: TrafficAnalyticsSettings — saveTrafficAnalyticsSettings() names its eight fields whatever changed;
+  // toggleTrafficAnalytics() writes `enabled` or `disabled` by what it stored.
+  serverSettings("analytics", "ui.server.traffic_analytics.updated", [], () => TRAFFIC_ANALYTICS_FIELDS),
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/analytics/toggle$`),
+    event: "ui.server.traffic_analytics.enabled",
+    kind: "server",
+    uuid: 1,
+    state: {
+      query: "server_settings_by_server_uuid",
+      key: (m) => decodeURIComponent(m[1]!),
+      line: (before, after) => {
+        if (!after || (before && sameValue(before.is_traffic_analytics_enabled, after.is_traffic_analytics_enabled))) return null;
+        return after.is_traffic_analytics_enabled === true ? { context: {} } : { event: "ui.server.traffic_analytics.disabled", context: {} };
+      },
+    },
+  },
 ];
 
 // ------------------------------------------------------------------ an application's previews

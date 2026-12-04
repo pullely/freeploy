@@ -22,6 +22,8 @@ export const ORG_DEPLOY_CANVAS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/canv
 export const ORG_DEPLOY_TAGS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/tags((?:\/[^/]+){0,2})\/?$/;
 /** The dashboard (DP-100). */
 export const ORG_DEPLOY_DASHBOARD_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/dashboard((?:\/[^/]+){0,1})\/?$/;
+/** The team's Analytics page (DP-323). */
+export const ORG_DEPLOY_ANALYTICS_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/analytics\/?$/;
 /** The console's password steps (DP-243). */
 export const ORG_DEPLOY_PASSWORD_CONFIRMATION_RE = /^\/v1\/organizations\/([^/]+)\/deploy\/password-confirmation\/?$/;
 /** The team's Security page (DP-114). */

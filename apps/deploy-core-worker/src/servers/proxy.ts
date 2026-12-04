@@ -388,6 +388,30 @@ function withoutTags(v: PhpValue | TaggedValue): PhpValue {
   return v;
 }
 
+const hasTags = (v: PhpValue | TaggedValue): boolean => v instanceof TaggedValue || (v instanceof PhpArray && v.values().some((x) => hasTags(x as PhpValue | TaggedValue)));
+
+/**
+ * DP-323: applyTrafficAnalyticsToProxyConfiguration(): the saved proxy configuration with the traffic analytics
+ * settings of `s` applied (the Traefik access log flags and log rotation sidecar, or Caddy's /traffic volume), dumped
+ * as Yaml::dump($config, 12, 2). Freeploy's dumper writes no Compose merge tags (`!reset`, `!override`), so a
+ * configuration that uses them is refused, unchanged, instead of being written back without them.
+ */
+export function applyTrafficAnalyticsToProxyConfiguration(s: ProxyServer, configuration: string): string {
+  let config: PhpValue | TaggedValue;
+  try {
+    config = parseYamlWithCustomTags(configuration);
+  } catch (e) {
+    throw new ProxyError(e instanceof Error ? e.message : String(e));
+  }
+  if (!(config instanceof PhpArray) || config.isList()) throw new ProxyError("Proxy configuration must be a YAML mapping.");
+  if (hasTags(config)) throw new ProxyError("Traffic analytics cannot update a proxy configuration that uses Compose merge tags (such as !reset or !override). Remove them, or reset the proxy configuration, then try again.");
+  const services = config.get("services");
+  if (!(services instanceof PhpArray)) throw new ProxyError("Proxy configuration must be a YAML mapping.");
+  const name = proxyType(s) === "CADDY" ? "caddy" : "traefik";
+  if (proxyType(s) === "CADDY" && !(services.get(name) instanceof PhpArray)) throw new ProxyError("Caddy volumes must be a YAML list.");
+  return dumpYaml(applyTrafficAnalyticsToProxyConfigArray(s, config), 12, 2);
+}
+
 function dataGet(v: PhpValue | undefined, path: string): PhpValue | undefined {
   let cur: PhpValue | undefined = v;
   for (const seg of path.split(".")) {

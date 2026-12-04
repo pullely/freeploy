@@ -9,6 +9,7 @@ import {
   API_V1_INTERNAL_RE,
   ENVIRONMENT_RESOURCE_PAGES,
   GIT_WEBHOOK_INTERNAL_RE,
+  ORG_DEPLOY_ANALYTICS_RE,
   ORG_DEPLOY_CANVAS_RE,
   ORG_DEPLOY_DASHBOARD_RE,
   ORG_DEPLOY_PASSWORD_CONFIRMATION_RE,
@@ -55,6 +56,7 @@ const handlers = {
   canvasApi: () => import("./handlers/canvas-api.js"),
   tagPages: () => import("./handlers/tag-pages.js"),
   dashboard: () => import("./handlers/dashboard.js"),
+  trafficAnalytics: () => import("./handlers/traffic-analytics.js"),
   passwordConfirmation: () => import("./handlers/password-confirmation.js"),
   imageScanPages: () => import("./handlers/image-scan-pages.js"),
   imageScanSettings: () => import("./handlers/image-scan-settings.js"),
@@ -415,6 +417,16 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
       const segments = (dashboard[2] ?? "").split("/").filter(Boolean);
       return (await handlers.dashboard()).handleDashboard(env, requestId, actor, orgId, segments, request);
+    }
+
+    // The team's Analytics page at /analytics (DP-323).
+    const analytics = url.pathname.match(ORG_DEPLOY_ANALYTICS_RE);
+    if (analytics) {
+      const orgId = parseOrgPublicId(analytics[1]!);
+      if (!orgId) return errorResponse("not_found", "Not found", 404, requestId);
+      const actor = resolveActor(request);
+      if (!actor) return errorResponse("unauthenticated", "Authentication required", 401, requestId);
+      return (await handlers.trafficAnalytics()).handleTeamAnalytics(env, requestId, actor, orgId, [], request);
     }
 
     // The team's Security page at /vulnerabilities (DP-114).

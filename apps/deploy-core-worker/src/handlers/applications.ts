@@ -103,6 +103,7 @@ import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
 import { handleResourceMetrics, isResourceMetricsRoute } from "./resource-metrics.js";
+import { handleResourceAnalytics, isResourceAnalyticsRoute } from "./traffic-analytics.js";
 import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
 import { handleFiles, isFilesRoute } from "./files.js";
 import { serviceListResources } from "../services/resources.js";
@@ -236,6 +237,8 @@ export async function handleApplications(
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "application", segments, request);
   // The Metrics page (…/metrics, DP-212: resource-metrics.ts).
   if (isResourceMetricsRoute(segments)) return handleResourceMetrics(env, requestId, actor, orgId, "application", segments, request);
+  // The Analytics page (…/analytics, DP-323: traffic-analytics.ts).
+  if (isResourceAnalyticsRoute(segments)) return handleResourceAnalytics(env, requestId, actor, orgId, "application", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).
   if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "application", segments, request);
   // DP-324: the Files page (FileBrowser).

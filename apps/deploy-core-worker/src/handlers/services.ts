@@ -39,6 +39,7 @@ import { handleDatabaseBackups, isServiceDatabaseBackupRoute } from "./database-
 import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js";
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
+import { handleResourceAnalytics, isResourceAnalyticsRoute } from "./traffic-analytics.js";
 import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
 import { handleFiles, isFilesRoute } from "./files.js";
 import { ServiceError, createOneClickService, listServiceTemplates, showService, validateCreateService, type ServiceContext, type ServiceCreateDependencies, type ServiceStore } from "../services/service.js";
@@ -99,6 +100,8 @@ export async function handleServices(
   if (isServiceDatabaseBackupRoute(segments)) return handleDatabaseBackups(env, requestId, actor, orgId, segments, request);
   // The runtime Logs page (…/logs, DP-172: runtime-logs.ts).
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "service", segments, request);
+  // The Analytics page (…/analytics, DP-323: traffic-analytics.ts).
+  if (isResourceAnalyticsRoute(segments)) return handleResourceAnalytics(env, requestId, actor, orgId, "service", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).
   if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "service", segments, request);
   // DP-324: the Files page (FileBrowser).
