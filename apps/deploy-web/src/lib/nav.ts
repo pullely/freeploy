@@ -31,14 +31,18 @@ export function router(): Router {
   return made;
 }
 
+// Some pages redirect while they render (no session: to /login), as they did with window.location.replace; the
+// router's update then waits for the render to end.
+const soon = (fn: () => void) => queueMicrotask(fn);
+
 /** Go to a page of the console (history entry added), or load any other URL. */
 export function navigate(to: string): void {
-  router().navigate(to);
+  soon(() => router().navigate(to));
 }
 
 /** Go to a page in place of this one (no history entry), as a server redirect does. */
 export function redirect(to: string): void {
-  router().navigate(to, { replace: true });
+  soon(() => router().navigate(to, { replace: true }));
 }
 
 /** The location of the page on screen (it changes when the next page is ready, not on the click). */
