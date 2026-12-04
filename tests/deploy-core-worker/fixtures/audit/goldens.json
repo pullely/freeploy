@@ -2292,6 +2292,640 @@
                 "backup_uuid": "vbk0000000000000000000001",
                 "execution_uuid": "vbx0000000000000000000001"
             }
+        },
+        {
+            "event": "api.application.updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "changed_fields": [
+                    "name",
+                    "is_static"
+                ]
+            },
+            "source": "api",
+            "resource_type": "application",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "changed_fields": [
+                    "name",
+                    "is_static"
+                ]
+            }
+        },
+        {
+            "event": "api.database.updated",
+            "context": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "database_type": "standalone-postgresql",
+                "changed_fields": [
+                    "name",
+                    "postgres_conf",
+                    "health_check_enabled",
+                    "is_log_drain_enabled"
+                ]
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "db00000000000000000000001",
+            "resource_name": "pg",
+            "description": "pg Updated",
+            "metadata": {
+                "database_uuid": "db00000000000000000000001",
+                "database_name": "pg",
+                "database_type": "standalone-postgresql",
+                "changed_fields": [
+                    "name",
+                    "postgres_conf",
+                    "health_check_enabled",
+                    "is_log_drain_enabled"
+                ]
+            }
+        },
+        {
+            "event": "api.service.updated",
+            "context": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible",
+                "changed_fields": [
+                    "name",
+                    "docker_compose_raw"
+                ]
+            },
+            "source": "api",
+            "resource_type": "service",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": "plausible",
+            "description": "plausible Updated",
+            "metadata": {
+                "service_uuid": "svc000000000000000000001",
+                "service_name": "plausible",
+                "changed_fields": [
+                    "name",
+                    "docker_compose_raw"
+                ]
+            }
+        },
+        {
+            "event": "api.server.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "name",
+                    "port",
+                    "concurrent_builds"
+                ]
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "name",
+                    "port",
+                    "concurrent_builds"
+                ]
+            }
+        },
+        {
+            "event": "api.private_key.updated",
+            "context": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key",
+                "changed_fields": [
+                    "name",
+                    "private_key"
+                ]
+            },
+            "source": "api",
+            "resource_type": "private_key",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "key000000000000000000001",
+            "resource_name": "deploy key",
+            "description": "deploy key Updated",
+            "metadata": {
+                "private_key_uuid": "key000000000000000000001",
+                "private_key_name": "deploy key",
+                "changed_fields": [
+                    "name",
+                    "private_key"
+                ]
+            }
+        },
+        {
+            "event": "api.cloud_token.updated",
+            "context": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner",
+                "changed_fields": [
+                    "name"
+                ]
+            },
+            "source": "api",
+            "resource_type": "cloud_token",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "tok000000000000000000001",
+            "resource_name": "Hetzner",
+            "description": "Hetzner Updated",
+            "metadata": {
+                "cloud_token_uuid": "tok000000000000000000001",
+                "cloud_token_name": "Hetzner",
+                "provider": "hetzner",
+                "changed_fields": [
+                    "name"
+                ]
+            }
+        },
+        {
+            "event": "api.s3_storage.updated",
+            "context": {
+                "s3_storage_uuid": "s3s0000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": [
+                    "name",
+                    "bucket",
+                    "secret"
+                ]
+            },
+            "source": "api",
+            "resource_type": "s3_storage",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "s3s0000000000000000000001",
+            "resource_name": "backups",
+            "description": "backups Updated",
+            "metadata": {
+                "s3_storage_uuid": "s3s0000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": [
+                    "name",
+                    "bucket",
+                    "secret"
+                ]
+            }
+        },
+        {
+            "event": "api.server.proxy.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "redirect_enabled",
+                    "redirect_url"
+                ]
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "redirect_enabled",
+                    "redirect_url"
+                ]
+            }
+        },
+        {
+            "event": "api.server.sentinel.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_metrics_enabled",
+                    "sentinel_metrics_history_days"
+                ]
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_metrics_enabled",
+                    "sentinel_metrics_history_days"
+                ]
+            }
+        },
+        {
+            "event": "api.server.docker_cleanup.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "docker_cleanup_frequency",
+                    "delete_unused_volumes"
+                ]
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "docker_cleanup_frequency",
+                    "delete_unused_volumes"
+                ]
+            }
+        },
+        {
+            "event": "api.server.log_drains.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_logdrain_axiom_enabled",
+                    "logdrain_axiom_api_key"
+                ]
+            },
+            "source": "api",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "changed_fields": [
+                    "is_logdrain_axiom_enabled",
+                    "logdrain_axiom_api_key"
+                ]
+            }
+        },
+        {
+            "event": "api.database.backup_updated",
+            "context": {
+                "backup_uuid": "bkp0000000000000000000001",
+                "changed_fields": [
+                    "enabled",
+                    "frequency"
+                ],
+                "backup_now": false
+            },
+            "source": "api",
+            "resource_type": "database",
+            "action": "backup_updated",
+            "level": "info",
+            "resource_uuid": "bkp0000000000000000000001",
+            "resource_name": null,
+            "description": "Database Backup Updated",
+            "metadata": {
+                "backup_uuid": "bkp0000000000000000000001",
+                "changed_fields": [
+                    "enabled",
+                    "frequency"
+                ],
+                "backup_now": false
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_created",
+            "context": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002",
+                "frequency": "daily",
+                "save_s3": false
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_created",
+            "level": "info",
+            "resource_uuid": "sdb000000000000000000001",
+            "resource_name": "postgresql",
+            "description": "postgresql Backup Schedule Created",
+            "metadata": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002",
+                "frequency": "daily",
+                "save_s3": false
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_updated",
+            "context": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002",
+                "changed_fields": [
+                    "enabled"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_updated",
+            "level": "info",
+            "resource_uuid": "sdb000000000000000000001",
+            "resource_name": "postgresql",
+            "description": "postgresql Backup Schedule Updated",
+            "metadata": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002",
+                "changed_fields": [
+                    "enabled"
+                ]
+            }
+        },
+        {
+            "event": "ui.database.backup_started",
+            "context": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002"
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_started",
+            "level": "info",
+            "resource_uuid": "sdb000000000000000000001",
+            "resource_name": "postgresql",
+            "description": "postgresql Backup Started",
+            "metadata": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002"
+            }
+        },
+        {
+            "event": "ui.database.backup_schedule_deleted",
+            "context": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002"
+            },
+            "source": "ui",
+            "resource_type": "database",
+            "action": "backup_schedule_deleted",
+            "level": "info",
+            "resource_uuid": "sdb000000000000000000001",
+            "resource_name": "postgresql",
+            "description": "postgresql Backup Schedule Deleted",
+            "metadata": {
+                "database_uuid": "sdb000000000000000000001",
+                "database_name": "postgresql",
+                "backup_uuid": "bkp0000000000000000000002"
+            }
+        },
+        {
+            "event": "ui.tag.created",
+            "context": {
+                "tag_uuid": "tag0000000000000000000002",
+                "tag_name": "staging",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "tag",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000002",
+            "resource_name": "staging",
+            "description": "staging Created",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000002",
+                "tag_name": "staging",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.tag.created",
+            "context": {
+                "tag_uuid": "tag0000000000000000000003",
+                "tag_name": "web",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "tag",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000003",
+            "resource_name": "web",
+            "description": "web Created",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000003",
+                "tag_name": "web",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.shared_environment_variable.created",
+            "context": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "shared_environment_variable",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": "API_URL",
+            "description": "API_URL Created",
+            "metadata": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.shared_environment_variable.created",
+            "context": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "LOG_LEVEL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "shared_environment_variable",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": "LOG_LEVEL",
+            "description": "LOG_LEVEL Created",
+            "metadata": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "LOG_LEVEL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.image_scan.image_updated",
+            "context": {
+                "resource_type": "App\\Models\\Application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "updated_uuids": [
+                    "app0000000000000000000001"
+                ],
+                "old_ref": "nginx:1.27.3-alpine",
+                "new_ref": "nginx:1.27.4-alpine",
+                "kind": "patch",
+                "user_id": "usr_1",
+                "actor_id": "usr_1",
+                "actor_name": null,
+                "actor_email": "dev@example.com"
+            },
+            "source": "ui",
+            "resource_type": "image_scan",
+            "action": "image_updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Image Updated",
+            "metadata": {
+                "resource_type": "App\\Models\\Application",
+                "resource_uuid": "app0000000000000000000001",
+                "resource_name": "fixture-app",
+                "updated_uuids": [
+                    "app0000000000000000000001"
+                ],
+                "old_ref": "nginx:1.27.3-alpine",
+                "new_ref": "nginx:1.27.4-alpine",
+                "kind": "patch",
+                "user_id": "usr_1",
+                "actor_id": "usr_1",
+                "actor_name": null
+            }
+        },
+        {
+            "event": "ui.image_scan.image_updated",
+            "context": {
+                "resource_type": "App\\Models\\Service",
+                "resource_uuid": "svc000000000000000000001",
+                "resource_name": "n8n",
+                "updated_uuids": [
+                    "sap000000000000000000001",
+                    "sap000000000000000000002"
+                ],
+                "old_ref": "n8nio/n8n:2.10.3",
+                "new_ref": "n8nio/n8n:2.10.4",
+                "kind": "patch",
+                "changes": [
+                    {
+                        "old_ref": "n8nio/n8n:2.10.3",
+                        "new_ref": "n8nio/n8n:2.10.4",
+                        "kind": "patch"
+                    },
+                    {
+                        "old_ref": "n8nio/runners:2.10.3",
+                        "new_ref": "n8nio/runners:2.10.4",
+                        "kind": "patch"
+                    }
+                ],
+                "user_id": "usr_1",
+                "actor_id": "usr_1",
+                "actor_name": null,
+                "actor_email": "dev@example.com"
+            },
+            "source": "ui",
+            "resource_type": "image_scan",
+            "action": "image_updated",
+            "level": "info",
+            "resource_uuid": "svc000000000000000000001",
+            "resource_name": "n8n",
+            "description": "n8n Image Updated",
+            "metadata": {
+                "resource_type": "App\\Models\\Service",
+                "resource_uuid": "svc000000000000000000001",
+                "resource_name": "n8n",
+                "updated_uuids": [
+                    "sap000000000000000000001",
+                    "sap000000000000000000002"
+                ],
+                "old_ref": "n8nio/n8n:2.10.3",
+                "new_ref": "n8nio/n8n:2.10.4",
+                "kind": "patch",
+                "changes": [
+                    {
+                        "old_ref": "n8nio/n8n:2.10.3",
+                        "new_ref": "n8nio/n8n:2.10.4",
+                        "kind": "patch"
+                    },
+                    {
+                        "old_ref": "n8nio/runners:2.10.3",
+                        "new_ref": "n8nio/runners:2.10.4",
+                        "kind": "patch"
+                    }
+                ],
+                "user_id": "usr_1",
+                "actor_id": "usr_1",
+                "actor_name": null
+            }
+        },
+        {
+            "event": "ui.server.cloudflare_tunnel.configuration_started",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "ssh_domain": "ssh.example.com"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "configuration_started",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Configuration Started",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "ssh_domain": "ssh.example.com"
+            }
+        },
+        {
+            "event": "ui.server.cloudflare_tunnel.update_started",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "update_started",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Update Started",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
         }
     ]
 }

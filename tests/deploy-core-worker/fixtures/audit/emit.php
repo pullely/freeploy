@@ -140,6 +140,32 @@ $cases = [
     ['ui.volume_backup.schedule_deleted', ['resource_type' => 'application', 'resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'storage_uuid' => 'vol0000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'delete_local_archives' => true, 'delete_s3_archives' => false]],
     ['ui.volume_backup.started', ['resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'backup_uuid' => 'vbk0000000000000000000001']],
     ['ui.volume_backup.recovery_retried', ['resource_uuid' => 'svc000000000000000000001', 'backup_uuid' => 'vbk0000000000000000000001', 'execution_uuid' => 'vbx0000000000000000000001']],
+    // DP-328: the API's updated lines with their changed fields (the controllers' context without team_id), a service
+    // database's backup lines, the tags and shared variables created several at a time, and Update image's line.
+    ['api.application.updated', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'changed_fields' => ['name', 'is_static']]],
+    ['api.database.updated', ['database_uuid' => 'db00000000000000000000001', 'database_name' => 'pg', 'database_type' => 'standalone-postgresql', 'changed_fields' => ['name', 'postgres_conf', 'health_check_enabled', 'is_log_drain_enabled']]],
+    ['api.service.updated', ['service_uuid' => 'svc000000000000000000001', 'service_name' => 'plausible', 'changed_fields' => ['name', 'docker_compose_raw']]],
+    ['api.server.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['name', 'port', 'concurrent_builds']]],
+    ['api.private_key.updated', ['private_key_uuid' => 'key000000000000000000001', 'private_key_name' => 'deploy key', 'changed_fields' => ['name', 'private_key']]],
+    ['api.cloud_token.updated', ['cloud_token_uuid' => 'tok000000000000000000001', 'cloud_token_name' => 'Hetzner', 'provider' => 'hetzner', 'changed_fields' => ['name']]],
+    ['api.s3_storage.updated', ['s3_storage_uuid' => 's3s0000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => ['name', 'bucket', 'secret']]],
+    ['api.server.proxy.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['redirect_enabled', 'redirect_url']]],
+    ['api.server.sentinel.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['is_metrics_enabled', 'sentinel_metrics_history_days']]],
+    ['api.server.docker_cleanup.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['docker_cleanup_frequency', 'delete_unused_volumes']]],
+    ['api.server.log_drains.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'changed_fields' => ['is_logdrain_axiom_enabled', 'logdrain_axiom_api_key']]],
+    ['api.database.backup_updated', ['backup_uuid' => 'bkp0000000000000000000001', 'changed_fields' => ['enabled', 'frequency'], 'backup_now' => false]],
+    ['ui.database.backup_schedule_created', ['database_uuid' => 'sdb000000000000000000001', 'database_name' => 'postgresql', 'backup_uuid' => 'bkp0000000000000000000002', 'frequency' => 'daily', 'save_s3' => false]],
+    ['ui.database.backup_schedule_updated', ['database_uuid' => 'sdb000000000000000000001', 'database_name' => 'postgresql', 'backup_uuid' => 'bkp0000000000000000000002', 'changed_fields' => ['enabled']]],
+    ['ui.database.backup_started', ['database_uuid' => 'sdb000000000000000000001', 'database_name' => 'postgresql', 'backup_uuid' => 'bkp0000000000000000000002']],
+    ['ui.database.backup_schedule_deleted', ['database_uuid' => 'sdb000000000000000000001', 'database_name' => 'postgresql', 'backup_uuid' => 'bkp0000000000000000000002']],
+    ['ui.tag.created', ['tag_uuid' => 'tag0000000000000000000002', 'tag_name' => 'staging', 'changed_fields' => []]],
+    ['ui.tag.created', ['tag_uuid' => 'tag0000000000000000000003', 'tag_name' => 'web', 'changed_fields' => []]],
+    ['ui.shared_environment_variable.created', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => []]],
+    ['ui.shared_environment_variable.created', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'LOG_LEVEL', 'changed_fields' => []]],
+    ['ui.image_scan.image_updated', ['resource_type' => 'App\Models\Application', 'resource_uuid' => 'app0000000000000000000001', 'resource_name' => 'fixture-app', 'updated_uuids' => ['app0000000000000000000001'], 'old_ref' => 'nginx:1.27.3-alpine', 'new_ref' => 'nginx:1.27.4-alpine', 'kind' => 'patch', 'user_id' => 'usr_1', 'actor_id' => 'usr_1', 'actor_name' => null, 'actor_email' => 'dev@example.com']],
+    ['ui.image_scan.image_updated', ['resource_type' => 'App\Models\Service', 'resource_uuid' => 'svc000000000000000000001', 'resource_name' => 'n8n', 'updated_uuids' => ['sap000000000000000000001', 'sap000000000000000000002'], 'old_ref' => 'n8nio/n8n:2.10.3', 'new_ref' => 'n8nio/n8n:2.10.4', 'kind' => 'patch', 'changes' => [['old_ref' => 'n8nio/n8n:2.10.3', 'new_ref' => 'n8nio/n8n:2.10.4', 'kind' => 'patch'], ['old_ref' => 'n8nio/runners:2.10.3', 'new_ref' => 'n8nio/runners:2.10.4', 'kind' => 'patch']], 'user_id' => 'usr_1', 'actor_id' => 'usr_1', 'actor_name' => null, 'actor_email' => 'dev@example.com']],
+    ['ui.server.cloudflare_tunnel.configuration_started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'ssh_domain' => 'ssh.example.com']],
+    ['ui.server.cloudflare_tunnel.update_started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');

@@ -11,7 +11,9 @@ import { UI_AUDIT_ROUTES, withRequestAudit, type AuditRow, type AuditSnapshotKey
 type Golden = { event: string; context: Record<string, unknown>; metadata: Record<string, unknown> };
 const goldens = (JSON.parse(readFileSync(join(process.cwd(), "fixtures", "audit", "goldens.json"), "utf8")) as { cases: Golden[] }).cases;
 /** The DP-272 golden of an event (the last one: DP-241's ui.application.updated has no changed fields). */
-const golden = (event: string) => [...goldens].reverse().find((g) => g.event === event)!;
+/** DP-328 adds more created lines after DP-317's; these tests hold to the DP-272/DP-317 ones (the last before DP-328). */
+const BEFORE_DP328 = goldens.findIndex((g) => g.event === "api.application.updated" && "changed_fields" in g.context);
+const golden = (event: string) => [...goldens.slice(0, BEFORE_DP328)].reverse().find((g) => g.event === event)!;
 
 const APP = "app0000000000000000000001";
 const actor = { subjectId: "usr_1", subjectType: "user" };

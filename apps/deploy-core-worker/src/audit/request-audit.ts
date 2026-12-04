@@ -27,15 +27,20 @@
 // DP-317: the lines the server settings, previews, database backups and storage backups pages write themselves
 // (component-lines.ts: a row read before and after the request, `state`), and a tag's and a shared variable's created.
 //
-// Not ported: the changed fields of the API's lines, the proxy page's lines (its settings are not ported to the
-// console), the Cloudflare Tunnel's configuration and update lines, Update image's line, the failure lines of an
-// action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
+// DP-328: the field changes of the API's updated lines (api-lines.ts), a service database's backup lines, a tag a
+// resource's Tags page creates and the shared variables the developer view creates, and Update image's line
+// (component-lines.ts).
+//
+// Not ported: the proxy page's lines (its settings are not ported to the console), the Cloudflare Tunnel's
+// configuration and update lines, the failure lines of an action that ran (`result: failed`), and the token denials of
+// ApiAbility (api-edge's).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import type { AuditContext, AuditSink } from "./audit-log.js";
 import { AUDITABLE_MODELS, AUDITABLE_TABLES, databaseModel, modelMutation, type AuditableModel, type AuditRowValues } from "./model-mutations.js";
 import { COMPONENT_AUDIT_ROUTES, readAuditState, type AuditStateLine, type AuditStateQuery } from "./component-lines.js";
+import { API_UPDATED_FIELDS, applicationUpdatedLine, changedFieldsOf, databaseChangedFields } from "./api-lines.js";
 
 /** The kinds of rows a line names, with the table and Coolify's resource type (Str::snake(class_basename)). */
 type Kind = "application" | "database" | "service" | "server" | "private_key" | "project" | "environment" | "cloud_token";
@@ -99,6 +104,8 @@ export interface AuditRoute {
     keyAfter?: (match: RegExpMatchArray, body: Record<string, unknown>, answer: Record<string, unknown>) => string | null;
     line: (before: AuditRowValues | null, after: AuditRowValues | null, more: { body: Record<string, unknown>; answer: Record<string, unknown>; match: RegExpMatchArray; looked: AuditContext; url: URL }) => AuditStateLine;
   };
+  /** DP-328: whether the answer is one the line is written for (Update image: only when the update started). */
+  when?: (answer: Record<string, unknown>) => boolean;
 }
 
 /** DP-272: the column a model's row is found by. */
@@ -155,7 +162,8 @@ export type AuditLookupTable =
   | "servers"
   | "applications"
   | "services"
-  | "scheduled_volume_backup_executions";
+  | "scheduled_volume_backup_executions"
+  | "service_databases";
 
 /** One value read before the request: the first lookup of the same `as` that finds a row wins, with its `tag` values. */
 export interface AuditLookup {
@@ -334,7 +342,15 @@ function auditableRoutes(model: keyof typeof AUDITABLE_MODELS, collection: RegEx
 /** Coolify's /api/v1 (the controllers' auditLog() lines). */
 export const API_AUDIT_ROUTES: AuditRoute[] = [
   { method: "POST", pattern: /^applications\/(?:public|private-github-app|private-deploy-key|dockerfile|dockerimage|dockercompose)$/, event: "api.application.created", kind: "application", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^applications/${U}$`), event: "api.application.updated", kind: "application", uuid: 1 },
+  // DP-328: the field changes of the API's updated lines (api-lines.ts).
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^applications/${U}$`),
+    event: "api.application.updated",
+    kind: "application",
+    uuid: 1,
+    state: { query: "application_with_settings_by_uuid", key: (m) => decodeURIComponent(m[1]!), line: (before, after) => applicationUpdatedLine(before, after) },
+  },
   { method: "DELETE", pattern: new RegExp(`^applications/${U}$`), event: "api.application.deleted", kind: "application", uuid: 1 },
   {
     method: any,
@@ -347,29 +363,29 @@ export const API_AUDIT_ROUTES: AuditRoute[] = [
   { method: any, pattern: new RegExp(`^applications/${U}/restart$`), event: "api.application.restarted", kind: "application", uuid: 1, extra: (_m, a) => ({ deployment_uuid: a.deployment_uuid ?? null }) },
   { method: any, pattern: new RegExp(`^applications/${U}/stop$`), event: "api.application.stopped", kind: "application", uuid: 1 },
   { method: "POST", pattern: /^databases\/(?:postgresql|mysql|mariadb|mongodb|redis|keydb|clickhouse|dragonfly)$/, event: "api.database.created", kind: "database", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^databases/${U}$`), event: "api.database.updated", kind: "database", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^databases/${U}$`), event: "api.database.updated", kind: "database", uuid: 1, extra: (_m, _a, _u, { body }) => databaseChangedFields(body) },
   { method: "DELETE", pattern: new RegExp(`^databases/${U}$`), event: "api.database.deleted", kind: "database", uuid: 1 },
   { method: any, pattern: new RegExp(`^databases/${U}/start$`), event: "api.database.started", kind: "database", uuid: 1 },
   { method: any, pattern: new RegExp(`^databases/${U}/restart$`), event: "api.database.restarted", kind: "database", uuid: 1 },
   { method: any, pattern: new RegExp(`^databases/${U}/stop$`), event: "api.database.stopped", kind: "database", uuid: 1 },
   { method: "POST", pattern: /^services$/, event: "api.service.created", kind: "service", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^services/${U}$`), event: "api.service.updated", kind: "service", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^services/${U}$`), event: "api.service.updated", kind: "service", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.service)(body) },
   { method: "DELETE", pattern: new RegExp(`^services/${U}$`), event: "api.service.deleted", kind: "service", uuid: 1 },
   { method: any, pattern: new RegExp(`^services/${U}/start$`), event: "api.service.deployed", kind: "service", uuid: 1 },
   { method: any, pattern: new RegExp(`^services/${U}/restart$`), event: "api.service.restarted", kind: "service", uuid: 1 },
   { method: any, pattern: new RegExp(`^services/${U}/stop$`), event: "api.service.stopped", kind: "service", uuid: 1 },
   { method: "POST", pattern: /^servers$/, event: "api.server.created", kind: "server", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^servers/${U}$`), event: "api.server.updated", kind: "server", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^servers/${U}$`), event: "api.server.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.server)(body) },
   { method: "DELETE", pattern: new RegExp(`^servers/${U}$`), event: "api.server.deleted", kind: "server", uuid: 1 },
   { method: "GET", pattern: new RegExp(`^servers/${U}/validate$`), event: "api.server.validated", kind: "server", uuid: 1 },
   { method: "POST", pattern: /^security\/keys$/, event: "api.private_key.created", kind: "private_key", uuid: "response" },
-  { method: "PATCH", pattern: /^security\/keys$/, event: "api.private_key.updated", kind: "private_key", uuid: "response" },
+  { method: "PATCH", pattern: /^security\/keys$/, event: "api.private_key.updated", kind: "private_key", uuid: "response", extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.private_key)(body) },
   { method: "DELETE", pattern: new RegExp(`^security/keys/${U}$`), event: "api.private_key.deleted", kind: "private_key", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^projects/${U}/environments$`), event: "api.project.environment_created", kind: "project", uuid: 1, extra: (_m, a) => ({ environment_uuid: a.uuid ?? null }) },
   { method: "DELETE", pattern: new RegExp(`^projects/${U}/environments/${U}$`), event: "api.project.environment_deleted", kind: "project", uuid: 1, extra: (m) => ({ environment: decodeURIComponent(m[2]!) }) },
   { method: "POST", pattern: new RegExp(`^deployments/${U}/cancel$`), event: "api.deployment.cancelled", kind: null, uuid: 1 },
   { method: "POST", pattern: /^cloud-tokens$/, event: "api.cloud_token.created", kind: "cloud_token", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "api.cloud_token.updated", kind: "cloud_token", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "api.cloud_token.updated", kind: "cloud_token", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.cloud_token)(body) },
   { method: "DELETE", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "api.cloud_token.deleted", kind: "cloud_token", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^cloud-tokens/${U}/validate$`), event: "api.cloud_token.validated", kind: "cloud_token", uuid: 1, extra: (_m, a) => ("valid" in a ? { valid: Boolean(a.valid) } : {}) },
   ...resourcePartRoutes(),
@@ -442,7 +458,7 @@ function resourcePartRoutes(): AuditRoute[] {
     { method: "DELETE", pattern: new RegExp(`^applications/${U}/previews/(\\d+)$`), event: "api.application.preview_deleted", kind: "application", uuid: 1, name: false, extra: (m) => ({ pull_request_id: Number(m[2]) }) },
     // DatabasesController's backups.
     { method: "POST", pattern: new RegExp(`^databases/${U}/backups$`), event: "api.database.backup_created", kind: "database", uuid: 1, name: false, extra: (_m, a, _u, { body }) => ({ backup_uuid: str(a.uuid), frequency: str(body.frequency), save_s3: bool(body.save_s3), backup_now: bool(body.backup_now) }) },
-    { method: "PATCH", pattern: new RegExp(`^databases/${U}/backups/${U}$`), event: "api.database.backup_updated", kind: null, uuid: null, extra: (m, _a, _u, { body }) => ({ backup_uuid: decodeURIComponent(m[2]!), backup_now: bool(body.backup_now) }) },
+    { method: "PATCH", pattern: new RegExp(`^databases/${U}/backups/${U}$`), event: "api.database.backup_updated", kind: null, uuid: null, extra: (m, _a, _u, { body }) => ({ backup_uuid: decodeURIComponent(m[2]!), ...changedFieldsOf(API_UPDATED_FIELDS.backup)(body), backup_now: bool(body.backup_now) }) },
     { method: "DELETE", pattern: new RegExp(`^databases/${U}/backups/${U}$`), event: "api.database.backup_deleted", kind: "database", uuid: 1, name: false, extra: (m, _a, url) => ({ backup_uuid: decodeURIComponent(m[2]!), delete_s3: ["1", "true"].includes(url.searchParams.get("delete_s3") ?? "") }) },
     {
       method: "DELETE",
@@ -499,7 +515,7 @@ function settingsRoutes(): AuditRoute[] {
     },
     // S3StoragesController
     { method: "POST", pattern: /^s3-storages$/, event: "api.s3_storage.created", kind: null, uuid: "response", extra: (_m, a, _u, { body }) => ({ s3_storage_name: str(a.name ?? body.name) }) },
-    { method: "PATCH", pattern: new RegExp(`^s3-storages/${U}$`), event: "api.s3_storage.updated", kind: null, uuid: 1, lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }], extra: (_m, a, _u, { before }) => ({ s3_storage_name: str(a.name ?? before.s3_storage_name) }) },
+    { method: "PATCH", pattern: new RegExp(`^s3-storages/${U}$`), event: "api.s3_storage.updated", kind: null, uuid: 1, lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }], extra: (_m, a, _u, { before, body }) => ({ s3_storage_name: str(a.name ?? before.s3_storage_name), ...changedFieldsOf(API_UPDATED_FIELDS.s3_storage)(body) }) },
     { method: "DELETE", pattern: new RegExp(`^s3-storages/${U}$`), event: "api.s3_storage.deleted", kind: null, uuid: 1, lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }], extra: (_m, _a, _u, { before }) => ({ s3_storage_name: before.s3_storage_name ?? null }) },
     {
       method: "POST",
@@ -512,11 +528,11 @@ function settingsRoutes(): AuditRoute[] {
     },
     // ServerProxyController, ServerSentinelController, ServerDockerCleanupController, ServerLogDrainsController,
     // ServerCloudflareTunnelController: the server's uuid and name.
-    { method: "PATCH", pattern: new RegExp(`^servers/${U}/proxy$`), event: "api.server.proxy.updated", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/proxy$`), event: "api.server.proxy.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.proxy)(body) },
     { method: "PUT", pattern: new RegExp(`^servers/${U}/proxy/configuration$`), event: "api.server.proxy.configuration_saved", kind: "server", uuid: 1 },
     { method: "POST", pattern: new RegExp(`^servers/${U}/proxy/restart$`), event: "api.server.proxy.restarted", kind: "server", uuid: 1 },
-    { method: "PATCH", pattern: new RegExp(`^servers/${U}/sentinel$`), event: "api.server.sentinel.updated", kind: "server", uuid: 1 },
-    { method: "PATCH", pattern: new RegExp(`^servers/${U}/docker-cleanup$`), event: "api.server.docker_cleanup.updated", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/sentinel$`), event: "api.server.sentinel.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.sentinel)(body) },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/docker-cleanup$`), event: "api.server.docker_cleanup.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.docker_cleanup)(body) },
     {
       method: "POST",
       pattern: new RegExp(`^servers/${U}/docker-cleanup/run$`),
@@ -525,7 +541,7 @@ function settingsRoutes(): AuditRoute[] {
       uuid: 1,
       extra: (_m, _a, _u, { body }) => ({ delete_unused_volumes: bool(body.delete_unused_volumes), delete_unused_networks: bool(body.delete_unused_networks) }),
     },
-    { method: "PATCH", pattern: new RegExp(`^servers/${U}/log-drains$`), event: "api.server.log_drains.updated", kind: "server", uuid: 1 },
+    { method: "PATCH", pattern: new RegExp(`^servers/${U}/log-drains$`), event: "api.server.log_drains.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => changedFieldsOf(API_UPDATED_FIELDS.log_drains)(body) },
     { method: "PATCH", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel$`), event: "api.server.cloudflare_tunnel.updated", kind: "server", uuid: 1, extra: (_m, _a, _u, { body }) => ({ is_cloudflare_tunnel: bool(body.is_cloudflare_tunnel) }) },
     { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/enable$`), event: "api.server.cloudflare_tunnel.enabled", kind: "server", uuid: 1 },
     { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/disable$`), event: "api.server.cloudflare_tunnel.disabled", kind: "server", uuid: 1 },
@@ -590,7 +606,7 @@ export async function readAuditRow(tx: SqlExecutor, kind: Kind, uuid: string): P
 /** DP-252: one column of a row of the org, by its uuid or id; null when there is none. */
 export type AuditFieldReader = (table: AuditLookupTable, column: string, by: "uuid" | "id", value: string) => Promise<unknown>;
 
-const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages", "servers", "applications", "services", "scheduled_volume_backup_executions"];
+const LOOKUP_TABLES: readonly AuditLookupTable[] = ["environment_variables", "shared_environment_variables", "local_persistent_volumes", "local_file_volumes", "tags", "scheduled_tasks", "standalone_dockers", "swarm_dockers", "s3_storages", "servers", "applications", "services", "scheduled_volume_backup_executions", "service_databases"];
 
 /** One column of a row of the org, through withOrg() (row-level security). The table and column are the routes' own. */
 export async function readAuditField(tx: SqlExecutor, table: AuditLookupTable, column: string, by: "uuid" | "id", value: string): Promise<unknown> {
@@ -753,6 +769,8 @@ export async function withRequestAudit(
       modelRow = after ?? modelBefore;
     }
     const answer = await answerOf(response);
+    // DP-328: a line written only for some answers.
+    if (route.when && !route.when(answer)) return response;
     // DP-317: the component's row after the request decides its line.
     let stateLine: AuditStateLine | undefined;
     if (route.state) {
@@ -786,7 +804,10 @@ export async function withRequestAudit(
     }
     if (stateLine) Object.assign(context, stateLine.context);
     Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list, actor: { subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, email: request.headers.get("x-actor-email") } }) ?? {});
-    await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, event, context);
+    const who = { orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId };
+    await sink(who, event, context);
+    // DP-328: the request's further lines (several rows created at once), each with its own context.
+    for (const more of stateLine?.more ?? []) await sink(who, more.event, more.context);
   } catch {
     // Audit failures must not interrupt the action.
   }

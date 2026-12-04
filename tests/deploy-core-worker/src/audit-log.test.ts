@@ -211,7 +211,9 @@ describe("withRequestAudit()", () => {
 
 describe("the lines of the other pages and endpoints (DP-252)", () => {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const golden = (event: string) => goldens.find((g) => g.event === event)!;
+  // DP-328: these lines carry their changed fields now; their golden is the DP-328 one (the last of the event).
+  const WITH_FIELDS = new Set(["api.database.backup_updated", "api.server.proxy.updated", "api.server.sentinel.updated", "api.server.log_drains.updated"]);
+  const golden = (event: string) => (WITH_FIELDS.has(event) ? [...goldens].reverse() : goldens).find((g) => g.event === event)!;
   const ROWS: Record<string, AuditRow> = { srv000000000000000000001: { type: "server", name: "my-server" } };
   const FIELDS: Record<string, unknown> = {
     "environment_variables.key:env0000000000000000000009": "SERVICE_FQDN",
@@ -255,18 +257,18 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     ["api.application.preview_updated", () => written("api", "PATCH", `applications/${APP}/previews/12`, { uuid: "prv1" }, { domains: "https://pr.example.com" })],
     ["api.application.preview_deleted", () => written("api", "DELETE", `applications/${APP}/previews/12`, { message: "Preview deletion request queued." })],
     ["api.database.backup_created", () => written("api", "POST", `databases/${DB}/backups`, { uuid: "bkp0000000000000000000001" }, { frequency: "daily", save_s3: true })],
-    ["api.database.backup_updated", () => written("api", "PATCH", `databases/${DB}/backups/bkp0000000000000000000001`, { message: "ok" }, { frequency: "hourly", backup_now: true })],
+    ["api.database.backup_updated", () => written("api", "PATCH", `databases/${DB}/backups/bkp0000000000000000000001`, { message: "ok" }, { enabled: true, frequency: "hourly", backup_now: false })],
     ["api.database.backup_deleted", () => written("api", "DELETE", `databases/${DB}/backups/bkp0000000000000000000001`, { message: "ok" })],
     ["api.tag.created", () => written("api", "POST", "tags", { uuid: "tag0000000000000000000001", name: "production" }, { name: "production" })],
     ["api.tag.deleted", () => written("api", "DELETE", "tags/tag0000000000000000000001", { message: "Tag deleted." })],
     ["api.shared_env.updated", () => written("api", "PATCH", "projects/prj1/envs/4", { uuid: "x" }, { value: "https://api" })],
     ["api.destination.created", () => written("api", "POST", `servers/${SRV}/destinations`, { uuid: "dst0000000000000000000001" }, { name: "net", network: "net" })],
     ["api.destination.deleted", () => written("api", "DELETE", "destinations/dst0000000000000000000001", { message: "Destination deleted." })],
-    ["api.server.proxy.updated", () => written("api", "PATCH", `servers/${SRV}/proxy`, { message: "ok" }, { proxy_type: "traefik" })],
+    ["api.server.proxy.updated", () => written("api", "PATCH", `servers/${SRV}/proxy`, { message: "ok" }, { redirect_url: "https://example.com", redirect_enabled: true })],
     ["api.server.proxy.restarted", () => written("api", "POST", `servers/${SRV}/proxy/restart`, { message: "ok" })],
-    ["api.server.sentinel.updated", () => written("api", "PATCH", `servers/${SRV}/sentinel`, { message: "ok" }, { is_sentinel_enabled: true })],
+    ["api.server.sentinel.updated", () => written("api", "PATCH", `servers/${SRV}/sentinel`, { message: "ok" }, { sentinel_metrics_history_days: 7, is_metrics_enabled: true })],
     ["api.server.docker_cleanup.run", () => written("api", "POST", `servers/${SRV}/docker-cleanup/run`, { message: "ok" }, { delete_unused_volumes: true })],
-    ["api.server.log_drains.updated", () => written("api", "PATCH", `servers/${SRV}/log-drains`, { message: "ok" }, {})],
+    ["api.server.log_drains.updated", () => written("api", "PATCH", `servers/${SRV}/log-drains`, { message: "ok" }, { logdrain_axiom_api_key: "k", is_logdrain_axiom_enabled: true })],
     ["api.server.cloudflare_tunnel.enabled", () => written("api", "POST", `servers/${SRV}/cloudflare-tunnel/enable`, { message: "ok" })],
     ["ui.server.packages_update_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/update`, { data: { packagesUpdateRunning: true } }, { packages: ["curl", "openssl"] })],
     ["ui.server.reboot_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/reboot`, { data: { message: "Reboot started." } })],
