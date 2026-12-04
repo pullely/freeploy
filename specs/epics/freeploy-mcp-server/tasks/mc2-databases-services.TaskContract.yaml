@@ -1,0 +1,26 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Database, backup and service read tools"
+spec:
+  goal: >-
+    Port Coolify's list_databases, get_database, list_database_backups, list_backup_executions, list_services,
+    get_service, list_service_applications, get_service_application, list_service_databases, get_service_database,
+    get_database_import, list_service_templates (native in deploy-core-worker: list_databases, get_database,
+    list_database_backups, list_backup_executions, list_services, get_service, list_service_applications,
+    get_service_application, list_service_databases, get_service_database, list_service_templates; through the REST
+    bridge in api-edge: get_database_import) with Coolify's names, descriptions, schemas, annotations, answers and
+    messages. Inventory rows move to ported.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - tests/api-edge/**
+    - apps/deploy-core-worker/src/mcp/**
+    - tests/deploy-core-worker/**
+    - packages/contracts/src/coolify-mcp/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpDataToolsTest cases for these tools pass as Vitest"
+    - "the tools/list goldens match the reference for these tools and every token shape"
+    - "on stage, a read token calls each of these tools against the stage fixtures and gets the reference's shape"
+  gates: []

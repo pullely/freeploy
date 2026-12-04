@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "AWS docs, operations runbook and prod smoke"
+spec:
+  goal: >-
+    Document connecting an account, what Freeploy creates and what it costs, and removing the role; add the signing key
+    and its rotation to ai/context/operations.md; smoke-test prod.
+  affects:
+    - apps/deploy-web/**
+    - apps/api-edge/docs/**
+    - ai/context/operations.md
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "on prod, a server is created on AWS and a private ECR image deploys to it"
+    - "the epic reads done in Orunbase"
+  gates: []

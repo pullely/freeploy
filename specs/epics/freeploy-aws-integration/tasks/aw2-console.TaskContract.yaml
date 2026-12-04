@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "New server > AWS in the console"
+spec:
+  goal: >-
+    The form (connection, region, name, instance type, Ubuntu version, disk, VPC and subnet, Elastic IP, private key,
+    cloud-init script, SSH ingress) and the creation progress, as the other cloud providers show it.
+  affects:
+    - apps/deploy-web/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "on stage, a fixture application deploys to a server created from this form"
+  gates: []

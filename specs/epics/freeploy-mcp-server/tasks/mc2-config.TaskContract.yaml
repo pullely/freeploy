@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Env, storage, scheduled task, GitHub, audit and vulnerability read tools"
+spec:
+  goal: >-
+    Port Coolify's list_env_keys, list_shared_env_keys, list_storages, list_scheduled_tasks,
+    list_scheduled_task_executions, list_github_apps, list_github_repositories, list_github_branches, get_env_values,
+    list_audit_events, get_vulnerabilities (native in deploy-core-worker: list_env_keys, list_shared_env_keys,
+    list_storages, list_scheduled_tasks, list_scheduled_task_executions, list_github_apps, list_github_repositories,
+    list_github_branches; through the REST bridge in api-edge: get_env_values, list_audit_events, get_vulnerabilities)
+    with Coolify's names, descriptions, schemas, annotations, answers and messages. Inventory rows move to ported.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - tests/api-edge/**
+    - apps/deploy-core-worker/src/mcp/**
+    - tests/deploy-core-worker/**
+    - packages/contracts/src/coolify-mcp/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpDataToolsTest and McpReadToolsTest cases for these tools pass as Vitest"
+    - "the tools/list goldens match the reference for these tools and every token shape"
+    - "on stage, a read token calls each of these tools against the stage fixtures and gets the reference's shape"
+  gates: []

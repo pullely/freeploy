@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The console's MCP settings: Advanced \"API and MCP\", the team switch, the API tokens note"
+spec:
+  goal: >-
+    Port Settings > Advanced's "API and MCP" section (the is_mcp_server_enabled listbox and helper, the MCP endpoint
+    callout with its copy button), the team page listbox helper as Coolify words it, the API tokens page's note, and the
+    global search entry, measured by the visual gate.
+  affects:
+    - apps/deploy-web/src/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "the visual gate (0.5%) passes on Settings > Advanced, Team and API tokens"
+    - "the DOM/copy gate is 100% on those screens"
+  gates: []

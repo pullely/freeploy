@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The MCP server epic: design docs, tool inventory and Orunbase records"
+spec:
+  goal: >-
+    Write the freeploy-mcp-server doc set (README, design, implementation plan, risks, status), generate inventory/mcp-
+    tools.json from Coolify's app/Mcp at 91b7e3e, and create the Orunbase epic, its milestones MC0-MC4 and one task per
+    template in tasks/.
+  affects:
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "orun task epic show freeploy-mcp-server lists MC0-MC4 and every task"
+    - "inventory/mcp-tools.json counts 83 tools, 147 actions, 2 prompts and 2 resources"
+  gates: []

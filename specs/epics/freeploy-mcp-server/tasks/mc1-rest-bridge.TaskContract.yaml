@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The REST bridge: MCP tools run /api/v1 routes in-process"
+spec:
+  goal: >-
+    Port CallsRestApi and RestActionTool: an in-process sub-request into api-edge's handleApiV1() with the caller's
+    token, a marker header stripped from outside requests that skips only ApiAllowed, the blocked prefixes, path-segment
+    rules, the 1 MiB limit, never-return keys and scrubbing. Add deploy-core-worker's native-tool route
+    /v1/internal/mcp/{orgId}/tools/{tool} with the /api/v1 actor headers.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - apps/api-edge/src/api-v1/index.ts
+    - apps/deploy-core-worker/src/mcp/**
+    - apps/deploy-core-worker/src/router.ts
+    - tests/api-edge/**
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "CallsRestApiTest passes as Vitest"
+    - "a client-sent x-mcp-rest-bridge header is stripped (a Vitest case)"
+    - "tests/deploy-core-worker covers the native-tool route's org scoping"
+  gates: []

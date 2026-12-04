@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Integrations > AWS: connect with CloudFormation, verify, disconnect"
+spec:
+  goal: >-
+    Serve the CloudFormation template (OIDC provider, FreeployAccess role trusting sub org:<org uuid>, the least-
+    privilege tagged-EC2 policy, optional ECR) with a quick-create link and the Terraform snippet; the console page
+    lists connections, connects by role ARN, verifies, renames and disconnects, with cloud tokens' permission checks.
+  affects:
+    - apps/deploy-web/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "on stage, the quick-create link creates the role in the test account and Verify shows its regions"
+    - "a token minted for another org is refused by AWS (shown against the test account)"
+  gates: []

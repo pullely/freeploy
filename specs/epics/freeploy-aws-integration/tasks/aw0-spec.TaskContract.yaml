@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The AWS integration epic: design docs and Orunbase records"
+spec:
+  goal: >-
+    Write the freeploy-aws-integration doc set (README, design, implementation plan, risks, status) and create the
+    Orunbase epic, its milestones AW0-AW4 and one task per template in tasks/.
+  affects:
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "orun task epic show freeploy-aws-integration lists AW0-AW4 and every task"
+  gates: []

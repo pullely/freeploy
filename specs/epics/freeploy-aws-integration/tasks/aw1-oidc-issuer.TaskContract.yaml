@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Freeploy's OIDC issuer for AWS web identity"
+spec:
+  goal: >-
+    identity-worker holds AWS_OIDC_SIGNING_KEY (and the previous key during a rotation) and mints 5-minute RS256 tokens
+    (sub org:<org uuid>, aud sts.amazonaws.com) at /v1/internal/aws-oidc/token for deploy-core-worker; api-edge serves
+    /aws-oidc/.well-known/openid-configuration and /aws-oidc/jwks.json on the custom domain.
+  affects:
+    - apps/identity-worker/src/**
+    - apps/api-edge/src/**
+    - tests/identity-worker/**
+    - tests/api-edge/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/identity-worker and apps/api-edge"
+    - "tests cover the token claims, the JWKS with two keys and the discovery document"
+    - "on stage, https://api-stage.freeploy.io/aws-oidc/.well-known/openid-configuration and its jwks_uri answer 200"
+  gates: []

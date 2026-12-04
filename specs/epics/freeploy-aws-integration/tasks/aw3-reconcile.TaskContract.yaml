@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Reconcile AWS servers against the account"
+spec:
+  goal: >-
+    An hourly cron per connection reads managed instances, marks servers whose instance was stopped or terminated
+    outside Freeploy, lists managed resources with no server row, refreshes the Cloudflare-ranges ingress, and never
+    starts or deletes anything by itself.
+  affects:
+    - apps/deploy-core-worker/src/aws/**
+    - apps/deploy-core-worker/src/scheduled.ts
+    - apps/deploy-core-worker/wrangler.template.jsonc
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "an instance stopped in the AWS console shows as stopped on the server page within the hour on stage"
+  gates: []

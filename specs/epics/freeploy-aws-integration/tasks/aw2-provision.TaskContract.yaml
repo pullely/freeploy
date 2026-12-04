@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Create an EC2 server: the aws-create Workflow"
+spec:
+  goal: >-
+    Import the key pair, create the security group (80, 443, 22 per the ingress choice), RunInstances with tags and
+    IMDSv2, wait for running, allocate and associate the Elastic IP, store the server as storeCloudServer() does plus a
+    deploy.aws_servers row, then start DP-160's cloud validation; clean up everything made when a step fails before the
+    server row is stored.
+  affects:
+    - packages/db/**
+    - apps/deploy-core-worker/src/aws/**
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-core-worker/src/workflow-entrypoints.ts
+    - tests/db/**
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "a forced failure after RunInstances leaves nothing tagged freeploy:server=<uuid> behind (a test with recorded answers)"
+    - "on stage, a server created on AWS is validated and gets Docker and the proxy"
+    - "/api/v1/servers answers for that server have exactly Coolify's keys"
+  gates: []

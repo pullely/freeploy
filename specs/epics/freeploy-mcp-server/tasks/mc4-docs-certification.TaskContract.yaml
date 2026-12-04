@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "MCP docs, the parity row and prod certification"
+spec:
+  goal: >-
+    Document the endpoint in apps/api-edge/docs (overview, architecture, runbook) and ai/context/operations.md, add the
+    MCP row to the parity report, move every inventory row to verified, and smoke-test prod.
+  affects:
+    - apps/api-edge/docs/**
+    - ai/context/operations.md
+    - tools/parity/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "on prod, a token connects, deploys a fixture and finds its mcp.tool.called line under the audit log's MCP source"
+    - "every inventory/mcp-tools.json row reads verified"
+    - "the epic reads done in Orunbase"
+  gates: []
