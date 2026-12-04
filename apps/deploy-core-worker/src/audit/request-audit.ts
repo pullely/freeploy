@@ -204,6 +204,10 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
   { method: "DELETE", pattern: new RegExp(`^servers/${U}$`), event: "ui.server.deleted", kind: "server", uuid: 1 },
   // DP-308: Freeploy's own line (Coolify has no power cycle): the reset Hetzner was asked for.
   { method: "POST", pattern: new RegExp(`^servers/${U}/power-cycle$`), event: "ui.server.power_cycled", kind: "server", uuid: 1, extra: () => ({ provider: "hetzner", action: "reset" }) },
+  // DP-333: Freeploy's own lines (Coolify creates no swap): the swap settings' changed fields, and Create swap now
+  // with what the script did.
+  { method: "PATCH", pattern: new RegExp(`^servers/${U}/swap$`), event: "ui.server.swap.updated", kind: "server", uuid: 1, extra: (_m, a) => ({ changed_fields: Array.isArray(a.changedFields) ? a.changedFields : [] }) },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/swap/create$`), event: "ui.server.swap_created", kind: "server", uuid: 1, extra: (_m, a) => ({ result: str(a.result), size_mb: typeof a.sizeMb === "number" ? a.sizeMb : null }) },
   { method: "POST", pattern: /^private-keys(?:\/generate)?$/, event: "ui.private_key.created", kind: "private_key", uuid: "response" },
   { method: "PATCH", pattern: new RegExp(`^private-keys/${U}$`), event: "ui.private_key.updated", kind: "private_key", uuid: 1, model: { name: "private_key", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^private-keys/${U}$`), event: "ui.private_key.deleted", kind: "private_key", uuid: 1 },

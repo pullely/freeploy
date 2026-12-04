@@ -8,7 +8,11 @@ import { join } from "node:path";
 import { sudoCommands } from "@deploy-core-worker/executor";
 // connection.ts first: it and install.ts import each other, and connection.ts reads install.ts's constants as it loads.
 import "@deploy-core-worker/servers/connection";
-import { ensureSwapCommand, installDockerCommands, SWAP_SCRIPT } from "@deploy-core-worker/servers/install";
+import { ensureSwapCommand, installDockerCommands, SWAP_OFF_LINE, SWAP_SCRIPT, swapScript } from "@deploy-core-worker/servers/install";
+import { createSwapNow, saveSwap, SWAP_MESSAGES, swapResult, validateSwap } from "@deploy-core-worker/servers/swap";
+import type { ServerSettingsContext } from "@deploy-core-worker/servers/settings";
+import { UI_AUDIT_ROUTES, withRequestAudit } from "@deploy-core-worker/audit/request-audit";
+import type { AuditContext } from "@deploy-core-worker/audit/audit-log";
 
 interface Box {
   dir: string;
@@ -17,7 +21,7 @@ interface Box {
   swapfile: string;
 }
 
-function box(opts: { swapKb: number; memKb: number; freeKb: number; swaponExit?: number; fstab?: string }): Box {
+function box(opts: { swapKb: number; memKb: number; freeKb: number; swaponExit?: number; fstab?: string; sizeMb?: number }): Box {
   const dir = mkdtempSync(join(tmpdir(), "swap-"));
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -33,7 +37,7 @@ function box(opts: { swapKb: number; memKb: number; freeKb: number; swaponExit?:
   fake("swapon", `echo "swapon $*" >> "${dir}/calls"; exit ${opts.swaponExit ?? 0}`);
   fake("sysctl", `echo "sysctl $*" >> "${dir}/calls"`);
   fake("df", `echo "Filesystem 1024-blocks Used Available Capacity Mounted"; echo "/dev/sda1 40000000 1000 ${opts.freeKb} 1% /"`);
-  const script = SWAP_SCRIPT.replaceAll("/proc/meminfo", join(dir, "meminfo"))
+  const script = (opts.sizeMb === undefined ? SWAP_SCRIPT : swapScript(opts.sizeMb)).replaceAll("/proc/meminfo", join(dir, "meminfo"))
     .replaceAll("/swapfile", join(dir, "swapfile"))
     .replaceAll("/etc/fstab", join(dir, "fstab"))
     .replaceAll("/etc/sysctl.d", join(dir, "sysctl.d"));
@@ -103,5 +107,105 @@ describe("the swap file of a server installation (DP-307)", () => {
     expect(refused.run()).toContain("Swap: this server does not accept a swap file; skipped.");
     expect(existsSync(refused.swapfile)).toBe(false);
     expect(refused.fstab()).toBe("UUID=abc / ext4 defaults 0 1\n");
+  });
+});
+
+describe("a server's swap settings and Create swap now (DP-333)", () => {
+  it("the size the settings set replaces the memory's, and the install line can be turned off", () => {
+    const b = make({ swapKb: 0, memKb: 1_000_000, freeKb: 30_000_000, sizeMb: 1536 });
+    expect(b.run()).toContain("Swap: 1536 MB swap file enabled.");
+    expect(readFileSync(join(b.dir, "calls"), "utf8")).toContain(`-l 1536M ${b.swapfile}`);
+    expect(swapScript()).toBe(SWAP_SCRIPT);
+    expect(Buffer.from(/^sh -c 'echo ([A-Za-z0-9+/=]+) /.exec(ensureSwapCommand(1536))![1]!, "base64").toString("utf8")).toBe(swapScript(1536));
+    expect(installDockerCommands("ubuntu debian", false, { onInstall: true, sizeMb: 1536 })[2]).toBe(ensureSwapCommand(1536));
+    expect(installDockerCommands("ubuntu debian", false, { onInstall: false, sizeMb: null })[2]).toBe(SWAP_OFF_LINE);
+    expect(installDockerCommands("ubuntu debian", false)[2]).toBe(ensureSwapCommand());
+  });
+
+  it("validates the section: a boolean opt-out and an empty size or 256 to 16384 MB", () => {
+    expect(validateSwap({ swapOnInstall: false, swapSizeMb: "" })).toEqual({ ok: true, input: { swapOnInstall: false, swapSizeMb: null } });
+    expect(validateSwap({ swapOnInstall: true, swapSizeMb: "1024" })).toEqual({ ok: true, input: { swapOnInstall: true, swapSizeMb: 1024 } });
+    expect(validateSwap({ swapOnInstall: true, swapSizeMb: 100 })).toEqual({ ok: false, errors: { swapSizeMb: [SWAP_MESSAGES.sizeInteger] } });
+    expect(validateSwap({ swapOnInstall: "yes", swapSizeMb: "1.5" })).toEqual({ ok: false, errors: { swapOnInstall: [SWAP_MESSAGES.onInstallBoolean], swapSizeMb: [SWAP_MESSAGES.sizeInteger] } });
+  });
+
+  type Row = { id: string; uuid: string; name: string; ip: string; is_reachable: boolean; is_usable: boolean; force_disabled: boolean; server_metadata: unknown };
+  const row = (over: Partial<Row> = {}): Row => ({ id: "7", uuid: "srv1", name: "web", ip: "203.0.113.10", is_reachable: true, is_usable: true, force_disabled: false, server_metadata: null, ...over });
+  function ctxOf(server: Row | null, opts: { remote?: boolean; size?: number | null; output?: string } = {}) {
+    const ran: string[][] = [];
+    const saved: unknown[] = [];
+    let settings = { swapOnInstall: true, swapSizeMb: opts.size ?? null };
+    const ctx = {
+      store: {
+        findServer: async () => server,
+        swapSettings: async () => settings,
+        saveSwapSettings: async (_id: string | number, s: typeof settings) => {
+          saved.push(s);
+          settings = s;
+        },
+      },
+      cipher: {},
+      remote:
+        opts.remote === false
+          ? null
+          : async () => ({
+              run: async (commands: string[]) => {
+                ran.push(commands);
+                return opts.output ?? "Swap: creating a 1024 MB swap file at /swapfile...\nSwap: 1024 MB swap file enabled.";
+              },
+              exec: async () => ({ stdout: [], stderr: [], exitCode: 0, hostKey: null }),
+            }),
+    } as unknown as ServerSettingsContext;
+    return { ctx, ran, saved };
+  }
+
+  it("saves the settings and names the changed fields", async () => {
+    const { ctx, saved } = ctxOf(row());
+    expect(await saveSwap(ctx, "srv1", { swapOnInstall: false, swapSizeMb: null })).toMatchObject({ changedFields: ["swap_on_install"], message: SWAP_MESSAGES.saved });
+    expect(await saveSwap(ctx, "srv1", { swapOnInstall: false, swapSizeMb: null })).toMatchObject({ changedFields: [] });
+    expect(saved).toHaveLength(2);
+    expect(await saveSwap(ctxOf(null).ctx, "srv1", { swapOnInstall: true, swapSizeMb: null })).toBeNull();
+  });
+
+  it("runs the swap script with the section's size over SSH, and reports what it did", async () => {
+    const { ctx, ran } = ctxOf(row(), { size: 1024 });
+    expect(await createSwapNow(ctx, "srv1")).toEqual({ created: { message: "Swap: 1024 MB swap file enabled.", result: "created", output: expect.any(String), sizeMb: 1024 } });
+    expect(ran).toEqual([[ensureSwapCommand(1024)]]);
+    expect(swapResult("Swap: already active (2047 MB), left as it is.")).toEqual({ message: "Swap: already active (2047 MB), left as it is.", result: "already_active" });
+    expect(swapResult("Swap: not enough free disk for a 976 MB swap file; skipped.").result).toBe("skipped");
+  });
+
+  it("refuses a server another instance manages, one that is not functional, and runs nothing without the executor", async () => {
+    const away = ctxOf(row({ server_metadata: { transfer: { status: "transferred" } } }));
+    expect(await createSwapNow(away.ctx, "srv1")).toEqual({ error: SWAP_MESSAGES.transferred, status: 422 });
+    const down = ctxOf(row({ is_reachable: false }));
+    expect(await createSwapNow(down.ctx, "srv1")).toEqual({ error: SWAP_MESSAGES.notFunctional, status: 422 });
+    expect(await createSwapNow(ctxOf(row(), { remote: false }).ctx, "srv1")).toEqual({ error: SWAP_MESSAGES.noExecutor, status: 501 });
+    expect([...away.ran, ...down.ran]).toEqual([]);
+    expect(await createSwapNow(ctxOf(null).ctx, "srv1")).toBeNull();
+  });
+});
+
+describe("the swap section's audit lines (DP-333)", () => {
+  const line = async (method: string, path: string, answer: unknown, status = 200) => {
+    const lines: Array<{ event: string; context: AuditContext }> = [];
+    await withRequestAudit(
+      new Request(`https://x/${path}`, { method, ...(method === "PATCH" ? { body: "{}", headers: { "content-type": "application/json" } } : {}) }),
+      { routes: UI_AUDIT_ROUTES, path, orgId: "00000000-0000-0000-0000-00000000000a", actor: { subjectId: "usr_1", subjectType: "user" }, requestId: "req_1" },
+      async (_a, event, context) => (lines.push({ event, context }), true),
+      async () => ({ type: "server", name: "web-1" }),
+      async () => new Response(JSON.stringify(answer), { status, headers: { "content-type": "application/json" } }),
+    );
+    return lines;
+  };
+
+  it("writes ui.server.swap.updated with the changed fields and ui.server.swap_created with what the script did", async () => {
+    expect(await line("PATCH", "servers/srv1/swap", { data: { settings: {}, changedFields: ["swap_size_mb"] } })).toEqual([
+      { event: "ui.server.swap.updated", context: { server_uuid: "srv1", server_name: "web-1", changed_fields: ["swap_size_mb"] } },
+    ]);
+    expect(await line("POST", "servers/srv1/swap/create", { data: { message: "Swap: 1024 MB swap file enabled.", result: "created", sizeMb: 1024 } })).toEqual([
+      { event: "ui.server.swap_created", context: { server_uuid: "srv1", server_name: "web-1", result: "created", size_mb: 1024 } },
+    ]);
+    expect(await line("POST", "servers/srv1/swap/create", { error: { message: "no" } }, 422)).toEqual([]);
   });
 });

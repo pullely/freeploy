@@ -1,0 +1,35 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-333
+  title: "A server's swap can be created on demand, sized, and turned off for the installation"
+spec:
+  goal: >-
+    DP-307 creates swap only during the Docker installation, always, sized from memory. Add a server setting (Server
+    -> Advanced -> Swap) to opt out of the automatic swap at install and to set the swap size, and an action that
+    creates the swap on an existing server on demand by running the same idempotent swap script over SSH_SESSION; both
+    audit-logged.
+  affects:
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/servers/install-sql.ts
+    - apps/deploy-core-worker/src/servers/install.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-core-worker/src/servers/swap.ts
+    - apps/deploy-web/src/pages/ServerAdvanced.tsx
+    - packages/db/src/deploy/index.ts
+    - packages/db/src/deploy/server-swap.ts
+    - packages/db/src/manifest.ts
+    - packages/db/src/migrations/993_deploy_server_swap_settings/up.sql
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - tests/db/src/deploy-schema-parity.test.ts
+    - tests/db/src/deploy-schema-parity.ts
+    - tests/db/src/deploy-server-swap.test.ts
+    - tests/deploy-core-worker/src/server-swap.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for packages/db, apps/deploy-core-worker, apps/deploy-web, tests/db and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/server-swap.test.ts and tests/db src/deploy-server-swap.test.ts and src/deploy-schema-parity.test.ts pass"
+    - "on stage, Create swap now on a server without swap answers 'Swap: N MB swap file enabled.' and Team -> Audit Log shows ui.server.swap_created"
+  gates: []

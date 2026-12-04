@@ -71,13 +71,19 @@ const DAEMON_CONFIG = btoa('{\n            "log-driver": "json-file",\n         
 export const SWAP_MAX_MB = 2048;
 export const SWAP_DISK_HEADROOM_MB = 2048;
 export const SWAP_SWAPPINESS = 10;
-export const SWAP_SCRIPT = [
-  "swap_kb=$(awk '/^SwapTotal:/{print $2}' /proc/meminfo 2>/dev/null)",
-  'if [ "${swap_kb:-0}" -gt 0 ] 2>/dev/null; then echo "Swap: already active ($((swap_kb / 1024)) MB), left as it is."; exit 0; fi',
-  'if [ -e /swapfile ]; then echo "Swap: /swapfile exists but is not active; left alone."; exit 0; fi',
-  "mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)",
-  'size_mb=$(( ${mem_kb:-0} / 1024 ))',
-  `if [ "$size_mb" -gt ${SWAP_MAX_MB} ]; then size_mb=${SWAP_MAX_MB}; fi`,
+/** DP-333: the script with the swap file's size; null: the server's memory, at most SWAP_MAX_MB (DP-307's). */
+export const swapScript = (sizeMb: number | null = null): string =>
+  [
+    "swap_kb=$(awk '/^SwapTotal:/{print $2}' /proc/meminfo 2>/dev/null)",
+    'if [ "${swap_kb:-0}" -gt 0 ] 2>/dev/null; then echo "Swap: already active ($((swap_kb / 1024)) MB), left as it is."; exit 0; fi',
+    'if [ -e /swapfile ]; then echo "Swap: /swapfile exists but is not active; left alone."; exit 0; fi',
+    ...(sizeMb === null
+      ? ["mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)", 'size_mb=$(( ${mem_kb:-0} / 1024 ))', `if [ "$size_mb" -gt ${SWAP_MAX_MB} ]; then size_mb=${SWAP_MAX_MB}; fi`]
+      : [`size_mb=${Math.trunc(sizeMb)}`]),
+    ...SWAP_SCRIPT_REST,
+  ].join("\n");
+
+const SWAP_SCRIPT_REST = [
   'if [ "$size_mb" -le 0 ]; then echo "Swap: the memory size could not be read; skipped."; exit 0; fi',
   "free_kb=$(df -Pk / 2>/dev/null | awk 'NR==2{print $4}')",
   `if [ "$(( \${free_kb:-0} / 1024 ))" -lt "$(( size_mb + ${SWAP_DISK_HEADROOM_MB} ))" ]; then echo "Swap: not enough free disk for a \${size_mb} MB swap file; skipped."; exit 0; fi`,
@@ -89,14 +95,26 @@ export const SWAP_SCRIPT = [
   `sysctl -w vm.swappiness=${SWAP_SWAPPINESS} >/dev/null 2>&1 || true`,
   `if [ -d /etc/sysctl.d ]; then echo 'vm.swappiness=${SWAP_SWAPPINESS}' > /etc/sysctl.d/99-freeploy-swap.conf; fi`,
   'echo "Swap: ${size_mb} MB swap file enabled."',
-].join("\n");
+];
+
+/** DP-307's script: the size from the server's memory. */
+export const SWAP_SCRIPT = swapScript();
 
 /**
  * The installation's line that runs SWAP_SCRIPT: one `sh -c '…'`, so that a non-root SSH user's sudo rewriting (DP-162)
  * makes it `sudo sh -c '…'` and leaves it whole; the script inside as base64, so that no quoting reaches into it; and
  * `|| echo` so that it cannot fail the batch.
  */
-export const ensureSwapCommand = (): string => `sh -c 'echo ${btoa(SWAP_SCRIPT)} | base64 -d | sh || echo "Swap: skipped."'`;
+export const ensureSwapCommand = (sizeMb: number | null = null): string => `sh -c 'echo ${btoa(swapScript(sizeMb))} | base64 -d | sh || echo "Swap: skipped."'`;
+
+/** DP-333: a server's swap settings (deploy.server_swap_settings): the installation's opt-out and the size. */
+export interface SwapOptions {
+  onInstall: boolean;
+  sizeMb: number | null;
+}
+export const DEFAULT_SWAP_OPTIONS: SwapOptions = { onInstall: true, sizeMb: null };
+/** DP-333: the installation's line where the server's settings turn the swap file off. */
+export const SWAP_OFF_LINE = "echo 'Swap: not created, turned off in the server settings.'";
 
 /** InstallPrerequisites::handle()'s commands for the server's SUPPORTED_OS entry. */
 export function installPrerequisitesCommands(osType: string | false): string[] {
@@ -179,7 +197,7 @@ const ALPINE_DOCKER = "apk update && apk add docker docker-cli-buildx docker-cli
 const GENERIC_DOCKER = "curl -fsSL https://get.docker.com | sh";
 
 /** InstallDocker::handle()'s commands after its checks: the install per OS, daemon.json merged, the restart, the network. */
-export function installDockerCommands(osType: string | false, swarm: boolean): string[] {
+export function installDockerCommands(osType: string | false, swarm: boolean, swap: SwapOptions = DEFAULT_SWAP_OPTIONS): string[] {
   if (!osType) throw new Error(SERVER_INSTALL_MESSAGES.dockerOsUnsupported);
   const install = osType.includes("debian")
     ? DEBIAN_DOCKER
@@ -196,8 +214,9 @@ export function installDockerCommands(osType: string | false, swarm: boolean): s
   return [
     "echo 'Installing Docker Engine...'",
     install,
-    // DP-307: a swap file where the server has none (never fails the installation).
-    ensureSwapCommand(),
+    // DP-307: a swap file where the server has none (never fails the installation); DP-333: unless the server's
+    // settings turn it off, of the size they set.
+    swap.onInstall ? ensureSwapCommand(swap.sizeMb) : SWAP_OFF_LINE,
     "echo 'Configuring Docker Engine (merging existing configuration with the required)...'",
     'test -s /etc/docker/daemon.json && cp /etc/docker/daemon.json "/etc/docker/daemon.json.original-$(date +"%Y%m%d-%H%M%S")"',
     `test ! -s /etc/docker/daemon.json && echo '${DAEMON_CONFIG}' | base64 -d | tee /etc/docker/daemon.json > /dev/null`,
@@ -222,6 +241,8 @@ export interface InstallStore {
   ensureDefaultDestination(): Promise<void>;
   /** The installation's output, appended to validation_logs. */
   appendLog(text: string): Promise<void>;
+  /** DP-333: the server's swap settings (deploy.server_swap_settings); the defaults when absent. */
+  swapOptions?(): Promise<SwapOptions>;
 }
 
 export interface InstallDeps {
@@ -269,7 +290,8 @@ export async function installOnServer(deps: InstallDeps, step: InstallStep): Pro
   let commands: string[];
   if (step === "prerequisites") commands = installPrerequisitesCommands(osType);
   else {
-    commands = installDockerCommands(osType, Boolean(state.row.is_swarm_manager) || Boolean(state.row.is_swarm_worker));
+    const swap = (await deps.store.swapOptions?.()) ?? DEFAULT_SWAP_OPTIONS;
+    commands = installDockerCommands(osType, Boolean(state.row.is_swarm_manager) || Boolean(state.row.is_swarm_worker), swap);
     const conn = connectionOf(state);
     if (!(await deps.store.hasCaCertificate())) {
       const generated = await (deps.generateCertificate ?? generateSslCertificate)({ commonName: CA_COMMON_NAME, isCaCertificate: true, validityDays: CA_VALIDITY_DAYS, now: (deps.now ?? (() => new Date()))() });

@@ -29,12 +29,15 @@
 //                                           read over SSH (DP-178)
 //   PATCH /metrics                          Charts::saveMetricsSettings: saved; Sentinel restarted while it is on (DP-178)
 //   POST  /metrics/toggle                   Charts::toggleMetrics: Sentinel started or restarted (DP-178; 501 without)
+//   GET   /swap                             DP-333 (Freeploy's): the swap settings (deploy.server_swap_settings)
+//   PATCH /swap                             { swapOnInstall, swapSizeMb }: saved
+//   POST  /swap/create                      the swap script run now over SSH_SESSION (servers/swap.ts; 501 without)
 //
 // DP-330: GET /servers/fleet-metrics?range=24h|7d|30d[&server=uuid] (fleetMetricsRoute(): the global Metrics page).
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, listMetricsServers, type OrgDek } from "@saas/db/deploy";
+import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, listMetricsServers, findServerSwapSettings, saveServerSwapSettings, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { serverRemoteOf } from "../servers/remote.js";
@@ -65,13 +68,17 @@ import {
   type ServerSettingsStore,
 } from "../servers/settings.js";
 import { fleetPage, fleetRange, mapBounded, type FleetMetricsPage } from "../servers/fleet-metrics.js";
+import { createSwapNow, saveSwap, showSwap, validateSwap } from "../servers/swap.js";
 import { validateAdvanced, validateDockerCleanup, validateLogDrains, validateMetricsSettings, validateSentinel, validateSwarm } from "../servers/settings-validation.js";
 
 /** Runs fn with one org's server settings store, in one transaction confined to that org. */
 export type ServerSettingsRunner = <T>(env: Env, orgId: string, fn: (ctx: ServerSettingsContext) => Promise<T>) => Promise<T>;
 
-function sqlStore(tx: SqlExecutor): ServerSettingsStore {
+function sqlStore(tx: SqlExecutor, orgId: string): ServerSettingsStore {
   return {
+    // DP-333
+    swapSettings: (id) => findServerSwapSettings(tx, id),
+    saveSwapSettings: (id, s) => saveServerSwapSettings(tx, orgId, id, s),
     findServer: (uuid) => findServerByUuid(tx, uuid),
     settings: (id) => findServerSettings(tx, id),
     update: (id, changes) => updateServerSettings(tx, id, changes),
@@ -95,7 +102,7 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 /** One org's server settings context over its transaction (DP-212: also the resource metrics' and the canvas usage's). */
 export function serverSettingsContextOf(tx: SqlExecutor, orgId: string, env: Env): ServerSettingsContext {
   return {
-    store: sqlStore(tx),
+    store: sqlStore(tx, orgId),
     cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
     remote: serverRemoteOf(tx, orgId, env),
     sentinel: { secret: env.DEPLOY_ENCRYPTION_KEY, consoleUrl: env.DEPLOY_CONSOLE_URL, canRestart: canQueueSentinel(env) },
@@ -126,7 +133,7 @@ export async function queueSentinelRestart(env: Env, orgId: string, restart: { s
   await dispatchSentinel(env.SERVER_INSTALL_WORKFLOW, restart.serverUuid, { kind: "sentinel", orgId, serverId: restart.serverId, action: "restart" });
 }
 
-export const SETTINGS_SECTIONS = ["advanced", "docker-cleanup", "log-drains", "swarm", "sentinel", "metrics"] as const;
+export const SETTINGS_SECTIONS = ["advanced", "docker-cleanup", "log-drains", "swarm", "sentinel", "metrics", "swap"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** The POST actions below a section. */
@@ -134,6 +141,8 @@ export const SETTINGS_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   "docker-cleanup": ["run"],
   sentinel: ["restart", "regenerate-token", "restore-defaults"],
   metrics: ["toggle"],
+  // DP-333: Create swap now.
+  swap: ["create"],
 };
 
 /** Which policy action a settings route needs: Sentinel is viewSentinel / manageSentinel (team admin). */
@@ -181,6 +190,13 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
   if (c.action === "restart") return ok(await restarted(await run((ctx) => restartSentinel(ctx, uuid))));
   if (c.action === "regenerate-token") return ok(await restarted(await run((ctx) => regenerateSentinelToken(ctx, uuid))));
   if (c.action === "restore-defaults") return ok(await restarted(await run((ctx) => restoreSentinelDefaults(ctx, uuid))));
+  if (c.action === "create") {
+    // DP-333: the swap script over SSH_SESSION on the server, now.
+    const r = await run((ctx) => createSwapNow(ctx, uuid));
+    if (!r) return c.notFound();
+    if ("error" in r) return errorResponse(r.status === 501 ? "unsupported" : "validation_failed", r.error, r.status, requestId);
+    return ok(r.created);
+  }
 
   const read = c.method === "GET";
   switch (c.section) {
@@ -232,6 +248,13 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
       const v = validateMetricsSettings(body);
       if (!v.ok) return validationError(requestId, v.errors);
       return ok(await restarted(await run((ctx) => saveMetricsSettings(ctx, uuid, v.input))));
+    }
+    case "swap": {
+      // DP-333: the swap file's size and the installation's opt-out.
+      if (read) return ok(await run((ctx) => showSwap(ctx, uuid)), { canUpdate: c.canWrite });
+      const v = validateSwap(body);
+      if (!v.ok) return validationError(requestId, v.errors);
+      return ok(await run((ctx) => saveSwap(ctx, uuid, v.input)));
     }
   }
 }

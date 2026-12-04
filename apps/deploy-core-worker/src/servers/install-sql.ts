@@ -3,7 +3,7 @@
 // is its own transaction confined to the org (perStatement). The validation after it runs in one transaction, as a
 // request's does.
 import type { SqlExecutor, TransactionalSqlExecutor } from "@saas/db/hyperdrive";
-import { appendServerValidationLogs, deleteSslCertificates, DEFAULT_STANDALONE_DESTINATION, findServerCaCertificate, insertDestination, insertSslCertificate, listServerDestinations, updateServerValidation, withOrg } from "@saas/db/deploy";
+import { appendServerValidationLogs, deleteSslCertificates, DEFAULT_STANDALONE_DESTINATION, findServerCaCertificate, findServerSwapSettings, insertDestination, insertSslCertificate, listServerDestinations, updateServerValidation, withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
@@ -74,6 +74,8 @@ export function sqlInstallStore(tx: SqlExecutor, orgId: string, secret: string |
       await insertDestination(tx, { type: "standalone", uuid: newPublicId(), ...DEFAULT_STANDALONE_DESTINATION, serverId, orgId });
     },
     appendLog: (text) => appendServerValidationLogs(tx, serverId, text),
+    // DP-333: the server's opt-out and swap size.
+    swapOptions: async () => ((s) => ({ onInstall: s.swapOnInstall, sizeMb: s.swapSizeMb }))(await findServerSwapSettings(tx, serverId)),
   };
 }
 

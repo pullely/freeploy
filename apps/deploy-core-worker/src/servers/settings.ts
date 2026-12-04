@@ -12,7 +12,7 @@
 // drain runs StartLogDrain over the SSH executor. Without the executor the save
 // is kept and the answer says so, except a log drain's enabled flags, which roll
 // back as Coolify's do on failure.
-import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChanges } from "@saas/db/deploy";
+import type { DeployServerRow, DeployServerSettingsRow, ServerSettingsPageChanges, ServerSwapSettings } from "@saas/db/deploy";
 import type { ServerRemoteOf } from "./remote.js";
 import { isFunctional, isSentinelEnabled, ServerError, serverShow, type ServerShow } from "./service.js";
 import { generateSentinelToken as sealSentinelToken, sentinelPushUrl } from "./sentinel.js";
@@ -63,6 +63,9 @@ export interface ServerSettingsStore {
   cleanupExecutions?(serverId: string | number): Promise<Array<{ uuid: string; status: string; message: string | null; cleanup_log: unknown; created_at: string | Date | null; finished_at: string | Date | null }>>;
   /** DP-330: the org's servers whose metrics are on, by name (the global Metrics page). */
   metricsServers?(): Promise<Array<{ uuid: string; name: string }>>;
+  /** DP-333: the server's swap settings (deploy.server_swap_settings; the defaults without a row) and their save. */
+  swapSettings?(serverId: string | number): Promise<ServerSwapSettings>;
+  saveSwapSettings?(serverId: string | number, settings: ServerSwapSettings): Promise<void>;
 }
 
 export interface ServerSettingsContext {

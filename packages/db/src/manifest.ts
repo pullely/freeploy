@@ -471,5 +471,14 @@ export const manifest: MigrationManifest = {
       description:
         "The S3 storage an org's backup downloads go through (freeploy-coolify-parity DP4, DP-326) — deploy.team_file_download_storages, Coolify's instance-wide file_download_s3_storage_id as one row per org, confined to the org by forced row-level security",
     },
+    {
+      id: "993_deploy_server_swap_settings",
+      context: "deploy",
+      path: "993_deploy_server_swap_settings/up.sql",
+      checksum:
+        "4eacd6c77f02de3814a4127595d04e7f8417e285633b25ccd4a359463306b8ae",
+      description:
+        "A server's swap settings (freeploy-coolify-parity DP4, DP-333) — deploy.server_swap_settings, whether the Docker installation creates a swap file (opt-out) and the swap file's size, one row per server, confined to the org by forced row-level security",
+    },
   ],
 };
