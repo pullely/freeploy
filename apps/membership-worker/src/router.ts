@@ -18,6 +18,7 @@ import { handleCreateServicePrincipalBinding, handleListServicePrincipalBindings
 import { handlePlatformAdmin, PLATFORM_SUBSCRIBERS_PATH, PLATFORM_USERS_PATH } from "./handlers/platform-admin.js";
 import { handleNotificationRecipients, NOTIFICATION_RECIPIENTS_PATH } from "./handlers/notification-recipients.js";
 import { handleTeamBuildSettings, TEAM_BUILD_SETTINGS_PATH } from "./handlers/team-build-settings.js";
+import { handleTwoFactorGate, TWO_FACTOR_GATE_PATH } from "./handlers/two-factor-gate.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 import { generateRequestId } from "./ids.js";
 
@@ -48,7 +49,7 @@ const ORG_INVITATIONS_ACCEPT_RE = /^\/v1\/organizations\/([^/]+)\/invitations\/a
 const ORG_INVITATIONS_RE = /^\/v1\/organizations\/([^/]+)\/invitations$/;
 const ORG_INVITATION_ID_RE = /^\/v1\/organizations\/([^/]+)\/invitations\/([^/]+)$/;
 // The deploy console's team pages (DP-69, handlers/team.ts).
-const ORG_TEAM_RE = /^\/v1\/organizations\/([^/]+)\/team((?:\/[^/]+){0,2})\/?$/;
+const ORG_TEAM_RE = /^\/v1\/organizations\/([^/]+)\/team((?:\/[^/]+){0,3})\/?$/;
 const TEAM_INVITATION_RE = /^\/v1\/team-invitations\/([^/]+)\/?$/;
 const SP_BINDINGS_PATH = "/v1/internal/membership/service-principal-bindings";
 const SP_BINDING_ID_RE = /^\/v1\/internal\/membership\/service-principal-bindings\/([^/]+)$/;
@@ -95,6 +96,12 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // (ApplicationDeploymentJob::selectBuildServer()). Service-binding only.
     if (url.pathname === TEAM_BUILD_SETTINGS_PATH) {
       return handleTeamBuildSettings(request, env, requestId);
+    }
+
+    // Internal (DP-265): RequireTeamTwoFactor's test for api-edge's gate on a session's org-scoped requests.
+    // Service-binding only.
+    if (url.pathname === TWO_FACTOR_GATE_PATH) {
+      return handleTwoFactorGate(request, env, requestId);
     }
 
     // Internal billing-parent resolution (MO4): billing-worker resolves a child

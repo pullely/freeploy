@@ -20,6 +20,8 @@ const ORG_API_KEY_ID_RE = /^\/v1\/organizations\/[^/]+\/api-keys\/[^/]+$/;
 const ORG_TEAM_RE = /^\/v1\/organizations\/[^/]+\/team$/;
 const ORG_TEAM_MEMBERS_RE = /^\/v1\/organizations\/[^/]+\/team\/members$/;
 const ORG_TEAM_MEMBER_ID_RE = /^\/v1\/organizations\/[^/]+\/team\/members\/[^/]+$/;
+// A member's access grants (DP-264): Team\Member\Access.
+const ORG_TEAM_MEMBER_ACCESS_RE = /^\/v1\/organizations\/[^/]+\/team\/members\/[^/]+\/access$/;
 const ORG_TEAM_INVITATIONS_RE = /^\/v1\/organizations\/[^/]+\/team\/invitations$/;
 const ORG_TEAM_INVITATION_ID_RE = /^\/v1\/organizations\/[^/]+\/team\/invitations\/[^/]+$/;
 const TEAM_INVITATION_RE = /^\/v1\/team-invitations\/[^/]+$/;
@@ -35,6 +37,7 @@ const TEAM_ROUTES: Array<[RegExp, readonly string[]]> = [
   [ORG_TEAM_AVATAR_RE, ["POST", "DELETE"]],
   [ORG_TEAM_MEMBERS_RE, ["GET"]],
   [ORG_TEAM_MEMBER_ID_RE, ["PATCH", "DELETE"]],
+  [ORG_TEAM_MEMBER_ACCESS_RE, ["GET", "PATCH"]],
   [ORG_TEAM_INVITATIONS_RE, ["GET", "POST"]],
   [ORG_TEAM_INVITATION_ID_RE, ["DELETE"]],
   [TEAM_INVITATION_RE, ["GET", "POST"]],

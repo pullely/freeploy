@@ -34,6 +34,7 @@ import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./han
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
 import { TERMINAL_PAGE_RE, TERMINAL_WS_RE, handleGlobalTerminal, handleTerminalSocket } from "./handlers/terminal.js";
+import { withRequestAccess } from "./access-scope.js";
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
 
@@ -119,17 +120,20 @@ export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriv
  */
 export async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  if (request.method === "GET" && !url.pathname.startsWith("/v1/internal/api-v1/")) return dispatch(request, env);
   const actor = resolveActor(request);
   const apiV1 = url.pathname.match(API_V1_INTERNAL_RE);
   const console_ = apiV1 ? null : url.pathname.match(ORG_DEPLOY_AUDIT_RE);
   const match = apiV1 ?? console_;
   const orgId = match ? parseOrgPublicId(match[1]!) : null;
-  if (!match || !actor || !orgId) return dispatch(request, env);
+  // DP-264: the request inside its actor's access scope (access-scope.ts); the audit reads around it are the system's.
+  const requestId = resolveRequestId(request);
+  const run = () => withRequestAccess(request, env, requestId, actor, orgId, () => dispatch(request, env));
+  if (request.method === "GET" && !apiV1) return run();
+  if (!match || !actor || !orgId) return run();
   const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
-  const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId: resolveRequestId(request) };
+  const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId };
   const sink = auditDeps.sink(env);
-  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), () => dispatch(request, env), auditDeps.fields?.(env, orgId) ?? null);
+  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null);
   // DP-252: Handler::render()'s api.auth.policy_denied for an /api/v1 request a policy refused.
   return apiV1 ? withPolicyDenialAudit(response, audit, sink) : response;
 }

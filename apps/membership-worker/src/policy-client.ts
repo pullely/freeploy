@@ -2,6 +2,7 @@ import type { AuthorizationRequest, AuthorizationResponse, PolicySubject } from 
 import type { RoleAssignment } from "@saas/db/membership";
 import type { ActorContext } from "./router.js";
 import { mapRoleAssignmentsToFacts } from "./membership-facts.js";
+import { accessGrantsFact, type AccessGrant } from "@saas/contracts/policy";
 
 export interface AuthorizeParams {
   actor: ActorContext;
@@ -10,6 +11,8 @@ export interface AuthorizeParams {
   orgId: string;
   roleAssignments: RoleAssignment[];
   requestId: string;
+  /** DP-264: the actor's grants (membership-facts.ts memberAccessGrants()); undefined adds no access_grants fact. */
+  accessGrants?: AccessGrant[] | null;
 }
 
 export interface AuthorizeResult {
@@ -34,7 +37,10 @@ export async function authorizeViaPolicy(
     action: params.action,
     resource: params.resource,
     context: {
-      memberships: mapRoleAssignments(params.orgId, params.roleAssignments),
+      memberships: [
+        ...mapRoleAssignments(params.orgId, params.roleAssignments),
+        ...(params.accessGrants !== undefined ? [accessGrantsFact(params.orgId, params.accessGrants)] : []),
+      ],
     },
   };
 

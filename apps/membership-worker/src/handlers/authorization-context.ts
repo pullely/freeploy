@@ -4,13 +4,16 @@ import type { MembershipRepository } from "@saas/db/membership";
 import { createMembershipRepository } from "@saas/db/membership";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { asUuid } from "@saas/db/ids";
-import { mapRoleAssignmentsToFacts } from "../membership-facts.js";
+import { authorizationFacts } from "../membership-facts.js";
+import { findMemberAccess } from "@saas/db/membership";
 import { errorResponse, successResponse, validationError } from "../http.js";
 
 const SUBJECT_TYPES = new Set(["user", "service_principal", "workflow", "system"]);
 
 export interface HandleAuthorizationContextDeps {
   repo?: MembershipRepository;
+  /** DP-264: the subject's stored grants (organization_members.access); null for the default grants. */
+  memberAccess?: (orgId: string, subjectId: string) => Promise<unknown>;
 }
 
 export async function handleAuthorizationContext(
@@ -65,8 +68,14 @@ export async function handleAuthorizationContext(
       return errorResponse("internal_error", "Failed to retrieve authorization context", 500, requestId);
     }
 
-    const memberships = mapRoleAssignmentsToFacts(typedReq.orgId, rolesResult.value);
-    const responseBody: AuthorizationContextResponse = { memberships };
+    // DP-264: after the role facts, the subject's access grants (AccessResolver::memberGrants()).
+    const storedAccess = deps?.memberAccess
+      ? await deps.memberAccess(typedReq.orgId, typedReq.subject.id)
+      : executor && rolesResult.value.some((ra) => ra.scopeKind === "organization")
+        ? (await findMemberAccess(executor, asUuid(typedReq.orgId), typedReq.subject.id)).access
+        : null;
+    const memberships = authorizationFacts(typedReq.orgId, rolesResult.value, storedAccess);
+    const responseBody: AuthorizationContextResponse = { memberships: memberships as AuthorizationContextResponse["memberships"] };
 
     return successResponse(responseBody, requestId);
   } catch (err) {

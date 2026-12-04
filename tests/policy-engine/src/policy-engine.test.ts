@@ -1,4 +1,5 @@
 import { authorize, listEffectivePermissions, validateRoleAssignment } from "@saas/policy-engine";
+import { accessGrantsFact, accessLevelIncludes, accessSummary, defaultMemberGrants, grantsCoverWholeTeam, parseAccessGrants, presetAccessGrants, type AccessGrant, type AccessLevel } from "@saas/contracts/policy";
 import type {
   AuthorizationRequest,
   EffectivePermissionsRequest,
@@ -1051,5 +1052,62 @@ describe("project.repo_link.write (saas-integrations IG3)", () => {
         authReq("project.repo_link.write", ORG, [projectFact("project_builder", ORG, "p1")], "p1"),
       ).allow,
     ).toBe(false);
+  });
+});
+
+// DP-264: a member's access grants (coollabsio/coolify@91b7e3e AccessResolver). TeamPolicy::view and EnsureTeamWideAccess
+// need the grants to cover the whole team; owners and admins are never limited; nothing else is decided by grants here.
+describe("access grants: team-wide read (DP-264)", () => {
+  const O = "org-grants";
+  const fact = (grants: AccessGrant[] | null) => accessGrantsFact(O, grants);
+  const project: AccessGrant[] = [{ scope: "project", uuid: "p1", levels: ["root"] }];
+
+  it("a member (builder or viewer) limited to some projects is refused deploy.team.read, with the reason access_limited", () => {
+    for (const role of ["builder", "viewer"]) {
+      const r = authorize(authReq("deploy.team.read", O, [orgFact(role, O), fact(project)]));
+      expect([role, r.allow, r.reason]).toEqual([role, false, "access_limited"]);
+    }
+  });
+
+  it("a team-wide grant of any level, the default grants and a context without the fact keep it", () => {
+    for (const levels of [["read"], ["deploy"], ["write"], ["delete"], ["read:sensitive"], ["root"]] as AccessLevel[][]) {
+      expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O), fact([{ scope: "team", uuid: null, levels }, ...project])])).allow).toBe(true);
+    }
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O), fact(defaultMemberGrants())])).allow).toBe(true);
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O)])).allow).toBe(true);
+    // A team grant without levels gives nothing (AccessResolver::build() skips it); no grants at all: no access.
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O), fact([{ scope: "team", uuid: null, levels: [] }])])).reason).toBe("access_limited");
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O), fact([])])).reason).toBe("access_limited");
+  });
+
+  it("owners and admins are never limited, whatever a fact says; another org's fact is not this org's", () => {
+    for (const role of ["owner", "admin"]) expect(authorize(authReq("deploy.team.read", O, [orgFact(role, O), fact(project)])).allow).toBe(true);
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("builder", O), accessGrantsFact("elsewhere", project)])).allow).toBe(true);
+  });
+
+  it("grants never raise a member above its role, and leave its other actions as they were", () => {
+    const full = fact([{ scope: "team", uuid: null, levels: ["root"] }]);
+    expect(authorize(authReq("deploy.resource.write", O, [orgFact("builder", O), full])).allow).toBe(false);
+    expect(authorize(authReq("organization.settings.update", O, [orgFact("viewer", O), full])).allow).toBe(false);
+    expect(authorize(authReq("deploy.resource.read", O, [orgFact("builder", O), fact(project)])).allow).toBe(true);
+    expect(authorize(authReq("deploy.team.read", O, [orgFact("billing_admin", O), full])).allow).toBe(false);
+  });
+
+  it("the contract's helpers are AccessLevel::includes(), Grant::listFrom() and Access::summary()", () => {
+    expect(accessLevelIncludes("write")).toEqual(["write", "deploy", "read:sensitive", "read"]);
+    expect(accessLevelIncludes("root")).toEqual(["read", "read:sensitive", "deploy", "write", "delete", "root"]);
+    expect(parseAccessGrants('[{"scope":"team","uuid":"x","levels":["read","read","bad"]},{"scope":"project"},{"scope":"resource","uuid":"r","levels":[]}]')).toEqual([
+      { scope: "team", uuid: null, levels: ["read"] },
+      { scope: "resource", uuid: "r", levels: [] },
+    ]);
+    expect(grantsCoverWholeTeam(null)).toBe(true);
+    expect(grantsCoverWholeTeam(project)).toBe(false);
+    expect(accessSummary(null)).toBe("Team-wide read (default)");
+    expect(accessSummary([])).toBe("No access");
+    expect(accessSummary([{ scope: "team", uuid: null, levels: ["read", "read:sensitive"] }, { scope: "project", uuid: "a", levels: ["read"] }, { scope: "resource", uuid: "b", levels: ["read"] }, { scope: "resource", uuid: "c", levels: ["read"] }])).toBe(
+      "Team: read, read secrets + 1 project + 2 resources",
+    );
+    expect(presetAccessGrants("developer")).toBeNull();
+    expect(presetAccessGrants("developer", "p")).toEqual([{ scope: "project", uuid: "p", levels: ["write", "deploy"] }]);
   });
 });

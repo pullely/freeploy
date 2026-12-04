@@ -166,3 +166,35 @@ never sees a password or a hash, and reveals the decrypted key (423
 otherwise). DP-244 applies the same check to removing an application's
 additional server and deleting a server. A request without a sign-in session
 (an API token) cannot confirm, so it is never shown a key.
+
+## DP-O — A member's access grants in the database (RISK, mitigated; WAITING W8 resolved by DP-264)
+
+Coolify hides what a member is not granted with an Eloquent global scope on
+every project, environment and resource query. DP-264 does it once, as
+restrictive row-level security (migration 980) that `withOrg()` switches on
+for the request's actor, so a query that forgets the grants still sees only
+the granted rows. What remains a risk: a deploy-core query that does not go
+through `withOrg()` (none today; `asPlatformAdmin()` is the platform
+operator's), a child table read by its own uuid without its parent (the
+policies cover the projects, environments, resource tables, queued
+deployments and shared variables; a resource's other rows are reached through
+it), and a request scope whose grants were never read — refused (fail
+closed), which an unforeseen route would show as a 500 rather than a leak.
+A grant never raises a member above its role, so the levels above Read add
+nothing in Freeploy (DP-264's departure); giving them effect needs a level
+check per resource in the handlers. Mitigation: tests/db holds the policies
+on PGlite, the same checks ran on the local Postgres, and
+tests/deploy-core-worker drives a limited member through the console and
+/api/v1.
+
+## DP-P — Two-factor gate at the edge (RISK, accepted; WAITING W8 resolved by DP-265)
+
+Every org-scoped request of a sign-in session now costs api-edge one
+service-binding call to membership-worker and one indexed query (the team's
+flag, the membership and identity's confirmed two-factor), as Coolify's
+middleware reads the flag on every request. The gate fails closed: when
+membership-worker cannot answer, the request is refused with 503 rather
+than let through, so a membership outage now also stops requests that do
+not otherwise need membership. Tokens (`/api/v1`, API keys) are not gated,
+following Coolify's `api` middleware group; a team that wants its tokens
+stopped too has to revoke them.

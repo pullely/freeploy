@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { authorize } from "@saas/policy-engine";
-import type { RoleAssignment, TeamDeployResources, TeamInvitationRecord, TeamMemberRecord, TeamRecord } from "@saas/db/membership";
+import type { RoleAssignment, TeamAccessTarget, TeamDeployResources, TeamInvitationRecord, TeamMemberRecord, TeamRecord } from "@saas/db/membership";
+import { accessGrantsFact } from "@saas/contracts/policy";
 import { handleTeam, handleTeamInvitation, hostedInvitationEmail, invitationExpired, TEAM_TEXT, type InvitationEmail, type TeamDeps, type TeamEvent, type TeamStore } from "@membership-worker/handlers/team";
 import { validateInvite, validateTeam } from "@membership-worker/team-validation";
 import { invitationPublicId, memberPublicId, orgPublicId } from "@membership-worker/ids";
@@ -51,10 +52,22 @@ class World {
   otherTeams: Record<string, number> = {};
   deleted = false;
   resources: TeamDeployResources = { blockers: {}, owned: {}, projects: [], servers: [] };
+  /** DP-264: the access editor's scope options (team-access.ts reads them from the deploy tables). */
+  targets: TeamAccessTarget[] = [
+    { value: "__team", label: "Team", header: true },
+    { value: "team", label: "Whole team" },
+    { value: "__projects", label: "Projects", header: true },
+    { value: "project:p-alpha", label: "Alpha" },
+    { value: "project:p-beta", label: "Beta" },
+    { value: "__environments", label: "Environments", header: true },
+    { value: "environment:e-alpha-prod", label: "Alpha / production" },
+    { value: "__resources", label: "Resources", header: true },
+    { value: "resource:r-web", label: "Alpha / production / web" },
+  ];
 
   add(p: Person): string {
     const memberId = uuid();
-    this.members.push({ memberId, subjectId: p.subjectId, subjectType: "user", roles: p.roles, displayName: p.name, email: p.email, twoFactorConfirmed: !!p.twoFactor, createdAt: NOW, status: "active" });
+    this.members.push({ memberId, subjectId: p.subjectId, subjectType: "user", roles: p.roles, displayName: p.name, email: p.email, twoFactorConfirmed: !!p.twoFactor, access: null, createdAt: NOW, status: "active" });
     return memberId;
   }
 
@@ -103,7 +116,15 @@ class World {
       memberBySubject: async (_o, s) => w.active().find((m) => m.subjectId === s) ?? null,
       countOwners: async () => w.active().filter((m) => m.roles.includes("owner")).length,
       setRole: async ({ subjectId, role }) => {
-        w.active().find((m) => m.subjectId === subjectId)!.roles = [role];
+        const m = w.active().find((x) => x.subjectId === subjectId)!;
+        m.roles = [role];
+        if (role === "builder") m.access = null;
+      },
+      setMemberAccess: async (_o, id, grants) => {
+        const m = w.active().find((x) => x.memberId === id);
+        if (!m) return false;
+        m.access = grants;
+        return true;
       },
       removeMember: async (_o, id) => {
         const m = w.active().find((x) => x.memberId === id);
@@ -162,14 +183,20 @@ class World {
           throw e;
         }
       },
-      authorize: async (action, orgId, roles) =>
+      authorize: async (action, orgId, roles, grants) =>
         authorize({
           subject: { type: "user", id: "usr_x" },
           action,
           resource: { kind: "organization", orgId },
-          context: { memberships: roles.map((r) => ({ kind: "role_assignment", role: r.role as "owner", scope: { kind: "organization", orgId } })) },
+          context: {
+            memberships: [
+              ...roles.map((r) => ({ kind: "role_assignment" as const, role: r.role as "owner", scope: { kind: "organization" as const, orgId } })),
+              ...(grants !== undefined ? [accessGrantsFact(orgId, grants)] : []),
+            ],
+          },
         }).allow,
       deployResources: async () => structuredClone(this.resources),
+      accessTargets: async () => structuredClone(this.targets),
       membersLimit: async () => opts.limit ?? null,
       now: () => opts.now ?? NOW,
       id: uuid,
@@ -336,10 +363,10 @@ describe("GET /team/members (Member\\Index)", () => {
     expect(asOwner.status).toBe(200);
     expect(asOwner.json.data).toMatchObject({ role: "owner", canManageMembers: true, canManageInvitations: true, membersWithoutTwoFactorCount: 3 });
     expect(asOwner.json.data!.members).toEqual([
-      { id: memberPublicId(ids.usr_owner!), name: "Owner", email: "owner@example.com", role: "owner", you: true, twoFactor: true },
-      { id: memberPublicId(ids.usr_admin!), name: "Admin", email: "admin@example.com", role: "admin", you: false, twoFactor: false },
-      { id: memberPublicId(ids.usr_member!), name: "Member", email: "member@example.com", role: "member", you: false, twoFactor: false },
-      { id: memberPublicId(ids.usr_viewer!), name: "Viewer", email: "viewer@example.com", role: "viewer", you: false, twoFactor: false },
+      { id: memberPublicId(ids.usr_owner!), name: "Owner", email: "owner@example.com", role: "owner", you: true, twoFactor: true, access: null, canEditAccess: false },
+      { id: memberPublicId(ids.usr_admin!), name: "Admin", email: "admin@example.com", role: "admin", you: false, twoFactor: false, access: null, canEditAccess: false },
+      { id: memberPublicId(ids.usr_member!), name: "Member", email: "member@example.com", role: "member", you: false, twoFactor: false, access: "Team-wide read (default)", canEditAccess: true },
+      { id: memberPublicId(ids.usr_viewer!), name: "Viewer", email: "viewer@example.com", role: "viewer", you: false, twoFactor: false, access: "Team-wide read (default)", canEditAccess: true },
     ]);
     const asMember = await call(w, MEMBER, "GET", "/members");
     expect(asMember.json.data).toMatchObject({ role: "member", canManageMembers: false, canManageInvitations: false, membersWithoutTwoFactorCount: null });
@@ -694,5 +721,139 @@ describe("GET /team/danger and DELETE /team (Team\\DangerZone)", () => {
     const { w } = world(OWNER);
     expect((await call(w, OWNER, "POST", "/danger", {})).status).toBe(405);
     expect((await call(w, OWNER, "GET", "/danger/x")).status).toBe(404);
+  });
+});
+
+describe("Team\\Member\\Access: a member's access grants (DP-264)", () => {
+  const NONE = { Read: false, ReadSensitive: false, Deploy: false, Write: false, Delete: false, Root: false };
+
+  test("owners and admins open a member's (builder's or viewer's) access: the default rows, the scope options, the levels and the presets", async () => {
+    const { w, ids } = world(OWNER, ADMIN, MEMBER, VIEWER);
+    for (const as of [OWNER, ADMIN]) {
+      for (const who of [MEMBER, VIEWER]) {
+        const r = await call(w, as, "GET", `/members/${memberPublicId(ids[who.subjectId]!)}/access`);
+        expect(r.status).toBe(200);
+        expect(r.json.data).toMatchObject({
+          title: `Access for ${who.name}`,
+          currentSummary: "Team-wide read (default)",
+          grants: [{ targets: ["team"], levels: { ...NONE, Read: true } }],
+          scopeOptions: w.targets,
+          projectOptions: [{ value: "project:p-alpha", label: "Alpha" }, { value: "project:p-beta", label: "Beta" }],
+          presets: {
+            viewer: { targets: ["team"], levels: { ...NONE, Read: true } },
+            developer: { targets: ["project:__project__"], levels: { ...NONE, Deploy: true, Write: true } },
+            operator: { targets: ["team"], levels: { ...NONE, Deploy: true, Write: true, Delete: true } },
+            full: { targets: ["team"], levels: { ...NONE, Root: true } },
+          },
+        });
+        expect((r.json.data!.levels as Array<{ name: string; label: string; includes: string[] }>).map((l) => [l.name, l.label, l.includes])).toEqual([
+          ["Read", "Read", ["Read"]],
+          ["ReadSensitive", "Read secrets", ["ReadSensitive", "Read"]],
+          ["Deploy", "Deploy", ["Deploy", "Read"]],
+          ["Write", "Write", ["Write", "Deploy", "ReadSensitive", "Read"]],
+          ["Delete", "Delete", ["Delete", "Read"]],
+          ["Root", "Full access", ["Read", "ReadSensitive", "Deploy", "Write", "Delete", "Root"]],
+        ]);
+      }
+    }
+  });
+
+  test("members manage nobody's access, and an owner's or admin's access does not exist (404)", async () => {
+    const { w, ids } = world(OWNER, ADMIN, MEMBER, VIEWER);
+    for (const as of [MEMBER, VIEWER]) {
+      expect((await call(w, as, "GET", `/members/${memberPublicId(ids.usr_member!)}/access`)).status).toBe(404);
+      expect((await call(w, as, "PATCH", `/members/${memberPublicId(ids.usr_viewer!)}/access`, { grants: [{ targets: ["team"], levels: { Root: true } }] })).status).toBe(404);
+    }
+    for (const target of [ids.usr_owner!, ids.usr_admin!]) {
+      const r = await call(w, OWNER, "GET", `/members/${memberPublicId(target)}/access`);
+      expect(r.status).toBe(404);
+      expect(r.json.error!.message).toBe("Member not found");
+    }
+    expect(w.active().every((m) => m.access === null)).toBe(true);
+  });
+
+  test("save validates each row as Access::validatedGrants() does", async () => {
+    const { w, ids } = world(OWNER, MEMBER);
+    const path = `/members/${memberPublicId(ids.usr_member!)}/access`;
+    const r = await call(w, OWNER, "PATCH", path, {
+      grants: [
+        { targets: [], levels: { Read: true } },
+        { targets: ["project:p-elsewhere"], levels: { Read: true } },
+        { targets: ["team"], levels: {} },
+        { targets: ["__projects"], levels: { Bogus: true } },
+      ],
+    });
+    expect(r.status).toBe(422);
+    expect(r.json.error!.details!.fields).toEqual({
+      "grants.0.targets": [TEAM_TEXT.chooseScope],
+      "grants.1.targets": ["Choose at least one scope in this team."],
+      "grants.2.levels": ["Choose at least one level."],
+      "grants.3.targets": [TEAM_TEXT.chooseScope],
+      "grants.3.levels": [TEAM_TEXT.chooseLevel],
+    });
+    expect(w.active().find((m) => m.subjectId === MEMBER.subjectId)!.access).toBeNull();
+  });
+
+  test("save stores one grant per target, records the change, and the list shows Access::summary()", async () => {
+    const { w, ids } = world(OWNER, MEMBER);
+    const path = `/members/${memberPublicId(ids.usr_member!)}/access`;
+    const r = await call(w, OWNER, "PATCH", path, {
+      grants: [
+        { targets: ["project:p-alpha", "project:p-beta", "project:p-alpha"], levels: { Read: true, Deploy: true } },
+        { targets: ["resource:r-web"], levels: { Write: true } },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.data).toEqual({ member: { id: memberPublicId(ids.usr_member!), access: "2 projects + 1 resource" }, message: "Access saved." });
+    expect(w.active().find((m) => m.subjectId === MEMBER.subjectId)!.access).toEqual([
+      { scope: "project", uuid: "p-alpha", levels: ["read", "deploy"] },
+      { scope: "project", uuid: "p-beta", levels: ["read", "deploy"] },
+      { scope: "resource", uuid: "r-web", levels: ["write"] },
+    ]);
+    expect(w.events.at(-1)).toMatchObject({ type: "membership.access_updated", subjectKind: "member", payload: { memberName: "Member" } });
+    const reopened = await call(w, OWNER, "GET", path);
+    expect(reopened.json.data).toMatchObject({
+      currentSummary: "2 projects + 1 resource",
+      grants: [
+        { targets: ["project:p-alpha", "project:p-beta"], levels: { ...NONE, Read: true, Deploy: true } },
+        { targets: ["resource:r-web"], levels: { ...NONE, Write: true } },
+      ],
+    });
+    // A team-wide row and an empty list read as Coolify's summary reads them.
+    await call(w, OWNER, "PATCH", path, { grants: [{ targets: ["team"], levels: { Read: true, Deploy: true } }, { targets: ["environment:e-alpha-prod"], levels: { Read: true } }] });
+    expect(((await call(w, OWNER, "GET", "/members")).json.data!.members as Array<{ access: string | null }>)[1]!.access).toBe("Team: read, deploy + 1 environment");
+    await call(w, OWNER, "PATCH", path, { grants: [] });
+    expect(((await call(w, OWNER, "GET", "/members")).json.data!.members as Array<{ access: string | null }>)[1]!.access).toBe("No access");
+  });
+
+  test("a member limited to some projects is refused the team pages (TeamPolicy::view needs team-wide read)", async () => {
+    const { w, ids } = world(OWNER, MEMBER);
+    const path = `/members/${memberPublicId(ids.usr_member!)}/access`;
+    await call(w, OWNER, "PATCH", path, { grants: [{ targets: ["project:p-alpha"], levels: { Root: true } }] });
+    expect((await call(w, MEMBER, "GET", "")).status).toBe(404);
+    expect((await call(w, MEMBER, "GET", "/members")).status).toBe(404);
+    // A team-wide grant (any level includes Read) opens them again.
+    await call(w, OWNER, "PATCH", path, { grants: [{ targets: ["team"], levels: { Delete: true } }] });
+    expect((await call(w, MEMBER, "GET", "")).status).toBe(200);
+    expect((await call(w, MEMBER, "GET", "/members")).status).toBe(200);
+    // The owner is never limited by grants.
+    expect((await call(w, OWNER, "GET", "")).status).toBe(200);
+  });
+
+  test("a member made a member again gets the default grants (Member::updateRole())", async () => {
+    const { w, ids } = world(OWNER, MEMBER);
+    const path = `/members/${memberPublicId(ids.usr_member!)}/access`;
+    await call(w, OWNER, "PATCH", path, { grants: [{ targets: ["project:p-alpha"], levels: { Read: true } }] });
+    expect((await call(w, OWNER, "PATCH", `/members/${memberPublicId(ids.usr_member!)}`, { action: "makeAdmin" })).status).toBe(200);
+    expect((await call(w, OWNER, "GET", path)).status).toBe(404);
+    expect((await call(w, OWNER, "PATCH", `/members/${memberPublicId(ids.usr_member!)}`, { action: "makeReadonly" })).status).toBe(200);
+    expect((await call(w, OWNER, "GET", path)).json.data).toMatchObject({ currentSummary: "Team-wide read (default)" });
+  });
+
+  test("only GET and PATCH, and only below a member", async () => {
+    const { w, ids } = world(OWNER, MEMBER);
+    expect((await call(w, OWNER, "DELETE", `/members/${memberPublicId(ids.usr_member!)}/access`)).status).toBe(405);
+    expect((await call(w, OWNER, "GET", "/invitations/x/access")).status).toBe(404);
+    expect((await call(w, OWNER, "GET", `/members/${memberPublicId(ids.usr_member!)}/access/more`)).status).toBe(404);
   });
 });

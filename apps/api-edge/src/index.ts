@@ -25,6 +25,7 @@ import { isApiV1Route, handleApiV1 } from "./api-v1/index";
 import { isGitWebhookRoute, handleGitWebhookRoute } from "./git-webhooks-facade";
 import { isPlatformRoute, handlePlatformRoute } from "./platform-facade";
 import { isTerminalSocketRoute, handleTerminalSocketRoute } from "./terminal-socket-facade";
+import { twoFactorGate } from "./two-factor-gate";
 
 // Durable Object class backing the PERF5 Stage B rate-limit counters. Must be
 // exported from the Worker entry so the runtime can instantiate it for the
@@ -43,6 +44,8 @@ export default {
     if (isTerminalSocketRoute(url.pathname)) return handleTerminalSocketRoute(request, env, requestId, url.pathname);
 
     let response: Response;
+    // DP-265: RequireTeamTwoFactor, for an org-scoped request of a sign-in session (two-factor-gate.ts).
+    let twoFactor: Response | null = null;
 
     if (url.pathname === "/health") {
       response = await handleHealth(env);
@@ -55,6 +58,8 @@ export default {
       // reads as "not found" to the single-user surface. Flip SOLO_MODE off and
       // this branch is dead, restoring the full baseline. (See ./solo-mode.ts.)
       response = notFound(requestId, url.pathname);
+    } else if ((twoFactor = await twoFactorGate(request, env, requestId, url.pathname)) !== null) {
+      response = twoFactor;
     } else if (isAuthRoute(url.pathname)) {
       response = await handleAuthRoute(request, env, requestId, url.pathname);
     } else if (isAuditRoute(url.pathname)) {

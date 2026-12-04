@@ -1,10 +1,41 @@
 import type { AuthorizationContextResponse, MembershipFact } from "@saas/contracts/policy";
+import { contextAccessGrants } from "@saas/contracts/policy";
+import { currentDeployAccess, setDeployAccessGrants, type DeployAccessScope } from "@saas/db/deploy";
 
 export type MembershipContextResult =
   | { ok: true; memberships: MembershipFact[] }
   | { ok: false; reason: string };
 
+/** DP-264: the authorization context of the request's own actor, read once per request (router.ts's access scope). */
+const requestContexts = new WeakMap<DeployAccessScope, { key: string; result: Promise<MembershipContextResult> }>();
+
+/**
+ * membership-worker's authorization context: the subject's role facts in the org and (DP-264) its access_grants fact.
+ * Inside the request's access scope (router.ts) for the same org, the grants it carries become the scope's — every
+ * deploy query after it is confined to them — and the answer is kept for the rest of the request.
+ */
 export async function fetchAuthorizationContext(
+  membershipWorker: Fetcher,
+  subjectId: string,
+  subjectType: string,
+  orgId: string,
+  requestId: string,
+): Promise<MembershipContextResult> {
+  const scope = currentDeployAccess();
+  if (!scope || scope.orgId !== orgId) return readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId);
+  const key = `${subjectType}:${subjectId}`;
+  const kept = requestContexts.get(scope);
+  if (kept && kept.key === key) return kept.result;
+  const result = readAuthorizationContext(membershipWorker, subjectId, subjectType, orgId, requestId).then((r) => {
+    // Only the request's actor sets the grants: the scope is opened for it (router.ts), and nobody else is asked about.
+    if (r.ok && scope.subject === key) setDeployAccessGrants(orgId, contextAccessGrants(r.memberships, orgId));
+    return r;
+  });
+  if (scope.subject === key) requestContexts.set(scope, { key, result });
+  return result;
+}
+
+async function readAuthorizationContext(
   membershipWorker: Fetcher,
   subjectId: string,
   subjectType: string,

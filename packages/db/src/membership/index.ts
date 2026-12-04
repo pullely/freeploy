@@ -41,7 +41,11 @@ export {
   closeTeamInvitation,
   addTeamMember,
   findTeamSettings,
+  setTeamMemberAccess,
+  findMemberAccess,
 } from "./team.js";
+export { teamAccessTargets, type TeamAccessTarget } from "./team-access.js";
+export { findTwoFactorGate, type TwoFactorGateFacts } from "./two-factor-gate.js";
 
 export type { TeamDeletionBlockers, TeamOwnedRecords, TeamDeployResources } from "./team-danger.js";
 export { teamDeployResources, countSubjectTeams, deleteTeam } from "./team-danger.js";

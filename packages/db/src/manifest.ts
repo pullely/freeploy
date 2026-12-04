@@ -435,5 +435,14 @@ export const manifest: MigrationManifest = {
       description:
         "The Freeploy GitHub App as a Git source (freeploy-coolify-parity DP6, DP-246) — deploy.platform_github_sources, the deploy.github_apps rows that mirror an org's connection to the single platform GitHub App (integrations-worker) and the connection each mirrors, one source per connection, confined to the org by forced row-level security",
     },
+    {
+      id: "980_deploy_member_access_grants",
+      context: "deploy",
+      path: "980_deploy_member_access_grants/up.sql",
+      checksum:
+        "a25b8403e0d15f52f2a6b46ad6a052b21a1ab223b284539e9a887c31538c5af0",
+      description:
+        "A member's access grants (freeploy-coolify-parity DP10, DP-264) — membership.organization_members.access (Coolify's team_user.access, NULL = the default team-wide read) and the restrictive row-level security policies access_grants on the projects, environments, resource tables, queued deployments and shared variables, which hide what the request actor's grants do not reach while deploy.access is set (VisibleThroughAccessGrants)",
+    },
   ],
 };
