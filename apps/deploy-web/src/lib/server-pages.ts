@@ -113,3 +113,20 @@ export function proxyStatusNotification(previous: string | null, status: string 
   if (status === "error") return { type: "error", message: "Proxy restart failed. Check logs." };
   return null;
 }
+
+/**
+ * DP-292: the Connection section's validate button. The validation runs over SSH and can take a minute (longer when
+ * it installs Docker): while the request runs the button says so and cannot be pressed again, and while an
+ * installation runs (is_validating) it says that instead — Coolify's modal shows its activity the same way.
+ */
+export function validateButton(s: { functional: boolean; canUpdate: boolean; requesting: boolean; installing: boolean }): {
+  label: string;
+  icon: "refresh" | "alert-circle";
+  spinning: boolean;
+  disabled: boolean;
+  tooltip: string | null;
+} {
+  if (s.requesting) return { label: "Validating…", icon: "refresh", spinning: true, disabled: true, tooltip: "Checking the server over SSH. This can take a minute." };
+  if (s.installing) return { label: "Installing…", icon: "refresh", spinning: true, disabled: true, tooltip: "Installing on the server. Its output appears below as it runs." };
+  return { label: s.functional ? "Revalidate connection" : "Validate connection", icon: s.functional ? "refresh" : "alert-circle", spinning: false, disabled: !s.canUpdate, tooltip: null };
+}

@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, plainMessage, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { headline, plainMessage, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 test("Str::headline() of a resource type and of a status", () => {
   assert.equal(headline("application"), "Application");
@@ -86,4 +86,19 @@ test("Navbar::showNotification(): the toasts of a proxy status change", () => {
   assert.equal(proxyStatusNotification("stopping", "exited"), null);
   assert.deepEqual(proxyStatusNotification("restarting", "error"), { type: "error", message: "Proxy restart failed. Check logs." });
   assert.equal(proxyStatusNotification("running", "running"), null);
+});
+
+test("DP-292: the validate button shows a validation that runs, and an installation, and cannot be pressed twice", () => {
+  const idle = validateButton({ functional: false, canUpdate: true, requesting: false, installing: false });
+  assert.deepEqual(idle, { label: "Validate connection", icon: "alert-circle", spinning: false, disabled: false, tooltip: null });
+  assert.equal(validateButton({ functional: true, canUpdate: true, requesting: false, installing: false }).label, "Revalidate connection");
+  const running = validateButton({ functional: false, canUpdate: true, requesting: true, installing: false });
+  assert.equal(running.label, "Validating…");
+  assert.equal(running.disabled, true);
+  assert.equal(running.spinning, true);
+  const installing = validateButton({ functional: false, canUpdate: true, requesting: false, installing: true });
+  assert.equal(installing.label, "Installing…");
+  assert.equal(installing.disabled, true);
+  // Without the right to update, the button is there but disabled.
+  assert.equal(validateButton({ functional: false, canUpdate: false, requesting: false, installing: false }).disabled, true);
 });

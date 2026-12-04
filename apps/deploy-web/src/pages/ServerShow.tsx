@@ -16,7 +16,7 @@ import { takeNotice } from "../lib/flash";
 import { Reicon } from "../components/Reicon";
 import { Button, DangerCallout, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
 import { limit, SERVER_ROLE_OPTIONS, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
-import { plainMessage } from "../lib/server-pages";
+import { plainMessage, validateButton } from "../lib/server-pages";
 
 /** The fields the form saves (the unsaved bar's targets). */
 interface General {
@@ -65,6 +65,7 @@ function ServerShowContent() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [confirmRole, setConfirmRole] = useState(0);
+  const [requesting, setRequesting] = useState(false);
   const timezones = useMemo(timezoneOptions, []);
 
   const load = useCallback(async () => {
@@ -138,6 +139,17 @@ function ServerShowContent() {
    * status). When it started an installation (DP-128, `installing`), the page polls while it runs.
    */
   async function validateServer() {
+    // DP-292: one request at a time; the button shows it runs.
+    if (requesting) return;
+    setRequesting(true);
+    try {
+      await runValidation();
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  async function runValidation() {
     const r = await postJson<{ message?: string; info?: string; installing?: string; proxyError?: string }>(`${base}/validate`, {});
     if (!r.ok) notify.error(plainMessage(summarize(r.error.messages)));
     else {
@@ -154,6 +166,7 @@ function ServerShowContent() {
   const locked = !canUpdate || server.isValidating;
   const connectionLocked = locked || server.isTransferredAway;
   const functional = server.isFunctional;
+  const button = validateButton({ functional, canUpdate, requesting, installing: server.isValidating });
 
   return (
     <>
@@ -189,9 +202,9 @@ function ServerShowContent() {
             }
             actions={
               !server.isTransferredAway ? (
-                <Button highlighted={!functional} disabled={!canUpdate} onClick={() => void validateServer()}>
-                  <Reicon name={functional ? "refresh" : "alert-circle"} className="size-3.5" />
-                  {functional ? "Revalidate connection" : "Validate connection"}
+                <Button highlighted={!functional && !button.disabled} disabled={button.disabled} tooltip={button.tooltip} onClick={() => void validateServer()}>
+                  <Reicon name={button.icon} className={button.spinning ? "size-3.5 animate-spin" : "size-3.5"} />
+                  {button.label}
                 </Button>
               ) : undefined
             }

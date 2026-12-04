@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-292
+  title: "The server page's validate button shows a validation that runs"
+spec:
+  goal: >-
+    While a validation request runs, the Connection section's button reads "Validating…" with a spinning icon and
+    cannot be pressed again; while an installation runs it reads "Installing…".
+  affects:
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/src/pages/ServerShow.tsx
+    - apps/deploy-web/test/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "apps/deploy-web/test/server-pages.test.ts holds the button's states"
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, Validate connection shows Validating… until the answer arrives"
+  gates: []
