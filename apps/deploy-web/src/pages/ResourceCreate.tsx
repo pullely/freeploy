@@ -16,7 +16,7 @@
 // ResourceCreateDatabase.tsx.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
-import { navigate, redirect } from "../lib/nav";
+import { navigate, redirect, useLocation } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -639,7 +639,9 @@ function ResourceCreateContent() {
   const base = `${projectsApi(me.team?.id)}/${encodeURIComponent(projectUuid)}/environments/${encodeURIComponent(environmentUuid)}/new`;
   const [data, setData] = useState<NewResourceData | null>(null);
   const [reload, setReload] = useState(0);
-  const query = new URLSearchParams(window.location.search);
+  // The router's location, not window.location: a click on Configure changes the address at once, and this (old)
+  // page would render the creator before the router mounts the new page, which renders it again: two resources.
+  const query = new URLSearchParams(useLocation().search);
   const type = query.get("type");
   const destination = query.get("destination");
 

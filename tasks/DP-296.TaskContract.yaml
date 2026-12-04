@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-296
+  title: "Configure on the New Resource page creates one resource, not two"
+spec:
+  goal: >-
+    Choosing a service template or a database on the New Resource page sends one create request. The page read its
+    ?type= from window.location while rendering, so the old page, re-rendered after the click had changed the
+    address, mounted the creator and created a resource, and the new page the router then mounted created another.
+    The page reads the router's location, which changes only when the new page mounts.
+  affects:
+    - apps/deploy-web/src/pages/ResourceCreate.tsx
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, one click on Configure Uptime Kuma sends one POST /deploy/services and the environment gains one service"
+  gates: []
