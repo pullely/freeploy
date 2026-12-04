@@ -238,7 +238,7 @@ async function deleteServerApi(c: ApiV1Context, uuid: string): Promise<CoolifyAn
     const ctx = serverContext(tx, c.orgId, c.env);
     // A transferred server: only this instance's records are deleted (ServerTransferClaimer::deleteArchive()).
     if (isTransferredAway({ server_metadata: rowValue(server, "server_metadata") })) {
-      if (fromProvider || removeSshKey) return message("This server is managed by another Coolify instance. Delete its cloud server or SSH key from that instance.", 422);
+      if (fromProvider || removeSshKey) return message("This server is managed by another Freeploy instance. Delete its cloud server or SSH key from that instance.", 422);
       // DP-210: deleteArchive() — another instance manages the server, so each resource's rows go (deleteFromCoolifyOnly).
       for (const r of resources) await deleteResourceRows(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, serverResourceOf(r));
       await tx.execute("DELETE FROM deploy.additional_destinations WHERE server_id = $1", [rowValue(server, "id")]);

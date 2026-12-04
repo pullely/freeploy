@@ -104,7 +104,7 @@ export const selectTokenMessage = (type: CloudType): string => `Please select a 
 /** load{Provider}Data() without a token: `dispatch('error', 'Please select a valid … token.')`. */
 export const validTokenMessage = (type: CloudType): string => `Please select a valid ${PROVIDER_NAME[type]} token.`;
 /** The Hostinger toast before handleError()'s when the VPS was bought but its row could not be stored. */
-export const hostingerUnsavedMessage = (id: number): string => `Hostinger VPS ${id} was purchased but could not be saved in Coolify. Manage it in hPanel.`;
+export const hostingerUnsavedMessage = (id: number): string => `Hostinger VPS ${id} was purchased but could not be saved in Freeploy. Manage it in hPanel.`;
 
 export interface CloudNewContext {
   tx: SqlExecutor;

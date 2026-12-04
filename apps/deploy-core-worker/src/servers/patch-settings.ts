@@ -27,7 +27,7 @@ export const PATCH_SETTINGS_MESSAGES = {
   saved: "Patch settings saved.",
   autoUpdatesOn: "Automatic security updates turned on.",
   autoUpdatesOff: "Automatic security updates turned off.",
-  unsupported: 'Automatic security updates are supported only on Debian, Ubuntu, and RHEL-family servers. Run "Check for updates" first, so Coolify knows the package manager.',
+  unsupported: 'Automatic security updates are supported only on Debian, Ubuntu, and RHEL-family servers. Run "Check for updates" first, so Freeploy knows the package manager.',
   /** sendTestEmail() outside development. */
   testEmailDevOnly: "Test email functionality is only available in development mode.",
 } as const;
@@ -223,7 +223,7 @@ export class PatchSettingsError extends Error {
   }
 }
 
-export const MANAGED_ELSEWHERE = "This server is managed by another Coolify instance.";
+export const MANAGED_ELSEWHERE = "This server is managed by another Freeploy instance.";
 
 /** applyAutomaticSecurityUpdates(): ensureManagedHere(), the saved package manager, ConfigureAutomaticSecurityUpdates::run(). */
 async function applyAutomaticSecurityUpdates(deps: PatchSettingsDeps, server: PatchSettingsServer, enabled: boolean, time: string): Promise<void> {

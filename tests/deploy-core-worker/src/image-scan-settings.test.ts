@@ -39,6 +39,7 @@ import {
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { CASES } from "./api-v1-goldens.js";
 import { decrypt, NOW, query, seedScans, seedVariables, type Dp113Case } from "./image-scan-seed.js";
+import { productName } from "./product-name.js";
 
 const ORG1 = ORG_UUID[1]!;
 const ORG2 = ORG_UUID[2]!;
@@ -329,7 +330,7 @@ describe("/team/image-scanning: the team's rules", () => {
       const r = await c.team();
       expect(r.status).toBe(200);
       const s = r.body.data!.settings;
-      expect(s).toMatchObject({ scopeType: "team", canEdit: true, showsIgnores: true, rules: { gateMode: "", onScanError: "", countMedium: "1", scanNewServers: "0", canEditScanNewServers: true, inheritLabels: { gate_mode: "Use Coolify default (Off)", on_scan_error: "Use Coolify default (Deploy anyway)", count_medium: "Use Coolify default (No)" } } });
+      expect(s).toMatchObject(productName({ scopeType: "team", canEdit: true, showsIgnores: true, rules: { gateMode: "", onScanError: "", countMedium: "1", scanNewServers: "0", canEditScanNewServers: true, inheritLabels: { gate_mode: "Use Coolify default (Off)", on_scan_error: "Use Coolify default (Deploy anyway)", count_medium: "Use Coolify default (No)" } } }));
       // Team-wide only, newest first.
       expect(s.ignores.map((i: { uuid: string }) => i.uuid)).toEqual(["n1parityignorehigh000001", "n3parityignoreexpired003", "n2parityignorekevold0002"]);
       expect(s.ignores[1]).toMatchObject({ vulnerabilityId: "CVE-2025-1003", expires: "2025-12-15", teamWide: true });
@@ -438,7 +439,7 @@ describe("/server/{uuid}/security/vulnerabilities", () => {
         cpuLimit: "1",
       });
       expect(Number(d.scanning.limits.scannerCpus)).toBe(1);
-      expect(d.settings).toMatchObject({ scopeType: "server", canEdit: true, showsIgnores: false, rules: { gateMode: "", inheritLabels: { gate_mode: "Use Coolify default (Off)" } } });
+      expect(d.settings).toMatchObject(productName({ scopeType: "server", canEdit: true, showsIgnores: false, rules: { gateMode: "", inheritLabels: { gate_mode: "Use Coolify default (Off)" } } }));
       expect(d.host).toMatchObject({ hostScan: null, hostScanAvailable: false, hostFindingsCount: 0, items: { items: [] } });
     });
   });
@@ -482,10 +483,10 @@ describe("/server/{uuid}/security/vulnerabilities", () => {
     await fixture.inCase(async (db) => {
       await query(db, `UPDATE servers SET server_metadata = '{"transfer": {"status": "transferred"}}' WHERE id = 1`);
       const c = client(db);
-      expect(toastsOf(await c.server("PATCH", { action: "enable" }))).toEqual([{ type: "error", message: "This server is managed by another Coolify instance." }]);
-      expect(toastsOf(await c.server("PATCH", { action: "deleteScannerData" }))).toEqual([{ type: "error", message: "Could not delete the scanner data. This server is managed by another Coolify instance." }]);
-      expect(toastsOf(await c.server("PATCH", { action: "limit", property: "scannerGrypeTimeout", value: "300" }))).toEqual([{ type: "error", message: "This server is managed by another Coolify instance." }]);
-      expect(toastsOf(await c.server("PATCH", { action: "scanHostPackages" }))).toEqual([{ type: "error", message: "This server is managed by another Coolify instance." }]);
+      expect(toastsOf(await c.server("PATCH", { action: "enable" }))).toEqual(productName([{ type: "error", message: "This server is managed by another Coolify instance." }]));
+      expect(toastsOf(await c.server("PATCH", { action: "deleteScannerData" }))).toEqual(productName([{ type: "error", message: "Could not delete the scanner data. This server is managed by another Coolify instance." }]));
+      expect(toastsOf(await c.server("PATCH", { action: "limit", property: "scannerGrypeTimeout", value: "300" }))).toEqual(productName([{ type: "error", message: "This server is managed by another Coolify instance." }]));
+      expect(toastsOf(await c.server("PATCH", { action: "scanHostPackages" }))).toEqual(productName([{ type: "error", message: "This server is managed by another Coolify instance." }]));
       expect(await query(db, "SELECT image_scan_grype_timeout FROM server_settings WHERE server_id = 1")).toEqual([{ image_scan_grype_timeout: 600 }]);
     });
   });
@@ -579,7 +580,7 @@ describe("/server/{uuid}/security/vulnerabilities", () => {
       expect([update.status, update.body.data]).toEqual([200, { toasts: [], packagesUpdateRunning: true }]);
       expect(created.map((w) => w.params)).toEqual([{ kind: "packages-update", orgId: expect.any(String), serverId: "1", action: "update", packages: ["openssl"], all: false, packageManager: "apt" }]);
       expect((await c.server()).body.data).toMatchObject({ packagesUpdateRunning: true });
-      expect(toastsOf(await c.server("PATCH", { action: "rebootServer" }))).toEqual([{ type: "success", message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]);
+      expect(toastsOf(await c.server("PATCH", { action: "rebootServer" }))).toEqual(productName([{ type: "success", message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]));
       expect(created[1]!.params).toMatchObject({ kind: "patch-check", manual: true, delaySeconds: 300 });
       expect((await c.server("PATCH", { action: "removeUnusedPackages" })).body.data).toEqual({ toasts: [], packagesUpdateRunning: true });
       expect(created[2]!.params).toMatchObject({ kind: "packages-update", action: "remove_unused", packageManager: "apt" });

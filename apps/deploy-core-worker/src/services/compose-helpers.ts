@@ -87,7 +87,7 @@ export function validateComposeServiceName(serviceName: string): void {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(serviceName) || serviceName.endsWith("\n")) {
     throw new ComposeError(
       `Service name "${serviceName}" must start with a letter or a digit and contain only letters, digits, ".", "-", and "_". ` +
-        "Docker uses the same rule for container names, and Coolify uses the service name at the start of the container name.",
+        "Docker uses the same rule for container names, and Freeploy uses the service name at the start of the container name.",
     );
   }
 }
@@ -98,7 +98,7 @@ export function validateComposeServiceScale(serviceName: string, service: PhpVal
     const value = dataGet(service, key);
     if (isNumeric(value) && Math.trunc(Number(phpString(value))) > 1) {
       throw new ComposeError(
-        `Service "${serviceName}" sets ${key} to ${phpString(value)}. Coolify sets a container_name for each service, ` +
+        `Service "${serviceName}" sets ${key} to ${phpString(value)}. Freeploy sets a container_name for each service, ` +
           "and Docker Compose cannot run more than one container with the same container_name. " +
           `Remove ${key}, or define each instance as a separate service.`,
       );
@@ -589,7 +589,7 @@ export function resolveComposeVolumeSourceVariables(source: string, variables: R
 
 export function rejectComposeVolumeTargetVariable(target: string, prefix: string): void {
   if (target.includes("${")) {
-    throw new ComposeError(`${prefix}: the container path ${target} contains a variable. Coolify does not support variables in the container path of a volume. Write the path without variables, for example /app/data.`);
+    throw new ComposeError(`${prefix}: the container path ${target} contains a variable. Freeploy does not support variables in the container path of a volume. Write the path without variables, for example /app/data.`);
   }
 }
 
@@ -779,7 +779,7 @@ export function composeExternalVolumeDeclaration(topLevelVolumes: PhpArray, sour
 export function composeLegacyExternalVolumeWarning(source: string, declaration: PhpArray, legacyName: string): string {
   const dockerVolume = composeExternalVolumeDockerName(source, declaration);
   const external = dockerVolume === source ? "external" : `external (Docker volume '${dockerVolume}')`;
-  return `Volume '${source}' is declared as ${external}, but Coolify still uses '${legacyName}' because this resource used it before. To use the external volume, copy your data into it and delete the storage entry '${legacyName}', then redeploy.`;
+  return `Volume '${source}' is declared as ${external}, but Freeploy still uses '${legacyName}' because this resource used it before. To use the external volume, copy your data into it and delete the storage entry '${legacyName}', then redeploy.`;
 }
 
 /** composeExternalVolumeDockerName(). */

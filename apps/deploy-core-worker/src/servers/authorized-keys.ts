@@ -19,7 +19,7 @@ import { isTransferredAway } from "./service.js";
 
 export const AUTHORIZED_KEYS_MESSAGES = {
   /** assertCanRunOn() */
-  cannotRunOn: "Coolify does not run commands on this server.",
+  cannotRunOn: "Freeploy does not run commands on this server.",
   /** PrivateKey::publicKeyBody() */
   invalidKey: "The private key is invalid.",
 } as const;

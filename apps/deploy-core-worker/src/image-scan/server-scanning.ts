@@ -25,12 +25,12 @@ const needsExecutor = (what: string): string => `${what} needs the SSH executor,
 
 /** The toasts and refusals of the page, word for word (the actions' own words keep Coolify's name, as DP-114's do). */
 export const SERVER_SCANNING_MESSAGES = {
-  enabled: "Image scanning turned on. Coolify is getting the scanner.",
-  preparing: "Coolify is getting the scanner.",
+  enabled: "Image scanning turned on. Freeploy is getting the scanner.",
+  preparing: "Freeploy is getting the scanner.",
   disabled: "Image scanning turned off.",
   deleted: "Scanner data deleted.",
   turnOnFirst: "Turn on image scanning first.",
-  managedElsewhere: "This server is managed by another Coolify instance.",
+  managedElsewhere: "This server is managed by another Freeploy instance.",
   deleteFailed: "Could not delete the scanner data.",
   /** deleteScannerData() while the server lock is taken. */
   scanRunning: "A scan or a scanner update is running on this server. Try again when it is complete.",
@@ -330,21 +330,21 @@ export function errorCodeMessage(code: string | null, context: Record<string, un
     case "lock_busy":
       return `Another scan is still running on ${server}.`;
     case "registry_auth":
-      return `Coolify cannot read this image from its registry. Log in to the registry on ${server}.`;
+      return `Freeploy cannot read this image from its registry. Log in to the registry on ${server}.`;
     case "build_server_off":
       return "Image scanning is off on the build server.";
     case "scanning_off":
       return `Turn on image scanning on ${server}.`;
     case "custom_command":
-      return "Coolify cannot check the image because this application uses a custom build or start command.";
+      return "Freeploy cannot check the image because this application uses a custom build or start command.";
     case "image_missing":
-      return `The image is not on ${server}. Click Scan now to pull and scan it. An image that Coolify builds needs a new deploy.`;
+      return `The image is not on ${server}. Click Scan now to pull and scan it. An image that Freeploy builds needs a new deploy.`;
     case "pull_failed":
-      return `Coolify could not pull the image to ${server}. Check the image name, and log in to its registry on ${server} if it is private.`;
+      return `Freeploy could not pull the image to ${server}. Check the image name, and log in to its registry on ${server} if it is private.`;
     case "truncated":
       return "The scan result was too large to read completely.";
     case "no_package_database":
-      return `Coolify found no package database of a supported package manager (dpkg, rpm, apk, pacman) on ${server}.`;
+      return `Freeploy found no package database of a supported package manager (dpkg, rpm, apk, pacman) on ${server}.`;
     case "unknown":
       return "The scan could not run.";
     default:

@@ -4073,7 +4073,7 @@ class Job {
     const s = this.state;
     // Without build secrets, Coolify's variables are build arguments.
     if (!s.secretsSupported) {
-      const names = await this.guard(() => generateCoolifyBuildVariables(this.buildInput).map(([key]) => validatedBuildtimeKey(key, "the Coolify build environment")));
+      const names = await this.guard(() => generateCoolifyBuildVariables(this.buildInput).map(([key]) => validatedBuildtimeKey(key, "the Freeploy build environment")));
       this.buildArgs.push(...names.map((key) => `--build-arg ${escapeshellarg(key)}`));
     }
     await this.log("----------------------------------------");

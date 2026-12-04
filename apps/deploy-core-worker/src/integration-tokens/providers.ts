@@ -48,7 +48,7 @@ export const INTEGRATION_PROVIDER_MESSAGES = {
     }
   },
   /** IntegrationTokenValidator::connectionErrorMessage() */
-  connection: (provider: string): string => `Could not connect to the ${providerName(provider)} API. Check the network connection of Coolify and try again.`,
+  connection: (provider: string): string => `Could not connect to the ${providerName(provider)} API. Check the network connection of Freeploy and try again.`,
   /** CloudflareDnsProvider::missingPermissionMessage('Zone → Zone → Read') */
   zonesForbidden: "The Cloudflare token needs the Zone → Zone → Read permission.",
   zonesFailed: "Cloudflare zones could not be synchronized.",

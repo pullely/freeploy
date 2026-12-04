@@ -238,7 +238,7 @@ export function cycloneDx(imageRef: string, stored: unknown, now: Date, uuid: st
     specVersion: "1.6",
     serialNumber: `urn:uuid:${uuid}`,
     version: 1,
-    metadata: { timestamp: zulu(now), tools: { components: [{ type: "application", name: "Coolify" }] }, component: { type: "container", "bom-ref": "image", name: imageRef } },
+    metadata: { timestamp: zulu(now), tools: { components: [{ type: "application", name: "Freeploy" }] }, component: { type: "container", "bom-ref": "image", name: imageRef } },
     components: sbomPackages(stored).map((p) =>
       withoutNulls({
         type: "library",
@@ -286,7 +286,7 @@ export function spdx(imageRef: string, stored: unknown, now: Date, uuid: string)
     SPDXID: "SPDXRef-DOCUMENT",
     name: imageRef,
     documentNamespace: `https://coolify.io/spdx/${uuid}`,
-    creationInfo: { created: zulu(now), creators: ["Tool: Coolify"] },
+    creationInfo: { created: zulu(now), creators: ["Tool: Freeploy"] },
     packages,
     relationships,
   };

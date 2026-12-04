@@ -20,6 +20,7 @@ import type { ApplicationModel } from "@deploy-core-worker/image-scan/model";
 import { CASES, golden } from "./api-v1-goldens.js";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 import { NOW, query, seedScans, seedVariables, type Dp113Case } from "./image-scan-seed.js";
+import { productName } from "./product-name.js";
 
 const ORG1 = ORG_UUID[1]!;
 const ORG2 = ORG_UUID[2]!;
@@ -145,7 +146,7 @@ describe("a resource's Security page", () => {
       expect(page.offState).toBeNull();
       expect(page.card).toMatchObject({ status: api.security.status, badge: "Update now", badgeType: "error", single: true, header: null });
       const [row] = page.card.rows;
-      expect(row).toMatchObject({ ref: "nginx:alpine", status: "update_now", open: true, primary: { type: "update_image", sentence: api.security.actions[0]!.sentence, button: { label: "Update to 1.27.4-alpine", title: "Update to 1.27.4-alpine?", submit: { action: "updateImage", candidateRef: "nginx:1.27.4-alpine", ownerUuid: "" }, warning: "Coolify redeploys the app with the new image." } } });
+      expect(row).toMatchObject(productName({ ref: "nginx:alpine", status: "update_now", open: true, primary: { type: "update_image", sentence: api.security.actions[0]!.sentence, button: { label: "Update to 1.27.4-alpine", title: "Update to 1.27.4-alpine?", submit: { action: "updateImage", candidateRef: "nginx:1.27.4-alpine", ownerUuid: "" }, warning: "Coolify redeploys the app with the new image." } } }));
       expect(row.primary.button.actions.at(-1)).toBe("Redeploy the app.");
       expect(row.others.map((o: { type: string }) => o.type)).toEqual(["pull_latest"]);
       expect(page.checkedAt).toMatchObject({ iso: "2025-12-31T12:00:00+00:00", ago: "12 hours ago", title: "Wed, Dec 31, 2025 12:00 PM" });
@@ -297,7 +298,7 @@ describe("a resource's Security page", () => {
       const c = client(db);
       const patch = (body: Record<string, unknown>) => c.call("application", APP, [], "PATCH", body);
       const rules = (await c.call("application", APP)).body.data!.settings.rules;
-      expect(rules).toMatchObject({ gateMode: "", onScanError: "", countMedium: "", appScanEnabled: "1", appScanOn: true, inheritLabels: { gate_mode: "Use Coolify default (Off)", on_scan_error: "Use Coolify default (Deploy anyway)", count_medium: "Use team default (Yes)" } });
+      expect(rules).toMatchObject(productName({ gateMode: "", onScanError: "", countMedium: "", appScanEnabled: "1", appScanOn: true, inheritLabels: { gate_mode: "Use Coolify default (Off)", on_scan_error: "Use Coolify default (Deploy anyway)", count_medium: "Use team default (Yes)" } }));
       expect((await patch({ action: "saveRule", column: "gate_mode", value: "loud" })).body.error).toMatchObject({ message: "The selected gate mode is invalid.", details: { fields: { gateMode: ["The selected gate mode is invalid."] } } });
       expect(toastsOf(await patch({ action: "saveRule", column: "gate_mode", value: "strict" }))).toEqual([{ type: "success", message: "Saved." }]);
       expect(toastsOf(await patch({ action: "saveRule", column: "count_medium", value: "0" }))).toEqual([{ type: "success", message: "Saved." }]);

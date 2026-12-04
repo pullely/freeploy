@@ -33,6 +33,7 @@ import { ComposeError } from "@deploy-core-worker/services/compose-helpers";
 import { generateEnvValue } from "@deploy-core-worker/services/magic-values";
 import { EnvFormatError } from "@deploy-core-worker/environment-variables/env-format";
 import { RANDOM_SHAPES, source } from "./service-golden-rows";
+import { productName } from "./product-name.js";
 
 type Row = Record<string, unknown>;
 interface State {
@@ -293,14 +294,14 @@ describe("the Compose parser of an application against Coolify's applicationPars
       return;
     }
     const loaded = loadApplicationComposeFile(store, contextFor(variant, golden.load, shapeErrors), input.compose);
-    expect(difference(asGolden(store, loaded.warnings), golden.load)).toBeNull();
+    expect(difference(asGolden(store, loaded.warnings), productName(golden.load))).toBeNull();
 
     // deploy: loaded once more, then parsed with the deployment's commit
     const expected = golden.deploy === "same" ? golden.load : golden.deploy;
     if (!expected || "thrown" in expected) throw new Error(`no deploy state: ${JSON.stringify(expected)}`);
     loadApplicationComposeFile(store, contextFor(variant, expected, shapeErrors), input.compose);
     const deployed = parseApplicationCompose(store, contextFor(variant, expected, shapeErrors), { commit: input.commit ?? cases.defaults.commit });
-    expect(difference(asGolden(store, deployed.warnings), expected)).toBeNull();
+    expect(difference(asGolden(store, deployed.warnings), productName(expected))).toBeNull();
     expect(shapeErrors).toEqual([]);
 
     // DP-149: the preview of the case, after the deployment.

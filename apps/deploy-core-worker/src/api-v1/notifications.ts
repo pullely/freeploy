@@ -196,7 +196,7 @@ export const SMTP_HOST_MESSAGES = {
   unresolved: "The SMTP host could not be resolved.",
   linkLocal: "The SMTP host must not point to link-local addresses.",
   /** isInstanceAdmin() is false for every API token's user (Freeploy has no instance admin in an org). */
-  blocked: "The SMTP host points to a local or private address that is not allowed. Ask your Coolify administrator to allow this host.",
+  blocked: "The SMTP host points to a local or private address that is not allowed. Ask your Freeploy administrator to allow this host.",
 } as const;
 
 /** PHP's FILTER_VALIDATE_IP: an IPv4 or IPv6 address (no brackets). */

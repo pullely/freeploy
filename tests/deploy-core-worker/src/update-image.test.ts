@@ -11,6 +11,7 @@ import type { ApplicationModel, DatabaseModel, ImageScanRow, ScanData, ScanOwner
 import { forgetStartPins, putStartPin, startPinKey, type PinCache } from "@deploy-core-worker/image-scan/start-pin";
 import { dumpYaml } from "@deploy-core-worker/compose/yaml";
 import { PhpArray, type PhpValue } from "@deploy-core-worker/compose/php";
+import { productName } from "./product-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (name: string): unknown => JSON.parse(readFileSync(resolve(HERE, "../fixtures/update-image", name), "utf8"));
@@ -135,7 +136,7 @@ describe("UpdateResourceImage (Coolify's PHP)", () => {
       if (!(e instanceof ImageUpdateRefused)) throw e;
       thrown = `ImageUpdateRefused: ${e.message}`;
     }
-    expect(thrown).toBe(golden.thrown);
+    expect(thrown).toBe(productName(golden.thrown));
     expect(w.state.restarts).toBe(golden.restarts);
     expect(w.pins()).toEqual(golden.pins);
     const vars = Object.fromEntries([...w.variables].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, v.value]));

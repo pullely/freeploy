@@ -35,21 +35,21 @@ export class ImageUpdateRefused extends Error {}
 export class ImageUpdateForbidden extends Error {}
 
 export const UPDATE_IMAGE_MESSAGES = {
-  noComposeService: "No service of the compose file runs this image in a way Coolify can change. Change the version in the compose file.",
-  ownResources: "Coolify does not change the images of its own resources.",
-  builds: "Coolify builds the image of this app, so there is no image to update.",
-  cannot: "Coolify cannot update the image of this resource.",
+  noComposeService: "No service of the compose file runs this image in a way Freeploy can change. Change the version in the compose file.",
+  ownResources: "Freeploy does not change the images of its own resources.",
+  builds: "Freeploy builds the image of this app, so there is no image to update.",
+  cannot: "Freeploy cannot update the image of this resource.",
   noImages: "This update has no images.",
   notOfService: "An image of this update does not belong to this service.",
-  transferred: "Another Coolify instance manages this server now.",
+  transferred: "Another Freeploy instance manages this server now.",
   notCandidate: "This version is not one that fixes vulnerabilities of the current image.",
-  variableForm: "The compose file sets this image in a way Coolify cannot change. Change the version in the compose file.",
+  variableForm: "The compose file sets this image in a way Freeploy cannot change. Change the version in the compose file.",
   otherImage: "The running image is not the scanned image. Scan it again to check for newer versions.",
-  noDigest: "Coolify does not know the digest of the newer build. Check for newer versions again.",
-  deployFailed: "The deploy could not start. Coolify kept the old image.",
+  noDigest: "Freeploy does not know the digest of the newer build. Check for newer versions again.",
+  deployFailed: "The deploy could not start. Freeploy kept the old image.",
   deployQueued: "A deploy of this app is already queued. Try again when it is done.",
   deployNotQueued: "The deploy could not be queued.",
-  restartFailed: "The restart failed. Coolify kept the old image.",
+  restartFailed: "The restart failed. Freeploy kept the old image.",
   startRunning: "A start of this service is running. Try again when it is done.",
   noSubResource: "No application or database of this service runs this image.",
   composeInvalid: "The compose file is not valid.",
@@ -349,8 +349,8 @@ const serviceRaw = (service: ServiceModel): string | null => service.dockerCompo
 function composeRefusal(application: ApplicationModel): string | null {
   if (application.settings?.isRawComposeDeploymentEnabled) return "This app deploys its compose file as written. Change the version in the compose file, then redeploy.";
   if (int(application.composeParsingVersion) < 3) return "Change the version in the compose file of this app, then redeploy.";
-  if (filled(application.dockerComposeCustomBuildCommand)) return "This app uses a custom build command, so Coolify cannot choose the image. Change the image in your compose file.";
-  if (filled(application.dockerComposeCustomStartCommand)) return "This app uses a custom start command, so Coolify cannot choose the image. Change the image in your compose file.";
+  if (filled(application.dockerComposeCustomBuildCommand)) return "This app uses a custom build command, so Freeploy cannot choose the image. Change the image in your compose file.";
+  if (filled(application.dockerComposeCustomStartCommand)) return "This app uses a custom start command, so Freeploy cannot choose the image. Change the image in your compose file.";
   return null;
 }
 
@@ -441,7 +441,7 @@ function refuseSharedVariable(service: ServiceModel, key: string, changes: Chang
 async function setVariables(resource: ApplicationModel | ServiceModel, variables: Map<string, string>, fx: UpdateImageEffects): Promise<() => Promise<void>> {
   for (const key of variables.keys()) {
     const variable = await fx.findVariable(resource, key);
-    if (variable !== null && variable.isShownOnce) throw new ImageUpdateRefused(`The variable ${key} is locked, so Coolify does not change it.`);
+    if (variable !== null && variable.isShownOnce) throw new ImageUpdateRefused(`The variable ${key} is locked, so Freeploy does not change it.`);
     if (variable !== null && String(variable.value ?? "").includes("{{")) throw new ImageUpdateRefused(`The variable ${key} refers to another variable. Change the version there.`);
   }
   const old: Array<{ variable: VariableRow; value: string | null; created: boolean }> = [];

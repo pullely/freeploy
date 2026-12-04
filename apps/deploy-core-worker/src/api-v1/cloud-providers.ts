@@ -286,7 +286,7 @@ export class CloudProviderApiError extends Error {
     if (this.errorCode === "resource_unavailable") return "The selected server type, image, or location is not available now. Select a different location or server type.";
     if (this.errorCode === "uniqueness_error") return `A resource with the same name already exists in your ${p} account, for example a server or an SSH key. Use a different name.`;
     if (this.errorCode === "maintenance" || this.status === 423 || this.status >= 500) return `${p} cannot process the request now. Try again later.`;
-    if (this.status === 401) return `The ${p} API token is invalid or expired. Update the cloud provider token in Coolify.`;
+    if (this.status === 401) return `The ${p} API token is invalid or expired. Update the cloud provider token in Freeploy.`;
     if (this.status === 403) return `The ${p} API token does not have permission for this request. Use a token with read and write access.`;
     if (this.status === 404) return `${p} could not find a requested resource, for example the location, server type, image, or SSH key.`;
     if (this.status === 409) return `${p} rejected the request because of a conflict with an existing resource.`;

@@ -29,9 +29,9 @@ import {
 } from "./package-update-jobs.js";
 
 export const PACKAGE_ACTION_MESSAGES = {
-  managedElsewhere: "This server is managed by another Coolify instance.",
+  managedElsewhere: "This server is managed by another Freeploy instance.",
   checkFirst: 'Run "Check for updates" first.',
-  rebootStarted: "Reboot started. The server is back in a few minutes, and Coolify then checks it again.",
+  rebootStarted: "Reboot started. The server is back in a few minutes, and Freeploy then checks it again.",
   /** Patches::updatePackage() */
   noUpdate: "This package has no update in the last check.",
   /** Patches::updateSelectedPackages() */

@@ -622,7 +622,7 @@ async function deleteService(c: ApiV1Context, uuid: string): Promise<CoolifyAnsw
     const no = await denied(c, true);
     if (no) return no;
     if (queryBoolean(c.url, "delete_from_coolify_only", false)) {
-      return message("The delete_from_coolify_only parameter is no longer supported. Nothing was deleted. Send the request without it: Coolify removes the service also when the server is not reachable.", 422);
+      return message("The delete_from_coolify_only parameter is no longer supported. Nothing was deleted. Send the request without it: Freeploy removes the service also when the server is not reachable.", 422);
     }
     // DP-140: DeleteResourceJob::dispatch() — the Workflow stops the service, removes its containers, volumes, network
     // and directory on the server, then deletes the rows.

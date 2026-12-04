@@ -270,7 +270,7 @@ export async function createHostingerServer(c: ApiV1Context): Promise<CoolifyAns
       if (e instanceof RateLimitError) return coolifyJson(obj({ message: e.message }), 429, { "retry-after": String(e.retryAfter) });
       if (e instanceof HostingerApiError && e.code === 202) return message(e.message, 202);
       if (!(e instanceof HostingerApiError)) throw e;
-      return coolifyJson(obj({ message: virtualMachineId ? "The Hostinger VPS was purchased but could not be saved in Coolify. Manage it in hPanel." : "Failed to create Hostinger server.", ...(virtualMachineId ? { hostinger_virtual_machine_id: virtualMachineId } : {}) }), 500);
+      return coolifyJson(obj({ message: virtualMachineId ? "The Hostinger VPS was purchased but could not be saved in Freeploy. Manage it in hPanel." : "Failed to create Hostinger server.", ...(virtualMachineId ? { hostinger_virtual_machine_id: virtualMachineId } : {}) }), 500);
     }
   }));
 }

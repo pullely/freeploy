@@ -27,7 +27,7 @@ export { containerNameError, proxyHostAddressesByPort, proxyPortsError, ProxyPor
 
 export const PROXY_CONFIGURATION_API_MESSAGES = {
   /** RequiresDeployAbility, with the controller's reason. */
-  needsDeploy: "Missing required permissions: deploy. Coolify applies the proxy configuration on the server, so it needs a token with the deploy permission.",
+  needsDeploy: "Missing required permissions: deploy. Freeploy applies the proxy configuration on the server, so it needs a token with the deploy permission.",
   /** Freeploy: instant_remote_process() writing the file on the server needs the SSH executor. */
   writeUnavailable: "Writing the proxy configuration on the server is not available yet: it needs the SSH executor. The configuration is saved.",
 } as const;

@@ -31,8 +31,8 @@ export const DNS_API_MESSAGES = {
   released: {
     deleted: "The DNS record was deleted.",
     already_gone: "The DNS record no longer existed.",
-    not_owned: "Coolify did not create the DNS record, so it was kept.",
-    changed_externally: "The DNS record changed outside Coolify, so it was kept.",
+    not_owned: "Freeploy did not create the DNS record, so it was kept.",
+    changed_externally: "The DNS record changed outside Freeploy, so it was kept.",
     kept: "The DNS record was kept: another resource uses the hostname, or delete_record was false.",
   },
 } as const;

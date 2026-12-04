@@ -121,7 +121,7 @@ export function sentinelPushUrl(customUrl: string | null | undefined, consoleUrl
 }
 
 /** ensureSentinelUrl()'s exception. */
-export const SENTINEL_URL_MISSING = "Set an instance FQDN, public IP, or reachable Coolify URL before enabling Sentinel.";
+export const SENTINEL_URL_MISSING = "Set an instance FQDN, public IP, or reachable Freeploy URL before enabling Sentinel.";
 
 // ── StartSentinel ───────────────────────────────────────────────────────────
 

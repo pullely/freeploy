@@ -110,7 +110,7 @@ export const APPLICATION_CREATE_MESSAGES = {
   /** Application::sharedImageNameMessage(), Coolify's words. */
   sharedImageName: (other: string, image: string): string =>
     `The application ${other} also builds the Docker image ${image}. ` +
-    "Coolify tags each build with the commit SHA (latest for a Dockerfile set in Coolify, pr-<id>-<commit> for previews) and pushes the Docker image tag only in addition. " +
+    "Freeploy tags each build with the commit SHA (latest for a Dockerfile set in Freeploy, pr-<id>-<commit> for previews) and pushes the Docker image tag only in addition. " +
     "A different Docker image tag does not keep the images apart, so one application can run the image of the other. " +
     `Set a different Docker image name for each application in the General settings, for example ${image}-staging.`,
 } as const;
@@ -774,7 +774,7 @@ export async function createApplicationApi(c: ApiV1Context, type: CreateType, la
     }
     // customInternalNameValidationResponse()
     if (!blank(applicationSettings.custom_internal_name) && applicationSettings.is_consistent_container_name_enabled === false) {
-      return validationFailed([["custom_internal_name", ["Set is_consistent_container_name_enabled to true to use custom_internal_name. Coolify ignores the custom internal name while consistent container naming is turned off."]]]);
+      return validationFailed([["custom_internal_name", ["Set is_consistent_container_name_enabled to true to use custom_internal_name. Freeploy ignores the custom internal name while consistent container naming is turned off."]]]);
     }
 
     // The type's own rules and defaults.

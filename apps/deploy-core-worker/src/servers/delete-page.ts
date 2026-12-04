@@ -36,7 +36,7 @@ export type DeletePageOption = (typeof DELETE_PAGE_OPTIONS)[number];
 
 /** Coolify's words. */
 export const DELETE_PAGE_MESSAGES = {
-  coolifyHost: "The Coolify host server cannot be deleted.",
+  coolifyHost: "The Freeploy host server cannot be deleted.",
   hasResources: 'Server has defined resources. Please delete them first or select "Delete all resources".',
   sshKeyResources: "Delete the resources of the server first, then delete the server and remove the SSH key.",
   sshKeyFailed: (error: string) => `The SSH key was not removed from the server, so the server was not deleted. Clear the option to delete the server without removing the key.\n\nError: ${error}`,
@@ -142,7 +142,7 @@ export async function deletePage(tx: SqlExecutor, uuid: string): Promise<DeleteP
     box(
       "remove_resources_from_server",
       "Also remove the containers, volumes, and files of these resources from the server",
-      "The resources are deleted only from Coolify. Their containers, volumes, and files stay on the server and keep running.",
+      "The resources are deleted only from Freeploy. Their containers, volumes, and files stay on the server and keep running.",
     );
   }
   const canDeleteFromProvider = !s.transferred;

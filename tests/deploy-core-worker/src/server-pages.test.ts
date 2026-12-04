@@ -14,6 +14,7 @@ import { generateSslCertificate } from "@deploy-core-worker/ssl/ssl-helper";
 import { CLOUDFLARED_FIND_DIRECTORY, CLOUDFLARED_HEALTH_COMMAND, cloudflaredCompose, cloudflaredUpdateCommands, cloudflaredStartCommands, cloudflaredWriteCommands, normalizeSshDomain, runCloudflaredJob } from "@deploy-core-worker/servers/cloudflared";
 import type { ProviderNetwork } from "@deploy-core-worker/api-v1/cloud-providers";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+import { productName } from "./product-name.js";
 
 const ORG1 = ORG_UUID[1]!;
 const ORG2 = ORG_UUID[2]!;
@@ -452,7 +453,7 @@ describe("DP-305: the proxy configuration file (Server\\Proxy)", () => {
       const empty = await c.call("POST", "proxy/configuration/save", { configuration: "  \n" });
       expect([empty.status, empty.body.error?.message]).toEqual([422, SERVER_PAGE_MESSAGES.proxyConfigurationRequired]);
       const renamed = await c.call("POST", "proxy/configuration/save", { configuration: STORED.replace("container_name: coolify-proxy", "container_name: my-proxy") });
-      expect([renamed.status, renamed.body.error?.message]).toEqual([422, "The traefik container_name must be coolify-proxy. Coolify uses this name to manage the proxy."]);
+      expect([renamed.status, renamed.body.error?.message]).toEqual(productName([422, "The traefik container_name must be coolify-proxy. Coolify uses this name to manage the proxy."]));
       expect(ssh.batches).toEqual([]);
       const edited = STORED.replace("'--providers.docker=true'", "'--providers.docker=true'\n      - '--log.level=INFO'");
       const saved = await c.call("POST", "proxy/configuration/save", { configuration: edited });
@@ -670,7 +671,7 @@ describe("Security", () => {
       expect(await refused("PATCH", "security/host-key/mode", { mode: "warn" })).toEqual([422, "The host key check is disabled for this server. Reload the page and enable the check first."]);
       // canBeValidated(): a server transferred away.
       await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
-      expect(await refused("POST", "security/host-key/reset", {})).toEqual([422, "This server was transferred to another Coolify instance."]);
+      expect(await refused("POST", "security/host-key/reset", {})).toEqual(productName([422, "This server was transferred to another Coolify instance."]));
     });
   });
 
@@ -684,7 +685,7 @@ describe("Security", () => {
       expect([r.status, r.body.error?.message]).toEqual([501, UNAVAILABLE("Checking the server for package updates")]);
       await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
       const away = await c.call("POST", "security/patches/check");
-      expect([away.status, away.body.error?.message]).toEqual([422, "This server is managed by another Coolify instance."]);
+      expect([away.status, away.body.error?.message]).toEqual(productName([422, "This server is managed by another Coolify instance."]));
     });
   });
 
@@ -726,7 +727,7 @@ describe("Security", () => {
         expect(await settings()).toEqual({ patch_check_frequency: "daily", is_auto_security_updates_enabled: false, auto_security_updates_time: "04:30" });
         // No check yet: the package manager is not known.
         const unknown = await c.call("POST", "security/patches/auto-security-updates", { time: "04:30" });
-        expect([unknown.status, unknown.body.error?.message]).toEqual([422, 'Automatic security updates are supported only on Debian, Ubuntu, and RHEL-family servers. Run "Check for updates" first, so Coolify knows the package manager.']);
+        expect([unknown.status, unknown.body.error?.message]).toEqual(productName([422, 'Automatic security updates are supported only on Debian, Ubuntu, and RHEL-family servers. Run "Check for updates" first, so Coolify knows the package manager.']));
         await setSettings(db, `patch_check_result = ${CHECK}`);
         const on = await c.call("POST", "security/patches/auto-security-updates", { time: "04:30" });
         expect([on.status, on.body.data]).toEqual([200, { message: "Automatic security updates turned on.", autoSecurityUpdates: true }]);
@@ -791,7 +792,7 @@ describe("Security", () => {
         up = false;
         expect(await c.call("POST", "security/patches/update", { all: true })).toMatchObject({ status: 422, body: { error: { message: "Server is not reachable or not ready." } } });
         await setSettings(db, `patch_check_result = '{"osId":"alpine","package_manager":"apk"}'::json`);
-        expect(await c.call("POST", "security/patches/remove-unused")).toMatchObject({ status: 422, body: { error: { message: "Coolify cannot remove unused packages on this operating system." } } });
+        expect(await c.call("POST", "security/patches/remove-unused")).toMatchObject(productName({ status: 422, body: { error: { message: "Coolify cannot remove unused packages on this operating system." } } }));
         await setSettings(db, `patch_check_result = NULL`);
         expect(await c.call("POST", "security/patches/update", { all: true })).toMatchObject({ status: 422, body: { error: { message: 'Run "Check for updates" first.' } } });
       });
@@ -803,14 +804,14 @@ describe("Security", () => {
         expect(await c.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "Server is not reachable or not ready." } } });
         await makeFunctional(db);
         const r = await c.call("POST", "security/patches/reboot");
-        expect([r.status, r.body.data]).toEqual([200, { message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]);
+        expect([r.status, r.body.data]).toEqual(productName([200, { message: "Reboot started. The server is back in a few minutes, and Coolify then checks it again." }]));
         expect(c.scripts).toHaveLength(1);
         expect(c.created.map((w) => w.params)).toEqual([{ kind: "patch-check", orgId: ORG1, serverId: expect.any(String), manual: true, delaySeconds: 300 }]);
         expect(c.created[0]!.id).toMatch(/^patch-check-reboot-/);
         const silent = withExecutor(db);
         expect(await silent.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "The reboot could not be started." } } });
         await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
-        expect(await c.call("POST", "security/patches/reboot")).toMatchObject({ status: 422, body: { error: { message: "This server is managed by another Coolify instance." } } });
+        expect(await c.call("POST", "security/patches/reboot")).toMatchObject(productName({ status: 422, body: { error: { message: "This server is managed by another Coolify instance." } } }));
       });
     });
 
@@ -876,7 +877,7 @@ describe("Cloudflare Tunnel", () => {
       await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
       for (const action of ["manual", "disable"]) {
         const r = await c.call("POST", `cloudflare-tunnel/${action}`);
-        expect([action, r.status, r.body.error?.message]).toEqual([action, 422, "This server is managed by another Coolify instance."]);
+        expect([action, r.status, r.body.error?.message]).toEqual(productName([action, 422, "This server is managed by another Coolify instance."]));
       }
       const update = await c.call("POST", "cloudflare-tunnel/update");
       expect([update.status, update.body.error?.message]).toEqual([501, UNAVAILABLE("Updating cloudflared on the server")]);
@@ -947,7 +948,7 @@ describe("DP-318: the automated Cloudflare Tunnel setup with a tunnel token", ()
       expect((await c.call("POST", "cloudflare-tunnel/automated", { sshDomain: "ssh.example.com" })).body.error?.message).toBe("The cloudflare token field is required.");
       expect((await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "https:///" })).body.error?.message).toBe("The ssh domain field is required.");
       await setServer(db, `server_metadata = '{"transfer":{"status":"transferred"}}'::json`);
-      expect((await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "ssh.example.com" })).body.error?.message).toBe("This server is managed by another Coolify instance.");
+      expect((await c.call("POST", "cloudflare-tunnel/automated", { cloudflareToken: TOKEN, sshDomain: "ssh.example.com" })).body.error?.message).toBe(productName("This server is managed by another Coolify instance."));
       expect([ssh.scripts, created]).toEqual([[], []]);
       expect(await settings(db, "is_cloudflare_tunnel")).toBe(false);
     });

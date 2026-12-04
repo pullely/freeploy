@@ -133,9 +133,9 @@ export function runningContainersCommands(kind: VolumeCloneSourceKind, uuid: str
 
 export const VOLUME_CLONE_MESSAGES = {
   copyFailed: (name: string) => `Copying the volume data of '${name}' to its clone failed. The clone may have no or partial data.`,
-  startedAgain: (name: string) => ` Coolify started '${name}' again.`,
-  couldNotStart: (name: string) => ` Coolify could not start '${name}' again. Start it manually.`,
-  stopFailed: (name: string) => `Coolify did not copy the volume data of '${name}' to its clone, because stopping '${name}' failed. The clone has no copied data.`,
+  startedAgain: (name: string) => ` Freeploy started '${name}' again.`,
+  couldNotStart: (name: string) => ` Freeploy could not start '${name}' again. Start it manually.`,
+  stopFailed: (name: string) => `Freeploy did not copy the volume data of '${name}' to its clone, because stopping '${name}' failed. The clone has no copied data.`,
   stillRunning: (name: string) => ` '${name}' is still running.`,
   stillRunningContainers: (names: string[]) => `These containers still run: ${names.join(", ")}`,
   rowsMissing: "The clone's volumes were not found.",

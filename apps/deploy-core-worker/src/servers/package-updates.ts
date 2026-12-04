@@ -56,7 +56,7 @@ export const PACKAGE_MESSAGES = {
   invalidPackage: "Invalid package name. Package names can only contain alphanumeric characters, hyphens, underscores, periods, plus signs, and colons.",
   fullUpgradeOnly: 'This operating system supports only a full system upgrade. Use "Update all packages".',
   osNotSupported: "OS not supported",
-  removeUnsupported: "Coolify cannot remove unused packages on this operating system.",
+  removeUnsupported: "Freeploy cannot remove unused packages on this operating system.",
   rebootNotStarted: "The reboot could not be started.",
   unsupportedPackageManager: "Unsupported package manager",
 } as const;
@@ -145,7 +145,7 @@ export async function removeUnusedPackagesRun(serverStatus: () => Promise<boolea
  * scheduled (the check five minutes later is the caller's), else the message it throws.
  */
 export async function rebootServerRun(server: { transferredAway: boolean; functional: boolean }, remote: PatchRemote): Promise<string | null> {
-  if (server.transferredAway) return "This server is managed by another Coolify instance.";
+  if (server.transferredAway) return "This server is managed by another Freeploy instance.";
   if (!server.functional) return PACKAGE_MESSAGES.notReady;
   try {
     const output = await remote([REBOOT_COMMAND], true);

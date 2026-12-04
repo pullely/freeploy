@@ -21,7 +21,7 @@ export const STATE_LABELS = { fixed: "Fix available upstream", no_fix: "No fix y
 const STATE_RANK: Record<string, number> = { fixed: 0, no_fix: 1, ignored: 2 };
 export const MAX_DECODED_SCANS = 200;
 /** The Action column of a resource that has a problem with no fix yet. */
-export const NO_FIX_ACTION = "No fix released yet. Coolify checks daily.";
+export const NO_FIX_ACTION = "No fix released yet. Freeploy checks daily.";
 
 export interface TeamEntry {
   key: string;

@@ -51,8 +51,8 @@ export const SERVER_SETTINGS_API_MESSAGES = {
   hostKeyCheckUnavailable: needsExecutor("Checking the server's connection with the new host key"),
   proxyTypeNeedsDeploy: "Missing required permissions: deploy. Changing the proxy type starts the new proxy on the server, so it needs a token with the deploy permission.",
   localhostTunnel: "Cloudflare Tunnel cannot be configured on the localhost server.",
-  transferred: "This server was transferred to another Coolify instance.",
-  managedElsewhere: "This server is managed by another Coolify instance.",
+  transferred: "This server was transferred to another Freeploy instance.",
+  managedElsewhere: "This server is managed by another Freeploy instance.",
 } as const;
 
 /** ProxyTypes */

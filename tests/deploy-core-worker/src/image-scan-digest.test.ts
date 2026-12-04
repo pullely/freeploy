@@ -15,6 +15,7 @@ import { applyDigestWrite, type DigestState } from "@deploy-core-worker/image-sc
 import { store } from "@deploy-core-worker/image-scan/security-status";
 import { loadTeamVulnerabilities } from "@deploy-core-worker/image-scan/team-vulnerabilities";
 import type { Json } from "@deploy-core-worker/image-scan/php";
+import { productName } from "./product-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (name: string): unknown => JSON.parse(readFileSync(resolve(HERE, "../fixtures/image-scan-digest", name), "utf8"));
@@ -135,7 +136,7 @@ describe("ImageScanDigestJob (DP-218)", () => {
       .sort((a, b) => a.expiresAt!.getTime() - b.expiresAt!.getTime());
     const failing = c.failures !== undefined && c.failures.days >= 2 && !c.failures.notified ? [{ name: SERVER.name, uuid: SERVER.uuid }] : [];
     const outcome = digestOf({ entries, data: w.data, states: new Map([["App\\Models\\Application:1", w.state]]), deploying: new Set(), resources: [w.owner], endingIgnores, failingServers: failing, baseUrl: BASE_URL });
-    expect(outcome.digest === null ? [] : [JSON.parse(JSON.stringify(outcome.digest))]).toEqual(golden.digests);
+    expect(outcome.digest === null ? [] : [JSON.parse(JSON.stringify(outcome.digest))]).toEqual(productName(golden.digests));
     let state = w.state;
     for (const mark of outcome.marks) {
       const write = applyDigestWrite(mark, state);

@@ -13,6 +13,7 @@ import { INTEGRATION_PROVIDER_MESSAGES, providerName } from "@deploy-core-worker
 import { withOrg } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
+import { productName } from "./product-name.js";
 
 const ORG = "org_" + "0".repeat(31) + "a";
 const BASE = `https://x/v1/organizations/${ORG}/deploy/integration-tokens`;
@@ -230,7 +231,7 @@ describe("IntegrationTokenForm::addToken", () => {
       const t = setup(db);
       if (reply) t.replies.push([reply[0], reply[1] as Reply]);
       const r = await t.call("POST", "", body);
-      expect([r.status, r.body.error!.message]).toEqual([status, toast]);
+      expect([r.status, r.body.error!.message]).toEqual(productName([status, toast]));
       expect(await t.rows("SELECT count(*)::int AS n FROM deploy.integration_tokens")).toEqual([{ n: 5 }]);
     });
   });

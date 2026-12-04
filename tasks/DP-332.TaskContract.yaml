@@ -1,0 +1,73 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-332
+  title: "The worker's messages name Freeploy, not Coolify"
+spec:
+  goal: >-
+    User-visible messages of deploy-core-worker still said "Coolify" where they mean this product ("This server is
+    managed by another Coolify instance.", the image scan's sentences, Update image's refusals). They say "Freeploy"
+    now (risks DP-F). Texts that name the real Coolify project, a file written on the server or an identifier stay.
+    The goldens emitted by Coolify's PHP are not edited: their message comparisons pass through one test helper,
+    productName() ("Coolify" to "Freeploy"), so every other word is still held to Coolify's.
+  affects:
+    - apps/deploy-core-worker/src/api-v1/application-create.ts
+    - apps/deploy-core-worker/src/api-v1/application-update.ts
+    - apps/deploy-core-worker/src/api-v1/cloud-providers.ts
+    - apps/deploy-core-worker/src/api-v1/dns.ts
+    - apps/deploy-core-worker/src/api-v1/hostinger-servers.ts
+    - apps/deploy-core-worker/src/api-v1/notifications.ts
+    - apps/deploy-core-worker/src/api-v1/proxy-configuration.ts
+    - apps/deploy-core-worker/src/api-v1/server-settings.ts
+    - apps/deploy-core-worker/src/api-v1/server-transfer.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - apps/deploy-core-worker/src/api-v1/services.ts
+    - apps/deploy-core-worker/src/api-v1/storages.ts
+    - apps/deploy-core-worker/src/databases/import-commands.ts
+    - apps/deploy-core-worker/src/deployments/engine.ts
+    - apps/deploy-core-worker/src/deployments/volume-clone-job.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/image-scan/exports.ts
+    - apps/deploy-core-worker/src/image-scan/scan-settings.ts
+    - apps/deploy-core-worker/src/image-scan/security-actions.ts
+    - apps/deploy-core-worker/src/image-scan/security-card.ts
+    - apps/deploy-core-worker/src/image-scan/security-sentences.ts
+    - apps/deploy-core-worker/src/image-scan/server-scanning.ts
+    - apps/deploy-core-worker/src/image-scan/team-vulnerabilities.ts
+    - apps/deploy-core-worker/src/image-scan/update-image.ts
+    - apps/deploy-core-worker/src/image-scan/vulnerabilities-page.ts
+    - apps/deploy-core-worker/src/integration-tokens/providers.ts
+    - apps/deploy-core-worker/src/managed-dns/service.ts
+    - apps/deploy-core-worker/src/private-keys/rotate.ts
+    - apps/deploy-core-worker/src/servers/authorized-keys.ts
+    - apps/deploy-core-worker/src/servers/cloud-new.ts
+    - apps/deploy-core-worker/src/servers/delete-page.ts
+    - apps/deploy-core-worker/src/servers/package-actions.ts
+    - apps/deploy-core-worker/src/servers/package-updates.ts
+    - apps/deploy-core-worker/src/servers/patch-settings.ts
+    - apps/deploy-core-worker/src/servers/proxy-ports.ts
+    - apps/deploy-core-worker/src/servers/sentinel.ts
+    - apps/deploy-core-worker/src/services/compose-helpers.ts
+    - tests/deploy-core-worker/src/api-v1-goldens.ts
+    - tests/deploy-core-worker/src/api-v1-server-transfer.test.ts
+    - tests/deploy-core-worker/src/application-compose-parser.test.ts
+    - tests/deploy-core-worker/src/database-import-commands.test.ts
+    - tests/deploy-core-worker/src/image-scan-digest.test.ts
+    - tests/deploy-core-worker/src/image-scan-pages.test.ts
+    - tests/deploy-core-worker/src/image-scan-run.test.ts
+    - tests/deploy-core-worker/src/image-scan-sentences.test.ts
+    - tests/deploy-core-worker/src/image-scan-settings.test.ts
+    - tests/deploy-core-worker/src/integration-tokens.test.ts
+    - tests/deploy-core-worker/src/patch-check.test.ts
+    - tests/deploy-core-worker/src/patch-settings.test.ts
+    - tests/deploy-core-worker/src/product-name.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-ssh-actions.test.ts
+    - tests/deploy-core-worker/src/update-image.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "the tests/deploy-core-worker files that compare these messages pass, with productName() applied to Coolify's goldens and messages"
+    - "on stage, a server transferred away answers 'This server is managed by another Freeploy instance.'"
+  gates: []

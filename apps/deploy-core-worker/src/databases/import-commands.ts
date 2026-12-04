@@ -229,7 +229,7 @@ fi
   if (restoreMysqlUsers) source = "stream";
   else {
     preflight += "command -v awk >/dev/null 2>&1 || fail 'awk is required to skip the system databases of the backup. Nothing was changed.'\n";
-    source = `{ stream | awk ${escapeshellarg(MYSQL_SYSTEM_DATABASE_FILTER)} || echo 'Coolify could not filter the system databases of the backup;'; }`;
+    source = `{ stream | awk ${escapeshellarg(MYSQL_SYSTEM_DATABASE_FILTER)} || echo 'Freeploy could not filter the system databases of the backup;'; }`;
   }
   return `${preflight}${clientSafety}${selectRootLogin}for pid in $(${root} -N -e "SELECT id FROM information_schema.processlist WHERE user != 'root';"); do ${root} -e "KILL $pid" 2>/dev/null || true; done
 ${root} -N -e "SELECT CONCAT('DROP DATABASE IF EXISTS \\\`',schema_name,'\\\`;') FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema','mysql','performance_schema','sys');" | ${root} || exit 1
