@@ -59,10 +59,41 @@ async function setup(db: TransactionalSqlExecutor) {
 const path = (backup = BACKUP, service = SERVICE, database = DATABASE) => `${service}/databases/${database}/backups/${backup}`;
 
 describe("a service database's backup schedule, edited from the console", () => {
-  it("routes …/services/{uuid}/databases/{stack_service_uuid}/backups/{backup} only", () => {
+  it("routes …/services/{uuid}/databases/{stack_service_uuid}/backups[/{backup}] only", () => {
     expect(isServiceDatabaseBackupRoute([SERVICE, "databases", DATABASE, "backups", BACKUP])).toBe(true);
-    expect(isServiceDatabaseBackupRoute([SERVICE, "databases", DATABASE, "backups"])).toBe(false);
+    // DP-314: a new schedule.
+    expect(isServiceDatabaseBackupRoute([SERVICE, "databases", DATABASE, "backups"])).toBe(true);
     expect(isServiceDatabaseBackupRoute([SERVICE, "databases", DATABASE, "import"])).toBe(false);
+  });
+
+  // DP-314: Coolify's service Backups page adds a database schedule (CreateScheduledBackup with :service); the console
+  // had no way to create one, and this route answered 404.
+  it("creates a schedule of one of the service's databases from its Backups page, which offers the databases it can dump", async () => {
+    await fixture.inCase(async (db) => {
+      const { call, index } = await setup(db);
+      expect((await index()) as unknown as { databaseTargets: unknown }).toMatchObject({ databaseTargets: [{ uuid: DATABASE, name: "db" }] });
+      const bad = await call("POST", `${SERVICE}/databases/${DATABASE}/backups`, { frequency: "not a cron" });
+      expect(bad).toMatchObject({ status: 422, body: { error: { message: BACKUP_MESSAGES.invalidCronCreate } } });
+      const missing = await call("POST", `${SERVICE}/databases/${DATABASE}/backups`, {});
+      expect(missing).toMatchObject({ status: 422, body: { error: { message: "The frequency field is required." } } });
+      const other = await call("POST", `f2otherservice0000000002/databases/${DATABASE}/backups`, { frequency: "daily" });
+      expect(other).toMatchObject({ status: 422, body: { error: { message: BACKUP_MESSAGES.selectServiceDatabase } } });
+      const created = await call("POST", `${SERVICE}/databases/${DATABASE}/backups`, { frequency: "daily" });
+      expect(created.status).toBe(201);
+      const uuid = String(created.body.data!.uuid);
+      const shown = await call("GET", path(uuid));
+      expect(shown.body.data!.backup).toMatchObject({ uuid, frequency: "daily", backupEnabled: true, saveS3: false, dumpAll: false, databasesToBackup: null, serviceDatabase: true });
+      expect((await index()).databaseBackups.map((b) => b.uuid).sort()).toEqual([BACKUP, uuid].sort());
+    });
+  });
+
+  it("an Odoo service's new schedule dumps all databases", async () => {
+    await fixture.inCase(async (db) => {
+      const { call } = await setup(db);
+      await withOrg(db, ORG, (tx) => tx.execute("UPDATE deploy.services SET service_type = 'odoo' WHERE uuid = $1", [SERVICE]));
+      const created = await call("POST", `${SERVICE}/databases/${DATABASE}/backups`, { frequency: "daily" });
+      expect((await call("GET", path(String(created.body.data!.uuid)))).body.data!.backup).toMatchObject({ dumpAll: true });
+    });
   });
 
   it("the Backups page lists the schedule with its database's uuid", async () => {

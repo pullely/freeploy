@@ -20,6 +20,10 @@
 //
 //   GET|PATCH|POST|DELETE /services/{uuid}/databases/{stack_service_uuid}/backups/{backup}
 //
+// DP-314: and a new schedule of a service's database (CreateScheduledBackup with :service, the service's Backups page):
+//
+//   POST   /services/{uuid}/databases/{stack_service_uuid}/backups   { frequency }
+//
 // Coolify's policy: view, manageBackups (write), delete (write). Here:
 // deploy.resource.read and deploy.resource.write; a denial answers 404.
 import type { Env } from "../env.js";
@@ -62,7 +66,7 @@ import { authorizeDeploy, readJson } from "./cloud-tokens.js";
 import { canRunResourceJobs } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob, serviceBackupEngine, serviceDatabaseType } from "../databases/backup-job.js";
 import type { DeployDatabaseRow } from "@saas/db/deploy";
-import { BACKUP_MESSAGES, BackupError, backupNow, backupSolutionAvailable, createBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
+import { BACKUP_MESSAGES, BackupError, backupNow, backupSolutionAvailable, createBackup, createServiceDatabaseBackup, deleteBackup, listBackups, saveBackup, showBackup, toggleBackup, type DatabaseBackupStore } from "../databases/backups.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
@@ -89,6 +93,7 @@ async function findServiceBackupDatabase(tx: SqlExecutor, serviceUuid: string, u
     project_uuid: d.project_uuid,
     backup_morph_class: SERVICE_DATABASE_MORPH_CLASS,
     service_sql_database: ["postgres", "mysql", "mariadb"].some((t) => type.includes(t)),
+    service_type: d.service_type ?? null,
   } as unknown as DeployDatabaseRow;
 }
 
@@ -96,8 +101,8 @@ async function findServiceBackupDatabase(tx: SqlExecutor, serviceUuid: string, u
 const findBackupDatabase = (tx: SqlExecutor, uuid: string, serviceUuid?: string): Promise<DeployDatabaseRow | null> => (serviceUuid ? findServiceBackupDatabase(tx, serviceUuid, uuid) : findDatabaseByUuid(tx, uuid));
 const backupMorphOf = (db: DeployDatabaseRow): string => (db as { backup_morph_class?: string }).backup_morph_class ?? DATABASE_TABLES[db.engine].morphClass;
 
-/** DP-221: …/services/{uuid}/databases/{stack_service_uuid}/backups/{backup} */
-export const isServiceDatabaseBackupRoute = (segments: readonly string[]): boolean => segments.length === 5 && segments[1] === "databases" && segments[3] === "backups";
+/** DP-221: …/services/{uuid}/databases/{stack_service_uuid}/backups/{backup}; DP-314: …/backups (a new schedule). */
+export const isServiceDatabaseBackupRoute = (segments: readonly string[]): boolean => (segments.length === 5 || segments.length === 4) && segments[1] === "databases" && segments[3] === "backups";
 
 /** The store of a transaction of withOrg() (exported for tests). */
 export function sqlStore(tx: SqlExecutor, orgId: string, serviceUuid?: string): DatabaseBackupStore {
@@ -153,7 +158,7 @@ export async function handleDatabaseBackups(
   if (isServiceDatabaseBackupRoute(segments)) {
     if (!UUID_RE.test(segments[0]!)) return errorResponse("not_found", "Not found", 404, requestId);
     serviceUuid = segments[0]!;
-    segments = [segments[2]!, "backups", segments[4]!];
+    segments = segments.length === 5 ? [segments[2]!, "backups", segments[4]!] : [segments[2]!, "backups"];
   }
   const [uuid, , backup] = segments;
   const method = request.method;
@@ -167,6 +172,9 @@ export async function handleDatabaseBackups(
       GET: { write: false, run: async (s, canWrite) => ((r) => r && { ...r, canUpdate: canWrite, canManageBackups: canWrite, canDelete: canWrite })(await listBackups(s, uuid)) },
       POST: { write: true, status: 201, run: (s, _w, body) => createBackup(s, uuid, body) },
     });
+  } else if (segments.length === 2 && serviceUuid) {
+    // DP-314: CreateScheduledBackup with :service — a schedule of one of the service's databases.
+    op = on({ POST: { write: true, status: 201, run: (s, _w, body) => createServiceDatabaseBackup(s, uuid, body) } });
   } else if (segments.length === 3 && UUID_RE.test(backup!)) {
     op = on({
       GET: { write: false, run: async (s, canWrite) => ((b) => b && { backup: b, canManageBackups: canWrite, canDelete: canWrite })(await showBackup(s, uuid, backup!)) },

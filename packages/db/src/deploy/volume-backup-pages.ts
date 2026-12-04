@@ -328,6 +328,8 @@ export interface DeployServiceDatabaseBackupEditRow extends SqlRow {
   server_id: string | number | null;
   environment_uuid: string;
   project_uuid: string;
+  /** DP-314: the service's template ("odoo": a new schedule dumps all databases). */
+  service_type: string | null;
 }
 
 /**
@@ -336,7 +338,7 @@ export interface DeployServiceDatabaseBackupEditRow extends SqlRow {
  */
 export async function findServiceDatabaseForBackupEdit(tx: SqlExecutor, serviceUuid: string, databaseUuid: string): Promise<DeployServiceDatabaseBackupEditRow | null> {
   const r = await tx.execute<DeployServiceDatabaseBackupEditRow>(
-    `SELECT d.id, d.uuid, d.name, d.human_name, d.status, d.image, d.custom_type, s.server_id, e.uuid AS environment_uuid, p.uuid AS project_uuid
+    `SELECT d.id, d.uuid, d.name, d.human_name, d.status, d.image, d.custom_type, s.server_id, e.uuid AS environment_uuid, p.uuid AS project_uuid, s.service_type
        FROM deploy.service_databases d
        JOIN deploy.services s ON s.id = d.service_id AND s.deleted_at IS NULL
        JOIN deploy.environments e ON e.id = s.environment_id

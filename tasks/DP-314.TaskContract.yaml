@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-314
+  title: "A service's Backups page adds a schedule for one of its databases"
+spec:
+  goal: >-
+    Backups of a service's databases (DP-197, DP-221) and of volumes (DP-220) run, but a schedule of a service's
+    database could not be created: Coolify's service Backups page offers "Database backup" in Add backup
+    (CreateScheduledBackup with :service), the console had only the storage backup, and the create route answered 404.
+    POST …/services/{uuid}/databases/{stack_service_uuid}/backups creates it with Coolify's rules (one of the service's
+    databases the job dumps, the frequency, dump_all for Odoo), and the console's Backups page offers it.
+  affects:
+    - apps/deploy-core-worker/src/databases/backups.ts
+    - apps/deploy-core-worker/src/handlers/database-backups.ts
+    - apps/deploy-core-worker/src/handlers/volume-backup-pages.ts
+    - apps/deploy-web/src/pages/VolumeBackups.tsx
+    - packages/db/src/deploy/database-backups.ts
+    - packages/db/src/deploy/volume-backup-pages.ts
+    - tests/deploy-core-worker/src/service-database-backup-edit.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web, packages/db and tests/deploy-core-worker"
+    - "service-database-backup-edit.test.ts passes"
+    - "on stage, a Supabase service's Backups page adds a Database backup schedule for its Postgres, and Back up now on it succeeds"
+  gates: []

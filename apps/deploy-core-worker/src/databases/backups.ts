@@ -45,6 +45,8 @@ export const BACKUP_MESSAGES = {
   /** CreateScheduledBackup::submit() */
   unsupported: "Scheduled backups are not supported for this database type.",
   invalidCronCreate: "Invalid Cron / Human expression.",
+  /** CreateScheduledBackup::submit() with :service */
+  selectServiceDatabase: "Select a database owned by this service.",
   /** BackupEdit::customValidate() */
   invalidCron: "Invalid Cron / Human expression",
   selectStorage: "Select at least one usable S3 storage.",
@@ -298,6 +300,23 @@ export async function createBackup(store: DatabaseBackupStore, uuid: string, bod
   if (typeof frequency !== "string") throw new BackupError("The frequency field must be a string.", 422, { frequency: ["The frequency field must be a string."] });
   if (!validateCronExpression(frequency)) throw new BackupError(BACKUP_MESSAGES.invalidCronCreate);
   const created = await store.insert({ uuid: newPublicId(), frequency, databaseType: db.type, databaseId: db.row.id, databasesToBackup: defaultDatabases(db.row) });
+  return { uuid: created.uuid };
+}
+
+/**
+ * DP-314: CreateScheduledBackup::submit() with :service — the selected database must be one of the service's that has a
+ * backup solution; its schedule names no database (databases_to_backup stays empty, the container's env names it), and
+ * an Odoo service's dumps all databases (Odoo keeps its data in databases the user creates in Odoo).
+ */
+export async function createServiceDatabaseBackup(store: DatabaseBackupStore, uuid: string, body: Record<string, unknown>): Promise<{ uuid: string }> {
+  const db = await loadDatabase(store, uuid);
+  if (!db) throw new BackupError(BACKUP_MESSAGES.selectServiceDatabase, 422, { selectedDatabaseUuid: [BACKUP_MESSAGES.selectServiceDatabase] });
+  const frequency = body.frequency;
+  if (isBlank(frequency)) throw new BackupError("The frequency field is required.", 422, { frequency: ["The frequency field is required."] });
+  if (typeof frequency !== "string") throw new BackupError("The frequency field must be a string.", 422, { frequency: ["The frequency field must be a string."] });
+  if (!validateCronExpression(frequency)) throw new BackupError(BACKUP_MESSAGES.invalidCronCreate);
+  const dumpAll = (db.row as { service_type?: string | null }).service_type === "odoo";
+  const created = await store.insert({ uuid: newPublicId(), frequency, databaseType: db.type, databaseId: db.row.id, databasesToBackup: null, ...(dumpAll ? { dumpAll } : {}) });
   return { uuid: created.uuid };
 }
 

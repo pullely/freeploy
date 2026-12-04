@@ -84,14 +84,16 @@ export interface NewDatabaseBackup {
   databaseType: string;
   databaseId: string | number;
   databasesToBackup: string | null;
+  /** DP-314: an Odoo service's database dumps all its databases (CreateScheduledBackup::submit()). */
+  dumpAll?: boolean;
 }
 
 /** CreateScheduledBackup::submit(): enabled, save_s3 off, no storage; every other column keeps the schema's default. */
 export async function insertDatabaseBackup(tx: SqlExecutor, b: NewDatabaseBackup): Promise<DeployDatabaseBackupRow> {
   const r = await tx.execute<DeployDatabaseBackupRow>(
-    `INSERT INTO deploy.scheduled_database_backups AS b (uuid, enabled, frequency, save_s3, s3_storage_id, database_id, database_type, databases_to_backup, org_id, created_at, updated_at)
-     VALUES ($1, true, $2, false, NULL, $3, $4, $5, $6, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
-    [b.uuid, b.frequency, b.databaseId, b.databaseType, b.databasesToBackup, b.orgId],
+    `INSERT INTO deploy.scheduled_database_backups AS b (uuid, enabled, frequency, save_s3, s3_storage_id, database_id, database_type, databases_to_backup, dump_all, org_id, created_at, updated_at)
+     VALUES ($1, true, $2, false, NULL, $3, $4, $5, $6, $7, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
+    [b.uuid, b.frequency, b.databaseId, b.databaseType, b.databasesToBackup, b.dumpAll ?? false, b.orgId],
   );
   return r.rows[0]!;
 }
