@@ -4,6 +4,7 @@
 // every deploy table (500_deploy_core) then confines the transaction to that
 // org: a query that forgets an org filter still sees only its org's rows.
 import type { SqlExecutor, TransactionalSqlExecutor } from "../hyperdrive/executor.js";
+import { applyDeployAccess } from "./access-grants.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,9 +16,23 @@ export async function withOrg<T>(db: TransactionalSqlExecutor, orgId: string, fn
   return db.transaction(async (tx) => {
     await tx.execute("SET LOCAL ROLE deploy_app");
     await tx.execute("SELECT set_config('deploy.org_id', $1, true)", [orgId]);
+    // DP-264: within a request, the actor's access grants (access-grants.ts, migration 980's policies).
+    await applyDeployAccess(tx, orgId);
     return fn(tx);
   });
 }
+
+export {
+  runWithDeployAccess,
+  currentDeployAccess,
+  setDeployAccessGrants,
+  resolveDeployAccess,
+  AccessGrantsError,
+  ACCESS_RESOURCE_TABLES,
+  type DeployAccessGrant,
+  type DeployAccessScope,
+  type DeployAccessVisibility,
+} from "./access-grants.js";
 
 /**
  * Run fn as the platform operator (DP12): sees every org. Only reachable from

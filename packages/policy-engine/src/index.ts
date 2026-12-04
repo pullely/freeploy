@@ -12,7 +12,7 @@ import type {
 } from "@saas/contracts/policy";
 
 export { POLICY_VERSION } from "@saas/contracts/policy";
-import { POLICY_VERSION } from "@saas/contracts/policy";
+import { POLICY_VERSION, contextAccessGrants, grantsAllowTeamWide } from "@saas/contracts/policy";
 
 // The deploy console's roles follow Coolify's (coollabsio/coolify@91b7e3e:app/Policies/**, App\Enums\Role):
 // Coolify's owner and admin are Freeploy's owner and admin, and Coolify's member is Freeploy's builder.
@@ -277,6 +277,17 @@ const ALL_KNOWN_ACTIONS: ReadonlySet<string> = new Set([
   "organization.delete",
 ]);
 
+// DP-264: a member's access grants (coollabsio/coolify@91b7e3e:app/Services/Access/AccessResolver.php). Owners and
+// admins have no limits; Freeploy's member roles — builder (Coolify's member) and viewer, ranked as one — have the
+// grants of their access_grants fact (the default, team-wide Read, when the context carries none). The actions
+// below need the grants to cover the whole team with Read: TeamPolicy::view's allowsTeamWide(Read), which the
+// team pages ask, and EnsureTeamWideAccess, which deploy-core-worker asks with the same action before a team-level
+// page (servers, keys, sources, notifications, storages, …). What a member sees inside projects is not decided
+// here: deploy-core-worker confines its queries to the granted projects, environments and resources (row-level
+// security, packages/db/src/deploy/access-grants.ts). A grant never gives a member more than its role.
+const GRANT_LIMITED_ROLES: ReadonlySet<string> = new Set(["builder", "viewer"]);
+const TEAM_WIDE_READ_ACTIONS: ReadonlySet<string> = new Set(["deploy.team.read"]);
+
 function isOrgRole(role: string): role is OrganizationRole {
   return VALID_ORG_ROLES.has(role);
 }
@@ -385,6 +396,16 @@ export function authorize(input: AuthorizationRequest): AuthorizationResponse {
 
   if (relevantFacts.length === 0) {
     return deny("no_matching_role", orgId, projectId);
+  }
+
+  // DP-264: a member whose grants do not cover the whole team (an owner's or admin's role is never limited).
+  if (
+    TEAM_WIDE_READ_ACTIONS.has(action) &&
+    !relevantFacts.some((f) => f.scope.kind === "organization" && (f.role === "owner" || f.role === "admin")) &&
+    relevantFacts.some((f) => f.scope.kind === "organization" && GRANT_LIMITED_ROLES.has(f.role)) &&
+    !grantsAllowTeamWide(contextAccessGrants(context.memberships, orgId), "read")
+  ) {
+    return deny("access_limited", orgId, projectId);
   }
 
   for (const fact of relevantFacts) {

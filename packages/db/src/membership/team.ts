@@ -55,6 +55,8 @@ export interface TeamMemberRecord {
   email: string | null;
   /** Coolify's two_factor_confirmed_at is filled. */
   twoFactorConfirmed: boolean;
+  /** DP-264: team_user.access — the stored grants (JSON), null for the default grants. */
+  access: unknown;
   createdAt: Date;
 }
 
@@ -87,7 +89,7 @@ export interface NewTeamInvitation {
 const USER_OF_SUBJECT = `LEFT JOIN identity.users u ON 'usr_' || replace(u.id::text, '-', '') = m.subject_id
   LEFT JOIN identity.two_factor tf ON tf.user_id = u.id AND tf.confirmed_at IS NOT NULL`;
 
-const MEMBER_COLUMNS = `m.id AS member_id, m.subject_id, m.subject_type, m.created_at,
+const MEMBER_COLUMNS = `m.id AS member_id, m.subject_id, m.subject_type, m.created_at, m.access,
   u.display_name, u.email, (tf.user_id IS NOT NULL) AS two_factor_confirmed,
   COALESCE((SELECT array_agg(ra.role ORDER BY ra.role) FROM membership.role_assignments ra
     WHERE ra.org_id = m.org_id AND ra.subject_id = m.subject_id AND ra.scope_kind = 'organization' AND ra.revoked_at IS NULL), '{}') AS roles`;
@@ -108,8 +110,20 @@ function mapMember(row: Record<string, unknown>): TeamMemberRecord {
     displayName: (row.display_name as string | null) ?? null,
     email: (row.email as string | null) ?? null,
     twoFactorConfirmed: row.two_factor_confirmed === true,
+    access: jsonValue(row.access),
     createdAt: new Date(row.created_at as string),
   };
+}
+
+/** A jsonb value as the driver answers it: parsed already, or JSON text. */
+function jsonValue(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }
 
 function mapInvitation(row: Record<string, unknown>): TeamInvitationRecord {
@@ -266,11 +280,14 @@ export async function countTeamOwners(ex: SqlExecutor, orgId: string): Promise<n
   return Number(r.rows[0]?.n ?? 0);
 }
 
-/** Member::updateRole(): the member's organization roles become this one role. */
+/** Member::updateRole(): the member's organization roles become this one role; a member gets the default grants again. */
 export async function setTeamMemberRole(
   ex: SqlExecutor,
   input: { orgId: string; subjectId: string; subjectType: string; role: string; assignmentId: string; now: Date },
 ): Promise<void> {
+  if (input.role === "builder") {
+    await ex.execute(`UPDATE membership.organization_members SET access = NULL WHERE org_id = $1 AND subject_id = $2`, [input.orgId, input.subjectId]);
+  }
   await ex.execute(
     `UPDATE membership.role_assignments SET revoked_at = $3
      WHERE org_id = $1 AND subject_id = $2 AND scope_kind = 'organization' AND revoked_at IS NULL`,
@@ -359,10 +376,34 @@ export async function addTeamMember(
   const r = await ex.execute<Record<string, unknown>>(
     `INSERT INTO membership.organization_members (id, org_id, subject_id, subject_type, status, created_at, updated_at)
      VALUES ($1, $2, $3, $4, 'active', $5, $5)
-     ON CONFLICT (org_id, subject_id) DO UPDATE SET status = 'active', updated_at = EXCLUDED.updated_at
+     ON CONFLICT (org_id, subject_id) DO UPDATE SET status = 'active', updated_at = EXCLUDED.updated_at, access = NULL
      RETURNING id`,
     [input.memberId, input.orgId, input.subjectId, input.subjectType, at],
   );
   await setTeamMemberRole(ex, { orgId: input.orgId, subjectId: input.subjectId, subjectType: input.subjectType, role: input.role, assignmentId: input.assignmentId, now: input.now });
   return String(r.rows[0]!.id);
+}
+
+/**
+ * DP-264: Access::save() — the member's grants (team_user.access), stored as given (validated by the caller).
+ * Answers whether an active member was updated.
+ */
+export async function setTeamMemberAccess(ex: SqlExecutor, orgId: string, memberId: string, access: unknown[], now: Date): Promise<boolean> {
+  const r = await ex.execute(
+    `UPDATE membership.organization_members SET access = $3::jsonb, updated_at = $4 WHERE org_id = $1 AND id = $2 AND status = 'active' RETURNING id`,
+    [orgId, memberId, JSON.stringify(access), now.toISOString()],
+  );
+  return r.rows.length > 0;
+}
+
+/**
+ * DP-264: the stored grants of an active member (AccessResolver::membership()->access) for the authorization
+ * context: `found` false when the subject is no active member of the org; `access` null for the default grants.
+ */
+export async function findMemberAccess(ex: SqlExecutor, orgId: string, subjectId: string): Promise<{ found: boolean; access: unknown }> {
+  const r = await ex.execute<Record<string, unknown>>(
+    `SELECT access FROM membership.organization_members WHERE org_id = $1 AND subject_id = $2 AND status = 'active'`,
+    [orgId, subjectId],
+  );
+  return r.rows[0] ? { found: true, access: jsonValue(r.rows[0].access) } : { found: false, access: null };
 }

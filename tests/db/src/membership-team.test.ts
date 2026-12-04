@@ -22,6 +22,8 @@ import {
   createTeamInvitation,
   closeTeamInvitation,
   addTeamMember,
+  setTeamMemberAccess,
+  findMemberAccess,
 } from "@saas/db/membership";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { executor, migrationSql } from "./deploy-schema.js";
@@ -36,8 +38,9 @@ let db: PGlite;
 let ex: TransactionalSqlExecutor;
 beforeAll(async () => {
   db = new PGlite();
-  // identity and membership as the manifest has them, in its order.
-  for (const m of manifest.migrations.filter((x) => x.context === "identity" || x.context === "membership")) await db.exec(migrationSql(m.id));
+  // identity and membership as the manifest has them, in its order — and deploy, whose 980 (DP-264) adds the members'
+  // access column.
+  for (const m of manifest.migrations.filter((x) => x.context === "identity" || x.context === "membership" || x.context === "deploy")) await db.exec(migrationSql(m.id));
   ex = executor(db);
   await db.query(`INSERT INTO identity.users (id, email, email_lower, display_name) VALUES ($1, 'Alice@example.com', 'alice@example.com', 'Alice'), ($2, 'bob@example.com', 'bob@example.com', NULL)`, [USER_A, USER_B]);
   await db.query(`INSERT INTO identity.two_factor (user_id, secret, recovery_codes, confirmed_at) VALUES ($1, 's', 'r', now())`, [USER_A]);
@@ -144,6 +147,26 @@ describe("membership team queries", () => {
     expect(await closeTeamInvitation(ex, ORG, inv.id, "revoked", NOW)).toBe(true);
   });
 
+  test("980 (DP-264): a member's access grants are stored, read for the authorization context, and reset to the default", async () => {
+    expect(await findMemberAccess(ex, ORG, subject(USER_B))).toEqual({ found: true, access: null });
+    expect(await findMemberAccess(ex, ORG, "usr_nobody")).toEqual({ found: false, access: null });
+    const grants = [{ scope: "project", uuid: "p-1", levels: ["read", "deploy"] }];
+    expect(await setTeamMemberAccess(ex, ORG, MEMBER_B, grants, NOW)).toBe(true);
+    expect(await setTeamMemberAccess(ex, ORG, "00000000-0000-4000-8000-0000000000ff", grants, NOW)).toBe(false);
+    expect(await findMemberAccess(ex, ORG, subject(USER_B))).toEqual({ found: true, access: grants });
+    expect((await findTeamMember(ex, ORG, MEMBER_B))?.access).toEqual(grants);
+    // An empty list is stored as one ("No access"), not as the default.
+    await setTeamMemberAccess(ex, ORG, MEMBER_B, [], NOW);
+    expect((await findMemberAccess(ex, ORG, subject(USER_B))).access).toEqual([]);
+    // Member::updateRole(): made a member, the default grants again; a promotion keeps the column.
+    await setTeamMemberAccess(ex, ORG, MEMBER_B, grants, NOW);
+    await setTeamMemberRole(ex, { orgId: ORG, subjectId: subject(USER_B), subjectType: "user", role: "admin", assignmentId: "00000000-0000-4000-8000-0000000000c3", now: NOW });
+    expect((await findMemberAccess(ex, ORG, subject(USER_B))).access).toEqual(grants);
+    await setTeamMemberRole(ex, { orgId: ORG, subjectId: subject(USER_B), subjectType: "user", role: "builder", assignmentId: "00000000-0000-4000-8000-0000000000c4", now: NOW });
+    expect((await findMemberAccess(ex, ORG, subject(USER_B))).access).toBeNull();
+    await setTeamMemberAccess(ex, ORG, MEMBER_B, grants, NOW);
+  });
+
   test("a removed member loses their roles, and comes back through an invitation on the same row", async () => {
     expect(await removeTeamMember(ex, ORG, MEMBER_B, subject(USER_B), NOW)).toBe(true);
     expect(await removeTeamMember(ex, ORG, MEMBER_B, subject(USER_B), NOW)).toBe(false);
@@ -153,5 +176,7 @@ describe("membership team queries", () => {
     const id = await addTeamMember(ex, { orgId: ORG, subjectId: subject(USER_B), subjectType: "user", role: "admin", memberId: "00000000-0000-4000-8000-0000000000e1", assignmentId: "00000000-0000-4000-8000-0000000000e2", now: NOW });
     expect(id).toBe(MEMBER_B);
     expect((await findTeamMember(ex, ORG, MEMBER_B))?.roles).toEqual(["admin"]);
+    // DP-264: the grants of the earlier membership do not come back with it.
+    expect((await findTeamMember(ex, ORG, MEMBER_B))?.access).toBeNull();
   });
 });

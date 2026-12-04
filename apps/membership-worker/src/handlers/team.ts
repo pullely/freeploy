@@ -23,6 +23,9 @@
 //   GET    /v1/organizations/{org}/team/members             Member\Index: the members, the actor's role and abilities
 //   PATCH  /v1/organizations/{org}/team/members/{member}    Member::makeOwner | makeAdmin | makeReadonly { action }
 //   DELETE /v1/organizations/{org}/team/members/{member}    Member::remove
+//   GET    /v1/organizations/{org}/team/members/{member}/access   Member\Access::openFor (DP-264): the editor's rows,
+//                                                           scope options, levels and presets
+//   PATCH  /v1/organizations/{org}/team/members/{member}/access   Member\Access::save { grants: [{ targets, levels }] }
 //   GET    /v1/organizations/{org}/team/invitations         Invitations: the pending invitations
 //   POST   /v1/organizations/{org}/team/invitations         InviteLink::viaLink | viaEmail { email, role, via } (DP-200: viaEmail
 //                                                           sends emails.invitation-link through notifications-worker)
@@ -43,6 +46,9 @@ import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { asUuid } from "@saas/db/ids";
 import {
   createMembershipRepository,
+  setTeamMemberAccess,
+  teamAccessTargets,
+  type TeamAccessTarget,
   findTeam,
   updateTeam,
   findTeamAvatar,
@@ -80,6 +86,17 @@ import { successResponse, errorResponse, validationError, methodNotAllowed } fro
 import { parseOrgPublicId, orgPublicId, memberPublicId, parseMemberPublicId, invitationPublicId, parseInvitationPublicId, generateInvitationToken } from "../ids.js";
 import { validateInvite, validateTeam, validateTeamAvatar, validateTeamSettings, type CoolifyRole } from "../team-validation.js";
 import { enqueueNotification, buildIdempotencyKey } from "@saas/notifications-client";
+import {
+  ACCESS_LEVEL_DESCRIPTIONS,
+  ACCESS_LEVEL_LABELS,
+  accessLevelIncludes,
+  accessSummary,
+  effectiveMemberGrants,
+  presetAccessGrants,
+  type AccessGrant,
+  type AccessLevel,
+} from "@saas/contracts/policy";
+import { memberAccessGrants } from "../membership-facts.js";
 
 /** config('constants.invitation.link.expiration_days'). */
 export const INVITATION_EXPIRATION_DAYS = 3;
@@ -116,7 +133,66 @@ export const TEAM_TEXT = {
   /** DeleteTeam: the servers first, then every other resource (Team::isEmpty()). */
   deleteServersFirst: "Delete all team servers before deleting this team.",
   deleteResourcesFirst: "Delete all team resources before deleting this team.",
+  // ── A member's access (DP-264): Team\Member\Access, word for word ──
+  accessSaved: "Access saved.",
+  chooseScope: "Choose at least one scope in this team.",
+  chooseLevel: "Choose at least one level.",
 } as const;
+
+/** AccessLevel::cases() by name, as the editor's rows key their levels (Access::validatedGrants()). */
+export const ACCESS_LEVEL_NAMES: ReadonlyArray<[string, AccessLevel]> = [
+  ["Read", "read"],
+  ["ReadSensitive", "read:sensitive"],
+  ["Deploy", "deploy"],
+  ["Write", "write"],
+  ["Delete", "delete"],
+  ["Root", "root"],
+];
+
+/** Freeploy's member roles whose access the editor sets (Coolify's Role::MEMBER; viewer ranks as one). */
+function hasMemberRole(roles: readonly string[]): boolean {
+  return !roles.includes("owner") && !roles.includes("admin") && (roles.includes("builder") || roles.includes("viewer"));
+}
+
+/** Access::rowsFrom(): editor rows of grants, the grants with the same levels sharing one row. */
+export function accessRows(grants: readonly AccessGrant[]): Array<{ targets: string[]; levels: Record<string, boolean> }> {
+  const groups = new Map<string, { targets: string[]; levels: AccessLevel[] }>();
+  for (const g of grants) {
+    const key = ACCESS_LEVEL_NAMES.filter(([, l]) => g.levels.includes(l)).map(([n]) => n).join(",");
+    const target = g.scope === "team" ? "team" : `${g.scope}:${g.uuid}`;
+    const group = groups.get(key) ?? { targets: [], levels: g.levels };
+    if (!group.targets.includes(target)) group.targets.push(target);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) => ({ targets: g.targets, levels: Object.fromEntries(ACCESS_LEVEL_NAMES.map(([n, l]) => [n, g.levels.includes(l)])) }));
+}
+
+/**
+ * Access::validatedGrants(): each row's targets (`team` or `<scope>:<uuid>` of the team) and checked levels; one
+ * grant per target. Errors are keyed `grants.<i>.targets` / `grants.<i>.levels`.
+ */
+export function validateAccessRows(body: Record<string, unknown>, validTargets: readonly string[]): { ok: true; grants: AccessGrant[] } | { ok: false; errors: Record<string, string[]> } {
+  const rows = Array.isArray(body.grants) ? body.grants : [];
+  const grants: AccessGrant[] = [];
+  const errors: Record<string, string[]> = {};
+  rows.forEach((raw, index) => {
+    const row = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const targets = [...new Set((Array.isArray(row.targets) ? row.targets : row.targets === undefined ? [] : [row.targets]).map(String))];
+    const levelsIn = row.levels && typeof row.levels === "object" ? (row.levels as Record<string, unknown>) : {};
+    const levels = ACCESS_LEVEL_NAMES.filter(([n]) => Boolean(levelsIn[n])).map(([, l]) => l);
+    if (targets.length === 0 || targets.some((t) => !validTargets.includes(t))) errors[`grants.${index}.targets`] = [TEAM_TEXT.chooseScope];
+    if (levels.length === 0) errors[`grants.${index}.levels`] = [TEAM_TEXT.chooseLevel];
+    if (errors[`grants.${index}.targets`] || errors[`grants.${index}.levels`]) return;
+    for (const target of targets) {
+      if (target === "team") grants.push({ scope: "team", uuid: null, levels });
+      else {
+        const at = target.indexOf(":");
+        grants.push({ scope: target.slice(0, at) as AccessGrant["scope"], uuid: target.slice(at + 1), levels });
+      }
+    }
+  });
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, grants };
+}
 
 /**
  * identity-worker's solo-mode.ts names every user's personal organization `personal-<user id>`; Coolify's
@@ -187,6 +263,8 @@ export interface TeamStore {
   countOwners(orgId: string): Promise<number>;
   setRole(input: { orgId: string; subjectId: string; subjectType: string; role: string; assignmentId: string; now: Date }): Promise<void>;
   removeMember(orgId: string, memberId: string, subjectId: string, now: Date): Promise<boolean>;
+  /** DP-264: Access::save() — the member's grants (team_user.access). */
+  setMemberAccess(orgId: string, memberId: string, grants: AccessGrant[], now: Date): Promise<boolean>;
   addMember(input: { orgId: string; subjectId: string; subjectType: string; role: string; memberId: string; assignmentId: string; now: Date }): Promise<string>;
   invitations(orgId: string): Promise<TeamInvitationRecord[]>;
   invitation(id: string): Promise<TeamInvitationRecord | null>;
@@ -206,7 +284,10 @@ export interface TeamDeps {
   run<T>(fn: (store: TeamStore) => Promise<T>): Promise<T>;
   /** The team's deploy records, read only (DP-75, packages/db/src/membership/team-danger.ts). */
   deployResources(orgId: string): Promise<TeamDeployResources>;
-  authorize(action: string, orgId: string, roles: RoleAssignment[]): Promise<boolean>;
+  /** DP-264: the team's projects, environments and resources for the access editor (team-access.ts), read only. */
+  accessTargets(orgId: string): Promise<TeamAccessTarget[]>;
+  /** `grants`: the actor's access grants (memberAccessGrants()), sent to policy-worker as the access_grants fact. */
+  authorize(action: string, orgId: string, roles: RoleAssignment[], grants?: AccessGrant[] | null): Promise<boolean>;
   /** The billing gate on a new invitation (Task 0080): null when allowed, else the denial's message. */
   membersLimit(orgId: string, billable: () => Promise<number | null>): Promise<{ deny: string; reason?: string } | { error: true } | null>;
   now(): Date;
@@ -252,6 +333,7 @@ function sqlStore(tx: SqlExecutor, actor: ActorContext, requestId: string): Team
     countOwners: (orgId) => countTeamOwners(tx, orgId),
     setRole: (input) => setTeamMemberRole(tx, input),
     removeMember: (orgId, memberId, subjectId, now) => removeTeamMember(tx, orgId, memberId, subjectId, now),
+    setMemberAccess: (orgId, memberId, grants, now) => setTeamMemberAccess(tx, orgId, memberId, grants, now),
     addMember: (input) => addTeamMember(tx, input),
     invitations: (orgId) => listTeamInvitations(tx, orgId),
     invitation: (id) => findTeamInvitation(tx, id),
@@ -311,8 +393,27 @@ function liveDeps(env: Env, actor: ActorContext, requestId: string): TeamDeps | 
         await executor.dispose();
       }
     },
-    authorize: async (action, orgId, roles) =>
-      (await authorizeViaPolicy(policy, { actor, action, resource: { kind: "organization", id: orgId, orgId }, orgId, roleAssignments: roles, requestId })).allow,
+    async accessTargets(orgId) {
+      const executor = createSqlExecutor(env.PLATFORM_DB!);
+      try {
+        if (!("transaction" in executor)) throw new Error("transactions unavailable");
+        return await teamAccessTargets(executor, orgId);
+      } finally {
+        await executor.dispose();
+      }
+    },
+    authorize: async (action, orgId, roles, grants) =>
+      (
+        await authorizeViaPolicy(policy, {
+          actor,
+          action,
+          resource: { kind: "organization", id: orgId, orgId },
+          orgId,
+          roleAssignments: roles,
+          requestId,
+          ...(grants !== undefined ? { accessGrants: grants } : {}),
+        })
+      ).allow,
     async membersLimit(orgId, billable) {
       if (!env.BILLING_WORKER) return { error: true };
       const entitlement = await checkBillingEntitlement(env.BILLING_WORKER, orgPublicId(orgId), "limit.members", requestId);
@@ -422,7 +523,9 @@ export async function handleTeam(
   if (!deps) return errorResponse("internal_error", "Service unavailable", 503, requestId);
   const [section, id, ...rest] = segments;
   const method = request.method;
-  if (rest.length) return notFound();
+  // …/team/members/{member}/access (DP-264) is the only route three segments deep.
+  const accessRoute = section === "members" && id !== undefined && rest.length === 1 && rest[0] === "access";
+  if (rest.length && !accessRoute) return notFound();
   const fail = (message: string, status = 422) => new Answer(errorResponse("precondition_failed", message, status, requestId));
 
   // DP-200: the invitation email, sent once the invitation is committed (send_user_an_email after firstOrCreate).
@@ -432,7 +535,9 @@ export async function handleTeam(
     const response = await deps.run(async (store) => {
       const roles = await store.roleAssignments(orgId, actor.subjectId);
       if (!roles || !roles.some((r) => r.scopeKind === "organization")) throw new Answer(notFound());
-      const can = (action: string) => deps.authorize(action, orgId, roles);
+      // DP-264: the actor's grants go with every policy question (TeamPolicy::view needs them team-wide).
+      const actorGrants = memberAccessGrants(roles, (await store.memberBySubject(orgId, actor.subjectId))?.access ?? null);
+      const can = (action: string) => deps.authorize(action, orgId, roles, actorGrants);
       const need = async (action: string) => {
         if (!(await can(action))) throw new Answer(notFound());
       };
@@ -588,6 +693,9 @@ export async function handleTeam(
                 you: m.subjectId === actor.subjectId,
                 // The 2FA column and count are for who can manage members (member/index.blade.php).
                 twoFactor: manageMembers ? m.twoFactorConfirmed : null,
+                // DP-264: member.blade.php's "Access: …" line and "Edit access", for a member, to who manages members.
+                access: manageMembers && hasMemberRole(m.roles) ? accessSummary(m.access) : null,
+                canEditAccess: manageMembers && hasMemberRole(m.roles),
               })),
               membersWithoutTwoFactorCount: manageMembers ? members.filter((m) => !m.twoFactorConfirmed).length : null,
             },
@@ -596,6 +704,51 @@ export async function handleTeam(
         }
         const memberId = parseMemberPublicId(id);
         if (!memberId) throw new Answer(errorResponse("not_found", "Member not found", 404, requestId));
+
+        // ── Member\Access (DP-264): a member's access grants ─────────────
+        if (accessRoute) {
+          if (method !== "GET" && method !== "PATCH") return methodNotAllowed(requestId);
+          // mount() and save(): authorize('manageMembers', $team).
+          await need("organization.member.update_role");
+          const member = await store.member(orgId, memberId);
+          // member(): abort_if($member === null || $member->pivot->role !== Role::MEMBER->value, 404).
+          if (!member || !hasMemberRole(member.roles)) throw new Answer(errorResponse("not_found", "Member not found", 404, requestId));
+          const options = await deps.accessTargets(orgId);
+          const name = member.displayName?.trim() || member.email || member.subjectId;
+          if (method === "GET") {
+            return successResponse(
+              {
+                member: { id: memberPublicId(member.memberId), name },
+                title: `Access for ${name}`,
+                currentSummary: accessSummary(member.access),
+                grants: accessRows(effectiveMemberGrants(member.access)),
+                scopeOptions: options,
+                levels: ACCESS_LEVEL_NAMES.map(([n, l]) => ({
+                  name: n,
+                  label: ACCESS_LEVEL_LABELS[l],
+                  description: ACCESS_LEVEL_DESCRIPTIONS[l],
+                  includes: accessLevelIncludes(l).map((i) => ACCESS_LEVEL_NAMES.find(([, x]) => x === i)![0]),
+                })),
+                presets: Object.fromEntries(["viewer", "developer", "operator", "full"].map((p) => [p, accessRows(presetAccessGrants(p, "__project__")!)[0]])),
+                projectOptions: options.filter((o) => o.value.startsWith("project:")),
+              },
+              requestId,
+            );
+          }
+          const v = validateAccessRows(body, options.filter((o) => !o.header).map((o) => o.value));
+          if (!v.ok) return validationError(requestId, v.errors);
+          if (!(await store.setMemberAccess(orgId, member.memberId, v.grants, now))) throw new Answer(errorResponse("not_found", "Member not found", 404, requestId));
+          // auditLog('ui.team_member.access_updated', …): the member and the grants saved.
+          await store.event(orgId, {
+            type: "membership.access_updated",
+            subjectKind: "member",
+            subjectId: member.memberId,
+            payload: { memberId: memberPublicId(member.memberId), memberName: name, access: v.grants },
+            description: `Member ${memberPublicId(member.memberId)} access updated`,
+          });
+          return successResponse({ member: { id: memberPublicId(member.memberId), access: accessSummary(v.grants) }, message: TEAM_TEXT.accessSaved }, requestId);
+        }
+
         if (method !== "PATCH" && method !== "DELETE") return methodNotAllowed(requestId);
         await need(method === "PATCH" ? "organization.member.update_role" : "organization.member.remove");
         const member = await store.member(orgId, memberId);

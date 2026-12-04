@@ -19,7 +19,7 @@ import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { AuthAlert } from "../components/AuthAlert";
 import { Toasts } from "../layout/Toasts";
-import { CopyButton, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, UnsavedBar } from "../components/Coolify";
+import { Callout, CopyButton, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, UnsavedBar } from "../components/Coolify";
 import { PAGER_BUTTON, PageSizeSelect, TableDropdown } from "../components/CoolifyList";
 
 export interface TeamData {
@@ -90,6 +90,32 @@ interface MemberRow {
   role: string;
   you: boolean;
   twoFactor: boolean | null;
+  /** DP-264: Access::summary() for a member, to who manages members (member.blade.php's "Access: …"). */
+  access?: string | null;
+  canEditAccess?: boolean;
+}
+
+interface AccessRow {
+  key: string;
+  targets: string[];
+  levels: Record<string, boolean>;
+}
+
+interface AccessLevelInfo {
+  name: string;
+  label: string;
+  description: string;
+  includes: string[];
+}
+
+interface AccessData {
+  title: string;
+  currentSummary: string;
+  grants: Array<Omit<AccessRow, "key">>;
+  scopeOptions: Array<{ value: string; label: string; header?: boolean }>;
+  levels: AccessLevelInfo[];
+  presets: Record<string, Omit<AccessRow, "key">>;
+  projectOptions: Array<{ value: string; label: string }>;
 }
 
 interface MembersData {
@@ -449,7 +475,198 @@ const SORT_OPTIONS = [
   { value: "role-desc", label: "Role" },
 ];
 
-function MemberActions({ member, actorRole, run }: { member: MemberRow; actorRole: string; run: (member: MemberRow, action: string | null) => Promise<void> }) {
+const ACCESS_PRESETS: Array<[string, string, string]> = [
+  ["viewer", "Viewer", "Read the whole team."],
+  ["developer", "Developer", "Write and deploy in one project."],
+  ["operator", "Operator", "Write, deploy, and delete in the whole team."],
+  ["full", "Full access", "Every level in the whole team."],
+];
+const accessKey = () => Math.random().toString(36).slice(2, 12);
+
+/**
+ * <livewire:team.member.access> (DP-264, Team\Member\Access and access.blade.php): a member's access grants — a
+ * preset, then one row per set of levels with the scopes it applies to. Saving stores one grant per scope and
+ * reloads the page, as Coolify's reloadWindow does.
+ */
+function MemberAccess({ base, member, onClose }: { base: string; member: MemberRow; onClose: () => void }) {
+  const path = `${base}/members/${encodeURIComponent(member.id)}/access`;
+  const [data, setData] = useState<AccessData | null>(null);
+  const [rows, setRows] = useState<AccessRow[]>([]);
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [developerOpen, setDeveloperOpen] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      const r = await getJson<AccessData>(path);
+      if (!r.data) {
+        notify.error("Failed to load the member's access.");
+        return onClose();
+      }
+      setData(r.data);
+      setRows(r.data.grants.map((g) => ({ ...g, key: accessKey() })));
+    })();
+  }, [path, onClose]);
+  if (!data) return null;
+  const levels = data.levels;
+  const checked = (row: Omit<AccessRow, "key">) => levels.filter((l) => row.levels[l.name]).map((l) => l.name).sort();
+  const row = (targets: string[], names: string[]): AccessRow => ({ key: accessKey(), targets, levels: Object.fromEntries(levels.map((l) => [l.name, names.includes(l.name)])) });
+  const applyPreset = (name: string, projectUuid: string | null = null) => {
+    const preset = data.presets[name]!;
+    setRows([row(preset.targets.map((t) => t.replace("__project__", projectUuid ?? "")), checked(preset))]);
+  };
+  // includedBy(): the widest checked level that includes this one.
+  const includedBy = (r: AccessRow, name: string) =>
+    levels
+      .filter((l) => r.levels[l.name])
+      .sort((a, b) => b.includes.length - a.includes.length)
+      .find((l) => l.name !== name && l.includes.includes(name))?.label ?? null;
+  const activePreset = (() => {
+    if (rows.length !== 1 || rows[0]!.targets.length !== 1) return null;
+    const target = String(rows[0]!.targets[0]);
+    const lv = checked(rows[0]!).join(",");
+    return (
+      Object.keys(data.presets).find((name) => {
+        const preset = data.presets[name]!;
+        const presetTarget = preset.targets[0]!;
+        const sameTarget = presetTarget.startsWith("project:") ? target.startsWith("project:") : target === presetTarget;
+        return sameTarget && checked(preset).join(",") === lv;
+      }) ?? null
+    );
+  })();
+  const update = (key: string, change: (r: AccessRow) => AccessRow) => setRows((all) => all.map((r) => (r.key === key ? change(r) : r)));
+  async function save() {
+    const r = await postJson<{ message: string }>(path, { grants: rows.map(({ targets, levels: lv }) => ({ targets, levels: lv })) }, "PATCH");
+    if (!r.ok) {
+      if (r.error.fields) return setErrors(r.error.fields);
+      return notify.error(r.error.messages[0] ?? "Something went wrong.");
+    }
+    notify.success(r.data.message);
+    window.location.reload();
+  }
+  const card = "flex w-full flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors";
+  const idle = "border-neutral-200 hover:bg-neutral-100/80 dark:border-white/[0.08] dark:hover:bg-white/[0.035]";
+  const active = "border-coollabs bg-coollabs/5 dark:border-brand-light/60 dark:bg-brand/10";
+  const options = data.scopeOptions.map((o) => ({ value: o.value, label: o.label, ...(o.header ? { disabled: true } : {}) }));
+  return (
+    <ModalInput title={data.title} subtitle={`Current access: ${data.currentSummary}`} open onOpenChange={(open) => !open && onClose()} closeOutside={false}>
+      <div className="flex flex-col gap-5 lg:w-3xl">
+        <section className="flex flex-col gap-2">
+          <div>
+            <h4 className="text-[13px] font-medium text-neutral-800 dark:text-fg">Start from a preset</h4>
+            <p className="text-[12px] text-neutral-500 dark:text-fg-faint">A preset replaces the scopes below. You can change them after.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {ACCESS_PRESETS.map(([preset, label, description]) =>
+              preset === "developer" ? (
+                data.projectOptions.length ? (
+                  <div key={preset} className="relative">
+                    <button type="button" className={`${card} ${activePreset === "developer" ? active : idle}`} onClick={() => setDeveloperOpen((o) => !o)} aria-haspopup="menu" aria-expanded={developerOpen}>
+                      <span className="flex w-full items-center justify-between gap-2 text-[13px] text-neutral-800 dark:text-fg">
+                        {label}
+                        <Reicon name="chevron-down" className="size-3 text-neutral-500 dark:text-fg-faint" />
+                      </span>
+                      <span className="text-[12px] text-neutral-500 dark:text-fg-faint">{description}</span>
+                    </button>
+                    {developerOpen ? (
+                      <div role="menu" className="listbox-panel absolute z-[100]! min-w-48!">
+                        {data.projectOptions.map((p) => (
+                          <button
+                            key={p.value}
+                            type="button"
+                            className="listbox-option justify-start!"
+                            onClick={() => {
+                              applyPreset("developer", p.value.slice("project:".length));
+                              setDeveloperOpen(false);
+                            }}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null
+              ) : (
+                <button key={preset} type="button" className={`${card} ${activePreset === preset ? active : idle}`} onClick={() => applyPreset(preset)}>
+                  <span className="text-[13px] text-neutral-800 dark:text-fg">{label}</span>
+                  <span className="text-[12px] text-neutral-500 dark:text-fg-faint">{description}</span>
+                </button>
+              ),
+            )}
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <div>
+            <h4 className="text-[13px] font-medium text-neutral-800 dark:text-fg">Scopes</h4>
+            <p className="text-[12px] text-neutral-500 dark:text-fg-faint">Each scope gives levels on the whole team, projects, environments, or resources. Scopes add up.</p>
+          </div>
+          {rows.length === 0 ? (
+            <Callout type="warning" title="No access">
+              This member will not see any project, environment, or resource in this team.
+            </Callout>
+          ) : null}
+          {Object.keys(errors).length ? (
+            <DangerCallout title="Check the scopes" className="">
+              {Object.entries(errors).map(([key, messages]) => (
+                <p key={key}>
+                  Scope {Number(key.split(".")[1]) + 1}: {messages[0]}
+                </p>
+              ))}
+            </DangerCallout>
+          ) : null}
+          {rows.map((r) => (
+            <div key={r.key} className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-3 dark:border-white/[0.08]">
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Listbox id={`member-access-targets-${r.key}`} label="Applies to" options={options} value={null} onChange={() => undefined} values={r.targets} onValues={(targets) => update(r.key, (x) => ({ ...x, targets }))} placeholder="Choose scopes" searchable />
+                </div>
+                <button type="button" className="icon-button mb-1 shrink-0" title="Remove scope" aria-label="Remove this scope" onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
+                  <Reicon name="trash" className="size-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {levels.map((level) => {
+                  const by = includedBy(r, level.name);
+                  return (
+                    <label key={level.name} className={`group flex items-start gap-2.5 rounded-md px-2.5 py-2 transition-colors ${by ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-neutral-100/80 dark:hover:bg-white/[0.035]"}`}>
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={by !== null || !!r.levels[level.name]}
+                        disabled={by !== null}
+                        onChange={(e) => update(r.key, (x) => ({ ...x, levels: { ...x.levels, [level.name]: e.target.checked } }))}
+                      />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="text-[13px] text-neutral-800 dark:text-fg">{level.label}</span>
+                        <span className="text-[12px] text-neutral-500 dark:text-fg-faint">{by ? `Included in ${by}.` : level.description}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <div>
+            <button type="button" className="button h-7! px-2.5! text-[11px]!" onClick={() => setRows((all) => [...all, row([], [])])}>
+              <Reicon name="plus" className="size-3" />
+              Add scope
+            </button>
+          </div>
+        </section>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="button highlighted" onClick={() => void save()}>
+            Save
+          </button>
+        </div>
+      </div>
+    </ModalInput>
+  );
+}
+
+function MemberActions({ member, actorRole, run, onEditAccess }: { member: MemberRow; actorRole: string; run: (member: MemberRow, action: string | null) => Promise<void>; onEditAccess: (member: MemberRow) => void }) {
   const remove = (trigger: ReactNode) => (
     <ModalConfirmation
       title="Remove team member?"
@@ -501,7 +718,20 @@ function MemberActions({ member, actorRole, run }: { member: MemberRow; actorRol
               {label}
             </button>
           ))}
-          {items.length ? <div className="my-1 border-t border-neutral-200 dark:border-white/[0.08]" /> : null}
+          {member.canEditAccess ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="listbox-option justify-start!"
+              onClick={() => {
+                close();
+                onEditAccess(member);
+              }}
+            >
+              Edit access
+            </button>
+          ) : null}
+          {items.length || member.canEditAccess ? <div className="my-1 border-t border-neutral-200 dark:border-white/[0.08]" /> : null}
           <div className="row-actions-danger contents" onClick={close}>
             {remove(
               <button type="button" role="menuitem" className="listbox-option justify-start!">
@@ -644,6 +874,8 @@ function TeamMembers() {
   const base = teamApi(me.team?.id);
   const [data, setData] = useState<MembersData | null>(null);
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
+  const [editingAccess, setEditingAccess] = useState<MemberRow | null>(null);
+  const closeAccess = useCallback(() => setEditingAccess(null), []);
   const load = useCallback(async () => {
     const r = await getJson<MembersData>(`${base}/members`);
     if (!r.data) {
@@ -750,6 +982,11 @@ function TeamMembers() {
                   </div>
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-neutral-500 dark:text-fg-dim">{member.email}</div>
+                    {manage && member.access ? (
+                      <div className="mt-0.5 truncate text-[11px] text-neutral-400 dark:text-fg-faint" title={`Access: ${member.access}`}>
+                        Access: {member.access}
+                      </div>
+                    ) : null}
                   </div>
                   <div>
                     <button
@@ -766,7 +1003,7 @@ function TeamMembers() {
                       <TwoFactorBadge enabled={member.twoFactor === true} />
                     </div>
                   ) : null}
-                  <div className="flex justify-end">{manage && !member.you ? <MemberActions member={member} actorRole={data.role} run={run} /> : null}</div>
+                  <div className="flex justify-end">{manage && !member.you ? <MemberActions member={member} actorRole={data.role} run={run} onEditAccess={setEditingAccess} /> : null}</div>
                 </div>
               ))}
             </div>
@@ -796,6 +1033,7 @@ function TeamMembers() {
           </footer>
         </SettingsSection>
 
+        {editingAccess ? <MemberAccess base={base} member={editingAccess} onClose={closeAccess} /> : null}
         {data.canManageInvitations ? (
           <>
             <InviteLink base={base} actorRole={data.role} emailEnabled={data.emailEnabled === true} onCreated={() => void refreshInvitations()} />

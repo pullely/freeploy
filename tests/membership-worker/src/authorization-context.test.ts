@@ -87,11 +87,60 @@ describe("membership-worker: authorization-context internal route", () => {
       expect(res.status).toBe(200);
 
       const json = await res.json() as { data: { memberships: unknown[] } };
-      expect(json.data.memberships).toHaveLength(1);
+      expect(json.data.memberships).toHaveLength(2);
       expect(json.data.memberships[0]).toEqual({
         kind: "role_assignment",
         role: "admin",
         scope: { kind: "organization", orgId: ORG_ID },
+      });
+      // DP-264: an admin is never limited by grants (AccessResolver::memberGrants() null).
+      expect(json.data.memberships[1]).toEqual({ kind: "access_grants", scope: { kind: "access", orgId: ORG_ID }, grants: null });
+    });
+
+    describe("DP-264: the access_grants fact (AccessResolver::memberGrants())", () => {
+      const member = (role: string): RoleAssignment[] => [
+        { id: "ra-m", orgId: ORG_ID, subjectId: SUBJECT_ID, subjectType: "user", role, scopeKind: "organization", scopeRef: null, createdAt: new Date("2026-01-01"), revokedAt: null },
+      ];
+      async function facts(roles: RoleAssignment[], stored: unknown) {
+        const asked: Array<[string, string]> = [];
+        const res = await handleAuthorizationContext(makeRequest({ subject: { type: "user", id: SUBJECT_ID }, orgId: ORG_ID }), createFakeEnv(), "req-g", {
+          repo: createFakeRepo(roles),
+          memberAccess: async (orgId, subjectId) => {
+            asked.push([orgId, subjectId]);
+            return stored;
+          },
+        });
+        return { asked, memberships: ((await res.json()) as { data: { memberships: Array<Record<string, unknown>> } }).data.memberships };
+      }
+
+      it("gives a member without stored grants the default: team-wide read", async () => {
+        const { memberships, asked } = await facts(member("builder"), null);
+        expect(asked).toEqual([[ORG_ID, SUBJECT_ID]]);
+        expect(memberships[1]).toEqual({ kind: "access_grants", scope: { kind: "access", orgId: ORG_ID }, grants: [{ scope: "team", uuid: null, levels: ["read"] }] });
+      });
+
+      it("gives a member (builder or viewer) its stored grants, dropping invalid ones", async () => {
+        const stored = [
+          { scope: "project", uuid: "p-1", levels: ["read", "deploy"] },
+          { scope: "environment", levels: ["read"] },
+          { scope: "galaxy", uuid: "x", levels: ["read"] },
+          { scope: "resource", uuid: "r-1", levels: ["write", "nope"] },
+        ];
+        for (const role of ["builder", "viewer"]) {
+          const { memberships } = await facts(member(role), stored);
+          expect(memberships[1]!.grants).toEqual([
+            { scope: "project", uuid: "p-1", levels: ["read", "deploy"] },
+            { scope: "resource", uuid: "r-1", levels: ["write"] },
+          ]);
+        }
+      });
+
+      it("gives an owner or admin no limits, whatever is stored", async () => {
+        for (const role of ["owner", "admin"]) expect((await facts(member(role), [{ scope: "project", uuid: "p-1", levels: ["read"] }])).memberships[1]!.grants).toBeNull();
+      });
+
+      it("adds no fact for a subject without an org role", async () => {
+        expect((await facts([], null)).memberships).toEqual([]);
       });
     });
 

@@ -1338,6 +1338,8 @@ describe("api-edge org facade: the team routes", () => {
     ["/v1/organizations/org_abc/team/avatar", ["POST", "DELETE"]],
     ["/v1/organizations/org_abc/team/members", ["GET"]],
     ["/v1/organizations/org_abc/team/members/mem_abc", ["PATCH", "DELETE"]],
+    // A member's access grants (DP-264).
+    ["/v1/organizations/org_abc/team/members/mem_abc/access", ["GET", "PATCH"]],
     ["/v1/organizations/org_abc/team/invitations", ["GET", "POST"]],
     ["/v1/organizations/org_abc/team/invitations/inv_abc", ["DELETE"]],
     ["/v1/team-invitations/inv_abc", ["GET", "POST"]],
@@ -1364,6 +1366,7 @@ describe("api-edge org facade: the team routes", () => {
 
   it("does not match deeper team paths", () => {
     expect(isOrgRoute("/v1/organizations/org_abc/team/members/mem_abc/extra")).toBe(false);
+    expect(isOrgRoute("/v1/organizations/org_abc/team/members/mem_abc/access/more")).toBe(false);
     expect(isOrgRoute("/v1/organizations/org_abc/team/other")).toBe(false);
     expect(isOrgRoute("/v1/organizations/org_abc/team/danger/extra")).toBe(false);
     expect(isOrgRoute("/v1/team-invitations")).toBe(false);

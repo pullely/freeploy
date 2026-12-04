@@ -1,4 +1,5 @@
 import type { OrganizationRole, ProjectRole, TenancyRole, RoleScopeKind } from "./tenancy.js";
+import type { AccessGrantsFact } from "./access-grants.js";
 
 export type SubjectType = "user" | "service_principal" | "workflow" | "system";
 
@@ -25,7 +26,7 @@ export interface MembershipFact {
   };
 }
 
-export type PolicyMembershipFact = MembershipFact | Record<string, unknown>;
+export type PolicyMembershipFact = MembershipFact | AccessGrantsFact | Record<string, unknown>;
 
 export interface PolicyContext {
   memberships: PolicyMembershipFact[];
@@ -132,7 +133,13 @@ export interface AuthorizationContextRequest {
 }
 
 export interface AuthorizationContextResponse {
+  /**
+   * The subject's role facts in the org. DP-264: after them, for a subject with an org role, one
+   * `access_grants` fact (access-grants.ts) — not a role fact; read it with contextAccessGrants().
+   */
   memberships: MembershipFact[];
 }
 
 export type { OrganizationRole, ProjectRole, TenancyRole, RoleScopeKind };
+
+export * from "./access-grants.js";

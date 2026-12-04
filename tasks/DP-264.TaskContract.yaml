@@ -1,0 +1,55 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-264
+  title: "A member's access scopes: Team/Member/Access, access grants and VisibleThroughAccessGrants"
+spec:
+  goal: >-
+    Coolify 91b7e3e's member access scopes (WAITING W8, the owner's decision): the members page's "Access: …" line and
+    the Team\Member\Access editor (presets, scope rows, levels) over membership.organization_members.access (migration
+    980), the grants carried to policy-worker and deploy-core-worker as an access_grants fact of membership-worker's
+    authorization context, VisibleThroughAccessGrants applied once as restrictive row-level security on the projects,
+    environments, resources, queued deployments and shared variables for the request's actor (every console page and
+    /api/v1 at once), TeamPolicy::view and EnsureTeamWideAccess refusing a member whose grants do not cover the team,
+    with tests that a limited member cannot read, change or delete an ungranted project or resource through the console
+    or /api/v1.
+  affects:
+    - packages/contracts/src/access-grants.ts
+    - packages/contracts/src/policy.ts
+    - packages/policy-engine/src/index.ts
+    - packages/db/src/migrations/980_deploy_member_access_grants/up.sql
+    - packages/db/src/manifest.ts
+    - packages/db/src/deploy/access-grants.ts
+    - packages/db/src/deploy/index.ts
+    - packages/db/src/membership/team.ts
+    - packages/db/src/membership/team-access.ts
+    - packages/db/src/membership/index.ts
+    - apps/membership-worker/src/membership-facts.ts
+    - apps/membership-worker/src/policy-client.ts
+    - apps/membership-worker/src/router.ts
+    - apps/membership-worker/src/handlers/authorization-context.ts
+    - apps/membership-worker/src/handlers/team.ts
+    - apps/deploy-core-worker/src/access-scope.ts
+    - apps/deploy-core-worker/src/membership-client.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/api-edge/src/org-facade.ts
+    - apps/deploy-web/src/pages/Team.tsx
+    - tests/db/src/deploy-access-grants.test.ts
+    - tests/db/src/membership-team.test.ts
+    - tests/db/src/deploy-schema-parity.test.ts
+    - tests/membership-worker/src/team.test.ts
+    - tests/membership-worker/src/authorization-context.test.ts
+    - tests/deploy-core-worker/src/access-grants.test.ts
+    - tests/policy-engine/src/policy-engine.test.ts
+    - tests/api-edge/src/org-facade.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - WAITING.md
+    - tasks/**
+  doneWhen:
+    - "tests/db holds migration 980's policies (who sees which project, environment, resource, queued deployment and shared variable; hidden rows cannot be updated or deleted) and the access column's queries; the same checks pass on the local Postgres"
+    - "tests/deploy-core-worker shows a member limited to some projects reading, changing and deleting nothing ungranted through the console's project routes and /api/v1, and refused the team-level pages with Coolify's 403; tests/membership-worker holds the editor's rules, messages and summaries"
+    - "pnpm typecheck, lint and test pass for every touched package and its tests; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, an owner limits a member to one project on /team/members, and that member sees only that project on the dashboard, gets 404 for another project's resource and 403 on /servers"
+  gates: []

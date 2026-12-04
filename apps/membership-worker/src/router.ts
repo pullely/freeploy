@@ -48,7 +48,7 @@ const ORG_INVITATIONS_ACCEPT_RE = /^\/v1\/organizations\/([^/]+)\/invitations\/a
 const ORG_INVITATIONS_RE = /^\/v1\/organizations\/([^/]+)\/invitations$/;
 const ORG_INVITATION_ID_RE = /^\/v1\/organizations\/([^/]+)\/invitations\/([^/]+)$/;
 // The deploy console's team pages (DP-69, handlers/team.ts).
-const ORG_TEAM_RE = /^\/v1\/organizations\/([^/]+)\/team((?:\/[^/]+){0,2})\/?$/;
+const ORG_TEAM_RE = /^\/v1\/organizations\/([^/]+)\/team((?:\/[^/]+){0,3})\/?$/;
 const TEAM_INVITATION_RE = /^\/v1\/team-invitations\/([^/]+)\/?$/;
 const SP_BINDINGS_PATH = "/v1/internal/membership/service-principal-bindings";
 const SP_BINDING_ID_RE = /^\/v1\/internal\/membership\/service-principal-bindings\/([^/]+)$/;
