@@ -669,6 +669,20 @@ async function askSentinel(ctx: ServerSettingsContext, l: Loaded, types: readonl
   }
 }
 
+/**
+ * DP-323: SentinelTrafficClient::startRemoteFetch() — one command built with the server's Sentinel token
+ * (ensureValidSentinelToken()), run over SSH with `timeout`. Null: the server is not the org's; undefined: no SSH
+ * executor. What fails on the server is thrown, as Coolify's awaitRemote() throws it.
+ */
+export async function runWithSentinelToken(ctx: ServerSettingsContext, serverUuid: string, command: (token: string) => string, timeout: number): Promise<string | null | undefined> {
+  const l = await load(ctx, serverUuid);
+  if (!l) return null;
+  const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
+  if (!remote) return undefined;
+  const token = await ensureSentinelToken(ctx, l);
+  return (await remote.run([command(token)], true, timeout)) ?? "";
+}
+
 /** DP-212: what Project/Shared/Metrics shows for a resource on `serverUuid`. */
 export interface ResourceMetrics {
   serverUuid: string;

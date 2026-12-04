@@ -78,6 +78,7 @@ import { columnCipher, handleServerCloudToken } from "./cloud-tokens.js";
 import { handleServerRegistries } from "./registries.js";
 import { handleServerCaCertificate } from "./ca-certificate.js";
 import { handleServerPages, isServerPageRoute } from "./server-pages.js";
+import { handleServerAnalytics, isServerAnalyticsRoute } from "./traffic-analytics.js";
 import { handleServerGithubRunners } from "./github-runners.js";
 import { handleServerTerminal } from "./terminal.js";
 import { handleServerImageScanning, isServerImageScanRoute } from "./image-scan-settings.js";
@@ -235,6 +236,10 @@ export async function handleServers(
   // The server's Terminal page (DP-192: terminal.ts).
   if (segments.length === 2 && segments[1] === "terminal" && UUID_RE.test(segments[0]!)) {
     return handleServerTerminal(env, requestId, actor, orgId, segments[0]!, request);
+  }
+  // DP-323: the server's Analytics page and its traffic analytics settings (traffic-analytics.ts).
+  if (isServerAnalyticsRoute(segments)) {
+    return handleServerAnalytics(env, requestId, actor, orgId, segments[0]!, segments, request);
   }
   if (segments.length >= 2 && UUID_RE.test(segments[0]!) && isServerPageRoute(segments.slice(1))) {
     return handleServerPages(env, requestId, actor, orgId, segments[0]!, segments.slice(1), request);

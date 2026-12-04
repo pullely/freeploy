@@ -104,6 +104,19 @@ describe("the lines components write themselves, through the request wrapper", (
     expect((await written("POST", `servers/${SRV}/metrics/toggle`, {})).lines).toEqual([{ event: "ui.server.sentinel.updated", context: { server_uuid: SRV, server_name: "my-server", changed_fields: ["is_metrics_enabled"] } }]);
   });
 
+  it("DP-323: TrafficAnalyticsSettings's lines — the save names its eight fields, the toggle what it stored", async () => {
+    const ctx = { server_uuid: SRV, server_name: "my-server" };
+    const saved = await written("PATCH", `servers/${SRV}/analytics`, {}, { before: { [SRV]: settings }, after: { [SRV]: { ...settings, traffic_topn: 60 } } });
+    expect(saved.lines).toEqual([
+      { event: "ui.server.traffic_analytics.updated", context: { ...ctx, changed_fields: ["traffic_topn", "traffic_sample_threshold", "traffic_retention_1h_days", "traffic_retention_1d_days", "is_geoip_enabled", "geoip_refresh_days", "geoip_maxmind_license_key", "traffic_ip_mode"] } },
+    ]);
+    const off = { ...settings, is_traffic_analytics_enabled: false };
+    const on = { ...settings, is_traffic_analytics_enabled: true };
+    expect((await written("POST", `servers/${SRV}/analytics/toggle`, {}, { before: { [SRV]: off }, after: { [SRV]: on } })).lines).toEqual([{ event: "ui.server.traffic_analytics.enabled", context: ctx }]);
+    expect((await written("POST", `servers/${SRV}/analytics/toggle`, {}, { before: { [SRV]: on }, after: { [SRV]: off } })).lines).toEqual([{ event: "ui.server.traffic_analytics.disabled", context: ctx }]);
+    expect((await written("POST", `servers/${SRV}/analytics/toggle`, {}, { before: { [SRV]: off }, after: { [SRV]: off } })).lines).toEqual([]);
+  });
+
   it("a preview that existed with the same tag, an unchanged schedule and an existing storage backup's same frequency write nothing", async () => {
     const same = { before: { [`${APP}/12`]: preview }, after: { [`${APP}/12`]: preview } };
     expect((await written("POST", `applications/${APP}/previews`, {}, { body: { pullRequestId: 12 }, ...same })).lines).toEqual([]);

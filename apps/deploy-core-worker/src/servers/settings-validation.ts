@@ -326,6 +326,39 @@ export function validateMetricsSettings(body: Body): Result<MetricsSettingsInput
   });
 }
 
+// ---------------------------------------------------------------- Traffic analytics (DP-323)
+
+export interface TrafficSettingsInput {
+  trafficTopn: number;
+  trafficSampleThreshold: number;
+  trafficRetention1hDays: number;
+  trafficRetention1dDays: number;
+  isGeoipEnabled: boolean;
+  geoipRefreshDays: number;
+  geoipMaxmindLicenseKey: string | null;
+  trafficIpMode: "full" | "anonymized" | "off";
+}
+
+/** TrafficAnalyticsSettings's #[Validate] rules (isGeoipEnabled is a bool property). */
+export function validateTrafficSettings(body: Body): Result<TrafficSettingsInput> {
+  const errors: FieldErrors = {};
+  const geoip = booleanRule(errors, body, "isGeoipEnabled");
+  const mode = body.trafficIpMode;
+  if (blank(mode)) add(errors, "trafficIpMode", LARAVEL.required("trafficIpMode"));
+  else if (typeof mode !== "string") add(errors, "trafficIpMode", LARAVEL.string("trafficIpMode"));
+  else if (!["full", "anonymized", "off"].includes(mode)) add(errors, "trafficIpMode", LARAVEL.in("trafficIpMode"));
+  return done(errors, {
+    trafficTopn: integerRule(errors, body, "trafficTopn", { required: true, min: 1, max: 1000 }) ?? 0,
+    trafficSampleThreshold: integerRule(errors, body, "trafficSampleThreshold", { required: true, min: 0 }) ?? 0,
+    trafficRetention1hDays: integerRule(errors, body, "trafficRetention1hDays", { required: true, min: 1, max: 365 }) ?? 0,
+    trafficRetention1dDays: integerRule(errors, body, "trafficRetention1dDays", { required: true, min: 1, max: 3650 }) ?? 0,
+    isGeoipEnabled: geoip === true,
+    geoipRefreshDays: integerRule(errors, body, "geoipRefreshDays", { required: true, min: 1 }) ?? 0,
+    geoipMaxmindLicenseKey: nullableString(errors, body, "geoipMaxmindLicenseKey", [maxCheck("geoipMaxmindLicenseKey", 255)]),
+    trafficIpMode: (typeof mode === "string" ? mode : "full") as TrafficSettingsInput["trafficIpMode"],
+  });
+}
+
 // ---------------------------------------------------------------- Sentinel
 
 /** ServerSetting::isValidSentinelToken()'s pattern. */
