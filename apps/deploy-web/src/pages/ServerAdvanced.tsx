@@ -5,7 +5,9 @@
 // limits. Only deploy.server_settings is read and written.
 import { useEffect, useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
-import { FormInput, Listbox, SettingsSection, UnsavedBar } from "../components/Coolify";
+import { Button, Checkbox, FormInput, Listbox, SettingsSection, UnsavedBar } from "../components/Coolify";
+import { postJson } from "../lib/api";
+import { notify } from "../lib/toast";
 import { limit, ServerWorkspace, useServerSection } from "./ServerChrome";
 
 interface Advanced {
@@ -166,7 +168,92 @@ function ServerAdvancedContent() {
           </div>
         </SettingsSection>
       </form>
+      <ServerSwapSection canUpdate={canUpdate} />
     </ServerWorkspace>
+  );
+}
+
+/** DP-333: GET …/swap (deploy.server_swap_settings). */
+interface Swap {
+  swapOnInstall: boolean;
+  swapSizeMb: number | null;
+}
+
+/**
+ * DP-333 (Freeploy's; Coolify creates no swap): whether the Docker installation creates a swap file on this server,
+ * its size, and Create swap now, which runs the same script on the server over SSH (a server with swap is left as it
+ * is). Its own form, below the Advanced form.
+ */
+function ServerSwapSection({ canUpdate }: { canUpdate: boolean }) {
+  const { me, uuid, data, errors, saving, save } = useServerSection<Swap>("swap", title);
+  const [size, setSize] = useState("");
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (data) setSize(data.settings.swapSizeMb === null ? "" : String(data.settings.swapSizeMb));
+  }, [data]);
+  if (!data) return null;
+  const { settings } = data;
+  const savedSize = settings.swapSizeMb === null ? "" : String(settings.swapSizeMb);
+  const body = (onInstall: boolean) => ({ swapOnInstall: onInstall, swapSizeMb: size.trim() === "" ? null : size.trim() });
+  const create = async () => {
+    setCreating(true);
+    const r = await postJson<{ message: string; result: string }>(`/v1/organizations/${me.team?.id ?? ""}/deploy/servers/${encodeURIComponent(uuid)}/swap/create`, {}, "POST");
+    setCreating(false);
+    if (r.ok) (r.data.result === "skipped" ? notify.error : notify.success)(r.data.message);
+    else notify.error(r.error.messages[0] ?? "Could not create the swap.");
+  };
+  return (
+    <form
+      className="application-settings-form mt-6 flex w-full flex-col gap-6"
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        void save(body(settings.swapOnInstall));
+      }}
+    >
+      <SettingsSection
+        id="server-swap-section"
+        title="Swap"
+        helper="A swap file lets a server with little memory slow down instead of stopping when it runs out of memory. A server that already has swap is left as it is."
+        actions={
+          canUpdate ? (
+            <Button disabled={creating} onClick={() => void create()}>
+              {creating ? "Creating swap…" : "Create swap now"}
+            </Button>
+          ) : null
+        }
+      >
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Checkbox
+            id="swapOnInstall"
+            label="Create swap when Docker is installed"
+            helper="When Freeploy installs Docker on this server, it also creates a swap file if the server has none."
+            checked={settings.swapOnInstall}
+            disabled={!canUpdate || saving}
+            onChange={(v) => void save(body(v))}
+          />
+          <FormInput
+            id="swapSizeMb"
+            type="number"
+            min={256}
+            max={16384}
+            label="Swap size (MB)"
+            placeholder="Server memory, at most 2048"
+            helper="Empty: the size of the server's memory, at most 2048 MB. The disk must keep 2 GB free after the swap file."
+            disabled={!canUpdate}
+            value={size}
+            onChange={setSize}
+            error={errors.swapSizeMb}
+          />
+        </div>
+        {canUpdate && size !== savedSize ? (
+          <div>
+            <Button type="submit" disabled={saving}>
+              Save
+            </Button>
+          </div>
+        ) : null}
+      </SettingsSection>
+    </form>
   );
 }
 
