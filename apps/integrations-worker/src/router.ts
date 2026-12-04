@@ -13,6 +13,15 @@ import {
   parseOrgRef,
 } from "./handlers/internal.js";
 import {
+  handleInternalClaimRelays,
+  handleInternalListRelays,
+  handleInternalRelayOutcome,
+  handleInternalRetryRelay,
+  INTERNAL_RELAY_RE,
+  INTERNAL_RELAYS_CLAIM_PATH,
+  INTERNAL_RELAYS_PATH,
+} from "./handlers/relays.js";
+import {
   handleCreateRepoLink,
   handleListRepoLinks,
   handleUnlinkRepoLink,
@@ -115,6 +124,25 @@ export async function route(request: Request, env: Env): Promise<Response> {
     if (!orgId) return notFound(requestId, pathname);
     if (request.method !== "POST") return methodNotAllowed(requestId);
     return handleInternalGithubInstallationToken(request, env, requestId, orgId);
+  }
+
+  // DP-271: the platform App's relays to deploy-core-worker — api-edge reports the first attempt's outcome,
+  // deploy-core-worker's cron claims the due ones and reports theirs, and its platform operator page lists and
+  // re-queues the failed ones. Bindings only, like the routes above.
+  if (pathname === INTERNAL_RELAYS_CLAIM_PATH) {
+    if (request.method !== "POST") return methodNotAllowed(requestId);
+    return handleInternalClaimRelays(request, env, requestId);
+  }
+  if (pathname === INTERNAL_RELAYS_PATH) {
+    if (request.method !== "GET") return methodNotAllowed(requestId);
+    return handleInternalListRelays(request, env, requestId);
+  }
+  internal = pathname.match(INTERNAL_RELAY_RE);
+  if (internal) {
+    if (request.method !== "POST") return methodNotAllowed(requestId);
+    return internal[2] === "outcome"
+      ? handleInternalRelayOutcome(request, env, requestId, internal[1]!)
+      : handleInternalRetryRelay(env, requestId, internal[1]!);
   }
 
   // Everything below is the authenticated org surface.

@@ -290,6 +290,52 @@ describe("integrations facade — public webhook ingress", () => {
     expect(res.headers.get("x-freeploy-relay-connection")).toBeNull();
   });
 
+  // ── DP-271: each attempt's outcome goes back to integrations-worker, which retries a failed relay ──
+
+  const DELIVERY_UUID = "55555555-5555-4555-8555-555555555555";
+  const routedDurable = () =>
+    new Response(JSON.stringify({ data: { received: true, duplicate: false } }), {
+      status: 202,
+      headers: { "content-type": "application/json", "x-freeploy-relay-org": ORG_UUID, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "9912345", "x-freeploy-relay-delivery": DELIVERY_UUID },
+    });
+  const outcomes = (calls: FetchCall[]) =>
+    calls.filter((c) => c.url.endsWith("/outcome")).map((c) => ({ url: c.url, body: JSON.parse(c.init.body as string) as Record<string, unknown> }));
+
+  it("reports a relay deploy-core answered as relayed", async () => {
+    const integrations = createFakeFetcher(routedDurable());
+    const deployCore = createFakeFetcher(new Response("Nothing to do.", { status: 200 }));
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-freeploy-relay-delivery")).toBeNull();
+    expect(outcomes(integrations.calls)).toEqual([{ url: `https://integrations.internal/v1/internal/github/relays/${DELIVERY_UUID}/outcome`, body: { ok: true, status: 200 } }]);
+  });
+
+  it("reports a 5xx or a binding error as failed, so integrations-worker retries it; GitHub still gets the ack", async () => {
+    const integrations = createFakeFetcher(routedDurable());
+    const deployCore = createFakeFetcher(new Response("boom", { status: 503 }));
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    const res = await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(res.status).toBe(202);
+    expect(outcomes(integrations.calls).map((o) => o.body)).toEqual([{ ok: false, status: 503, error: "http_503" }]);
+
+    const integrations2 = createFakeFetcher(routedDurable());
+    const throwing = { fetch: () => Promise.reject(new Error("binding gone")), connect() { throw new Error("x"); } } as unknown as Fetcher;
+    const { env: env2 } = createEnv({ INTEGRATIONS_WORKER: integrations2.fetcher, DEPLOY_CORE_WORKER: throwing });
+    const res2 = await handleIntegrationsIngressRoute(delivery(), env2 as never, "req_1", "/ingress/github/webhook");
+    expect(res2.status).toBe(202);
+    expect(outcomes(integrations2.calls).map((o) => o.body)).toEqual([{ ok: false, status: 0, error: "binding_error" }]);
+  });
+
+  it("without a relay row (not durable) nothing is reported, and the relay still runs", async () => {
+    const integrations = createFakeFetcher(routed());
+    const deployCore = createFakeFetcher(new Response("ok", { status: 200 }));
+    const { env } = createEnv({ INTEGRATIONS_WORKER: integrations.fetcher, DEPLOY_CORE_WORKER: deployCore.fetcher });
+    await handleIntegrationsIngressRoute(delivery(), env as never, "req_1", "/ingress/github/webhook");
+    expect(deployCore.calls).toHaveLength(1);
+    expect(outcomes(integrations.calls)).toEqual([]);
+  });
+
   it("refuses a delivery larger than GitHub's maximum before reading it", async () => {
     const { env, calls } = createEnv();
     const res = await handleIntegrationsIngressRoute(delivery(PUSH, { "content-length": String(26 * 1024 * 1024) }), env as never, "req_1", "/ingress/github/webhook");

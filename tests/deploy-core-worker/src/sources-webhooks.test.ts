@@ -14,7 +14,7 @@
 import type { DeployApplicationPreviewRow, DeployDeploymentRow, DeployGithubAppRow, DeployWebhookApplicationRow } from "@saas/db/deploy";
 import type { PreviewJobParams } from "@deploy-core-worker/deployments/preview-jobs";
 import { githubAppWebhook, githubManualWebhook, platformGithubAppWebhook, WEBHOOK_MESSAGES, type WebhookDeps, type WebhookOrgContext } from "@deploy-core-worker/sources/github-webhook";
-import { handlePlatformGithubWebhook, PLATFORM_WEBHOOK_MESSAGES } from "@deploy-core-worker/handlers/platform-webhooks";
+import { handlePlatformGithubWebhook, oncePerDelivery, PLATFORM_WEBHOOK_MESSAGES } from "@deploy-core-worker/handlers/platform-webhooks";
 import { manualWebhookRepositoryMatches } from "@deploy-core-worker/sources/webhook-payload";
 import { InstallationTokens, type SourceHttp } from "@deploy-core-worker/sources/github";
 import { handleGitWebhook, webhookResponse } from "@deploy-core-worker/handlers/git-webhooks";
@@ -423,5 +423,106 @@ describe("a relayed delivery of the Freeploy GitHub App acts as a team's own App
     expect(w.started).toHaveLength(1);
     const get = await handlePlatformGithubWebhook(new Request("https://deploy-core.internal/v1/internal/webhooks/platform/github"), { ENVIRONMENT: "test" }, "r1", deps);
     expect(get.status).toBe(405);
+  });
+
+  /** DP-271: the org's claims of deliveries, kept as the transaction keeps them — a claim of a rolled-back attempt is gone. */
+  function claiming(w: World) {
+    const claims = new Map<string, number | null>();
+    const inOrg = w.deps.inOrg;
+    w.deps.inOrg = async (orgId, fn) => {
+      // Whatever throws inside the transaction rolls it back, the claim with it.
+      const mine: string[] = [];
+      try {
+        return await inOrg(orgId, (ctx) =>
+          fn({
+            ...ctx,
+            claimDelivery: async (id) => (claims.has(id) ? false : (claims.set(id, null), mine.push(id), true)),
+            recordDeliveryAnswer: async (id, status) => void claims.set(id, status),
+          }),
+        );
+      } catch (e) {
+        for (const id of mine) claims.delete(id);
+        throw e;
+      }
+    };
+    return claims;
+  }
+
+  it("DP-271: a relay retried after its delivery was acted on does nothing (claimed by X-GitHub-Delivery in its transaction)", async () => {
+    const c = sourceCases.webhooks.find((x) => x.id === "app.push.deploy")!;
+    const { w } = platformWorld(c, true);
+    const claims = claiming(w);
+    const deps = { webhook: w.deps, source: async () => 1 };
+    const route = { "x-freeploy-relay-org": ORG, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "9912345" };
+    const post = (delivery: string) => {
+      const headers = new Headers(c.headers);
+      headers.delete("X-Hub-Signature-256");
+      headers.set("x-github-delivery", delivery);
+      for (const [k, v] of Object.entries(route)) headers.set(k, v);
+      return handlePlatformGithubWebhook(new Request("https://deploy-core.internal/v1/internal/webhooks/platform/github", { method: "POST", headers, body: c.body }), { ENVIRONMENT: "test" }, "r1", deps);
+    };
+    const first = await post("gh-delivery-1");
+    expect(first.status).toBe(200);
+    expect(w.started).toHaveLength(1);
+    expect(claims.get("gh-delivery-1")).toBe(200);
+    const retried = await post("gh-delivery-1");
+    expect(retried.status).toBe(200);
+    expect(await retried.text()).toBe(PLATFORM_WEBHOOK_MESSAGES.duplicate);
+    expect(w.started).toHaveLength(1);
+    expect(w.queued).toHaveLength(1);
+    // Another delivery of the same push is GitHub's own redelivery or a new push: it is acted on.
+    await post("gh-delivery-2");
+    expect(w.started).toHaveLength(2);
+  });
+
+  it("DP-271: an attempt that throws leaves no claim, so its retry runs", async () => {
+    const c = sourceCases.webhooks.find((x) => x.id === "app.push.deploy")!;
+    const { w } = platformWorld(c, true);
+    let fail = true;
+    const inner = w.deps.inOrg;
+    // The failure inside the transaction (after the handler's work, before commit).
+    w.deps.inOrg = (orgId, fn) =>
+      inner(orgId, async (ctx) => {
+        const handled = await fn(ctx);
+        if (fail) {
+          fail = false;
+          throw new Error("database went away");
+        }
+        return handled;
+      });
+    const claims = claiming(w);
+    const headers = new Headers(c.headers);
+    headers.delete("X-Hub-Signature-256");
+    headers.set("x-github-delivery", "gh-delivery-9");
+    for (const [k, v] of Object.entries({ "x-freeploy-relay-org": ORG, "x-freeploy-relay-connection": CONN, "x-freeploy-relay-installation": "9912345" })) headers.set(k, v);
+    const post = () => handlePlatformGithubWebhook(new Request("https://deploy-core.internal/v1/internal/webhooks/platform/github", { method: "POST", headers, body: c.body }), { ENVIRONMENT: "test" }, "r1", { webhook: w.deps, source: async () => 1 });
+    expect((await post()).status).toBe(500);
+    expect(claims.has("gh-delivery-9")).toBe(false);
+    const ok = await post();
+    expect(ok.status).toBe(200);
+    expect(claims.get("gh-delivery-9")).toBe(200);
+  });
+
+  it("DP-271: an answer of 500 or more rolls the delivery's transaction back, claim included", async () => {
+    const claims = new Set<string>();
+    const base = {
+      inOrg: async <T,>(_orgId: string, fn: (ctx: WebhookOrgContext) => Promise<T>): Promise<T> => {
+        const mine: string[] = [];
+        const ctx = { claimDelivery: async (id: string) => (claims.has(id) ? false : (claims.add(id), mine.push(id), true)), recordDeliveryAnswer: async () => undefined } as unknown as WebhookOrgContext;
+        try {
+          return await fn(ctx);
+        } catch (e) {
+          for (const id of mine) claims.delete(id);
+          throw e;
+        }
+      },
+    } as unknown as WebhookDeps;
+    const once = oncePerDelivery(base, "gh-delivery-5", "push");
+    await expect(once.inOrg(ORG, async () => ({ answer: { status: 500, body: "x" }, after: [] }))).rejects.toThrow("failed answer");
+    expect(claims.has("gh-delivery-5")).toBe(false);
+    await expect(once.inOrg(ORG, async () => ({ answer: { status: 200, body: "ok" }, after: [] }))).resolves.toMatchObject({ answer: { status: 200 } });
+    expect(claims.has("gh-delivery-5")).toBe(true);
+    // No delivery id (an older relay): no claim at all.
+    expect(oncePerDelivery(base, null, "push")).toBe(base);
   });
 });

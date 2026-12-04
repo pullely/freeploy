@@ -164,7 +164,14 @@ export async function handleInternalGithubInstallationToken(
       const connection = await repo.getConnection(orgId, connectionId);
       if (!connection.ok || connection.value.provider !== "github") return errorResponse("not_found", "Not found", 404, requestId);
       if (connection.value.status !== "active") {
-        return errorResponse("precondition_failed", "The GitHub connection is not active", 412, requestId, { reason: connection.value.status });
+        // DP-270: the reason says which — "revoked" (uninstalled on GitHub, or disconnected), "suspended", "pending".
+        const message =
+          connection.value.status === "revoked"
+            ? "The GitHub App was uninstalled or disconnected for this connection"
+            : connection.value.status === "suspended"
+              ? "The GitHub App installation of this connection is suspended on GitHub"
+              : "The GitHub connection is not active";
+        return errorResponse("precondition_failed", message, 412, requestId, { reason: connection.value.status });
       }
       const installation = await repo.getGithubInstallationByConnectionId(connectionId);
       if (!installation.ok) return errorResponse("not_found", "Not found", 404, requestId);

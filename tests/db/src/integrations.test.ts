@@ -403,6 +403,61 @@ describe("IntegrationsRepository — inbound deliveries (durable inbox)", () => 
     expect(sql).toContain("ORDER BY received_at ASC, id ASC");
   });
 
+  it("DP-270: leases a new row on insert and claims a pending row only when it is due", async () => {
+    const lease = new Date("2026-06-11T10:02:00Z");
+    const inserted = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    await createIntegrationsRepository(inserted.executor).insertInboundDelivery({
+      id: DELIVERY_ID,
+      provider: "github",
+      deliveryKey: "gh-delivery-uuid-1",
+      eventType: "installation",
+      payload: {},
+      signatureOk: true,
+      nextAttemptAt: lease,
+    });
+    expect(inserted.queries[0]!.params[7]).toBe(lease.toISOString());
+
+    const claimed = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    const ok = await createIntegrationsRepository(claimed.executor).claimInboundDelivery(DELIVERY_ID, lease);
+    expect(ok.ok).toBe(true);
+    expect(claimed.queries[0]!.text).toContain("status IN ('received', 'attributed')");
+    expect(claimed.queries[0]!.text).toContain("next_attempt_at IS NULL OR next_attempt_at <= now()");
+    expect(claimed.queries[0]!.params).toEqual([DELIVERY_ID, lease.toISOString()]);
+
+    const taken = createFakeExecutor({ rows: [] });
+    const none = await createIntegrationsRepository(taken.executor).claimInboundDelivery(DELIVERY_ID, lease);
+    expect(none.ok).toBe(false);
+  });
+
+  it("DP-271: a relay is marked pending once, its outcomes recorded with backoff, claimed SKIP LOCKED, listed and re-queued", async () => {
+    const lease = new Date("2026-06-11T10:02:00Z");
+    const pending = createFakeExecutor({ rows: [{ ...SAMPLE_DELIVERY_ROW, relay_status: "pending", relay_org_id: ORG_ID, relay_connection_id: CONNECTION_ID, relay_installation_id: "9912345", relay_attempts: 0 }] });
+    const marked = await createIntegrationsRepository(pending.executor).markRelayPending(DELIVERY_ID, { orgId: ORG_ID, connectionId: CONNECTION_ID, installationId: 9912345 }, lease);
+    expect(marked.ok && marked.value.relay).toMatchObject({ status: "pending", orgId: ORG_ID, connectionId: CONNECTION_ID, installationId: 9912345, attempts: 0 });
+    expect(pending.queries[0]!.text).toContain("WHERE id = $1 AND relay_status IS NULL");
+    expect(pending.queries[0]!.params).toEqual([DELIVERY_ID, ORG_ID, CONNECTION_ID, 9912345, lease.toISOString()]);
+
+    const failed = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    await createIntegrationsRepository(failed.executor).recordRelayOutcome(DELIVERY_ID, { ok: false, status: 502, error: "http_502" }, 6);
+    expect(failed.queries[0]!.text).toContain("WHERE id = $1 AND relay_status = 'pending'");
+    expect(failed.queries[0]!.params).toEqual([DELIVERY_ID, 502, "http_502", 6]);
+
+    const claimed = createFakeExecutor({ rows: [] });
+    await createIntegrationsRepository(claimed.executor).claimDueRelays(5, lease);
+    expect(claimed.queries[0]!.text).toContain("FOR UPDATE SKIP LOCKED");
+
+    const listed = createFakeExecutor({ rows: [] });
+    await createIntegrationsRepository(listed.executor).listFailedRelays(50);
+    expect(listed.queries[0]!.text).toContain("WHERE relay_status = 'failed'");
+
+    const none = createFakeExecutor({ rows: [] });
+    expect((await createIntegrationsRepository(none.executor).requeueRelay(DELIVERY_ID)).ok).toBe(false);
+    // A delivery that is not a relay maps to relay null.
+    const plain = createFakeExecutor({ rows: [SAMPLE_DELIVERY_ROW] });
+    const got = await createIntegrationsRepository(plain.executor).getInboundDelivery(DELIVERY_ID);
+    expect(got.ok && got.value.relay).toBeNull();
+  });
+
   it("marks attribution and emission transitions", async () => {
     const attributed = { ...SAMPLE_DELIVERY_ROW, org_id: ORG_ID, status: "attributed" };
     const { executor, queries } = createFakeExecutor({ rows: [attributed] });

@@ -57,5 +57,16 @@ export function toPublicInboundDelivery(delivery: InboundDelivery): PublicInboun
     failureReason: delivery.failureReason,
     emittedEventId: delivery.emittedEventId,
     receivedAt: delivery.receivedAt.toISOString(),
+    // DP-271: the relay to deploy-core-worker (push / pull_request / workflow_job of the Freeploy GitHub App).
+    relay: delivery.relay
+      ? {
+          status: delivery.relay.status,
+          attempts: delivery.relay.attempts,
+          lastStatus: delivery.relay.lastStatus,
+          lastError: delivery.relay.lastError,
+          nextAttemptAt: isoOrNull(delivery.relay.nextAttemptAt),
+          relayedAt: isoOrNull(delivery.relay.relayedAt),
+        }
+      : null,
   };
 }

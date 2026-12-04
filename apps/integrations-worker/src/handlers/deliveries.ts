@@ -178,6 +178,8 @@ export async function handleReplayDelivery(
       },
       delivery.value,
     );
+    // DP-271: a relay whose attempts are spent is queued again (deploy-core-worker's cron takes it).
+    if (delivery.value.relay?.status === "failed") await repo.requeueRelay(deliveryId);
 
     const after = await repo.getInboundDelivery(deliveryId);
     if (!after.ok) {

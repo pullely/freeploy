@@ -37,7 +37,7 @@ import {
 } from "./github.js";
 import { GithubKeyError } from "./jwt.js";
 import { createSetupState, readSetupState, type SetupAction } from "./setup-state.js";
-import { listPlatformGithubConnections, PLATFORM_GITHUB_MESSAGES } from "./platform-github.js";
+import { listPlatformGithubConnections, PLATFORM_GITHUB_MESSAGES, type PlatformGithubConnection } from "./platform-github.js";
 import { syncPlatformGithubSources, type PlatformSourceStore } from "./platform-sync.js";
 
 export const SOURCE_MESSAGES = {
@@ -197,13 +197,29 @@ export async function listSources(ctx: SourceContext): Promise<SourceListItem[]>
  * DP-246: the org's Freeploy GitHub App sources in step with its connections (integrations-worker over the bound
  * INTEGRATIONS_WORKER). Best effort: an unreachable integrations-worker leaves the sources as they are.
  */
-export async function syncPlatformSources(ctx: Pick<SourceContext, "store" | "org">): Promise<void> {
-  if (!ctx.store.platform || !ctx.org) return;
+export async function syncPlatformSources(ctx: Pick<SourceContext, "store" | "org">): Promise<PlatformGithubConnection[] | null> {
+  if (!ctx.store.platform || !ctx.org) return null;
   try {
-    await syncPlatformGithubSources(ctx.store.platform, await listPlatformGithubConnections(ctx.org));
+    const listed = await listPlatformGithubConnections(ctx.org);
+    await syncPlatformGithubSources(ctx.store.platform, listed);
+    return listed ? listed.connections : null;
   } catch {
     // The list still answers with what is stored.
+    return null;
   }
+}
+
+/**
+ * DP-270: what a platform source's connection is now, as integrations-worker reports it — "suspended" (on GitHub) and
+ * "disconnected" (uninstalled on GitHub, or disconnected from Sources) tell the source page which; with
+ * integrations-worker unreachable, what the row says.
+ */
+export function platformConnectionState(connections: PlatformGithubConnection[] | null, connectionId: string, installationId: unknown): "connected" | "suspended" | "disconnected" {
+  if (connections === null) return installationId === null ? "disconnected" : "connected";
+  const c = connections.find((x) => x.id === connectionId);
+  if (!c) return "disconnected";
+  if (c.status === "suspended" || c.suspendedAt) return "suspended";
+  return c.status === "active" && c.installationId !== null ? "connected" : "disconnected";
 }
 
 /** DP-246: a Freeploy GitHub App source's connection, or null for a team's own App. */
@@ -344,7 +360,7 @@ export interface GithubAppPage {
    * App. Such a source has no form, manifest or key: its installation is managed on GitHub, and it is disconnected
    * from Sources (integrations-worker's DELETE …/integrations/{id}).
    */
-  platform: { connectionId: string; installationSettingsUrl: string | null } | null;
+  platform: { connectionId: string; state: "connected" | "suspended" | "disconnected"; installationSettingsUrl: string | null } | null;
 }
 
 /** The webhook_events JSON column as a list. */
@@ -375,13 +391,15 @@ export async function showGithubApp(ctx: SourceContext, uuid: string, canUpdate:
   let app = await ctx.store.findByUuid(uuid);
   if (!app) return null;
   const link = await platformLinkOf(ctx, app);
+  let connections: PlatformGithubConnection[] | null = null;
   if (link) {
-    await syncPlatformSources(ctx);
+    connections = await syncPlatformSources(ctx);
     app = (await ctx.store.findByUuid(uuid)) ?? app;
   }
   const platform = link
     ? {
         connectionId: `int_${link.integration_connection_id.replace(/-/g, "")}`,
+        state: platformConnectionState(connections, link.integration_connection_id, app.installation_id),
         installationSettingsUrl:
           app.installation_id === null
             ? null

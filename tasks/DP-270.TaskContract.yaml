@@ -1,0 +1,34 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-270
+  title: "The Freeploy GitHub App's installation lifecycle on stage: uninstall, suspend, unsuspend and repository selection processed at the ingress"
+spec:
+  goal: >-
+    integrations-worker's ingress processes installation and installation_repositories deliveries inline with the
+    drain's processDelivery(), so on stage (no drain cron: the account's cron budget is spent) and prod alike an
+    uninstall revokes the connection, a suspension suspends it, an unsuspend reactivates it and a repository-selection
+    change updates the installation before GitHub gets its answer. The new row is leased so prod's drain does not take
+    it twice; a GitHub Redeliver of a still-pending row is claimed and processed. The token mint's refusal names why,
+    deploy-core-worker's message says so, and a platform source's page carries the connection's state.
+  affects:
+    - packages/db/src/integrations/**
+    - apps/integrations-worker/src/**
+    - apps/integrations-worker/docs/runbook.md
+    - apps/deploy-core-worker/src/sources/**
+    - apps/deploy-web/src/pages/SourceGithub.tsx
+    - tests/integrations-worker/src/**
+    - tests/deploy-core-worker/src/platform-github-source.test.ts
+    - tests/db/src/integrations.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "An installation deleted delivery at the ingress revokes the connection, drops its cached token and emits integration.revoked with no cron (tests/integrations-worker inbound-pipeline)"
+    - "suspend / unsuspend flip the connection and installation_repositories updates the repository selection at the ingress"
+    - "A lifecycle row is inserted with a two-minute lease; a push is neither leased nor processed inline"
+    - "A redelivery is processed only while its row is pending and due; a failed inline pass is left to the drain's backoff and GitHub is still acknowledged"
+    - "The token mint's 412 for a revoked or suspended connection maps to deploy-core-worker's uninstalled / suspended messages"
+    - "A platform source's page reports platform.state connected, suspended or disconnected"
+    - "The new SQL (insert with next_attempt_at, claimInboundDelivery) was run against a local Postgres"
+    - "No new cron trigger, service binding or migration"
+  gates: []

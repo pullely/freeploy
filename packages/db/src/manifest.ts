@@ -444,5 +444,23 @@ export const manifest: MigrationManifest = {
       description:
         "A member's access grants (freeploy-coolify-parity DP10, DP-264) — membership.organization_members.access (Coolify's team_user.access, NULL = the default team-wide read) and the restrictive row-level security policies access_grants on the projects, environments, resource tables, queued deployments and shared variables, which hide what the request actor's grants do not reach while deploy.access is set (VisibleThroughAccessGrants)",
     },
+    {
+      id: "990_integrations_platform_relays",
+      context: "integrations",
+      path: "990_integrations_platform_relays/up.sql",
+      checksum:
+        "aa8b35bd75eb609e792d3fc5c48b4088e7949a6a185f7279d6480d319b56153e",
+      description:
+        "The Freeploy GitHub App's relays to deploy-core-worker made durable (freeploy-coolify-parity DP6, DP-271) — relay columns on integrations.inbound_deliveries: the route, each attempt's outcome, the next due time (backoff), and failed once the attempts are spent",
+    },
+    {
+      id: "991_deploy_platform_github_deliveries",
+      context: "deploy",
+      path: "991_deploy_platform_github_deliveries/up.sql",
+      checksum:
+        "5b6b23bb9220e29bf7655dc25bcb40c1d6e35f3dedb79df1a70f999dcdd26ada",
+      description:
+        "The Freeploy GitHub App deliveries an org acted on (freeploy-coolify-parity DP6, DP-271) — deploy.platform_github_deliveries, claimed by X-GitHub-Delivery in the transaction that acts on a relayed delivery so a retried relay never deploys twice, confined to the org by forced row-level security",
+    },
   ],
 };

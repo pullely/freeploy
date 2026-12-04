@@ -93,3 +93,29 @@ export async function updatePlatformGithubApp(tx: SqlExecutor, githubAppId: stri
 export async function clearPlatformGithubInstallation(tx: SqlExecutor, githubAppId: string | number): Promise<void> {
   await tx.execute(`UPDATE deploy.github_apps SET installation_id = NULL, updated_at = ${NOW} WHERE id = $1 AND installation_id IS NOT NULL`, [githubAppId]);
 }
+
+// ── DP-271: the deliveries acted on (991_deploy_platform_github_deliveries) ──────────────────────────────────────
+
+/**
+ * Claims a relayed delivery in the org, inside the transaction that acts on it: true the first time, false when the
+ * delivery was already acted on (a retried relay). A concurrent claim of the same delivery waits for the first
+ * transaction and then answers false; a rolled-back attempt leaves no row, so its retry claims it.
+ */
+export async function claimPlatformGithubDelivery(tx: SqlExecutor, orgId: string, deliveryId: string, event: string): Promise<boolean> {
+  const r = await tx.execute(
+    "INSERT INTO deploy.platform_github_deliveries (org_id, delivery_id, event) VALUES ($1, $2, $3) ON CONFLICT (org_id, delivery_id) DO NOTHING RETURNING delivery_id",
+    [orgId, deliveryId, event],
+  );
+  return r.rowCount > 0;
+}
+
+/** The answer the delivery got, on its claimed row. */
+export async function recordPlatformGithubDeliveryAnswer(tx: SqlExecutor, orgId: string, deliveryId: string, status: number): Promise<void> {
+  await tx.execute("UPDATE deploy.platform_github_deliveries SET answer_status = $3 WHERE org_id = $1 AND delivery_id = $2", [orgId, deliveryId, status]);
+}
+
+/** asPlatformAdmin(): forgets the deliveries older than `before` (a relay is retried for about half an hour). */
+export async function prunePlatformGithubDeliveries(tx: SqlExecutor, before: Date): Promise<number> {
+  const r = await tx.execute<{ n: number }>("WITH d AS (DELETE FROM deploy.platform_github_deliveries WHERE created_at < $1 RETURNING 1) SELECT count(*)::int AS n FROM d", [before.toISOString()]);
+  return Number(r.rows[0]?.n ?? 0);
+}

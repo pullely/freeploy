@@ -184,9 +184,25 @@ describe("the org's connection appears as a GitHub source, first in the list", (
       isConnected: true,
       manifestState: null,
       installationUrl: null,
-      platform: { connectionId: `int_${CONN.replace(/-/g, "")}`, installationSettingsUrl: "https://github.com/organizations/acme/settings/installations/9912345" },
+      platform: { connectionId: `int_${CONN.replace(/-/g, "")}`, state: "connected", installationSettingsUrl: "https://github.com/organizations/acme/settings/installations/9912345" },
       settingsUrl: "https://github.com/organizations/acme/settings/installations/9912345",
     });
+  });
+
+  it("DP-270: a suspension or an uninstall on GitHub shows on the source's page at once (the connection's state)", async () => {
+    const connections = [connection()];
+    const t = setup({ connections });
+    await t.call("GET");
+    const uuid = t.rows.apps[0]!.uuid;
+    connections[0] = { ...connection(), status: "suspended" };
+    const suspended = await t.call("GET", `github/${uuid}`);
+    expect(suspended.body.data).toMatchObject({ isConnected: false, platform: { state: "suspended" } });
+    connections.length = 0;
+    const gone = await t.call("GET", `github/${uuid}`);
+    expect(gone.body.data).toMatchObject({ isConnected: false, platform: { state: "disconnected" } });
+    connections.push(connection());
+    const back = await t.call("GET", `github/${uuid}`);
+    expect(back.body.data).toMatchObject({ isConnected: true, platform: { state: "connected" } });
   });
 
   it("refuses what only a team's own App can do: the form, the manifest, a manual setup, Sync name, delete", async () => {
@@ -236,7 +252,7 @@ describe("repositories and branches come through an installation token minted by
     const refused = setup({ mint: () => json({ error: { code: "precondition_failed", details: { reason: "revoked" } } }, 412) });
     await refused.call("GET");
     const r = await refused.call("POST", `github/${refused.rows.apps[0]!.uuid}/test`);
-    expect(r.body.error!.message).toBe(`Connection failed: Failed to get installation token for Freeploy GitHub App (acme) with error: ${PLATFORM_GITHUB_MESSAGES.notActive}`);
+    expect(r.body.error!.message).toBe(`Connection failed: Failed to get installation token for Freeploy GitHub App (acme) with error: ${PLATFORM_GITHUB_MESSAGES.uninstalled}`);
   });
 });
 
@@ -253,7 +269,10 @@ describe("the installation token, inside the step that uses it", () => {
   it("maps integrations-worker's refusals to messages, and never to a token", async () => {
     const answer = (status: number, reason?: string) => fakeIntegrations({ mint: () => json({ error: { code: "x", details: reason ? { reason } : {} } }, status) }).worker;
     await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(412, "not_configured"))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.notConfigured);
-    await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(412, "suspended"))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.notActive);
+    await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(412, "suspended"))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.suspended);
+    // DP-270: an uninstall on GitHub (or a disconnect) says so; any other inactive state keeps the general message.
+    await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(412, "revoked"))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.uninstalled);
+    await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(412, "pending"))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.notActive);
     await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, answer(404))).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.notFound);
     await expect(mintPlatformInstallationToken({ orgId: ORG_UUID, connectionId: CONN }, null)).rejects.toThrow(PLATFORM_GITHUB_MESSAGES.unavailable);
   });

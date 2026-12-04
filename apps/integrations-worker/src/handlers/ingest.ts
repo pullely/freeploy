@@ -19,6 +19,9 @@ import { errorResponse, successResponse } from "../http.js";
 import { generateUuid } from "../ids.js";
 import { getConfiguredProvider } from "../providers/registry.js";
 import type { FetchLike } from "../github-app.js";
+import { INLINE_LEASE_MS, processLifecycleDeliveryInline } from "../drain.js";
+import { LIFECYCLE_EVENT_TYPES } from "../normalize.js";
+import { RELAY_FIRST_LEASE_MS } from "./relays.js";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MiB — push payloads are chunky
 const DELIVERY_KEY_RE = /^[\w-]{1,128}$/;
@@ -27,6 +30,7 @@ const EVENT_TYPE_RE = /^[a-z_]{1,64}$/;
 export interface IngestDeps {
   executor?: SqlExecutor;
   fetchImpl?: FetchLike;
+  now?: () => Date;
 }
 
 /**
@@ -40,6 +44,8 @@ export const RELAY_HEADERS = {
   org: "x-freeploy-relay-org",
   connection: "x-freeploy-relay-connection",
   installation: "x-freeploy-relay-installation",
+  /** DP-271: the inbox row the relay's outcome is reported against (POST /v1/internal/github/relays/{id}/outcome). */
+  delivery: "x-freeploy-relay-delivery",
 } as const;
 
 export interface DeliveryRoute {
@@ -130,6 +136,9 @@ export async function handleGithubWebhookIngest(
 
   const executor = deps?.executor ?? createSqlExecutor(env.PLATFORM_DB);
   const owned = !deps?.executor;
+  const now = deps?.now ?? (() => new Date());
+  // DP-270: installation lifecycle is processed here, inline (see processLifecycleDeliveryInline).
+  const lifecycle = LIFECYCLE_EVENT_TYPES.has(eventType);
   try {
     const repo = createIntegrationsRepository(executor);
     const inserted = await repo.insertInboundDelivery({
@@ -140,10 +149,22 @@ export async function handleGithubWebhookIngest(
       action,
       payload,
       signatureOk: true,
+      // Leased to this request, so a cron drain running meanwhile does not process it twice.
+      ...(lifecycle ? { nextAttemptAt: new Date(now().getTime() + INLINE_LEASE_MS) } : {}),
     });
     if (!inserted.ok) {
       // Durable-inbox write failed: surface 500 so GitHub redelivers.
       return errorResponse("internal_error", "Service unavailable", 500, requestId);
+    }
+    if (lifecycle) {
+      // A first receipt is ours (leased above). A redelivery (GitHub's Redeliver) of a row that is still pending —
+      // an inline pass that failed, with no drain on this environment — is taken when it is due.
+      let pending = inserted.value.created ? inserted.value.delivery : null;
+      if (!pending) {
+        const claimed = await repo.claimInboundDelivery(asUuid(inserted.value.delivery.id), new Date(now().getTime() + INLINE_LEASE_MS));
+        pending = claimed.ok ? claimed.value : null;
+      }
+      if (pending) await processLifecycleDeliveryInline(executor, pending, now);
     }
     const response = successResponse(
       { received: true, duplicate: !inserted.value.created },
@@ -161,6 +182,18 @@ export async function handleGithubWebhookIngest(
         response.headers.set(RELAY_HEADERS.org, route.orgId);
         response.headers.set(RELAY_HEADERS.connection, route.connectionId);
         response.headers.set(RELAY_HEADERS.installation, String(route.installationId));
+        // DP-271: the relay is durable — a pending relay on the row, leased to api-edge's first attempt; a failed or
+        // unreported attempt is retried from deploy-core-worker's cron. Best effort: without it the relay still runs.
+        try {
+          const pending = await repo.markRelayPending(
+            asUuid(inserted.value.delivery.id),
+            { orgId: asUuid(route.orgId), connectionId: asUuid(route.connectionId), installationId: route.installationId },
+            new Date(now().getTime() + RELAY_FIRST_LEASE_MS),
+          );
+          if (pending.ok) response.headers.set(RELAY_HEADERS.delivery, inserted.value.delivery.id);
+        } catch {
+          // Not durable, still relayed.
+        }
       }
     }
     return response;

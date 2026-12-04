@@ -41,6 +41,10 @@ export const PLATFORM_GITHUB_MESSAGES = {
   unavailable: "The Freeploy GitHub App is not reachable from this service.",
   notConfigured: "The Freeploy GitHub App is not configured for this environment yet.",
   notActive: "The Freeploy GitHub App connection of this source is not active. Connect GitHub again from Sources.",
+  /** DP-270: the installation was removed on GitHub (or the connection disconnected from Sources). */
+  uninstalled: "The Freeploy GitHub App was uninstalled from this GitHub account, or its connection was disconnected. Install it again with Connect GitHub in Sources.",
+  /** DP-270: the installation is suspended on GitHub. */
+  suspended: "The Freeploy GitHub App installation of this source is suspended on GitHub. Unsuspend it in the GitHub account's installed GitHub Apps settings.",
   notFound: "The Freeploy GitHub App connection of this source was not found. Connect GitHub again from Sources.",
   failed: (status: number) => `The Freeploy GitHub App did not issue an installation token (HTTP ${status}).`,
   managed: "This source is your organization's connection to the Freeploy GitHub App: its installation, repositories and permissions are managed on GitHub, and it is disconnected from Sources.",
@@ -72,6 +76,8 @@ export async function mintPlatformInstallationToken(ref: PlatformGithubRef, fetc
   }
   const reason = ((await res.json().catch(() => null)) as { error?: { details?: { reason?: unknown } } } | null)?.error?.details?.reason;
   if (res.status === 412 && reason === "not_configured") throw new Error(PLATFORM_GITHUB_MESSAGES.notConfigured);
+  if (res.status === 412 && reason === "revoked") throw new Error(PLATFORM_GITHUB_MESSAGES.uninstalled);
+  if (res.status === 412 && reason === "suspended") throw new Error(PLATFORM_GITHUB_MESSAGES.suspended);
   if (res.status === 412) throw new Error(PLATFORM_GITHUB_MESSAGES.notActive);
   if (res.status === 404) throw new Error(PLATFORM_GITHUB_MESSAGES.notFound);
   throw new Error(PLATFORM_GITHUB_MESSAGES.failed(res.status));

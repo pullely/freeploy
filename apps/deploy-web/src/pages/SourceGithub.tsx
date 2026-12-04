@@ -59,7 +59,7 @@ interface GithubAppPage {
   settingsUrl: string;
   permissionsUrl: string;
   /** DP-246: the org's connection to the Freeploy GitHub App this source mirrors, or null for the team's own App. */
-  platform?: { connectionId: string; installationSettingsUrl: string | null } | null;
+  platform?: { connectionId: string; state?: "connected" | "suspended" | "disconnected"; installationSettingsUrl: string | null } | null;
   canUpdate: boolean;
   canDelete: boolean;
   canCreate: boolean;
@@ -574,6 +574,8 @@ function PlatformGeneral({ app, api, onChanged }: { app: GithubAppPage; api: str
     onChanged();
   }
   const settings = app.platform?.installationSettingsUrl ?? null;
+  // DP-270: integrations-worker's view of the connection (suspended vs uninstalled), else what the row says.
+  const state = app.platform?.state ?? (app.isConnected ? "connected" : "disconnected");
   return (
     <div className="application-settings-form">
       <SettingsSection
@@ -596,11 +598,15 @@ function PlatformGeneral({ app, api, onChanged }: { app: GithubAppPage; api: str
           <FormInput id="installationId" label="Installation ID" value={app.installationId === null ? "" : String(app.installationId)} onChange={() => undefined} disabled />
         </div>
         <div className="mt-4">
-          <StatusBadge label={app.isConnected ? "Connected" : "Not connected"} type={app.isConnected ? "success" : "warning"} />
+          <StatusBadge label={state === "connected" ? "Connected" : state === "suspended" ? "Suspended" : "Not connected"} type={state === "connected" ? "success" : "warning"} />
         </div>
-        {!app.isConnected ? (
+        {state === "suspended" ? (
           <div className="mt-4">
-            <Callout title="GitHub is not connected">The installation was removed or suspended on GitHub. Connect GitHub again from Sources; applications using this source keep it.</Callout>
+            <Callout title="The installation is suspended on GitHub">Unsuspend the Freeploy GitHub App in the GitHub account's installed GitHub Apps settings; this source reconnects by itself. Until then deployments from it cannot clone.</Callout>
+          </div>
+        ) : state === "disconnected" ? (
+          <div className="mt-4">
+            <Callout title="GitHub is not connected">The App was uninstalled on GitHub, or GitHub was disconnected here. Connect GitHub again from Sources; applications using this source keep it.</Callout>
           </div>
         ) : null}
       </SettingsSection>

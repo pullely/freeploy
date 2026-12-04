@@ -36,6 +36,8 @@ import {
   insertSkippedDeployment,
   findGithubAppPrivateKey,
   findPlatformGithubSource,
+  claimPlatformGithubDelivery,
+  recordPlatformGithubDeliveryAnswer,
   findOauthSourceById,
   findOauthSourceWebhookTargets,
   listOauthSourceWebhookApplications,
@@ -90,6 +92,9 @@ function orgContext(tx: SqlExecutor, orgId: string, env: Env, deps: Pick<Webhook
     updatePreview: (id, changes) => updateApplicationPreview(tx, id, changes),
     previewHasDeployments: (applicationId, pullRequestId) => previewHasDeployments(tx, applicationId, pullRequestId),
     deletePreview: (id) => deleteApplicationPreview(tx, id),
+    // DP-271: a relayed Freeploy GitHub App delivery is claimed by its id in this transaction.
+    claimDelivery: (deliveryId, event) => claimPlatformGithubDelivery(tx, orgId, deliveryId, event),
+    recordDeliveryAnswer: (deliveryId, status) => recordPlatformGithubDeliveryAnswer(tx, orgId, deliveryId, status),
     insertSkippedDeployment: async (deployment) => {
       await insertSkippedDeployment(tx, { ...deployment, orgId });
     },
