@@ -38,6 +38,7 @@ import {
 } from "./limiters.js";
 import { matchApiRoute } from "./routes.js";
 import { ipAllowed } from "./ip-allowlist.js";
+import { writeEdgeAuditLine } from "./audit.js";
 
 export function isApiV1Route(pathname: string): boolean {
   return pathname.startsWith("/api/");
@@ -47,7 +48,8 @@ export function isApiV1Route(pathname: string): boolean {
 type Resolved =
   | { status: "unauthenticated" }
   | { status: "invalid_token"; userId: string }
-  | { status: "exceeds_access"; userId: string }
+  /** DP-340: the token's team and abilities, for its audit line (an older identity-worker answer has neither). */
+  | { status: "exceeds_access"; userId: string; tokenNumber?: number; orgId?: string; abilities?: string[] }
   | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean };
 
 export interface ApiV1Deps {
@@ -179,7 +181,11 @@ async function handleRoute(request: Request, env: Env, requestId: string, limite
 
   // auth:sanctum runs before throttle:api (Laravel's middleware priority): a request it refuses is not
   // counted, and its 401 (rendered from an exception) has none of the throttle's headers.
-  if (route && token.status === "unauthenticated") return toResponse(COOLIFY_API.unauthenticated());
+  if (route && token.status === "unauthenticated") {
+    // DP-340: Handler::unauthenticated()'s line (audit.ts).
+    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.unauthenticated", context: { reason: "Unauthenticated.", guards: ["sanctum"] }, orgId: null, userId: null });
+    return toResponse(COOLIFY_API.unauthenticated());
+  }
 
   const throttleKey = token.status === "unauthenticated" ? `api:ip:${ip}` : `api:user:${token.userId}`;
   // RateLimiter::for('api'): 1000 for the path 'api/health', API_RATE_LIMIT for everything else.
@@ -196,18 +202,29 @@ async function handleRoute(request: Request, env: Env, requestId: string, limite
   if (route.instance && !ipAllowed(ip, env.API_ALLOWED_IPS)) return toResponse(COOLIFY_API.ipNotAllowed(), rl);
   // api.token.team
   if (token.status === "invalid_token") return toResponse(COOLIFY_API.invalidTokenTeam(), rl);
-  if (token.status === "exceeds_access") return toResponse(COOLIFY_API.exceedsAccess(), rl);
+  if (token.status === "exceeds_access") {
+    // DP-340: EnsureTokenBelongsToCurrentTeamMember's line, in the token's team.
+    if (typeof token.orgId === "string" && typeof token.tokenNumber === "number") {
+      await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.token_exceeds_access", context: { token_id: token.tokenNumber, abilities: token.abilities ?? [] }, orgId: token.orgId, userId: token.userId });
+    }
+    return toResponse(COOLIFY_API.exceedsAccess(), rl);
+  }
   // ApiAllowed (Freeploy is one hosted instance: the operator's variables are Coolify's instance settings); the instance
   // routes' group has none (DP-107).
   if (!route.instance && env.API_ENABLED === "false") return toResponse(COOLIFY_API.apiDisabled(), rl);
   if (!route.instance && !ipAllowed(ip, env.API_ALLOWED_IPS)) return toResponse(COOLIFY_API.ipNotAllowed(), rl);
   // api.ability: root passes; else any one of the route's abilities.
+  // DP-340: ApiAbility's catch of MissingAbilityException writes its line first (audit.ts).
+  const abilityDenied = async (required: readonly string[]) => {
+    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.ability_denied", context: { required_abilities: [...required], token_id: token.tokenNumber, reason: "Invalid ability provided." }, orgId: token.orgId, userId: token.userId });
+    return toResponse(COOLIFY_API.missingAbilities(required), rl);
+  };
   if (!token.abilities.includes("root") && !route.abilities.some((a) => token.abilities.includes(a) || token.abilities.includes("*"))) {
-    return toResponse(COOLIFY_API.missingAbilities(route.abilities), rl);
+    return abilityDenied(route.abilities);
   }
   // A second api.ability middleware (DP-85: api.ability:write then api.ability:deploy): each in turn.
   for (const ability of route.alsoAbilities ?? []) {
-    if (!token.abilities.includes("root") && !token.abilities.includes(ability) && !token.abilities.includes("*")) return toResponse(COOLIFY_API.missingAbilities([ability]), rl);
+    if (!token.abilities.includes("root") && !token.abilities.includes(ability) && !token.abilities.includes("*")) return abilityDenied([ability]);
   }
 
   if (route.target === "edge") return toResponse(coolifyText(COOLIFY_API.version), rl);

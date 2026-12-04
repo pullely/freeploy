@@ -170,7 +170,8 @@ export async function handleApiTokens(request: Request, env: Env, requestId: str
 export type ResolvedApiToken =
   | { status: "unauthenticated" }
   | { status: "invalid_token"; userId: string }
-  | { status: "exceeds_access"; tokenNumber: number; userId: string }
+  /** DP-340: with the token's team and abilities, for EnsureTokenBelongsToCurrentTeamMember's `api.auth.token_exceeds_access`. */
+  | { status: "exceeds_access"; tokenNumber: number; orgId: string; userId: string; abilities: string[] }
   | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean };
 
 /**
@@ -198,11 +199,12 @@ export async function resolveApiToken(authorization: string | null, env: Env, re
   const userId = userPublicId(row.userId);
   const role = await roleResolver(env, deps)(userId, row.orgId, requestId);
   if (!role) return { status: "invalid_token", userId };
-  if (!tokenWithinCreatorAccess(role, row.abilities)) return { status: "exceeds_access", tokenNumber: row.tokenNumber, userId };
+  const orgId = `org_${row.orgId.replace(/-/g, "")}`;
+  if (!tokenWithinCreatorAccess(role, row.abilities)) return { status: "exceeds_access", tokenNumber: row.tokenNumber, orgId, userId, abilities: row.abilities };
   return {
     status: "ok",
     tokenNumber: row.tokenNumber,
-    orgId: `org_${row.orgId.replace(/-/g, "")}`,
+    orgId,
     userId,
     abilities: row.abilities,
     canReadSensitive: canReadSensitive(role, row.abilities),

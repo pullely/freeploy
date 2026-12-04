@@ -17,6 +17,7 @@ import { definedResources, primaryResources, type Resource } from "../api-v1/ser
 import { detachAdditionalApplications } from "../applications/additional-server-stop.js";
 import { remove_iip } from "../helpers/remote-process.js";
 import { canRunOn, removeServerAuthorizedKey } from "./authorized-keys.js";
+import { removeSshKeyAudited, sshKeyRemovedContext, type AuditRecorder } from "../audit/action-lines.js";
 import { canDispatchDeleteServer, deleteResourceRows, dispatchDeleteServer, type ServerResource } from "./delete-server-job.js";
 import { serverRemoteOf } from "./remote.js";
 import { isTransferredAway } from "./service.js";
@@ -178,6 +179,8 @@ export async function deleteFromPage(
   env: Pick<Env, "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW" | "DEPLOY_ENCRYPTION_KEY">,
   uuid: string,
   selectedActions: readonly string[],
+  /** DP-340: removeSshKey()'s `ui.server.ssh_key_removed` lines. */
+  record?: AuditRecorder,
 ): Promise<DeleteOutcome | null> {
   const s = await facts(tx, uuid);
   if (!s) return null;
@@ -215,8 +218,9 @@ export async function deleteFromPage(
     // removeSshKey(): the key goes before the server's rows, while the connection still works.
     const remote = await remoteOf!(s.id);
     if (remote) {
+      const context = await sshKeyRemovedContext(tx, s.id);
       try {
-        await removeServerAuthorizedKey(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, remote, s.id);
+        await removeSshKeyAudited("ui.server.ssh_key_removed", context, record, () => removeServerAuthorizedKey(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, remote, s.id));
       } catch (e) {
         return refused(DELETE_PAGE_MESSAGES.sshKeyFailed(remove_iip(e instanceof Error ? e.message : String(e))));
       }

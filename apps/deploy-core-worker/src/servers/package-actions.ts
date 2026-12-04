@@ -9,7 +9,8 @@
 // command runs here over the SSH executor and its later patch check is a "patch-check" instance that sleeps five
 // minutes first; ServerPatchCheckJob::dispatchManual() is the running mark here and a "patch-check" instance after the
 // commit. Without the SSH executor and the server's Workflow an action answers 501 once Coolify's own checks passed.
-// The audit lines (`ui.server.packages_update_requested`, `ui.server.reboot_requested`) are not written (DP-241's audit sink is not wired to these actions yet).
+// The audit lines of a request that succeeded are request-audit.ts's (DP-252); a reboot that ran and failed is marked
+// `failed`, and the handler records its `result: failed` line (DP-340, audit/action-lines.ts).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import type { Env } from "../env.js";
 import { instantRemoteProcess } from "../executor.js";
@@ -50,8 +51,11 @@ export interface PackageActionServer {
 }
 
 export type PackageActionAnswer =
-  /** A toast of a 200 (the dispatch('success' | 'error') of the component). */
-  | { kind: "toast"; type: "success" | "error"; message: string }
+  /**
+   * A toast of a 200 (the dispatch('success' | 'error') of the component); DP-340: `failed` when the action ran and
+   * failed (RebootServer::run() threw), which writes its `result: failed` line.
+   */
+  | { kind: "toast"; type: "success" | "error"; message: string; failed?: true }
   /** The update or the check started: what runs after the commit; the page shows its progress. */
   | { kind: "started"; after: () => Promise<void> }
   /** A 501: the step needs the SSH executor and the server's Workflow. */
@@ -116,18 +120,21 @@ export async function removeUnusedPackages(tx: SqlExecutor, orgId: string, env: 
  */
 export async function rebootServer(tx: SqlExecutor, orgId: string, env: Env, server: PackageActionServer): Promise<PackageActionAnswer> {
   if (server.transferredAway) return error(PACKAGE_ACTION_MESSAGES.managedElsewhere);
-  if (!server.functional) return error(PACKAGE_MESSAGES.notReady);
+  // DP-340: from here on RebootServer::run() runs, and its exception writes `ui.server.reboot_requested` with
+  // `result: failed` (ensureManagedHere() above is outside its try).
+  const runFailed = (message: string): PackageActionAnswer => ({ kind: "toast", type: "error", message, failed: true });
+  if (!server.functional) return runFailed(PACKAGE_MESSAGES.notReady);
   if (!canRunPackageJobs(env)) return { kind: "unavailable" };
   let failed: string | null;
   try {
     const connection = await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, server.id);
-    if (connection === null) return error("The server has no private key.");
+    if (connection === null) return runFailed("The server has no private key.");
     const fetch = sessionFetch(env.SSH_SESSION!, connection.serverUuid);
     failed = await rebootServerRun(server, async (commands, throwError) => (await instantRemoteProcess(fetch, connection.conn, commands, { throwError })).output);
   } catch (e) {
     failed = errorMessage(e);
   }
-  if (failed !== null) return error(failed);
+  if (failed !== null) return runFailed(failed);
   const at = new Date();
   return {
     kind: "started",

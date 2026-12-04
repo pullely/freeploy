@@ -1,0 +1,44 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-340
+  title: "The failure lines of an action that ran, and the API middleware's token denials, are audited"
+spec:
+  goal: >-
+    Coolify writes `result: failed` audit lines in the catch of an action that ran (a reboot, the automatic security
+    updates' configuration, the SSH key's removal when a server is deleted from the console or the API), and its API
+    middleware writes api.auth.ability_denied, api.auth.token_exceeds_access and api.auth.unauthenticated. Freeploy
+    wrote neither: request-audit.ts writes only after a 2xx, and api-edge wrote no audit line. Handlers now record their
+    lines on the request and the router writes them whatever the answer; api-edge sends a token's denial to
+    deploy-core-worker over the DEPLOY_CORE_WORKER binding it already had, deduplicated as shouldRecordAuditEvent()
+    does, and logs the unauthenticated line, which has no team.
+  affects:
+    - apps/api-edge/src/api-v1/audit.ts
+    - apps/api-edge/src/api-v1/index.ts
+    - apps/api-edge/src/api-v1/limiters.ts
+    - apps/api-edge/src/rate-limit-do.ts
+    - apps/identity-worker/src/handlers/api-tokens.ts
+    - apps/deploy-core-worker/src/audit/action-lines.ts
+    - apps/deploy-core-worker/src/audit/audit-log.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/routes.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/api-v1/servers.ts
+    - apps/deploy-core-worker/src/servers/delete-page.ts
+    - apps/deploy-core-worker/src/servers/package-actions.ts
+    - apps/deploy-core-worker/src/servers/patch-settings.ts
+    - apps/deploy-core-worker/src/servers/service.ts
+    - tests/api-edge/src/api-v1-audit.test.ts
+    - tests/identity-worker/src/api-tokens.test.ts
+    - tests/deploy-core-worker/src/audit-action-lines.test.ts
+    - tests/deploy-core-worker/fixtures/audit/emit.php
+    - tests/deploy-core-worker/fixtures/audit/goldens.json
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/api-edge, apps/identity-worker and apps/deploy-core-worker"
+    - "audit-action-lines.test.ts, api-v1-audit.test.ts and api-tokens.test.ts pass; goldens.json is emit.php's output from Coolify's PHP"
+    - "no service binding is added (api-edge reuses DEPLOY_CORE_WORKER)"
+  gates: []

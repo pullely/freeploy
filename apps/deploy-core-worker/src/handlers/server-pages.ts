@@ -186,6 +186,8 @@ import { safeExternalUrlMessage, saveServer } from "../api-v1/server-settings.js
 import { canQueueSentinel, queueSentinelRestart } from "./server-settings.js";
 import { hyperdriveAuditSink, type AuditSink } from "../audit/audit-log.js";
 
+import { FAILED_ACTION_ERROR, recordAuditLine } from "../audit/action-lines.js";
+
 /** The Cloudflare API's network (fetch and the waits between the tunnel's delete attempts); replaceable for tests. */
 export const SERVER_PAGES_NETWORK: ProviderNetwork = { fetch: (input, init) => fetch(input, init), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 
@@ -1075,6 +1077,8 @@ export async function handleServerPages(
         }
       }
       if (a.kind === "toast") {
+        // DP-340: auditPatchAction('reboot_requested', ['result' => 'failed', 'error' => class_basename($e)], 'error').
+        if (a.failed && action === "reboot") recordAuditLine(request, "ui.server.reboot_requested", { server_uuid: l.row.uuid, server_name: l.row.name, result: "failed", error: FAILED_ACTION_ERROR }, "error");
         if (a.type === "error") throw new PageError(a.message);
         return { message: a.message };
       }
@@ -1120,6 +1124,11 @@ export async function handleServerPages(
           : null,
         saveSettings: (frequency, time) => savePatchSettings(tx, serverId, frequency, time),
         saveAutomaticSecurityUpdates: (enabled, time) => saveAutomaticSecurityUpdates(tx, serverId, enabled, time),
+        // DP-340: applyAutomaticSecurityUpdates()'s lines — its failure for both actions, and submit()'s success (the
+        // toggle's success line is request-audit.ts's, written once the request succeeded).
+        audited: (context, level) => {
+          if (context.result === "failed" || action === "submit") recordAuditLine(request, "ui.server.auto_security_updates_updated", { server_uuid: l.row.uuid, server_name: l.row.name, ...context }, level);
+        },
       };
       try {
         if (action === "submit") return { message: await submitPatchSettings(deps, server, { frequency: body.frequency, time: body.time }) };

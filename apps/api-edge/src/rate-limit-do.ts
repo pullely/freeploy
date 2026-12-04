@@ -16,12 +16,13 @@
 // NO durable storage, which also keeps the consume path I/O-free.
 
 import { tokenBucketStep, type BucketState } from "./rate-limit.js";
-import { failedBlockedFor, failedRecordStep, throttleStep, type CoolifyLimiterMessage, type FailedState, type WindowState } from "./api-v1/limiters.js";
+import { addStep, failedBlockedFor, failedRecordStep, throttleStep, type CoolifyLimiterMessage, type FailedState, type WindowState } from "./api-v1/limiters.js";
 
 function isCoolifyMessage(value: unknown): value is CoolifyLimiterMessage {
   const v = value as CoolifyLimiterMessage | null;
   return typeof v === "object" && v !== null && typeof v.now === "number" &&
-    (v.kind === "coolify-failed-check" || ((v.kind === "coolify-throttle" || v.kind === "coolify-failed-record") && typeof v.limit === "number"));
+    (v.kind === "coolify-failed-check" || ((v.kind === "coolify-throttle" || v.kind === "coolify-failed-record") && typeof v.limit === "number") ||
+      (v.kind === "coolify-add" && typeof v.seconds === "number"));
 }
 
 interface ConsumeRequest {
@@ -47,6 +48,8 @@ export class RateLimiterDO {
   /** Coolify's /api/v1 limiters (DP-70): this key's window and its failed-request state. */
   private window: WindowState | null = null;
   private failed: FailedState | null = null;
+  /** DP-340: Cache::add()'s hold of an audit line's deduplication window (Unix seconds). */
+  private heldUntil: number | null = null;
 
   // Workers constructs a DO with (state, env). We keep neither — the bucket is
   // in-memory and the limits arrive on each request — but the signature is part
@@ -67,6 +70,11 @@ export class RateLimiterDO {
         return Response.json(d);
       }
       if (body.kind === "coolify-failed-check") return Response.json({ retryAfter: failedBlockedFor(this.failed, body.now) });
+      if (body.kind === "coolify-add") {
+        const r = addStep(this.heldUntil, body.seconds, body.now);
+        this.heldUntil = r.until;
+        return Response.json({ added: r.added });
+      }
       const r = failedRecordStep(this.failed, body.limit, body.now);
       this.failed = r.state;
       return Response.json({ blocked: r.blocked });
