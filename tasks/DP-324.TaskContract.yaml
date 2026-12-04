@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-324
+  title: "The Files page's endpoints: a container's files over the SSH executor"
+spec:
+  goal: >-
+    deploy-core serves Coolify's experimental file browser of an application's, a service's and a database's running
+    container: list a folder, read and save a text file, create a file or a folder, change its mode, rename, delete,
+    upload, and download a file or a folder as .tar.gz, each as ContainerFilesystemService's docker exec on the
+    resource's server through the SSH executor. Every route asks for canAccessTerminal (deploy.resource.write), every
+    path is checked and quoted, and each change writes an audit line. The console's page is DP-336.
+  affects:
+    - apps/deploy-core-worker/src/files/commands.ts
+    - apps/deploy-core-worker/src/files/page.ts
+    - apps/deploy-core-worker/src/handlers/files.ts
+    - apps/deploy-core-worker/src/handlers/applications.ts
+    - apps/deploy-core-worker/src/handlers/databases.ts
+    - apps/deploy-core-worker/src/handlers/services.ts
+    - apps/deploy-core-worker/src/executor.ts
+    - tests/deploy-core-worker/src/container-files.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "tests/deploy-core-worker/src/container-files.test.ts passes"
+    - "on stage, POST …/applications/{uuid}/files { action: list } of a running application lists its working directory"
+  gates: []

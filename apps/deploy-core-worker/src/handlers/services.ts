@@ -40,6 +40,7 @@ import { handleConfigSubpages, isConfigSubpageRoute } from "./config-subpages.js
 import { handleImageScanPages, isImageScanPageRoute } from "./image-scan-pages.js";
 import { handleRuntimeLogs, isRuntimeLogsRoute } from "./runtime-logs.js";
 import { handleResourceTerminal, isTerminalRoute } from "./terminal.js";
+import { handleFiles, isFilesRoute } from "./files.js";
 import { ServiceError, createOneClickService, listServiceTemplates, showService, validateCreateService, type ServiceContext, type ServiceCreateDependencies, type ServiceStore } from "../services/service.js";
 
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -100,6 +101,8 @@ export async function handleServices(
   if (isRuntimeLogsRoute(segments)) return handleRuntimeLogs(env, requestId, actor, orgId, "service", segments, request);
   // The Terminal page (…/terminal, DP-192: terminal.ts).
   if (isTerminalRoute(segments)) return handleResourceTerminal(env, requestId, actor, orgId, "service", segments, request);
+  // DP-324: the Files page (FileBrowser).
+  if (isFilesRoute(segments)) return handleFiles(env, requestId, actor, orgId, "service", segments, request);
   // The configuration pages of a service (DP-66).
   if (isServiceConfigurationRoute(segments)) return handleServiceConfiguration(env, requestId, actor, orgId, segments, request, undefined, undefined, deps);
   // The storage backups (…/storage-backups[/…], …/database-backups/{stack_service_uuid}, DP-99: volume-backup-pages.ts).

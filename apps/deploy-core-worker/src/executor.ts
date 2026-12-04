@@ -125,7 +125,12 @@ export function bytesToBase64(bytes: Uint8Array): string {
 
 /** POST /upload (DP-148): the bytes written to `path` on the server (`cat > path`, then chmod), or throw. */
 export async function uploadFile(fetcher: ExecutorFetch, conn: ExecutorConn, path: string, content: Uint8Array, mode = "0600"): Promise<void> {
-  const res = await fetcher("/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conn, path, contentBase64: bytesToBase64(content), mode }) });
+  return uploadBase64(fetcher, conn, path, bytesToBase64(content), mode);
+}
+
+/** POST /upload with content that is base64 already (DP-324: a browser's upload, passed on without decoding it). */
+export async function uploadBase64(fetcher: ExecutorFetch, conn: ExecutorConn, path: string, contentBase64: string, mode = "0600"): Promise<void> {
+  const res = await fetcher("/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conn, path, contentBase64, mode }) });
   if (!res.ok) throw new Error(`ssh-executor answered ${res.status}`);
   const r = (await res.json()) as { exit?: number; error?: string };
   const exit = r.exit ?? 255;
