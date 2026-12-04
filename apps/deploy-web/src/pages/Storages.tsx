@@ -680,6 +680,7 @@ function StorageShowContent({ tab }: { tab: StorageTab }) {
                     shortConfirmationLabel="Storage Name"
                     step2ButtonText="Permanently Delete"
                     onSubmit={remove}
+                    confirmWithPassword
                   />
                 ) : (
                   <Button error disabled tooltip="You do not have permission to delete this storage.">

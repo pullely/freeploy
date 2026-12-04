@@ -142,6 +142,7 @@ function ServerCaCertificateContent() {
                     shortConfirmationLabel="CA Certificate Path"
                     step2ButtonText="Confirm"
                     onSubmit={() => send("", { certificateContent }, "PATCH")}
+                    confirmWithPassword
                   />
                   <ModalConfirmation
                     title="Confirm Regenerate Certificate?"
@@ -159,6 +160,7 @@ function ServerCaCertificateContent() {
                     shortConfirmationLabel="CA Certificate Path"
                     step2ButtonText="Confirm"
                     onSubmit={() => send("/regenerate", {}, "POST")}
+                    confirmWithPassword
                   />
                 </>
               ) : null}

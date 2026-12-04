@@ -116,6 +116,7 @@ function TeamDangerZone() {
                   shortConfirmationLabel="Team name"
                   step2ButtonText="Permanently Delete"
                   onSubmit={remove}
+                  confirmWithPassword
                 />
               ) : (
                 <button className="button button-error" type="button" disabled title="Resolve the requirements shown before deleting this team.">

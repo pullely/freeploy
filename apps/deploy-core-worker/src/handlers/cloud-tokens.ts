@@ -46,6 +46,7 @@ import {
 } from "@saas/db/deploy";
 import { fetchAuthorizationContext } from "../membership-client.js";
 import { authorizeViaPolicy, type AuthorizeResult } from "../policy-client.js";
+import { requirePasswordConfirmation } from "../password-confirmation.js";
 import { deniedResponse, errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { providerFetch, validateNewToken, validateServerToken, validateStoredToken, validateTokenForServer, type ProviderHttp } from "../cloud-tokens/providers.js";
@@ -139,6 +140,11 @@ export async function authorizeDeploy(
   const [read, write] = await Promise.all([needsWrite ? Promise.resolve<AuthorizeResult>({ allow: true }) : ask("deploy.resource.read"), ask("deploy.resource.write")]);
   if (!read.allow || (needsWrite && !write.allow)) {
     return { ok: false, response: deniedResponse(env.ENVIRONMENT, requestId, (read.allow ? write.reason : read.reason) ?? "denied", { memberships: ctx.memberships.length }) };
+  }
+  // DP-266: an action of PASSWORD_CONFIRMED_ROUTES then calls verifyPasswordConfirmation().
+  if (needsWrite && actor.passwordConfirmation) {
+    const refused = await requirePasswordConfirmation(actor, requestId, actor.passwordConfirmation);
+    if (refused) return { ok: false, response: refused };
   }
   return { ok: true, canWrite: write.allow };
 }

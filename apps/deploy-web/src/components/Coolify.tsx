@@ -6,10 +6,11 @@
 // Coolify's Blade components as React components: the same DOM, classes and copy;
 // Alpine's state (open, step, …) as React state. Overlays teleport to <body>
 // as x-teleport="body" does.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Reicon } from "./Reicon";
 import { getJson, postJson } from "../lib/api";
+import { meStore } from "../lib/session";
 import { confirmPasswordError, finalStep, passwordConfirmationPath, PASSWORD_CONFIRM_PATH, PASSWORD_MESSAGES, step2ButtonText } from "../lib/password-confirmation";
 
 const HIDDEN = { display: "none" as const };
@@ -570,8 +571,11 @@ export function ModalConfirmation(props: {
   onSubmit: (selectedActions: string[]) => Promise<ConfirmationOutcome>;
   /** Opens the dialog from outside ($dispatch('confirm-old-key-deletion')). */
   openRequest?: number;
-  /** DP-244: confirmWithPassword, for the org whose deploy-core answers shouldSkipPasswordConfirmation(). */
-  confirmWithPassword?: { orgId: string };
+  /**
+   * DP-244: confirmWithPassword, for the org whose deploy-core answers shouldSkipPasswordConfirmation(); DP-266:
+   * `true` for the current team's.
+   */
+  confirmWithPassword?: { orgId: string } | true;
   step3ButtonText?: string;
 }) {
   const checkboxes = props.checkboxes ?? [];
@@ -598,7 +602,8 @@ export function ModalConfirmation(props: {
     if (props.openRequest) setOpen(true);
   }, [props.openRequest]);
   // $skipPasswordConfirmation = shouldSkipPasswordConfirmation(), asked each time the dialog opens.
-  const orgId = props.confirmWithPassword?.orgId;
+  const currentTeam = useSyncExternalStore(meStore.subscribe, () => meStore.get().me?.team?.id);
+  const orgId = props.confirmWithPassword === true ? currentTeam : props.confirmWithPassword?.orgId;
   useEffect(() => {
     if (!open || orgId === undefined) return;
     void getJson<{ skip: boolean }>(passwordConfirmationPath(orgId)).then((r) => setSkipPassword(r.data?.skip === true));

@@ -55,3 +55,13 @@ export function revealNext(skipPassword: boolean, password: string): "ask" | "co
   if (!skipPassword && !password) return "ask";
   return password ? "confirm-then-reveal" : "reveal";
 }
+
+/**
+ * DP-266: an action's refusal inside a password dialog: `{ passwordRequired: true }` for the 423 (the dialog asks
+ * for the password again), else `show()` (the page's own error) and nothing.
+ */
+export function passwordRefusal(error: Pick<ApiError, "status">, show: () => void): { passwordRequired: true } | undefined {
+  if (isPasswordConfirmationRequired(error)) return { passwordRequired: true };
+  show();
+  return undefined;
+}

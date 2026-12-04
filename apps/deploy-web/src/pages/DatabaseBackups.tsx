@@ -15,8 +15,9 @@ import { Layout, useSignedIn } from "../layout/Layout";
 import { redirect } from "../lib/nav";
 import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
+import { passwordRefusal } from "../lib/password-confirmation";
 import { Reicon } from "../components/Reicon";
-import { Button, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
+import { Button, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar, type ConfirmationOutcome } from "../components/Coolify";
 import { TableDropdown } from "../components/CoolifyList";
 import { databasePath, databasesApi, databaseUuidFromPath, DatabaseWorkspace, type DatabaseShowData } from "./DatabaseChrome";
 import { DatabaseImport } from "./DatabaseImport";
@@ -446,13 +447,13 @@ function BackupEditGeneral({ api, detail, canManage, onChanged }: { api: string;
 
 /** backup-edit/danger. */
 function BackupEditDanger({ api, detail, canDelete, onDeleted }: { api: string; detail: BackupDetail; canDelete: boolean; onDeleted: () => void }) {
-  async function remove(selected: string[]) {
+  async function remove(selected: string[]): Promise<ConfirmationOutcome> {
     const q = new URLSearchParams({
       delete_associated_backups_locally: selected.includes("delete_associated_backups_locally") ? "1" : "0",
       delete_associated_backups_s3: selected.includes("delete_associated_backups_s3") ? "1" : "0",
     });
     const r = await postJson<{ message: string }>(`${api}?${q.toString()}`, {}, "DELETE");
-    if (!r.ok) return notify.error(`Failed to delete backup: ${summarize(r.error.messages)}`);
+    if (!r.ok) return passwordRefusal(r.error, () => notify.error(`Failed to delete backup: ${summarize(r.error.messages)}`));
     notify.success(r.data.message);
     onDeleted();
   }
@@ -479,6 +480,7 @@ function BackupEditDanger({ api, detail, canDelete, onDeleted }: { api: string; 
               confirmationLabel="Enter the database name to confirm deletion."
               shortConfirmationLabel="Database Name"
               onSubmit={remove}
+              confirmWithPassword
             />
           }
         >
@@ -612,10 +614,10 @@ function DatabaseBackupsContent() {
     if (!r.ok) notify.error(r.message);
   }
   /** BackupExecutions::deleteBackup(): the local file, the S3 copies when chosen, then the execution. */
-  async function deleteExecution(x: Execution, selected: string[]) {
+  async function deleteExecution(x: Execution, selected: string[]): Promise<ConfirmationOutcome> {
     const s3 = selected.includes("delete_backup_s3") ? "?delete_s3=1" : "";
     const r = await postJson<{ message: string }>(`${base}/backups/${x.backupUuid}/executions/${x.uuid}${s3}`, {}, "DELETE");
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) return passwordRefusal(r.error, () => notify.error(summarize(r.error.messages)));
     notify.success(r.data.message);
     await load();
   }
@@ -826,6 +828,7 @@ function DatabaseBackupsContent() {
                           checkboxes={x.s3Uploaded ? [{ id: "delete_backup_s3", label: "Delete the selected backup permanently from every S3 storage" }] : []}
                           confirmationText={null}
                           onSubmit={(selected) => deleteExecution(x, selected)}
+                          confirmWithPassword
                         />
                       ) : null}
                     </span>

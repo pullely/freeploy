@@ -278,6 +278,7 @@ function SubscriptionActions({ summary, base }: { summary: BillingSummary; base:
                   shortConfirmationLabel="Team Name"
                   step2ButtonText="Confirm Cancellation"
                   onSubmit={cancelAtPeriodEnd}
+                  confirmWithPassword
                 />
               </div>
             )}

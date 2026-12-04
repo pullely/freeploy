@@ -10,7 +10,8 @@ import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate, redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { toast } from "../lib/toast";
-import { Button, FormInput, Listbox, ModalConfirmation, StatusBadge } from "../components/Coolify";
+import { passwordRefusal } from "../lib/password-confirmation";
+import { Button, FormInput, Listbox, ModalConfirmation, StatusBadge, type ConfirmationOutcome } from "../components/Coolify";
 import { Reicon } from "../components/Reicon";
 import { environmentPath, environmentUuidFromPath, limit, projectUuidFromPath } from "./ProjectChrome";
 import { servicePath, serviceUuidFromPath } from "../lib/service-templates";
@@ -124,9 +125,9 @@ function ServicePartContent() {
     });
 
   /** deleteApplication() / deleteDatabase(): then back to the service. */
-  async function remove() {
+  async function remove(): Promise<ConfirmationOutcome> {
     const r = await sendJson<{ message: string }>("DELETE", api);
-    if (!r.ok) return showError(r.error);
+    if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
     showSaved(r.data);
     navigate(back);
   }
@@ -245,6 +246,7 @@ function ServicePartContent() {
                 confirmationLabel={`Please confirm the execution of the actions by entering the ${isApplication ? "Service Application" : "Service Database"} Name below`}
                 shortConfirmationLabel={isApplication ? "Service Application Name" : "Service Database Name"}
                 onSubmit={remove}
+                confirmWithPassword
               />
             ) : null}
           </div>

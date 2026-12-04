@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { edgeBase, getJson, postJson, sessionToken, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
+import { isPasswordConfirmationRequired } from "../lib/password-confirmation";
 import { Button, Checkbox, Empty, FormInput, FormTextarea, Listbox, ModalConfirmation } from "../components/Coolify";
 
 interface ImportInfo {
@@ -153,6 +154,8 @@ export function DatabaseImport(props: { api: string; initialPath?: string | null
   }
   async function start(body: Record<string, unknown>) {
     const r = await postJson<{ id: number; message: string }>(`${api}/import`, { ...body, ...options });
+    // DP-266: a 423 keeps the file for the dialog's next try.
+    if (!r.ok && isPasswordConfirmationRequired(r.error)) return { passwordRequired: true } as const;
     setFileSource(null);
     if (!r.ok) return notify.error(summarize(r.error.messages));
     notify.success(r.data.message);
@@ -242,6 +245,7 @@ export function DatabaseImport(props: { api: string; initialPath?: string | null
                   warningMessage="Existing objects can cause the import to fail unless replacement is enabled."
                   confirmationText={null}
                   onSubmit={() => start(fileSource.type === "server" ? { source: "server", path: fileSource.path } : { source: "upload", uploadId: fileSource.uploadId })}
+                  confirmWithPassword
                 />
               </div>
             ) : null}
@@ -268,6 +272,7 @@ export function DatabaseImport(props: { api: string; initialPath?: string | null
                   warningMessage="Existing objects can cause the import to fail unless replacement is enabled."
                   confirmationText={null}
                   onSubmit={() => start({ source: "s3", s3StorageUuid, path: s3Path })}
+                  confirmWithPassword
                 />
               </div>
             ) : null}

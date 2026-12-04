@@ -254,6 +254,7 @@ export function BuildPipeline(props: {
                 actions={["This will overwrite your current custom Nginx configuration.", `The default configuration will be generated based on your application type (${build.isSpa ? "SPA" : "static"}).`]}
                 confirmationText={null}
                 onSubmit={() => props.onInstant({ generateNginxConfiguration: build.isSpa ? "spa" : "static" })}
+                confirmWithPassword
               />
             ) : null}
           </div>

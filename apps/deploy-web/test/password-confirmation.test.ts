@@ -10,6 +10,7 @@ import {
   passwordConfirmationPathFor,
   PASSWORD_CONFIRM_PATH,
   PASSWORD_MESSAGES,
+  passwordRefusal,
   revealNext,
   step2ButtonText,
 } from "../src/lib/password-confirmation.ts";
@@ -44,4 +45,12 @@ test("key-field reveal(): ask first unless skipped; a typed password is confirme
   assert.equal(revealNext(false, "secret"), "confirm-then-reveal");
   assert.equal(revealNext(true, ""), "reveal");
   assert.equal(revealNext(true, "secret"), "confirm-then-reveal");
+});
+
+test("DP-266: inside a password dialog, a 423 asks again and any other refusal is the page's own error", () => {
+  let shown = 0;
+  assert.deepEqual(passwordRefusal({ status: 423 }, () => shown++), { passwordRequired: true });
+  assert.equal(shown, 0);
+  assert.equal(passwordRefusal({ status: 422 }, () => shown++), undefined);
+  assert.equal(shown, 1);
 });

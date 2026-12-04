@@ -14,7 +14,8 @@
 // database that was never started is removed at once.
 import { Layout } from "../layout/Layout";
 import { navigate } from "../lib/nav";
-import { Button, Callout, DangerCallout, DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox } from "../components/Coolify";
+import { passwordRefusal } from "../lib/password-confirmation";
+import { Button, Callout, DangerCallout, DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
 import { environmentPath } from "./ProjectChrome";
 import { resourceApi, resourceFrame, useResourceSection, type ResourceKind, type ResourceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
@@ -57,18 +58,18 @@ export function DangerContent({ kind }: { kind: ResourceKind }) {
   const canManage = "database" in data && data.canManage;
 
   /** Danger::flush(): the API answers that it needs the server. */
-  async function flush() {
+  async function flush(): Promise<ConfirmationOutcome> {
     const r = await sendJson<{ message?: string }>("POST", `${base}/danger/flush`);
-    if (!r.ok) return showError(r.error);
+    if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
     showSaved(r.data);
   }
 
   /** Danger::delete(): then redirectRoute('project.resource.index'). */
-  async function remove(selectedActions: string[]) {
+  async function remove(selectedActions: string[]): Promise<ConfirmationOutcome> {
     const query = CHECKBOXES.map((c) => `${c.id}=${selectedActions.includes(c.id)}`).join("&");
     // A service's delete is DELETE …/services/{uuid}/danger (DP-66).
     const r = await sendJson<{ deleted: boolean }>("DELETE", kind === "service" ? `${base}/danger?${query}` : `${base}?${query}`);
-    if (!r.ok) return showError(r.error);
+    if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
     navigate(environmentPath(resource.project.uuid, resource.environment.uuid));
   }
 
@@ -100,6 +101,7 @@ export function DangerContent({ kind }: { kind: ResourceKind }) {
                     disabled={!canManage}
                     disabledTooltip="You do not have permission to flush this database."
                     onSubmit={flush}
+                    confirmWithPassword
                   />
                 }
               >
@@ -122,6 +124,7 @@ export function DangerContent({ kind }: { kind: ResourceKind }) {
                   confirmationLabel="Enter the resource name to confirm permanent deletion"
                   shortConfirmationLabel="Resource name"
                   onSubmit={remove}
+                  confirmWithPassword
                 />
               ) : (
                 <Button error disabled tooltip="You do not have permission to delete this resource.">

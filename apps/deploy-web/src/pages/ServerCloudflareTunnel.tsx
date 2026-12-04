@@ -71,6 +71,7 @@ function ServerCloudflareTunnelContent() {
                   confirmationLabel="Type the confirmation text to continue."
                   shortConfirmationLabel="Confirmation text"
                   onSubmit={manual}
+                  confirmWithPassword
                 />
               ) : null}
               {enabled ? <StatusBadge label="Enabled" type="success" /> : null}
@@ -97,6 +98,7 @@ function ServerCloudflareTunnelContent() {
                     confirmationLabel="Type the confirmation text to disable Cloudflare Tunnel."
                     shortConfirmationLabel="Confirmation text"
                     onSubmit={disable}
+                    confirmWithPassword
                   />
                 </div>
               ) : null}

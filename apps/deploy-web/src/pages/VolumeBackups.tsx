@@ -21,8 +21,9 @@ import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate, redirect } from "../lib/nav";
 import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
+import { passwordRefusal } from "../lib/password-confirmation";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
+import { Button, Callout, DangerZone, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar, type ConfirmationOutcome } from "../components/Coolify";
 import { SortHeader, TableDropdown, type ListState } from "../components/CoolifyList";
 import { useResourceSection, resourceApi, type ApplicationSectionData, type ServiceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
@@ -517,9 +518,9 @@ function ScheduleGeneral({ api, data, canUpdate, onChanged, onQueued }: { api: s
 function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; data: ScheduleData; canUpdate: boolean; onPage: (page: number, perPage: number) => void }) {
   const { total, page: current, perPage, rows } = data.executions;
   const lastPage = Math.max(1, Math.ceil(total / perPage));
-  async function run(path: string, method: "POST" | "DELETE" = "POST", reload = false) {
+  async function run(path: string, method: "POST" | "DELETE" = "POST", reload = false): Promise<ConfirmationOutcome> {
     const r = await postJson<{ message: string; level?: string }>(`${api}/${path}`, {}, method);
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) return passwordRefusal(r.error, () => notify.error(summarize(r.error.messages)));
     toast(r.data.message, { type: r.data.level === "info" ? "info" : "success" });
     if (reload || method === "DELETE") onPage(current, perPage);
   }
@@ -545,6 +546,7 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
               confirmationLabel="Please confirm by typing 'cleanup deleted backups' below"
               shortConfirmationLabel="Confirmation"
               onSubmit={() => run("executions/cleanup-deleted", "POST", true)}
+              confirmWithPassword
             />
           </>
         ) : undefined
@@ -615,6 +617,7 @@ function ScheduleExecutions({ api, data, canUpdate, onPage }: { api: string; dat
                       confirmationLabel="Please confirm the execution of the actions by entering the Backup Filename below"
                       shortConfirmationLabel="Backup Filename"
                       onSubmit={(selected) => run(`executions/${x.id}${selected.includes("delete_backup_s3") ? "?delete_backup_s3=1" : ""}`, "DELETE")}
+                      confirmWithPassword
                     />
                   ) : null}
                 </span>
@@ -666,13 +669,14 @@ function ScheduleDanger({ api, data, onDeleted }: { api: string; data: ScheduleD
               confirmationText={data.backup.targetName}
               confirmationLabel={`Enter the ${data.backup.targetType} identifier to confirm.`}
               shortConfirmationLabel={`${data.backup.targetType} identifier`}
-              onSubmit={async (selected) => {
+              onSubmit={async (selected): Promise<ConfirmationOutcome> => {
                 const q = selected.map((id) => `${id}=1`).join("&");
                 const r = await postJson<{ message: string }>(`${api}${q ? `?${q}` : ""}`, {}, "DELETE");
-                if (!r.ok) return notify.error(summarize(r.error.messages));
+                if (!r.ok) return passwordRefusal(r.error, () => notify.error(summarize(r.error.messages)));
                 notify.success(r.data.message);
                 onDeleted();
               }}
+              confirmWithPassword
             />
           }
         >
