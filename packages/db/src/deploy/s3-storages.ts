@@ -285,8 +285,57 @@ export async function deleteS3Storage(tx: SqlExecutor, id: string | number, orgI
        AND NOT EXISTS (SELECT 1 FROM deploy.volume_backup_s3_replicas r WHERE r.execution_id = x.id AND NOT r.s3_storage_deleted AND (r.s3_uploaded IS NULL OR r.s3_uploaded = false))`,
     [id],
   );
+  // DP-326: the org's downloads stream again.
+  await tx.execute("DELETE FROM deploy.team_file_download_storages WHERE s3_storage_id = $1", [id]);
   const r = await tx.execute("DELETE FROM deploy.s3_storages WHERE id = $1 RETURNING id", [id]);
   return r.rows.length > 0;
+}
+
+/** DP-326: the S3 storage the org's backup downloads go through, with its encrypted key and secret. */
+export interface FileDownloadStorageRow extends SqlRow {
+  id: string;
+  uuid: string;
+  name: string;
+  region: string | null;
+  bucket: string | null;
+  endpoint: string | null;
+  use_path_style_endpoint: boolean;
+  is_usable: boolean;
+  type: string;
+  key: string;
+  secret: string;
+}
+
+/**
+ * DP-326: FileDownloadStorageService::configuredStorage() per org — the storage the org picked, only while it is an S3
+ * storage that is usable (s3Only(), where('is_usable', true)); null otherwise.
+ */
+export async function teamFileDownloadStorage(tx: SqlExecutor): Promise<FileDownloadStorageRow | null> {
+  const r = await tx.execute<FileDownloadStorageRow>(
+    `SELECT s.id::text AS id, s.uuid, s.name, s.region, s.bucket, s.endpoint, s.use_path_style_endpoint, s.is_usable, s.type, s.key, s.secret
+       FROM deploy.team_file_download_storages t JOIN deploy.s3_storages s ON s.id = t.s3_storage_id
+      WHERE s.type = 's3' AND s.is_usable`,
+  );
+  return r.rows[0] ?? null;
+}
+
+/** DP-326: the uuid of the storage the org picked, usable or not; null when its downloads stream. */
+export async function teamFileDownloadStorageUuid(tx: SqlExecutor): Promise<string | null> {
+  const r = await tx.execute<{ uuid: string }>("SELECT s.uuid FROM deploy.team_file_download_storages t JOIN deploy.s3_storages s ON s.id = t.s3_storage_id");
+  return r.rows[0]?.uuid ?? null;
+}
+
+/** DP-326: the org's download storage set (an S3 storage's id) or cleared (null: downloads stream). */
+export async function setTeamFileDownloadStorage(tx: SqlExecutor, orgId: string, storageId: string | number | null): Promise<void> {
+  if (storageId === null) {
+    await tx.execute("DELETE FROM deploy.team_file_download_storages WHERE org_id = $1", [orgId]);
+    return;
+  }
+  await tx.execute(
+    `INSERT INTO deploy.team_file_download_storages (org_id, s3_storage_id, updated_at) VALUES ($1, $2, now())
+     ON CONFLICT (org_id) DO UPDATE SET s3_storage_id = EXCLUDED.s3_storage_id, updated_at = now()`,
+    [orgId, storageId],
+  );
 }
 
 /** A database backup schedule that sends to a storage, with its database (Resources). */

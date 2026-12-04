@@ -27,6 +27,9 @@ import {
   listS3Storages,
   listSftpLoginKeys,
   findSftpLoginKey,
+  teamFileDownloadStorage,
+  teamFileDownloadStorageUuid,
+  setTeamFileDownloadStorage,
   findS3StorageByUuid,
   findS3StorageById,
   insertS3Storage,
@@ -177,6 +180,24 @@ describe("deploy.s3_storages", () => {
       updateS3Storage(tx, stored.id, { name: "Box", description: null, region: "us-east-1", key: "fp1:k", secret: "fp1:s", bucket: "", endpoint: "sftp://h", usePathStyleEndpoint: true, skipTlsVerification: false, isUsable: false, unusableEmailSent: false, privateKeyId: null }),
     );
     expect(changed!.private_key_id).toBeNull();
+  });
+
+  it("DP-326: the org's backup download storage — only a usable S3 storage counts, each org its own, gone with the storage", async () => {
+    const dl = await addStorage(A, "s3dl", "Downloads");
+    const other = await addStorage(B, "s3dlB", "B downloads");
+    await withOrg(ex, A, (tx) => setTeamFileDownloadStorage(tx, A, dl.id));
+    await withOrg(ex, B, (tx) => setTeamFileDownloadStorage(tx, B, other.id));
+    expect(await withOrg(ex, A, (tx) => teamFileDownloadStorageUuid(tx))).toBe("s3dl");
+    expect(await withOrg(ex, A, (tx) => teamFileDownloadStorage(tx))).toMatchObject({ uuid: "s3dl", bucket: "backups", type: "s3" });
+    expect(await withOrg(ex, B, (tx) => teamFileDownloadStorageUuid(tx))).toBe("s3dlB");
+    await withOrg(ex, A, (tx) => setS3StorageUsable(tx, dl.id, false, false));
+    expect(await withOrg(ex, A, (tx) => teamFileDownloadStorage(tx))).toBeNull();
+    expect(await withOrg(ex, A, (tx) => teamFileDownloadStorageUuid(tx))).toBe("s3dl");
+    await withOrg(ex, A, (tx) => setTeamFileDownloadStorage(tx, A, null));
+    expect(await withOrg(ex, A, (tx) => teamFileDownloadStorageUuid(tx))).toBeNull();
+    await withOrg(ex, B, (tx) => deleteS3Storage(tx, other.id, B));
+    expect(await withOrg(ex, B, (tx) => teamFileDownloadStorageUuid(tx))).toBeNull();
+    await withOrg(ex, A, (tx) => deleteS3Storage(tx, dl.id, A));
   });
 });
 

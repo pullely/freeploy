@@ -23,11 +23,12 @@ import { safeUrlError, type HostResolver } from "./safe-url.js";
 import { validS3BucketName, BUCKET_NAME_MESSAGE } from "./validation.js";
 
 /** One HTTP exchange: what fetch gives, reduced to what the SDK reads. */
-export type S3Http = (url: string, init: { method: string; headers: Record<string, string>; timeoutMs: number }) => Promise<{ status: number; headers: Headers; body: string }>;
+/** DP-326: `body` for a request that sends one (PutBucketLifecycleConfiguration). */
+export type S3Http = (url: string, init: { method: string; headers: Record<string, string>; timeoutMs: number; body?: string }) => Promise<{ status: number; headers: Headers; body: string }>;
 
 export const s3Fetch: S3Http = async (url, init) => {
   try {
-    const r = await fetch(url, { method: init.method, headers: init.headers, redirect: "manual", signal: AbortSignal.timeout(init.timeoutMs) });
+    const r = await fetch(url, { method: init.method, headers: init.headers, ...(init.body !== undefined ? { body: init.body } : {}), redirect: "manual", signal: AbortSignal.timeout(init.timeoutMs) });
     return { status: r.status, headers: r.headers, body: await r.text() };
   } catch (e) {
     if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new Error(`Request timed out after ${init.timeoutMs / 1000} seconds for ${url}`);

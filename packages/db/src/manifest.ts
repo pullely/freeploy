@@ -462,5 +462,14 @@ export const manifest: MigrationManifest = {
       description:
         "The Freeploy GitHub App deliveries an org acted on (freeploy-coolify-parity DP6, DP-271) — deploy.platform_github_deliveries, claimed by X-GitHub-Delivery in the transaction that acts on a relayed delivery so a retried relay never deploys twice, confined to the org by forced row-level security",
     },
+    {
+      id: "992_deploy_team_file_download_storages",
+      context: "deploy",
+      path: "992_deploy_team_file_download_storages/up.sql",
+      checksum:
+        "23b62fc954b5fc28706e4e5539cb5f0ca88ae2aeb5d621e7b338e0b165c5cb57",
+      description:
+        "The S3 storage an org's backup downloads go through (freeploy-coolify-parity DP4, DP-326) — deploy.team_file_download_storages, Coolify's instance-wide file_download_s3_storage_id as one row per org, confined to the org by forced row-level security",
+    },
   ],
 };

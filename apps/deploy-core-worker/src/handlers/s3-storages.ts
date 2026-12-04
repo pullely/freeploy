@@ -16,6 +16,7 @@
 //   GET    /storages/{uuid}/resources                  Resources: the database schedules that send to it
 //   POST   /storages/{uuid}/resources/{backup}/move    Resources::moveBackup { storage_uuid }
 //   DELETE /storages/{uuid}/resources/{backup}         Resources::disableS3
+//   PUT    /storages/file-download                     DP-326: the org's backup download storage { storage_uuid | null }
 //
 // Coolify's policy: view = a team member, create / update / delete /
 // validateConnection = a team admin. Here: deploy.resource.read and
@@ -36,6 +37,8 @@ import {
   setS3StorageSftpHostKey,
   listSftpLoginKeys,
   findSftpLoginKey,
+  teamFileDownloadStorageUuid,
+  setTeamFileDownloadStorage,
   s3StorageBackupCount,
   deleteS3Storage,
   listS3StorageDatabaseBackups,
@@ -54,6 +57,8 @@ import { validateCreateStorage, validateUpdateStorage } from "../s3-storages/val
 import {
   StorageError,
   STORAGE_TOASTS,
+  chooseFileDownloadStorage,
+  FILE_DOWNLOAD_TOASTS,
   createStorage,
   deleteStorage,
   findLoginKey,
@@ -84,6 +89,8 @@ export type S3StorageRunner = <T>(env: Env, orgId: string, fn: (ctx: S3StorageCo
 
 function sqlStore(tx: SqlExecutor, orgId: string): S3StorageStore {
   return {
+    fileDownloadStorageUuid: () => teamFileDownloadStorageUuid(tx),
+    setFileDownloadStorage: (id) => setTeamFileDownloadStorage(tx, orgId, id),
     list: () => listS3Storages(tx),
     findByUuid: (uuid) => findS3StorageByUuid(tx, uuid),
     insert: (s) => insertS3Storage(tx, { ...s, orgId }),
@@ -179,12 +186,25 @@ export async function handleS3Storages(
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
   let op: Op | null | undefined;
 
-  if (segments.length === 0) {
+  if (segments.length === 1 && uuid === "file-download") {
+    // DP-326: the org's backup download storage (Coolify's instance setting file_download_s3_storage_id).
+    op = on({
+      PUT: {
+        write: true,
+        run: async (_w, body) => {
+          const chosen = await runner(env, orgId, (c) => chooseFileDownloadStorage(c, body.storage_uuid, { http }));
+          if (chosen !== "unchanged") await runner(env, orgId, (c) => c.store.setFileDownloadStorage(chosen === null ? null : chosen.id));
+          const current = await runner(env, orgId, (c) => c.store.fileDownloadStorageUuid());
+          const name = chosen !== null && chosen !== "unchanged" ? chosen.name : null;
+          return { fileDownloadStorageUuid: current, message: current === null ? FILE_DOWNLOAD_TOASTS.downloadsStream : FILE_DOWNLOAD_TOASTS.downloadsThrough(name ?? (await runner(env, orgId, (c) => c.store.findByUuid(current)))?.name ?? "") };
+        },
+      },
+    });
+  } else if (segments.length === 0) {
     op = on({
       GET: {
         write: false,
-        // DP-325: New storage's SFTP login lists the org's keys for who may create.
-        run: async (canWrite) => ({ storages: await runner(env, orgId, (c) => listStorages(c)), canCreate: canWrite, privateKeys: canWrite ? await runner(env, orgId, (c) => loginKeyOptions(c)) : [] }),
+        run: async (canWrite) => ({ storages: await runner(env, orgId, (c) => listStorages(c)), canCreate: canWrite, privateKeys: canWrite ? await runner(env, orgId, (c) => loginKeyOptions(c)) : [], fileDownloadStorageUuid: await runner(env, orgId, (c) => c.store.fileDownloadStorageUuid()) }),
       },
       POST: {
         write: true,
@@ -249,7 +269,7 @@ export async function handleS3Storages(
   const auth = await authorizeDeploy(env, requestId, actor, orgId, op.write);
   if (!auth.ok) return auth.response;
   try {
-    const body = method === "POST" || method === "PATCH" ? await readJson(request) : {};
+    const body = method === "POST" || method === "PATCH" || method === "PUT" ? await readJson(request) : {};
     const data = await op.run(auth.canWrite, body);
     return data ? successResponse(data, requestId, op.status ?? 200) : errorResponse("not_found", "Not found", 404, requestId);
   } catch (e) {

@@ -14,6 +14,7 @@ import type { ExecutorConn } from "../executor.js";
 import { presignedDownloadUrl } from "../s3-storages/curl-transfer.js";
 import type { RcloneRemote, RcloneStorage } from "../s3-storages/rclone.js";
 import { rcloneStorageOf, streamRcloneCopy } from "../s3-storages/rclone-storage.js";
+import { FILE_DOWNLOAD_MESSAGES } from "../s3-storages/file-downloads.js";
 
 export const BACKUP_DOWNLOAD_MESSAGES = {
   failed: "Failed to download backup.",
@@ -40,6 +41,11 @@ export interface BackupDownloadDeps {
   download(server: { uuid: string; conn: ExecutorConn }, path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>;
   /** DP-338: instant_remote_process() on that server, which copies an SFTP, FTPS or WebDAV copy with rclone. */
   remote?(server: { uuid: string; conn: ExecutorConn }): RcloneRemote;
+  /**
+   * DP-326: prepareBackupDownload() — the presigned link of the file after the server uploaded it to the org's download
+   * storage; null when the org has none (or the file is not there, or too large): the file streams then.
+   */
+  downloadStorageLink?(server: { uuid: string; conn: ExecutorConn }, path: string): Promise<string | null>;
   now?: () => Date;
 }
 
@@ -63,6 +69,9 @@ export async function downloadBackup(deps: BackupDownloadDeps, schedule: Downloa
     if (!execution.local_storage_deleted && filename !== "") {
       const server = await deps.server();
       if (!server) throw new Error("Server not found.");
+      // DP-326: through the org's download storage when it has one.
+      const link = deps.downloadStorageLink ? await deps.downloadStorageLink(server, filename) : null;
+      if (link) return { kind: "redirect", url: link };
       const file = await deps.download(server, filename);
       // FileNotFoundException: fall back to an S3 copy.
       if (file) return { kind: "file", body: file.body, size: file.size, filename: basename(filename) };
@@ -93,7 +102,9 @@ export async function downloadBackup(deps: BackupDownloadDeps, schedule: Downloa
     }
     if (schedule.disable_local_backup && schedule.save_s3) return { kind: "error", status: 404, message: BACKUP_DOWNLOAD_MESSAGES.onlyS3 };
     return { kind: "error", status: 404, message: BACKUP_DOWNLOAD_MESSAGES.notFoundLocally };
-  } catch {
+  } catch (e) {
+    // DP-326: PrepareFileDownloadJob's own message for a failed upload to the download storage.
+    if (e instanceof Error && e.message === FILE_DOWNLOAD_MESSAGES.failed) return { kind: "error", status: 500, message: e.message };
     return { kind: "error", status: 500, message: BACKUP_DOWNLOAD_MESSAGES.failed };
   }
 }

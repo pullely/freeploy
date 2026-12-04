@@ -59,6 +59,7 @@ import { BACKUP_FILES_MESSAGES, deleteExecutionS3Copies, deleteExecutionWithFile
 import { orgRcloneServer } from "../s3-storages/rclone-storage.js";
 import { importServerAccess } from "../databases/import-server.js";
 import { downloadBackup, type BackupDownloadDeps } from "../databases/backup-download.js";
+import { orgFileDownloadStorage, prepareBackupDownloadLink } from "../s3-storages/file-downloads.js";
 import { downloadFile, instantRemoteProcess } from "../executor.js";
 import { contentDisposition } from "../s3-storages/curl-transfer.js";
 import { sessionFetch } from "../deployments/session-executor.js";
@@ -272,6 +273,13 @@ export async function backupDownloadResponse(env: Env, requestId: string, orgId:
       download: (server, path) => downloadFile(sessionFetch(env.SSH_SESSION!, server.uuid), server.conn, path),
       // DP-338: the server copies an SFTP, FTPS or WebDAV copy with rclone before it streams it.
       remote: (server) => (commands, throwError, timeout) => instantRemoteProcess(sessionFetch(env.SSH_SESSION!, server.uuid), server.conn, commands, timeout === undefined ? { throwError } : { throwError, timeout }),
+      // DP-326: the org's download storage, when it has one.
+      downloadStorageLink: async (server, path) => {
+        const storage = await orgTx(env, orgId, (tx) => orgFileDownloadStorage(tx, orgId, env.DEPLOY_ENCRYPTION_KEY));
+        if (!storage) return null;
+        const fetcher = sessionFetch(env.SSH_SESSION!, server.uuid);
+        return prepareBackupDownloadLink(storage, (commands, throwError, timeout) => instantRemoteProcess(fetcher, server.conn, commands, timeout === undefined ? { throwError } : { throwError, timeout }), path);
+      },
       ...deps,
     },
     { id: String(found.backup.id), s3_storage_id: found.backup.s3_storage_id, save_s3: found.backup.save_s3, disable_local_backup: found.backup.disable_local_backup },

@@ -369,6 +369,37 @@ function NewStorageForm({ canCreate, privateKeys }: { canCreate: boolean; privat
   );
 }
 
+/**
+ * DP-326: settings/advanced's "File download storage", per team — backup downloads stream from the server, or go
+ * through one of the team's S3 storages (the server uploads the file, the browser downloads it with a 15-minute link).
+ */
+function FileDownloadStorageSetting(props: { storages: StorageItem[]; value: string | null; canUpdate: boolean; onChange: (uuid: string | null) => void }) {
+  const { me } = useSignedIn();
+  const [saving, setSaving] = useState(false);
+  const options = [{ value: "stream", label: "Stream from the server" }, ...props.storages.filter((s) => s.type === "s3" && (s.isUsable || s.uuid === props.value)).map((s) => ({ value: s.uuid, label: s.name }))];
+  async function choose(value: string) {
+    setSaving(true);
+    const r = await postJson<{ fileDownloadStorageUuid: string | null; message: string }>(`${storagesApi(me.team?.id)}/file-download`, { storage_uuid: value === "stream" ? null : value }, "PUT");
+    setSaving(false);
+    if (!r.ok) return notify.error(summarize(r.error.messages));
+    props.onChange(r.data.fileDownloadStorageUuid);
+    notify.success(r.data.message);
+  }
+  return (
+    <div className="mb-5 max-w-md">
+      <Listbox
+        id="fileDownloadStorage"
+        label="Backup downloads"
+        helper="Stream backup downloads from the server, or send them through an S3 storage: the server uploads the file, and the browser downloads it with a link valid 15 minutes. The bucket must be private; Freeploy adds a rule that deletes download files after one day."
+        options={options}
+        value={props.value ?? "stream"}
+        onChange={(v) => void choose(v)}
+        disabled={!props.canUpdate || saving}
+      />
+    </div>
+  );
+}
+
 const VIEW_KEY = "coolify-s3-storages-view";
 function storedView(): ListViewMode {
   try {
@@ -381,14 +412,14 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(10rem,.8fr)_9rem]";
 
 function StoragesContent() {
   const { me } = useSignedIn();
-  const [data, setData] = useState<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[] } | null>(null);
+  const [data, setData] = useState<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[]; fileDownloadStorageUuid?: string | null } | null>(null);
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<ListViewMode>(storedView);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
-      const r = await getJson<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[] }>(storagesApi(me.team?.id));
+      const r = await getJson<{ storages: StorageItem[]; canCreate: boolean; privateKeys?: LoginKeyOption[]; fileDownloadStorageUuid?: string | null }>(storagesApi(me.team?.id));
       if (!r.data && r.status !== 401) notify.error("Failed to load storages.");
       setData(r.data ?? { storages: [], canCreate: false });
     })();
@@ -437,6 +468,13 @@ function StoragesContent() {
           </div>
         ) : null}
       </header>
+
+      <FileDownloadStorageSetting
+        storages={storages}
+        value={data.fileDownloadStorageUuid ?? null}
+        canUpdate={data.canCreate}
+        onChange={(uuid) => setData((d) => (d ? { ...d, fileDownloadStorageUuid: uuid } : d))}
+      />
 
       {storages.length === 0 ? (
         <Empty title="No storage yet" description="Add an S3-compatible, SFTP, FTPS, or WebDAV destination to store backups outside your servers." iconName="storages" />

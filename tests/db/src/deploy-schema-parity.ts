@@ -70,6 +70,7 @@ export const FREEPLOY_ONLY_TABLES: Readonly<Record<string, string>> = {
   server_storage_checks: "the disk usage a server's Sentinel pushed (920_deploy_server_storage_checks); Coolify keeps it in its cache (storage-check:{server_id}, storage-high:{server_id})",
   platform_github_sources: "the GitHub App sources that mirror an org's connection to the Freeploy GitHub App (960_deploy_platform_github_sources); Coolify has only each team's own GitHub Apps",
   platform_github_deliveries: "the Freeploy GitHub App deliveries an org acted on, by delivery id, so a retried relay does nothing (991_deploy_platform_github_deliveries); Coolify receives each delivery once, from GitHub",
+  team_file_download_storages: "the S3 storage an org's backup downloads go through (992_deploy_team_file_download_storages); Coolify has one for the instance (instance_settings.file_download_s3_storage_id)",
 };
 
 // ── Unique indexes: how each of Coolify's is scoped in a multi-tenant schema ──
