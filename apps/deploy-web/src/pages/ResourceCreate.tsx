@@ -30,7 +30,7 @@ import { DockerfileForm, PublicGitRepositoryForm } from "./ResourceCreateBuilt";
 import { DeployKeyRepositoryForm, GithubPrivateRepositoryForm } from "./ResourceCreatePrivate";
 import { CreatingDatabase, DATABASE_IMAGE_STEPS, DatabaseImageStep, isDatabaseType } from "./ResourceCreateDatabase";
 import { CategoryFilter, OneClickServiceCreate, ServicesSection, useServiceTemplates } from "./ResourceCreateServices";
-import { filterServices, isOneClickType } from "../lib/service-templates";
+import { filterServices, heavyServiceMemoryWarning, isOneClickType } from "../lib/service-templates";
 
 interface ResourceType {
   id: string;
@@ -56,6 +56,8 @@ interface Server {
   description: string | null;
   ip: string;
   isSwarm: boolean;
+  /** The memory validation read, null when unknown (DP-306). */
+  memoryBytes?: number | null;
   destinations: Destination[];
 }
 
@@ -400,8 +402,8 @@ const ROW = "group flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left t
 const ROW_ICON =
   "flex size-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-fg-dim";
 
-/** Select's "servers" step. */
-function ServersStep({ data, servers, onSelect }: { data: NewResourceData; servers: Server[]; onSelect: (server: Server) => void }) {
+/** Select's "servers" step. Freeploy (DP-306): a server too small for a heavy service says so; it can still be chosen. */
+function ServersStep({ data, type, servers, onSelect }: { data: NewResourceData; type: string; servers: Server[]; onSelect: (server: Server) => void }) {
   return (
     <SettingsSection title="Select a server" helper="Choose the machine that will host this resource." flush>
       {data.onlyBuildServerAvailable ? (
@@ -413,18 +415,26 @@ function ServersStep({ data, servers, onSelect }: { data: NewResourceData; serve
         </Callout>
       ) : null}
       <div className="divide-y divide-neutral-200 dark:divide-white/[0.07]">
-        {servers.map((server) => (
-          <button key={server.uuid} type="button" onClick={() => onSelect(server)} className={ROW}>
-            <span className={ROW_ICON}>
-              <Reicon name="servers" className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-black dark:text-fg">{server.name}</span>
-              <span className="block truncate text-[11px] text-neutral-500 dark:text-fg-faint">{server.description || server.ip}</span>
-            </span>
-            <StatusBadge type="success" label="Running" />
-          </button>
-        ))}
+        {servers.map((server) => {
+          const memoryWarning = heavyServiceMemoryWarning(type, server.memoryBytes);
+          return (
+            <button key={server.uuid} type="button" onClick={() => onSelect(server)} className={ROW}>
+              <span className={ROW_ICON}>
+                <Reicon name="servers" className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-black dark:text-fg">{server.name}</span>
+                <span className="block truncate text-[11px] text-neutral-500 dark:text-fg-faint">{server.description || server.ip}</span>
+                {memoryWarning ? (
+                  <span className="mt-1 block text-[11px] leading-4 text-amber-700 dark:text-warning">
+                    {memoryWarning}
+                  </span>
+                ) : null}
+              </span>
+              {memoryWarning ? <StatusBadge type="warning" label="Low memory" /> : <StatusBadge type="success" label="Running" />}
+            </button>
+          );
+        })}
         {servers.length === 0 && data.buildServers.length === 0 && !data.onlyBuildServerAvailable ? (
           <Empty title="No available servers" description="Validate a reachable server before creating this resource." iconName="servers" size="sm">
             <a className="button" href="/servers">
@@ -515,14 +525,15 @@ function Select({ data, here, onReload, imageStep }: { data: NewResourceData; he
   function setType(chosen: string) {
     setTypeValue(chosen);
     const servers = serversFor(chosen);
-    if (servers.length === 1 && data.buildServers.length === 0) return setServer(chosen, servers[0]!);
+    // Freeploy (DP-306): the only server is not chosen silently when it is too small for the service: its warning shows.
+    if (servers.length === 1 && data.buildServers.length === 0 && !heavyServiceMemoryWarning(chosen, servers[0]!.memoryBytes)) return setServer(chosen, servers[0]!);
     setStep("servers");
   }
 
   return (
     <div className="application-settings-form">
       {step === "type" ? <TypeStep data={data} canvasUrl={`/canvas?${new URLSearchParams({ project: data.project.uuid, environment: data.environment.uuid }).toString()}`} onSelect={setType} onReload={onReload} /> : null}
-      {step === "servers" ? <ServersStep data={data} servers={serversFor(type)} onSelect={(chosen) => setServer(type, chosen)} /> : null}
+      {step === "servers" ? <ServersStep data={data} type={type} servers={serversFor(type)} onSelect={(chosen) => setServer(type, chosen)} /> : null}
       {step === "destinations" && server ? <DestinationsStep server={server} onSelect={(chosen) => next(type, server, chosen)} /> : null}
       {/* setDatabaseImage() */}
       {step === "image" && server && destination ? <DatabaseImageStep type={type} onSelect={(image) => redirect(type, server, destination, image)} /> : null}

@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-306
+  title: "Warn before a heavy service lands on a small server"
+spec:
+  goal: >-
+    A heavy one-click service (Supabase and a short explicit list of others) chosen on the New Resource page warns,
+    without blocking, when the selected server has less memory than the service needs, as validation read it
+    (server_metadata.memory_bytes). The Hetzner server-type picker marks types with less than 2 GB of memory as too
+    small for most services. On prod a Supabase service exhausted a 1 GB server, which then stopped answering SSH.
+  affects:
+    - packages/db/src/deploy/applications.ts
+    - apps/deploy-core-worker/src/servers/service.ts
+    - apps/deploy-core-worker/src/applications/service.ts
+    - apps/deploy-web/src/lib/service-templates.ts
+    - apps/deploy-web/src/lib/cloud-server.ts
+    - apps/deploy-web/src/pages/ResourceCreate.tsx
+    - apps/deploy-web/test/service-templates.test.ts
+    - apps/deploy-web/test/cloud-server.test.ts
+    - tests/deploy-core-worker/src/applications.test.ts
+    - tests/db/src/deploy-applications.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-web, apps/deploy-core-worker and packages/db"
+    - "the service-templates, cloud-server, applications and deploy-applications tests pass"
+    - "on the New Resource page, Supabase with a validated 1 GB server shows the Low memory warning and can still be created"
+  gates: []

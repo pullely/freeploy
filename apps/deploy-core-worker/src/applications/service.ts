@@ -28,7 +28,7 @@ import type {
 import { APPLICATION_WEBHOOK_SECRET_COLUMNS } from "@saas/db/deploy";
 import { newPublicId, randomString } from "../helpers/names.js";
 import { compareEnvironmentNames } from "../projects/service.js";
-import { effectiveServerRole } from "../servers/service.js";
+import { effectiveServerRole, serverMemoryBytes } from "../servers/service.js";
 import { DATABASES, DOCKER_BASED_APPLICATIONS, GIT_BASED_APPLICATIONS, type ResourceType } from "./catalogue.js";
 import { storedDockerImage } from "./docker-image.js";
 import { domainConflicts, generateUrl, normalizeApplicationDomains, normalizeDomainPortOverrides, sslipDomainWarning, syncNoindexDomains, type DomainConflict } from "./domains.js";
@@ -121,6 +121,8 @@ export interface NewResourceServer {
   description: string | null;
   ip: string;
   isSwarm: boolean;
+  /** Freeploy: the memory validation read (server_metadata.memory_bytes), null when unknown (DP-306). */
+  memoryBytes: number | null;
   /** $server->standaloneDockers, then $server->swarmDockers. */
   destinations: NewResourceDestination[];
 }
@@ -163,6 +165,7 @@ export async function newResourcePage(ctx: ApplicationContext, projectUuid: stri
       description: s.description ?? null,
       ip: s.ip,
       isSwarm: isSwarm(s),
+      memoryBytes: serverMemoryBytes(s),
       destinations: destinations.filter((d) => d.server_uuid === s.uuid).map((d) => ({ uuid: d.uuid, name: d.name, network: d.network, type: d.type })),
     })),
     buildServers: buildServers.map((s) => ({ uuid: s.uuid, name: s.name })),

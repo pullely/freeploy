@@ -121,6 +121,15 @@ function metadata(row: { server_metadata: unknown }): Record<string, unknown> | 
   return m && typeof m === "object" ? (m as Record<string, unknown>) : null;
 }
 
+/**
+ * The server's memory as validation last read it (server_metadata.memory_bytes, `free -b`), else null when it was
+ * never read. The New Resource page warns before a heavy service lands on a server with less (DP-306).
+ */
+export function serverMemoryBytes(row: { server_metadata?: unknown }): number | null {
+  const bytes = Number(metadata({ server_metadata: row.server_metadata })?.memory_bytes);
+  return Number.isFinite(bytes) && bytes > 0 ? Math.trunc(bytes) : null;
+}
+
 /** Server::isTransferredAway(): data_get($server_metadata, 'transfer.status') === 'transferred'. */
 export function isTransferredAway(row: { server_metadata: unknown }): boolean {
   const transfer = metadata(row)?.transfer;

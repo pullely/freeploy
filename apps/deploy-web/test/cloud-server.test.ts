@@ -19,6 +19,7 @@ import {
   hetznerLocationOptions,
   hetznerSelectedPrice,
   hetznerServerTypeOptions,
+  isTooSmallServerType,
   hostingerAppTemplates,
   hostingerDataCenterOptions,
   hostingerOsTemplates,
@@ -176,4 +177,21 @@ test("the saved scripts' listbox starts with an empty script", () => {
     { value: "", label: "Start with an empty script" },
     { value: "c1", label: "Docker" },
   ]);
+});
+
+test("ByHetzner: a server type with less than 2 GB of memory is marked too small for most services (DP-306)", () => {
+  const options = hetznerServerTypeOptions([
+    { name: "cx11", description: "CX11", cores: 1, memory: 1, disk: 20 },
+    { name: "tiny", cores: 1, memory: 0.5, disk: 10, out_of_stock: true },
+    { name: "cpx11", description: "CPX11", cores: 2, memory: 2, disk: 40 },
+    { name: "odd", cores: 1 },
+  ]);
+  assert.deepEqual(options, [
+    { value: "cx11", label: "CX11 · 1 vCPU · 1 GB RAM · 20 GB · Too small for most services", disabled: false },
+    { value: "tiny", label: "tiny · 1 vCPU · 0.5 GB RAM · 10 GB · Too small for most services · Out of stock", disabled: true },
+    { value: "cpx11", label: "CPX11 · 2 vCPU · 2 GB RAM · 40 GB", disabled: false },
+    { value: "odd", label: "odd · 1 vCPU · ? GB RAM · ? GB", disabled: false },
+  ]);
+  assert.equal(isTooSmallServerType({ memory: "1.0" }), true);
+  assert.equal(isTooSmallServerType({}), false);
 });

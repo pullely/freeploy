@@ -62,6 +62,7 @@ interface MemoryServer {
   is_swarm_manager: boolean;
   is_swarm_worker: boolean;
   force_disabled: boolean;
+  server_metadata?: unknown;
 }
 
 /** One org's projects, servers, destinations, applications and application settings, in memory. */
@@ -140,7 +141,7 @@ class MemoryStore implements ApplicationStore {
     return (await this.environments(projectId)).find((e) => e.uuid === uuid) ?? null;
   }
   async resourceServers(kind: "deployment" | "build") {
-    return this.usable(kind).map((s) => ({ id: s.id, uuid: s.uuid, name: s.name, description: s.description, ip: s.ip, is_swarm_manager: s.is_swarm_manager, is_swarm_worker: s.is_swarm_worker }) as DeployResourceServerRow);
+    return this.usable(kind).map((s) => ({ id: s.id, uuid: s.uuid, name: s.name, description: s.description, ip: s.ip, is_swarm_manager: s.is_swarm_manager, is_swarm_worker: s.is_swarm_worker, server_metadata: s.server_metadata ?? null }) as DeployResourceServerRow);
   }
   async usableDestinations() {
     const usable = new Set(this.usable("deployment").map((s) => s.id));
@@ -644,6 +645,22 @@ describe("the New Resource page (Select)", () => {
     expect((await t.page("prj1", "nope", "new")).status).toBe(404);
     expect((await t.page("prj1", "env1", "new", "POST")).status).toBe(405);
     expect((await t.page("prj1", "env1", "other")).status).toBe(404);
+  });
+
+  it("answers each server's memory as validation read it, so the page can warn before a heavy service (DP-306)", async () => {
+    const t = setup();
+    t.server.server_metadata = JSON.stringify({ os: "Ubuntu 24.04", memory_bytes: 1_024_000_000 });
+    t.store.addServer({ uuid: "srv5", name: "big", server_metadata: { memory_bytes: 8_000_000_000 } });
+    t.store.addServer({ uuid: "srv6", name: "never-read", server_metadata: { memory_bytes: 0 } });
+    t.store.addServer({ uuid: "srv7", name: "zzz-no-metadata" });
+    const r = await t.page("prj1", "env1", "new");
+    const servers = r.body.data!.servers as Array<{ uuid: string; memoryBytes: number | null }>;
+    expect(servers.map((s) => [s.uuid, s.memoryBytes])).toEqual([
+      ["srv5", 8_000_000_000],
+      ["srv1", 1_024_000_000],
+      ["srv6", null],
+      ["srv7", null],
+    ]);
   });
 });
 

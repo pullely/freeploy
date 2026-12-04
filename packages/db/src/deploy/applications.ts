@@ -258,6 +258,8 @@ export interface DeployResourceServerRow extends SqlRow {
   ip: string;
   is_swarm_manager: boolean | null;
   is_swarm_worker: boolean | null;
+  /** What validation gathered (gatherServerMetadata): the page reads memory_bytes from it (DP-306). */
+  server_metadata?: unknown;
 }
 
 /**
@@ -272,7 +274,7 @@ export async function listResourceServers(tx: SqlExecutor, kind: "deployment" | 
       ? "(ss.server_role = 'build' OR (ss.server_role IS NULL AND ss.is_build_server))"
       : "(ss.server_role IN ('deployment', 'both') OR (ss.server_role IS NULL AND NOT ss.is_build_server))";
   const r = await tx.execute<DeployResourceServerRow>(
-    `SELECT s.id, s.uuid, s.name, s.description, s.ip, ss.is_swarm_manager, ss.is_swarm_worker
+    `SELECT s.id, s.uuid, s.name, s.description, s.ip, ss.is_swarm_manager, ss.is_swarm_worker, s.server_metadata
        FROM deploy.servers s JOIN deploy.server_settings ss ON ss.server_id = s.id
       WHERE s.deleted_at IS NULL AND ss.is_reachable AND ss.is_usable AND NOT ss.is_swarm_worker AND NOT ss.force_disabled AND ${role}
       ORDER BY s.name, s.id`,
