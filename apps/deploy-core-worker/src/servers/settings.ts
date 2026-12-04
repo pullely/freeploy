@@ -32,6 +32,7 @@ import {
 } from "./sentinel-metrics.js";
 import { startLogDrainPlan, STOP_LOG_DRAIN_COMMAND } from "./log-drain.js";
 import { LOG_DRAIN_TIMEOUT_SECONDS } from "./log-drain-job.js";
+import { fleetCommand, fleetServerRead, type FleetRange, type FleetServerRead } from "./fleet-metrics.js";
 import {
   SETTINGS_MESSAGES,
   SENTINEL_TOKEN_RE,
@@ -60,6 +61,8 @@ export interface ServerSettingsStore {
   logDrainServiceNetworks?(serverId: string | number): Promise<string[]>;
   /** DP-146: DockerCleanupExecutions — the server's latest cleanups, newest first. */
   cleanupExecutions?(serverId: string | number): Promise<Array<{ uuid: string; status: string; message: string | null; cleanup_log: unknown; created_at: string | Date | null; finished_at: string | Date | null }>>;
+  /** DP-330: the org's servers whose metrics are on, by name (the global Metrics page). */
+  metricsServers?(): Promise<Array<{ uuid: string; name: string }>>;
 }
 
 export interface ServerSettingsContext {
@@ -763,4 +766,32 @@ export async function restartSentinel(ctx: ServerSettingsContext, uuid: string):
   if (!server) return false;
   if (!ctx.sentinel?.canRestart) throw new ServerError(SETTINGS_SERVICE_MESSAGES.sentinelRestartUnavailable, null, 501);
   return { message: SETTINGS_SERVICE_MESSAGES.restartingSentinel, restart: { serverId: String(server.id), serverUuid: server.uuid } };
+}
+
+// ---------------------------------------------------------------- DP-330: the global Metrics page (Fleet\Metrics)
+
+/** SentinelMetricsClient::REMOTE_TIMEOUT */
+export const FLEET_REMOTE_TIMEOUT_SECONDS = 20;
+
+/**
+ * Fleet\Metrics::loadData() for one server of the org: null when it is not the org's or its metrics are off
+ * (Server::isMetricsEnabled()). A functional server's Sentinel is asked over SSH in one batch (prefetchConcurrently());
+ * Coolify does not connect to a server that is not functional, and a failed batch is no answer.
+ */
+export async function readFleetServer(ctx: ServerSettingsContext, uuid: string, range: FleetRange, now = new Date()): Promise<FleetServerRead | null> {
+  const l = await load(ctx, uuid);
+  if (!l || !l.settings.is_metrics_enabled) return null;
+  const functional = isFunctional(l.server);
+  let output: string | null = null;
+  if (functional) {
+    const remote = ctx.remote ? await ctx.remote(l.server.id) : null;
+    if (remote) {
+      try {
+        output = await remote.run([fleetCommand(await ensureSentinelToken(ctx, l), range, now)], true, FLEET_REMOTE_TIMEOUT_SECONDS);
+      } catch {
+        output = null;
+      }
+    }
+  }
+  return fleetServerRead({ uuid: l.server.uuid, name: l.server.name, functional }, output, range);
 }

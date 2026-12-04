@@ -29,16 +29,19 @@
 //                                           read over SSH (DP-178)
 //   PATCH /metrics                          Charts::saveMetricsSettings: saved; Sentinel restarted while it is on (DP-178)
 //   POST  /metrics/toggle                   Charts::toggleMetrics: Sentinel started or restarted (DP-178; 501 without)
+//
+// DP-330: GET /servers/fleet-metrics?range=24h|7d|30d[&server=uuid] (fleetMetricsRoute(): the global Metrics page).
 import type { Env } from "../env.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, type OrgDek } from "@saas/db/deploy";
+import { withOrg, loadKek, orgDek, decryptField, encryptField, findServerByUuid, findServerSettings, updateServerSettings, orgUsesSwarm, listDockerCleanupExecutions, listLogDrainServiceNetworks, listMetricsServers, type OrgDek } from "@saas/db/deploy";
 import { errorResponse, successResponse, validationError } from "../http.js";
 import { dispatchDockerCleanup } from "../servers/docker-cleanup.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { dispatchSentinel } from "../servers/sentinel-job.js";
 import {
   logDrainFlags,
+  readFleetServer,
   METRICS_MAX_INTERVAL_MINUTES,
   saveMetricsSettings,
   showMetrics,
@@ -61,6 +64,7 @@ import {
   type ServerSettingsContext,
   type ServerSettingsStore,
 } from "../servers/settings.js";
+import { fleetPage, fleetRange, mapBounded, type FleetMetricsPage } from "../servers/fleet-metrics.js";
 import { validateAdvanced, validateDockerCleanup, validateLogDrains, validateMetricsSettings, validateSentinel, validateSwarm } from "../servers/settings-validation.js";
 
 /** Runs fn with one org's server settings store, in one transaction confined to that org. */
@@ -74,6 +78,7 @@ function sqlStore(tx: SqlExecutor): ServerSettingsStore {
     usesSwarm: () => orgUsesSwarm(tx),
     cleanupExecutions: (id) => listDockerCleanupExecutions(tx, id),
     logDrainServiceNetworks: (id) => listLogDrainServiceNetworks(tx, id),
+    metricsServers: () => listMetricsServers(tx),
   };
 }
 
@@ -229,4 +234,23 @@ export async function serverSettingsRoute(c: SettingsCall, runner: ServerSetting
       return ok(await restarted(await run((ctx) => saveMetricsSettings(ctx, uuid, v.input))));
     }
   }
+}
+
+/** DP-330: how many servers' Sentinels the fleet page asks at the same time (one SSH batch and transaction each). */
+export const FLEET_CONCURRENCY = 4;
+
+/**
+ * DP-330: Fleet\Metrics::loadData() — the org's servers whose metrics are on, each one's Sentinel read over SSH (at most
+ * FLEET_CONCURRENCY at a time, each in its own transaction), and the fleet's KPIs, rows and combined charts. `server`
+ * scopes the page to one of them (an unknown one is "All servers", as refreshServers() resets it).
+ */
+export async function fleetMetricsRoute(env: Env, orgId: string, requestId: string, query: URLSearchParams, runner: ServerSettingsRunner, now = new Date()): Promise<Response> {
+  const range = fleetRange(query.get("range"));
+  const servers = await runner(env, orgId, async (ctx) => (ctx.store.metricsServers ? await ctx.store.metricsServers() : []));
+  const asked = query.get("server") ?? "";
+  const serverUuid = servers.some((s) => s.uuid === asked) ? asked : "";
+  const targets = serverUuid === "" ? servers : servers.filter((s) => s.uuid === serverUuid);
+  const reads = (await mapBounded(targets, FLEET_CONCURRENCY, (s) => runner(env, orgId, (ctx) => readFleetServer(ctx, s.uuid, range, now)))).filter((r) => r !== null);
+  const page: FleetMetricsPage = fleetPage(servers, reads, range, serverUuid);
+  return successResponse(page, requestId);
 }

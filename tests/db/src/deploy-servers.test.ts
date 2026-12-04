@@ -6,6 +6,7 @@ import {
   withOrg,
   insertPrivateKey,
   listServers,
+  listMetricsServers,
   findServerByUuid,
   insertServer,
   updateServer,
@@ -88,6 +89,14 @@ describe("deploy.servers", () => {
       ),
     ).rejects.toThrow(/row-level security/);
     expect((await withOrg(ex, B, listServerPrivateKeys)).map((k) => k.uuid)).toEqual(["keybbbbbbbbbbbbbbbbbbbbb"]);
+  });
+
+  it("DP-330: lists the org's servers whose metrics are on, by name", async () => {
+    expect(await withOrg(ex, A, listMetricsServers)).toEqual([]);
+    await withOrg(ex, A, (tx) => tx.execute("UPDATE deploy.server_settings SET is_metrics_enabled = true WHERE server_id IN (SELECT id FROM deploy.servers WHERE uuid = 'srvbbbbbbbbbbbbbbbbbbbbb')"));
+    expect(await withOrg(ex, A, listMetricsServers)).toEqual([{ uuid: "srvbbbbbbbbbbbbbbbbbbbbb", name: "alpha" }]);
+    expect(await withOrg(ex, B, listMetricsServers)).toEqual([]);
+    await withOrg(ex, A, (tx) => tx.execute("UPDATE deploy.server_settings SET is_metrics_enabled = false"));
   });
 
   it("checks SSH endpoints within the org (sshEndpointInUse)", async () => {

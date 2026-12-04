@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-330
+  title: "The global Metrics page shows Coolify's fleet totals, health states and combined charts"
+spec:
+  goal: >-
+    The global /metrics page (DP-310) lacked Coolify's fleet totals, health states and combined charts. Add a fleet-
+    wide deploy-core endpoint that reads all of the org's metrics-enabled servers over SSH_SESSION (bounded
+    concurrency) and answers FleetMetricsAggregator's KPIs, the per-server rows and buildChartPayload's combined
+    series, and show them on the page as Coolify's fleet/metrics.blade.php does.
+  affects:
+    - apps/deploy-core-worker/src/handlers/server-settings.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/servers/fleet-metrics.ts
+    - apps/deploy-core-worker/src/servers/settings.ts
+    - apps/deploy-web/src/lib/fleet-metrics.ts
+    - apps/deploy-web/src/pages/FleetMetrics.tsx
+    - apps/deploy-web/test/unported-pages.test.ts
+    - packages/db/src/deploy/index.ts
+    - packages/db/src/deploy/servers.ts
+    - tests/db/src/deploy-servers.test.ts
+    - tests/deploy-core-worker/src/fleet-metrics.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for packages/db, apps/deploy-core-worker, apps/deploy-web, tests/db and tests/deploy-core-worker"
+    - "tests/deploy-core-worker src/fleet-metrics.test.ts, tests/db src/deploy-servers.test.ts and deploy-web test/unported-pages.test.ts pass"
+    - "on stage, /metrics shows Servers online, the fleet tiles and the five charts for the servers with metrics on"
+  gates: []
