@@ -685,6 +685,8 @@ export {
   insertS3Storage,
   updateS3Storage,
   setS3StorageUsable,
+  setS3StorageSftpHostKey,
+  storageTestServerId,
   updateS3StorageColumns,
   type S3StorageColumnChanges,
   s3StorageBackupCount,

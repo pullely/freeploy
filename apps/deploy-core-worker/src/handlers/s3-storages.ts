@@ -31,6 +31,8 @@ import {
   insertS3Storage,
   updateS3Storage,
   setS3StorageUsable,
+  setS3StorageSftpHostKey,
+  storageTestServerId,
   s3StorageBackupCount,
   deleteS3Storage,
   listS3StorageDatabaseBackups,
@@ -42,6 +44,11 @@ import { errorResponse, methodNotAllowed, successResponse, validationError } fro
 import type { KeyCipher } from "../private-keys/service.js";
 import { authorizeDeploy, columnCipher, readJson } from "./cloud-tokens.js";
 import { s3Fetch, type S3Http } from "../s3-storages/connection.js";
+import type { RcloneRemote } from "../s3-storages/rclone.js";
+import type { ExecutorConn } from "../executor.js";
+import { loadServerConnection } from "../deployments/sql.js";
+import { sessionFetch } from "../deployments/session-executor.js";
+import { remoteOn } from "../databases/backup-files.js";
 import { dohResolver, type HostResolver } from "../s3-storages/safe-url.js";
 import { validateCreateStorage, validateUpdateStorage } from "../s3-storages/validation.js";
 import {
@@ -78,6 +85,7 @@ function sqlStore(tx: SqlExecutor, orgId: string): S3StorageStore {
     insert: (s) => insertS3Storage(tx, { ...s, orgId }),
     update: (id, fields) => updateS3Storage(tx, id, fields),
     setUsable: (id, isUsable, sent) => setS3StorageUsable(tx, id, isUsable, sent),
+    setSftpHostKey: (id, hostKey) => setS3StorageSftpHostKey(tx, id, hostKey),
     backupCount: (id) => s3StorageBackupCount(tx, id),
     delete: (id) => deleteS3Storage(tx, id, orgId),
     listBackups: (id) => listS3StorageDatabaseBackups(tx, id),
@@ -102,6 +110,25 @@ export const runS3StoragesInOrg: S3StorageRunner = async (env, orgId, fn) => {
   } finally {
     await db.dispose();
   }
+};
+
+/** A server that tests a storage on itself (DP-313). */
+export type StorageTestServer = (env: Env, orgId: string) => Promise<RcloneRemote | null>;
+
+/** The org's first functional server, through its SshSession; null without one (or without SSH_SESSION). */
+export const orgStorageTestServer: StorageTestServer = async (env, orgId) => {
+  if (!env.SSH_SESSION) return null;
+  const db = createSqlExecutor(env.PLATFORM_DB!);
+  let server: { serverUuid: string; conn: ExecutorConn } | null;
+  try {
+    server = await withOrg(db, orgId, async (tx) => {
+      const id = await storageTestServerId(tx);
+      return id === null ? null : loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, id);
+    });
+  } finally {
+    await db.dispose();
+  }
+  return server ? remoteOn(sessionFetch(env.SSH_SESSION, server.serverUuid), server.conn) : null;
 };
 
 function failure(e: unknown, requestId: string): Response {
@@ -138,10 +165,11 @@ export async function handleS3Storages(
   runner: S3StorageRunner = runS3StoragesInOrg,
   http: S3Http = s3Fetch,
   resolve: HostResolver = dohResolver,
+  testServer: StorageTestServer = orgStorageTestServer,
 ): Promise<Response> {
   const method = request.method;
   const [uuid, second, backup, fourth] = segments;
-  const net: S3StorageNetwork = { http, resolve };
+  const net: S3StorageNetwork = { http, resolve, server: () => testServer(env, orgId) };
   const on = (methods: Record<string, Op>): Op | null => methods[method] ?? null;
   let op: Op | null | undefined;
 
@@ -169,9 +197,9 @@ export async function handleS3Storages(
         run: async (_w, body) => {
           const stored = await runner(env, orgId, (c) => loadStorage(c, uuid));
           if (!stored) return null;
-          const v = await validateUpdateStorage(body, { endpoint: stored.row.endpoint, hasSavedSecret: stored.secret.trim() !== "" }, resolve);
+          const v = await validateUpdateStorage(body, { endpoint: stored.row.endpoint, hasSavedSecret: stored.secret.trim() !== "", type: stored.row.type }, resolve);
           if (!v.ok) throw new FieldErrors(v.errors);
-          const row = await updateStorage(stored, v.input, net, (fields) => runner(env, orgId, (c) => writeStorage(c, stored.row.id, fields)));
+          const row = await updateStorage(stored, v.input, net, (fields, hostKey) => runner(env, orgId, (c) => writeStorage(c, stored.row.id, fields, hostKey)));
           if (!row) return null;
           return { storage: await runner(env, orgId, (c) => showStorage(c, uuid, true)), message: STORAGE_TOASTS.updated };
         },
@@ -185,9 +213,13 @@ export async function handleS3Storages(
         run: async (_w, body) => {
           const stored = await runner(env, orgId, (c) => loadStorage(c, uuid));
           if (!stored) return null;
-          const outcome = await validateStorage(stored, body, net);
-          // Only the stored storage's status changes; the email Coolify sends on a failure is not sent.
-          await runner(env, orgId, (c) => c.store.setUsable(stored.row.id, outcome.valid, outcome.valid ? false : stored.row.unusable_email_sent));
+          const { saveSftpHostKey, ...outcome } = await validateStorage(stored, body, net);
+          // Only the stored storage's status changes (and an SFTP storage's host key, DP-313); the email Coolify sends
+          // on a failure is not sent.
+          await runner(env, orgId, async (c) => {
+            await c.store.setUsable(stored.row.id, outcome.valid, outcome.valid ? false : stored.row.unusable_email_sent);
+            if (saveSftpHostKey !== undefined) await c.store.setSftpHostKey(stored.row.id, saveSftpHostKey);
+          });
           return { ...outcome, isUsable: outcome.valid };
         },
       },

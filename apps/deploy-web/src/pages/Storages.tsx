@@ -4,9 +4,10 @@
 //
 // Integrations → Storage: /storages (the list, and New storage in a dialog as
 // Coolify has it — there is no /storages/new) and /storages/{uuid} with its
-// tabs General, Resources (/resources) and Danger Zone (/danger). Only S3
-// storages are ported: the Type listbox offers Coolify's four types, and the
-// other three say they are not available yet.
+// tabs General, Resources (/resources) and Danger Zone (/danger). The Type
+// listbox offers Coolify's four types; DP-313: SFTP and FTPS take a host, a
+// port and a directory (server-endpoint-fields), WebDAV a URL, all three a
+// username and a password (an SFTP storage's private-key login is not ported).
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate, redirect } from "../lib/nav";
@@ -14,7 +15,7 @@ import { getJson, postJson, summarize } from "../lib/api";
 import { composeUrl, detectPathStyleEndpoint, EMPTY_PARTS, splitUrl, type DomainUrlParts } from "../lib/domain-url";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, Checkbox, DangerCallout, DangerZone, DashboardTitle, Empty, FormInput, ListSearchControls, ListSearchEmpty, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar, type ListViewMode } from "../components/Coolify";
+import { Button, Checkbox, DangerCallout, DangerZone, DashboardTitle, Empty, FormInput, ListSearchControls, ListSearchEmpty, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar, type ListViewMode } from "../components/Coolify";
 
 interface StorageItem {
   uuid: string;
@@ -63,7 +64,17 @@ function fieldErrors(error: { fields?: Record<string, string[]>; messages: strin
 }
 
 /** <x-forms.domain-input>: Protocol, Host, Port and Path. */
-function DomainInput(props: { id: string; parts: DomainUrlParts; onChange: (parts: DomainUrlParts) => void; error?: string | undefined; disabled?: boolean }) {
+function DomainInput(props: {
+  id: string;
+  parts: DomainUrlParts;
+  onChange: (parts: DomainUrlParts) => void;
+  error?: string | undefined;
+  disabled?: boolean;
+  hostPlaceholder?: string;
+  portPlaceholder?: string;
+  pathPlaceholder?: string;
+  pathHelper?: string;
+}) {
   const { id, parts } = props;
   const set = (patch: Partial<DomainUrlParts>) => props.onChange({ ...parts, ...patch });
   return (
@@ -77,7 +88,7 @@ function DomainInput(props: { id: string; parts: DomainUrlParts; onChange: (part
             Host <span className="text-helper">*</span>
           </label>
         </div>
-        <input id={`${id}-host`} type="text" className="input" value={parts.host} onChange={(e) => set({ host: e.target.value })} placeholder="minio.internal or 192.168.1.50" autoComplete="off" required disabled={props.disabled ?? false} />
+        <input id={`${id}-host`} type="text" className="input" value={parts.host} onChange={(e) => set({ host: e.target.value })} placeholder={props.hostPlaceholder ?? "minio.internal or 192.168.1.50"} autoComplete="off" required disabled={props.disabled ?? false} />
         {props.error ? <p className="mt-1 text-[12px] text-red-500">{props.error}</p> : null}
       </div>
       <div className="min-w-0">
@@ -86,7 +97,7 @@ function DomainInput(props: { id: string; parts: DomainUrlParts; onChange: (part
             Port
           </label>
         </div>
-        <input id={`${id}-port`} type="number" className="input" value={parts.port} onChange={(e) => set({ port: e.target.value })} placeholder="3000" min={1} max={65535} inputMode="numeric" disabled={props.disabled} />
+        <input id={`${id}-port`} type="number" className="input" value={parts.port} onChange={(e) => set({ port: e.target.value })} placeholder={props.portPlaceholder ?? "3000"} min={1} max={65535} inputMode="numeric" disabled={props.disabled} />
       </div>
       <div className="min-w-0 sm:col-span-3">
         <div className="mb-1.5 flex h-4 w-full items-center gap-1.5">
@@ -94,12 +105,75 @@ function DomainInput(props: { id: string; parts: DomainUrlParts; onChange: (part
             Path
           </label>
         </div>
-        <input id={`${id}-path`} type="text" className="input" value={parts.path} onChange={(e) => set({ path: e.target.value })} placeholder="/api/v3" autoComplete="off" disabled={props.disabled} />
-        <p className="mt-1 text-[12px] text-neutral-500 dark:text-fg-dim">Optional path, query, or fragment appended after the domain and port.</p>
+        <input id={`${id}-path`} type="text" className="input" value={parts.path} onChange={(e) => set({ path: e.target.value })} placeholder={props.pathPlaceholder ?? "/api/v3"} autoComplete="off" disabled={props.disabled} />
+        <p className="mt-1 text-[12px] text-neutral-500 dark:text-fg-dim">{props.pathHelper ?? "Optional path, query, or fragment appended after the domain and port."}</p>
       </div>
     </div>
   );
 }
+
+/** Host, port and directory of an SFTP or FTPS storage (serverParts). */
+export interface ServerParts {
+  host: string;
+  port: string;
+  path: string;
+}
+const EMPTY_SERVER_PARTS: ServerParts = { host: "", port: "", path: "" };
+
+/** S3Storage::splitServerEndpoint() */
+export function splitServerEndpoint(endpoint: string | null): ServerParts {
+  const m = endpoint ? /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^@/?#]*@)?(\[[^\]]*\]|[^:/?#]*)(?::(\d*))?([^?#]*)/.exec(endpoint) : null;
+  if (!m) return { ...EMPTY_SERVER_PARTS };
+  let path = m[3] ?? "";
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    /* rawurldecode() leaves what it cannot decode */
+  }
+  return { host: (m[1] ?? "").replace(/^\[|\]$/g, ""), port: m[2] ?? "", path: path.replace(/^\/+|\/+$/g, "") };
+}
+
+/** livewire/storage/server-endpoint-fields: Host, Port and Directory. */
+function ServerEndpointFields(props: { parts: ServerParts; onChange: (parts: ServerParts) => void; defaultPort: number; error?: string | undefined; disabled?: boolean }) {
+  const { parts } = props;
+  const set = (patch: Partial<ServerParts>) => props.onChange({ ...parts, ...patch });
+  return (
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+      <div className="min-w-0">
+        <div className="mb-1.5 flex h-4 w-full items-center gap-1.5">
+          <label htmlFor="serverParts-host" className="mb-0! flex items-center gap-1.5 leading-4">
+            Host <span className="text-helper">*</span>
+          </label>
+        </div>
+        <input id="serverParts-host" type="text" className="input" value={parts.host} onChange={(e) => set({ host: e.target.value })} placeholder="backup.example.com or 192.168.1.50" autoComplete="off" required disabled={props.disabled ?? false} />
+        {props.error ? <p className="mt-1 text-[12px] text-red-500">{props.error}</p> : null}
+      </div>
+      <div className="min-w-0">
+        <div className="mb-1.5 flex h-4 w-full items-center gap-1.5">
+          <label htmlFor="serverParts-port" className="mb-0! flex items-center gap-1.5 leading-4">
+            Port
+          </label>
+        </div>
+        <input id="serverParts-port" type="number" className="input" value={parts.port} onChange={(e) => set({ port: e.target.value })} placeholder={String(props.defaultPort)} min={1} max={65535} inputMode="numeric" disabled={props.disabled ?? false} />
+      </div>
+      <div className="min-w-0 sm:col-span-2">
+        <div className="mb-1.5 flex h-4 w-full items-center gap-1.5">
+          <label htmlFor="serverParts-path" className="mb-0! flex items-center gap-1.5 leading-4">
+            Directory
+          </label>
+        </div>
+        <input id="serverParts-path" type="text" className="input" value={parts.path} onChange={(e) => set({ path: e.target.value })} placeholder="backups/freeploy" autoComplete="off" disabled={props.disabled ?? false} />
+        <p className="mt-1 text-[12px] text-neutral-500 dark:text-fg-dim">
+          Absolute path from the root of the server, also without a leading slash. For example, home/backups on a Hetzner Storage Box, where only home is writable. Leave it empty to use the login directory.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const WEBDAV_PATH_HELPER = "The path of the backup directory on the WebDAV server, for example /remote.php/dav/files/USER/backups for Nextcloud.";
+const SERVER_STORAGE_NOTE =
+  "Backups keep their full path on the server (for example data/coolify/backups/...) below this directory. Freeploy checks the connection from one of your servers, and each server uploads its backups with rclone.";
 
 /** livewire/storage/create: the New Storage dialog's form. */
 function NewStorageForm({ canCreate }: { canCreate: boolean }) {
@@ -108,6 +182,7 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
   const [f, setF] = useState({ name: "", description: "", bucket: "", region: "us-east-1", key: "", secret: "" });
   const [parts, setParts] = useState<DomainUrlParts>({ ...EMPTY_PARTS });
   const [partsChanged, setPartsChanged] = useState(false);
+  const [serverParts, setServerParts] = useState<ServerParts>({ ...EMPTY_SERVER_PARTS });
   const [usePathStyle, setUsePathStyle] = useState(true);
   const [pathStyleChosen, setPathStyleChosen] = useState(false);
   const [skipTls, setSkipTls] = useState(false);
@@ -128,13 +203,12 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const r = await postJson<{ uuid: string }>(storagesApi(me.team?.id), {
-      type,
-      ...f,
-      endpoint: partsChanged ? composeUrl(parts) : "",
-      usePathStyleEndpoint: usePathStyle,
-      skipTlsVerification: skipTls,
-    });
+    const r = await postJson<{ uuid: string }>(
+      storagesApi(me.team?.id),
+      type === "s3"
+        ? { type, ...f, endpoint: partsChanged ? composeUrl(parts) : "", usePathStyleEndpoint: usePathStyle, skipTlsVerification: skipTls }
+        : { type, name: f.name, description: f.description, key: f.key, secret: f.secret, ...(type === "webdav" ? { endpoint: partsChanged ? composeUrl(parts) : "" } : { serverParts }) },
+    );
     setSaving(false);
     if (!r.ok) return setErrors(fieldErrors(r.error, "Failed to create storage."));
     navigate(`/storages/${r.data.uuid}`);
@@ -174,9 +248,27 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
             </div>
           </>
         ) : (
-          <Callout type="warning" title="Not available yet">
-            {TYPES.find((t) => t.value === type)?.label} storages are not available yet.
-          </Callout>
+          <>
+            {type === "webdav" ? (
+              <DomainInput
+                id="endpointParts"
+                parts={parts}
+                onChange={(next) => (setParts(next), setPartsChanged(true))}
+                error={errors.endpoint}
+                hostPlaceholder="cloud.example.com"
+                portPlaceholder="443"
+                pathPlaceholder="/remote.php/dav/files/USER/backups"
+                pathHelper={WEBDAV_PATH_HELPER}
+              />
+            ) : (
+              <ServerEndpointFields parts={serverParts} onChange={setServerParts} defaultPort={type === "sftp" ? 22 : 21} error={errors.endpoint} />
+            )}
+            <div className="flex gap-2">
+              <FormInput id="key" label="Username" required value={f.key} onChange={set("key")} error={errors.key} />
+              <FormInput id="secret" label="Password" required type="password" value={f.secret} onChange={set("secret")} error={errors.secret} />
+            </div>
+            <p className="text-xs text-neutral-500 dark:text-fg-dim">{SERVER_STORAGE_NOTE}</p>
+          </>
         )}
         <button className="button mt-4" type="submit" disabled={saving}>
           Validate Connection &amp; Continue
@@ -332,7 +424,7 @@ function StorageWorkspace({ storage, tab, children }: { storage: StorageDetail; 
   ];
   return (
     <div>
-      <DashboardTitle title={storage.name} subtitle={storage.description || "S3-compatible backup destination"} />
+      <DashboardTitle title={storage.name} subtitle={storage.description || (storage.type === "s3" ? "S3-compatible backup destination" : `${storage.typeLabel} backup destination`)} />
       <section className="application-settings-workspace mt-4 w-full max-w-none lg:mt-0">
         <div className="grid min-w-0 gap-8 xl:grid-cols-[210px_minmax(0,1fr)] xl:gap-8">
           <aside className="application-settings-navigation min-w-0">
@@ -366,6 +458,7 @@ interface FormState {
   name: string;
   description: string;
   parts: DomainUrlParts;
+  serverParts: ServerParts;
   bucket: string;
   region: string;
   key: string;
@@ -378,6 +471,7 @@ const formOf = (s: StorageDetail): FormState => ({
   name: s.name,
   description: s.description ?? "",
   parts: splitUrl(s.endpoint),
+  serverParts: splitServerEndpoint(s.endpoint),
   bucket: s.bucket ?? "",
   region: s.region,
   key: s.key,
@@ -398,7 +492,12 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
   const dirty = canUpdate && JSON.stringify({ ...form, parts: composeUrl(form.parts) }) !== JSON.stringify({ ...saved, parts: composeUrl(saved.parts) });
   const endpoint = partsChanged ? composeUrl(form.parts) : (storage.endpoint ?? "");
   const set = <K extends keyof FormState>(k: K) => (v: FormState[K]) => setForm((x) => ({ ...x, [k]: v }));
-  const body = () => ({ name: form.name, description: form.description, endpoint, bucket: form.bucket, region: form.region, key: form.key, secret: form.secret, usePathStyleEndpoint: form.usePathStyleEndpoint, skipTlsVerification: form.skipTlsVerification, isUsable: storage.isUsable });
+  const isS3 = storage.type === "s3";
+  const isServer = storage.type === "sftp" || storage.type === "ftps";
+  const body = () =>
+    isS3
+      ? { name: form.name, description: form.description, endpoint, bucket: form.bucket, region: form.region, key: form.key, secret: form.secret, usePathStyleEndpoint: form.usePathStyleEndpoint, skipTlsVerification: form.skipTlsVerification, isUsable: storage.isUsable }
+      : { name: form.name, description: form.description, ...(isServer ? { serverParts: form.serverParts } : { endpoint }), key: form.key, secret: form.secret, isUsable: storage.isUsable };
 
   async function submit() {
     setSaving(true);
@@ -451,11 +550,14 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
           <FormInput label="Type" value={storage.typeLabel} disabled helper="The type cannot change after creation. Create a new storage for another type." />
           <div />
           <div className="lg:col-span-2">
-            {canUpdate ? (
+            {isServer ? (
+              <ServerEndpointFields parts={form.serverParts} onChange={set("serverParts")} defaultPort={storage.type === "sftp" ? 22 : 21} error={errors.endpoint} disabled={!canUpdate} />
+            ) : canUpdate ? (
               <DomainInput
                 id="endpointParts"
                 parts={form.parts}
                 error={errors.endpoint}
+                {...(isS3 ? {} : { hostPlaceholder: "cloud.example.com", portPlaceholder: "443", pathPlaceholder: "/remote.php/dav/files/USER/backups", pathHelper: WEBDAV_PATH_HELPER })}
                 onChange={(parts) => {
                   setForm((x) => ({ ...x, parts, usePathStyleEndpoint: chosen ? x.usePathStyleEndpoint : detectPathStyleEndpoint(composeUrl(parts)) }));
                   setPartsChanged(true);
@@ -465,19 +567,23 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
               <FormInput label="Endpoint" value={storage.endpoint ?? ""} disabled />
             )}
           </div>
-          <FormInput id="bucket" label="Bucket" required value={form.bucket} onChange={set("bucket")} disabled={!canUpdate} error={errors.bucket} />
-          <FormInput id="region" label="Region" required value={form.region} onChange={set("region")} disabled={!canUpdate} error={errors.region} />
+          {isS3 ? (
+            <>
+              <FormInput id="bucket" label="Bucket" required value={form.bucket} onChange={set("bucket")} disabled={!canUpdate} error={errors.bucket} />
+              <FormInput id="region" label="Region" required value={form.region} onChange={set("region")} disabled={!canUpdate} error={errors.region} />
+            </>
+          ) : null}
           {storage.isPasswordHiddenForMember ? (
             <>
-              <FormInput label="Access key" disabled value="Hidden (only admins can view)" />
-              <FormInput label="Secret key" disabled value="Hidden (only admins can view)" />
+              <FormInput label={isS3 ? "Access key" : "Username"} disabled value="Hidden (only admins can view)" />
+              <FormInput label={isS3 ? "Secret key" : "Password"} disabled value="Hidden (only admins can view)" />
             </>
           ) : (
             <>
-              <FormInput id="key" label="Access key" required type="password" value={form.key} onChange={set("key")} disabled={!canUpdate} error={errors.key} />
+              <FormInput id="key" label={isS3 ? "Access key" : "Username"} required type={isS3 ? "password" : "text"} value={form.key} onChange={set("key")} disabled={!canUpdate} error={errors.key} />
               <FormInput
                 id="secret"
-                label="Secret key"
+                label={isS3 ? "Secret key" : "Password"}
                 type="password"
                 required={!storage.hasSavedSecret}
                 placeholder={storage.hasSavedSecret ? "Saved. Leave empty to keep it." : ""}
@@ -488,15 +594,21 @@ function StorageGeneral({ data, base, onSaved }: { data: ShowData; base: string;
               />
             </>
           )}
-          <Checkbox
-            id="usePathStyleEndpoint"
-            label="Use path-style URLs"
-            helper={PATH_STYLE_HELPER}
-            checked={form.usePathStyleEndpoint}
-            onChange={(v) => (set("usePathStyleEndpoint")(v), setChosen(true))}
-            disabled={!canUpdate}
-          />
-          <Checkbox id="skipTlsVerification" label="Skip TLS certificate verification" helper={SKIP_TLS_HELPER} checked={form.skipTlsVerification} onChange={set("skipTlsVerification")} disabled={!canUpdate} />
+          {isS3 ? (
+            <>
+              <Checkbox
+                id="usePathStyleEndpoint"
+                label="Use path-style URLs"
+                helper={PATH_STYLE_HELPER}
+                checked={form.usePathStyleEndpoint}
+                onChange={(v) => (set("usePathStyleEndpoint")(v), setChosen(true))}
+                disabled={!canUpdate}
+              />
+              <Checkbox id="skipTlsVerification" label="Skip TLS certificate verification" helper={SKIP_TLS_HELPER} checked={form.skipTlsVerification} onChange={set("skipTlsVerification")} disabled={!canUpdate} />
+            </>
+          ) : (
+            <p className="text-xs text-neutral-500 dark:text-fg-dim lg:col-span-2">{SERVER_STORAGE_NOTE}</p>
+          )}
         </div>
       </SettingsSection>
     </form>

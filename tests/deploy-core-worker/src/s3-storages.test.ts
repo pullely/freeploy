@@ -17,6 +17,7 @@ import { detectPathStyleEndpoint, listFiles, listObjectsRequest, testS3Connectio
 import { classifyIp, filterValidateUrl, type HostResolver } from "@deploy-core-worker/s3-storages/safe-url";
 import { normalizeEndpoint, validateCreateStorage, validateUpdateStorage, validS3BucketName } from "@deploy-core-worker/s3-storages/validation";
 import type { S3StorageStore } from "@deploy-core-worker/s3-storages/service";
+import type { RcloneRemote } from "@deploy-core-worker/s3-storages/rclone";
 import type { KeyCipher } from "@deploy-core-worker/private-keys/service";
 import type { DeployS3StorageRow, DeployS3StorageWithSecretRow, DeployStorageBackupRow, S3StorageFields } from "@saas/db/deploy";
 
@@ -255,7 +256,7 @@ class MemoryStore implements S3StorageStore {
     const row: DeployS3StorageWithSecretRow = {
       id: this.next++, uuid: s.uuid, type: s.type, name: s.name ?? "", description: s.description, region: s.region, bucket: s.bucket, endpoint: s.endpoint,
       is_usable: s.isUsable, unusable_email_sent: s.unusableEmailSent, use_path_style_endpoint: s.usePathStyleEndpoint, skip_tls_verification: s.skipTlsVerification,
-      created_at: null, updated_at: null, key: s.key, secret: s.secret,
+      created_at: null, updated_at: null, key: s.key, secret: s.secret, sftp_host_key: s.sftpHostKey ?? null,
     };
     this.rows.push(row);
     return this.strip(row);
@@ -271,6 +272,10 @@ class MemoryStore implements S3StorageStore {
     if (!row) return false;
     Object.assign(row, { is_usable: isUsable, unusable_email_sent: sent });
     return true;
+  }
+  async setSftpHostKey(id: string | number, hostKey: string | null) {
+    const row = this.rows.find((r) => r.id === id);
+    if (row) row.sftp_host_key = hostKey;
   }
   async backupCount(id: string | number) {
     return this.backups.filter((b) => b.storageIds.includes(String(id))).length;
@@ -310,6 +315,28 @@ const cipher: KeyCipher = {
 
 type Body = { data?: Record<string, unknown>; error?: { code: string; message: string; details: { fields?: Record<string, string[]>; title?: string } } };
 
+/** DP-313: the org's server that tests an SFTP, FTPS or WebDAV storage: each batch recorded, `fail` decides which fail. */
+function fakeServer() {
+  const batches: string[][] = [];
+  const state: { fail: (command: string) => string | null; keyscan: string; none: boolean } = {
+    fail: () => null,
+    keyscan: "files.example.com ssh-rsa AAAAB3NzaC1yc2E=\nfiles.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey=\n",
+    none: false,
+  };
+  const remote: RcloneRemote = async (commands, throwError) => {
+    batches.push(commands);
+    const command = commands.join("\n");
+    if (command.startsWith("ssh-keyscan")) return { output: state.keyscan };
+    const error = state.fail(command);
+    if (error !== null) {
+      if (throwError) throw new Error(error);
+      return { output: null };
+    }
+    return { output: "" };
+  };
+  return { batches, state, server: async () => (state.none ? null : remote) };
+}
+
 function setup(opts: { write?: boolean; read?: boolean } = {}) {
   const store = new MemoryStore();
   const env: Env = {
@@ -330,13 +357,14 @@ function setup(opts: { write?: boolean; read?: boolean } = {}) {
     seen.push({ url, headers: init.headers });
     return s3.answer(url, init);
   };
+  const server = fakeServer();
   const call = async (method: string, path = "", body?: unknown) => {
     const init: RequestInit = { method };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const res = await handleS3Storages(env, "req_1", actor, ORG_UUID, path.split("/").filter(Boolean), new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner, http, resolver);
+    const res = await handleS3Storages(env, "req_1", actor, ORG_UUID, path.split("/").filter(Boolean), new Request(`${BASE}${path ? `/${path}` : ""}`, init), runner, http, resolver, () => server.server());
     return { status: res.status, body: (await res.json()) as Body };
   };
-  return { store, env, call, seen, s3, columns };
+  return { store, env, call, seen, s3, columns, server };
 }
 
 const NEW = { type: "s3", name: "Backups", description: "", endpoint: "s3.test.example", bucket: "ok-bucket", region: "us-east-1", key: " AKIDEXAMPLE ", secret: "secret", usePathStyleEndpoint: true, skipTlsVerification: false };
@@ -374,10 +402,47 @@ describe("POST /storages", () => {
     expect(r.body.error!.details.fields).toEqual({ name: ["The Name field is required."], endpoint: ["The endpoint points to a local or private address that is not allowed."], bucket: ["The Bucket field is required."] });
     expect(t.seen).toEqual([]);
   });
-  it("SFTP, FTPS and WebDAV storages are not available yet", async () => {
+  // DP-313: these answered 501 ("SFTP storages are not available yet."); they are now tested on a server of the org.
+  const SFTP = { type: "sftp", name: "Box", description: "", serverParts: { host: "files.example.com", port: "23", path: "home/back ups" }, key: "u123", secret: " pw " };
+  it("SFTP: reads the host key on the server, tests with rclone there, then stores it usable with the key pinned", async () => {
     const t = setup();
-    const r = await t.call("POST", "", { ...NEW, type: "sftp" });
-    expect([r.status, r.body.error!.message]).toEqual([501, "SFTP storages are not available yet."]);
+    const r = await t.call("POST", "", SFTP);
+    expect(r.status).toBe(201);
+    expect(t.store.rows[0]).toMatchObject({ type: "sftp", endpoint: "sftp://files.example.com:23/home/back%20ups", key: "enc:u123", secret: "enc:pw", bucket: "", is_usable: true, sftp_host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey=" });
+    const commands = t.server.batches.flat();
+    expect(commands[0]).toBe("ssh-keyscan -T 15 -p 23 'files.example.com' 2>/dev/null");
+    expect(commands.some((c) => /^docker exec 'rclone-test-[a-z0-9]+' rclone --config \/tmp\/rclone\.conf --contimeout 15s 'lsf' '--max-depth' '1' 'storage:\/home\/back ups'$/.test(c))).toBe(true);
+    expect(commands.some((c) => /^docker run -d --rm --name 'rclone-test-[a-z0-9]+' --label coolify\.type=rclone --entrypoint sleep 'docker\.io\/rclone\/rclone:1\.75\.2@sha256:[0-9a-f]{64}' 360 >\/dev\/null$/.test(c))).toBe(true);
+    expect(commands.some((c) => c.includes("'mkdir' 'storage:/home/back ups'"))).toBe(true);
+    expect(commands.some((c) => /^printf coolify \| docker exec -i 'rclone-test-[a-z0-9]+' rclone .* rcat 'storage:\/home\/back ups\/\.coolify-write-test-[a-z0-9]{12}'$/.test(c))).toBe(true);
+    // The config reaches the container on stdin: the password obscured, never in clear in any command.
+    expect(commands.join("\n")).not.toContain(" pw ");
+    expect(commands.at(-1)).toMatch(/^docker rm -f 'rclone-test-[a-z0-9]+' >\/dev\/null 2>&1 \|\| true$/);
+  });
+  it("stores nothing when the test fails, and names the server or the directory", async () => {
+    const t = setup();
+    t.server.state.fail = (c) => (c.includes("'lsf'") ? "Failed to lsf: ssh: handshake failed: unable to authenticate" : null);
+    const r = await t.call("POST", "", { ...SFTP, type: "ftps", serverParts: { host: "files.example.com", port: "", path: "" } });
+    expect([r.status, r.body.error!.details.title, r.body.error!.message]).toEqual([422, "Failed to create storage.", "Could not connect to the FTPS server: Failed to lsf: ssh: handshake failed: unable to authenticate"]);
+    expect(t.server.batches.flat().some((c) => c.startsWith("ssh-keyscan"))).toBe(false);
+    t.server.state.fail = (c) => (c.includes("rcat") ? "permission denied" : null);
+    const w = await t.call("POST", "", { ...SFTP, type: "webdav", endpoint: "dav.example.com/remote.php/dav/files/u/backups" });
+    expect(w.body.error!.message).toBe('Freeploy cannot write to the login directory on the storage: permission denied');
+    t.server.state.none = true;
+    expect((await t.call("POST", "", { ...SFTP, type: "webdav", endpoint: "dav.example.com" })).body.error!.message).toBe("Testing an SFTP, FTPS or WebDAV storage runs on one of your servers. Add a server and validate its connection first.");
+    expect(t.store.rows).toEqual([]);
+  });
+  it("validates the Server, Username and Password of the other types", async () => {
+    const t = setup();
+    const r = await t.call("POST", "", { type: "sftp", name: "Box", serverParts: { host: "10.0.0.1", port: "", path: "" }, key: 'a"b', secret: "" });
+    expect(r.body.error!.details.fields).toEqual({
+      endpoint: ["The endpoint points to a local or private address that is not allowed."],
+      key: ["The Username must not contain line breaks or quotes."],
+      secret: ["The Password field is required."],
+    });
+    const scheme = await t.call("POST", "", { type: "webdav", name: "Dav", endpoint: "ftp://dav.example.com", key: "u", secret: "p" });
+    expect(Object.keys(scheme.body.error!.details.fields!)).toEqual(["endpoint"]);
+    expect(t.server.batches).toEqual([]);
   });
   it("needs deploy.resource.write; a denial answers 404", async () => {
     const t = setup({ write: false });
@@ -448,6 +513,26 @@ describe("POST /storages/{uuid}/validate", () => {
     expect(bad.body.data).toMatchObject({ valid: false, title: "Failed to test connection.", isUsable: false });
     expect(t.store.rows[0]!.is_usable).toBe(false);
     expect((await (await withStorage({ write: false })).call("POST", "stor1/validate", {})).status).toBe(404);
+  });
+  it("SFTP: tests on a server with the pinned key while the host and port stay; saves a new key only for the saved endpoint", async () => {
+    const t = setup();
+    await t.store.insert({
+      uuid: "sftp1", type: "sftp", name: "Box", description: null, region: "us-east-1", key: "enc:u123", secret: "enc:pw", bucket: "", endpoint: "sftp://files.example.com/backups",
+      usePathStyleEndpoint: true, skipTlsVerification: false, isUsable: false, unusableEmailSent: false, sftpHostKey: "ssh-ed25519 AAAApinned=",
+    });
+    const ok = await t.call("POST", "sftp1/validate", {});
+    expect(ok.body.data).toEqual({ valid: true, title: "Connection is working.", message: "Tested by listing the backup directory.", usePathStyleEndpoint: true, isUsable: true });
+    expect(t.server.batches.flat().some((c) => c.startsWith("ssh-keyscan"))).toBe(false);
+    expect(t.store.rows[0]!.sftp_host_key).toBe("ssh-ed25519 AAAApinned=");
+    // Another host: the key is read again, and not saved for the unsaved endpoint.
+    const other = await t.call("POST", "sftp1/validate", { serverParts: { host: "other.example.com", port: "", path: "backups" } });
+    expect(other.body.data).toMatchObject({ valid: true });
+    expect(t.server.batches.flat().some((c) => c.startsWith("ssh-keyscan -T 15 -p 22 'other.example.com'"))).toBe(true);
+    expect(t.store.rows[0]!.sftp_host_key).toBe("ssh-ed25519 AAAApinned=");
+    // PATCH to the other host stores the key that host presented.
+    const saved = await t.call("PATCH", "sftp1", { name: "Box", serverParts: { host: "other.example.com", port: "", path: "backups" }, key: "u123", secret: "" });
+    expect(saved.status).toBe(200);
+    expect(t.store.rows[0]).toMatchObject({ endpoint: "sftp://other.example.com/backups", secret: "enc:pw", sftp_host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey=", is_usable: true });
   });
 });
 

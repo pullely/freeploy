@@ -9,8 +9,9 @@
 // tests/deploy-core-worker/fixtures/s3/goldens.json holds what Laravel answers.
 import { add, blank, DESCRIPTION_PATTERN, length, MESSAGES as PATTERN_MESSAGES, NAME_PATTERN, type FieldErrors } from "../private-keys/validation.js";
 import { parseUrl, safeUrlError, type HostResolver } from "./safe-url.js";
+import { endpointSchemes, serverEndpoint } from "./rclone.js";
 
-/** BackupStorageType: only S3 is offered (see the status note). */
+/** BackupStorageType */
 export const STORAGE_TYPES = ["s3", "sftp", "ftps", "webdav"] as const;
 export type StorageType = (typeof STORAGE_TYPES)[number];
 
@@ -47,6 +48,11 @@ export const STORAGE_MESSAGES = {
   typeRequired: "The type field is required.",
   typeInvalid: "The selected type is invalid.",
   string: (attribute: string) => `The ${attribute} field must be a string.`,
+  /** Laravel's defaults for an SFTP, FTPS or WebDAV storage's fields (Server, Username, Password) */
+  required: (attribute: string) => `The ${attribute} field is required.`,
+  max: (attribute: string) => `The ${attribute} field must not be greater than 255 characters.`,
+  /** Create::messages() / Form::messages() for SFTP, FTPS and WebDAV: 'key.regex' */
+  usernameRegex: "The Username must not contain line breaks or quotes.",
   boolean: (attribute: string) => `The ${attribute} field must be true or false.`,
 } as const;
 
@@ -91,20 +97,22 @@ function stringRules(errors: FieldErrors, field: string, value: unknown, attribu
 }
 
 /** connectionRules(S3)['endpoint']: required|string|max:255, the credentials and control-character closure, SafeWebhookUrl. */
-async function endpointRules(errors: FieldErrors, value: unknown, savedEndpoint: string | null, resolve: HostResolver): Promise<void> {
-  if (blank(value)) return add(errors, "endpoint", STORAGE_MESSAGES.endpointRequired);
-  if (typeof value !== "string") return add(errors, "endpoint", STORAGE_MESSAGES.string("Endpoint"));
-  if (length(value) > 255) add(errors, "endpoint", STORAGE_MESSAGES.endpointMax);
+async function endpointRules(errors: FieldErrors, value: unknown, savedEndpoint: string | null, resolve: HostResolver, type: StorageType = "s3"): Promise<void> {
+  const s3 = type === "s3";
+  const attribute = s3 ? "Endpoint" : "Server";
+  if (blank(value)) return add(errors, "endpoint", s3 ? STORAGE_MESSAGES.endpointRequired : STORAGE_MESSAGES.required(attribute));
+  if (typeof value !== "string") return add(errors, "endpoint", STORAGE_MESSAGES.string(attribute));
+  if (length(value) > 255) add(errors, "endpoint", s3 ? STORAGE_MESSAGES.endpointMax : STORAGE_MESSAGES.max(attribute));
   const parts = parseUrl(value.trim()) ?? {};
-  if ((parts.user !== undefined || parts.pass !== undefined) && value.trim() !== (savedEndpoint ?? "").trim()) add(errors, "endpoint", STORAGE_MESSAGES.endpointCredentials);
+  if ((parts.user !== undefined || parts.pass !== undefined) && value.trim() !== (savedEndpoint ?? "").trim()) add(errors, "endpoint", s3 ? STORAGE_MESSAGES.endpointCredentials : STORAGE_MESSAGES.endpointCredentials.replace("Endpoint", attribute));
   let path = parts.path ?? "";
   try {
     path = decodeURIComponent(path.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"));
   } catch {
     /* rawurldecode() leaves what it cannot decode */
   }
-  if (/[\x00-\x1f\x7f]/.test(path)) add(errors, "endpoint", STORAGE_MESSAGES.endpointControl);
-  const unsafe = await safeUrlError(value, "Endpoint", "endpoint", resolve);
+  if (/[\x00-\x1f\x7f]/.test(path)) add(errors, "endpoint", s3 ? STORAGE_MESSAGES.endpointControl : STORAGE_MESSAGES.endpointControl.replace("Endpoint", attribute));
+  const unsafe = await safeUrlError(value, attribute, "endpoint", resolve, endpointSchemes(type));
   if (unsafe) add(errors, "endpoint", unsafe);
 }
 
@@ -136,6 +144,46 @@ export interface StorageInput {
 
 type Result<T> = { ok: true; input: T } | { ok: false; errors: FieldErrors };
 
+/**
+ * connectionRules() for SFTP, FTPS and WebDAV: the Server (the endpoint), the Username (no line break or quote: rclone
+ * reads it from a config line) and the Password. Laravel's default messages with the components' attribute names.
+ */
+async function serverConnectionRules(
+  errors: FieldErrors,
+  type: StorageType,
+  body: Record<string, unknown>,
+  endpoint: unknown,
+  savedEndpoint: string | null,
+  secretRequired: boolean,
+  resolve: HostResolver,
+): Promise<void> {
+  await endpointRules(errors, endpoint, savedEndpoint, resolve, type);
+  const key = body.key;
+  if (blank(key)) add(errors, "key", STORAGE_MESSAGES.required("Username"));
+  else if (typeof key !== "string") add(errors, "key", STORAGE_MESSAGES.string("Username"));
+  else {
+    if (length(key) > 255) add(errors, "key", STORAGE_MESSAGES.max("Username"));
+    if (!/^[^\x00-\x1f\x7f"]+$/.test(key)) add(errors, "key", STORAGE_MESSAGES.usernameRegex);
+  }
+  stringRules(errors, "secret", body.secret, "Password", secretRequired ? STORAGE_MESSAGES.required("Password") : null, STORAGE_MESSAGES.max("Password"));
+}
+
+/**
+ * The endpoint the form sends: an SFTP or FTPS storage's from its host, port and directory (serverEndpoint()), a
+ * WebDAV storage's normalized as an S3 one's.
+ */
+export function formEndpoint(type: StorageType, body: Record<string, unknown>): unknown {
+  if (type === "sftp" || type === "ftps") {
+    const parts = body.serverParts;
+    if (parts && typeof parts === "object") {
+      const p = parts as Record<string, unknown>;
+      return serverEndpoint(type, text(p.host), typeof p.port === "number" ? String(p.port) : text(p.port), text(p.path));
+    }
+    return body.endpoint;
+  }
+  return typeof body.endpoint === "string" || body.endpoint === undefined || body.endpoint === null ? normalizeEndpoint(text(body.endpoint)) : body.endpoint;
+}
+
 /** Create::submit(): normalizeEndpoint(), then rules() with messages() and validationAttributes(). */
 export async function validateCreateStorage(body: Record<string, unknown>, resolve: HostResolver): Promise<Result<StorageInput & { type: StorageType }>> {
   const errors: FieldErrors = {};
@@ -144,6 +192,27 @@ export async function validateCreateStorage(body: Record<string, unknown>, resol
   else if (!STORAGE_TYPES.includes(type as StorageType)) add(errors, "type", STORAGE_MESSAGES.typeInvalid);
   nameRules(errors, body.name, true);
   descriptionRules(errors, body.description);
+  if (type !== "s3" && STORAGE_TYPES.includes(type as StorageType)) {
+    // Create::submit(): a storage that is not S3 has no bucket, the default region and the TLS check on.
+    const serverEndpointValue = formEndpoint(type as StorageType, body);
+    await serverConnectionRules(errors, type as StorageType, body, serverEndpointValue, null, true, resolve);
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return {
+      ok: true,
+      input: {
+        type: type as StorageType,
+        name: text(body.name),
+        description: typeof body.description === "string" ? body.description : null,
+        endpoint: serverEndpointValue as string,
+        bucket: "",
+        region: "us-east-1",
+        key: text(body.key),
+        secret: text(body.secret),
+        usePathStyleEndpoint: true,
+        skipTlsVerification: false,
+      },
+    };
+  }
   const endpoint = typeof body.endpoint === "string" || body.endpoint === undefined || body.endpoint === null ? normalizeEndpoint(text(body.endpoint)) : body.endpoint;
   await endpointRules(errors, endpoint, null, resolve);
   bucketRules(errors, body.bucket);
@@ -173,13 +242,34 @@ export async function validateCreateStorage(body: Record<string, unknown>, resol
 /** Form::rules() with messages() and validationAttributes(): a saved secret makes the secret optional. */
 export async function validateUpdateStorage(
   body: Record<string, unknown>,
-  saved: { endpoint: string | null; hasSavedSecret: boolean },
+  saved: { endpoint: string | null; hasSavedSecret: boolean; type?: string },
   resolve: HostResolver,
 ): Promise<Result<StorageInput & { isUsable: boolean | null }>> {
   const errors: FieldErrors = {};
   booleanRule(errors, "isUsable", body.isUsable, "Is Usable", true);
   nameRules(errors, body.name, false);
   descriptionRules(errors, body.description);
+  const type = (saved.type ?? "s3") as StorageType;
+  if (type !== "s3") {
+    const serverEndpointValue = formEndpoint(type, body);
+    await serverConnectionRules(errors, type, body, serverEndpointValue, saved.endpoint, !saved.hasSavedSecret, resolve);
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return {
+      ok: true,
+      input: {
+        isUsable: body.isUsable === undefined || body.isUsable === null ? null : bool(body.isUsable, false),
+        name: typeof body.name === "string" ? body.name : null,
+        description: typeof body.description === "string" ? body.description : null,
+        endpoint: serverEndpointValue as string,
+        bucket: "",
+        region: "us-east-1",
+        key: text(body.key),
+        secret: text(body.secret),
+        usePathStyleEndpoint: true,
+        skipTlsVerification: false,
+      },
+    };
+  }
   await endpointRules(errors, body.endpoint, saved.endpoint, resolve);
   bucketRules(errors, body.bucket);
   stringRules(errors, "region", body.region, "Region", STORAGE_MESSAGES.regionRequired, STORAGE_MESSAGES.regionMax);
