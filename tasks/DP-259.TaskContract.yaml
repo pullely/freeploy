@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-259
+  title: "The hot path mapped, and withOrg's setup sent with the first query: three round trips fewer per org transaction"
+spec:
+  goal: >-
+    A console GET such as /deploy/projects crosses api-edge (rate limit in memory, the bearer through the edge cache
+    or identity-worker), deploy-core-worker, membership-worker (the caller's role assignments), policy-worker twice
+    (read and write, in parallel) and one org transaction. The transaction cost BEGIN, SET LOCAL ROLE, set_config (two
+    round trips: postgres.js describes a parameterized statement before it binds it) and COMMIT around the query: six
+    round trips to the database for one SELECT. withOrg and asPlatformAdmin now write the checked org uuid into
+    set_config and hand both statements to the executor, which sends them pipelined with the first query of the
+    transaction; Postgres aborts the transaction when one fails, so no query of fn runs without them. Every query of
+    an org transaction carries a comment naming the org, so Hyperdrive's query cache (keyed on text and parameters,
+    not on the session's role or settings) could never answer one org's read with another's, even if it cached inside
+    a transaction. The per-request client stays: the Workers runtime refuses I/O on a socket another request opened
+    (task 0134), and Hyperdrive's own pool is what spares the origin handshake. tools/perf/db-round-trips.mjs measures
+    the round trips through a delaying proxy in front of a local Postgres.
+  affects:
+    - packages/db/src/hyperdrive/executor.ts
+    - packages/db/src/hyperdrive/index.ts
+    - packages/db/src/deploy/index.ts
+    - packages/db/src/deploy/access-grants.ts
+    - tests/db/src/hyperdrive-pipelined-transaction.test.ts
+    - tools/perf/db-round-trips.mjs
+    - tasks/**
+  doneWhen:
+    - "withOrg + the projects list costs 7 client flights instead of 10 through the proxy at 40 ms (connect and terminate included; the query part 3 instead of 6), 308 ms instead of 396 ms (tools/perf/db-round-trips.mjs)"
+    - "on a real Postgres (FREEPLOY_PG_URL): fn runs as deploy_app with the org set; nothing is left on the connection; a failed setup statement fails the transaction with its own error and nothing of fn takes effect; a query that failed rolls back even when fn caught it; the org tag is in every query and a tag that could close the comment is refused (hyperdrive-pipelined-transaction.test.ts)"
+    - "DP-264's access grants: once a request has resolved them, `deploy.access` is one more parameterless statement of the same flight (deployAccessSetup); the request's first transaction still resolves them inside the transaction; a scope of another org or with unread grants is refused before anything is sent; a value not safe to write into a statement goes as a parameter (hyperdrive-pipelined-transaction.test.ts, deploy-access-grants.test.ts)"
+    - "an executor that does not say supportsTransactionSetup runs the statements itself before fn (PGlite in every RLS suite); tests/db passes in full"
+  gates: []

@@ -4,7 +4,7 @@
 // every deploy table (500_deploy_core) then confines the transaction to that
 // org: a query that forgets an org filter still sees only its org's rows.
 import type { SqlExecutor, TransactionalSqlExecutor } from "../hyperdrive/executor.js";
-import { applyDeployAccess } from "./access-grants.js";
+import { applyDeployAccess, deployAccessSetup } from "./access-grants.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -13,13 +13,17 @@ export class TenancyError extends Error {}
 /** Run fn in a transaction confined to one org by row-level security. */
 export async function withOrg<T>(db: TransactionalSqlExecutor, orgId: string, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
   if (!UUID_RE.test(orgId)) throw new TenancyError("withOrg needs an org uuid");
-  return db.transaction(async (tx) => {
-    await tx.execute("SET LOCAL ROLE deploy_app");
-    await tx.execute("SELECT set_config('deploy.org_id', $1, true)", [orgId]);
-    // DP-264: within a request, the actor's access grants (access-grants.ts, migration 980's policies).
-    await applyDeployAccess(tx, orgId);
-    return fn(tx);
-  });
+  // DP-259: the org id is a checked uuid (hex digits and hyphens only), so it is written into the statement: a
+  // statement without parameters goes out pipelined behind BEGIN, where a parameter costs a round trip of its own.
+  const setup = ["SET LOCAL ROLE deploy_app", `SELECT set_config('deploy.org_id', '${orgId}', true)`];
+  // DP-264: within a request, the actor's access grants (access-grants.ts, migration 980's policies). Once the
+  // request has resolved them, `deploy.access` is one more statement of the same flight; the first transaction of a
+  // limited member's request resolves them first, inside the transaction (applyDeployAccess). Refusals (a scope of
+  // another org, grants never read) are thrown here, before anything is sent.
+  const access = deployAccessSetup(orgId);
+  if (access.statement) setup.push(access.statement);
+  const run = access.resolve ? async (tx: SqlExecutor) => (await applyDeployAccess(tx, orgId), fn(tx)) : fn;
+  return inTransaction(db, setup, run, `org ${orgId}`);
 }
 
 export {
@@ -27,6 +31,7 @@ export {
   currentDeployAccess,
   setDeployAccessGrants,
   resolveDeployAccess,
+  deployAccessSetup,
   AccessGrantsError,
   ACCESS_RESOURCE_TABLES,
   type DeployAccessGrant,
@@ -39,9 +44,18 @@ export {
  * routes that policy-worker has authorised as platform-admin.
  */
 export async function asPlatformAdmin<T>(db: TransactionalSqlExecutor, fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+  return inTransaction(db, ["SET LOCAL ROLE deploy_app", "SELECT set_config('deploy.platform_admin', 'on', true)"], fn, "platform-admin");
+}
+
+/**
+ * fn in one transaction after the setup statements: sent with BEGIN in one flight where the executor can
+ * (DP-259, createSqlExecutor), else one by one before fn — never skipped (an executor that does not say it runs
+ * them is not given them).
+ */
+async function inTransaction<T>(db: TransactionalSqlExecutor, setup: readonly string[], fn: (tx: SqlExecutor) => Promise<T>, tag: string): Promise<T> {
+  if (db.supportsTransactionSetup === true) return db.transaction(fn, { setup, tag });
   return db.transaction(async (tx) => {
-    await tx.execute("SET LOCAL ROLE deploy_app");
-    await tx.execute("SELECT set_config('deploy.platform_admin', 'on', true)");
+    for (const statement of setup) await tx.execute(statement);
     return fn(tx);
   });
 }
