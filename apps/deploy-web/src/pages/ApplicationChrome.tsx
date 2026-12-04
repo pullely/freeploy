@@ -15,6 +15,7 @@ import { Reicon } from "../components/Reicon";
 import { Helper, ModalConfirmation } from "../components/Coolify";
 import { environmentPath, ProjectBreadcrumb } from "./ProjectChrome";
 import { BetaBadge } from "./ServerChrome";
+import { resourcePageShown } from "../lib/unported";
 
 /** GET /applications/{uuid}: the application as the configuration pages read it. */
 export interface ApplicationInfo {
@@ -429,7 +430,7 @@ export function ConfigurationSidebar({ application, active, canUpdate }: { appli
   const entries: ReactNode[] = [];
   let first = true;
   for (const [group, all] of groups) {
-    const items = all.filter((i) => i.visible ?? true);
+    const items = all.filter((i) => (i.visible ?? true) && resourcePageShown(i.path));
     if (!items.length) continue;
     if (!first) entries.push(<div key={`sep-${group}`} className="my-2 border-t border-neutral-200 dark:border-white/[0.06]" aria-hidden="true" />);
     first = false;

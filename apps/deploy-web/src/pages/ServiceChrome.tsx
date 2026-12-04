@@ -18,6 +18,7 @@ import { ProjectBreadcrumb } from "./ProjectChrome";
 import { SplitAction, StatusSummary } from "./ApplicationChrome";
 import { BetaBadge } from "./ServerChrome";
 import { servicePath, servicesApi } from "../lib/service-templates";
+import { resourcePageShown } from "../lib/unported";
 
 /** One application or database of the service, as the frame lists it. */
 export interface ServicePartSummary {
@@ -268,7 +269,7 @@ export function ServiceConfigurationSidebar({ service, active, canUpdate }: { se
   const entries: ReactNode[] = [];
   let first = true;
   for (const [group, all] of groups) {
-    const items = all.filter((i) => i.visible ?? true);
+    const items = all.filter((i) => (i.visible ?? true) && resourcePageShown(i.path));
     if (!items.length) continue;
     if (!first) entries.push(<div key={`sep-${group}`} className="my-2 border-t border-neutral-200 dark:border-white/[0.06]" aria-hidden="true" />);
     first = false;

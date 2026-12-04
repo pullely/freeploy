@@ -20,6 +20,7 @@ import { Toasts } from "./Toasts";
 import { platformSlots } from "./PlatformMenu";
 import { showMonthlyReminder } from "../lib/reminder";
 import { redirect, useLocation } from "../lib/nav";
+import { sidebarLinkShown } from "../lib/unported";
 import { meStore } from "../lib/session";
 import { onEdgeWrite } from "../lib/page-data";
 import { changesTeamAvatar, teamAvatarOf, teamAvatarPath, type TeamAvatarAnswer } from "../lib/team-avatar";
@@ -223,8 +224,11 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
     setReminderHidden(true);
   }
   const here = slot.navHref ?? (path.replace(/\/$/, "") || "/");
+  // DP-310: a link to a page Freeploy does not have is left out (its <li> is hidden by app.css).
   const nav = (href: string): { className: string; "aria-current"?: "page" } =>
-    href === here || childActive(path, href, operator) || mainMenuActive(path, href) ? { className: "menu-item menu-item-active", "aria-current": "page" } : { className: "menu-item" };
+    !sidebarLinkShown(href)
+      ? { className: "menu-item menu-item-unported hidden" }
+      : href === here || childActive(path, href, operator) || mainMenuActive(path, href) ? { className: "menu-item menu-item-active", "aria-current": "page" } : { className: "menu-item" };
   const width = slot.fullBleed ? "relative h-full" : pageWidth === "centered" ? "w-full mx-auto max-w-[1400px]" : "w-full max-w-none";
   return (
     <LayoutMarkup

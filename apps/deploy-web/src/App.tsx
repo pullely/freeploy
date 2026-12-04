@@ -104,6 +104,7 @@ const ServerTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) =>
 const ResourceTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
 const GlobalTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.GlobalTerminalPage })));
 const ServerMetricsPage = lazyPage(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
+const FleetMetricsPage = lazyPage(() => import("./pages/FleetMetrics").then((m) => ({ default: m.FleetMetricsPage })));
 const ResourceMetricsPage = lazyPage(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
 const ServerSentinelLogsPage = lazyPage(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
 const ServerTransferPage = lazyPage(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
@@ -806,6 +807,11 @@ function routeElement(page: PageKey, pathname: string): ReactNode {
     case "server.metrics":
       return (
           <ServerMetricsPage />
+      );
+    // DP-310: the team's Metrics page.
+    case "metrics":
+      return (
+          <FleetMetricsPage />
       );
     case "project.application.metrics":
       return (

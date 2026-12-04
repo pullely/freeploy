@@ -15,7 +15,7 @@ export type OAuthLoginPageKey = "auth.redirect" | "auth.callback";
 export type RuntimeLogsPageKey = "project.application.logs" | "project.database.logs" | "project.service.logs";
 
 /** DP-212: the Metrics pages of a server (Server/Charts) and of an application and a standalone database (Project\Shared\Metrics). */
-export type MetricsPageKey = "server.metrics" | "project.application.metrics" | "project.database.metrics";
+export type MetricsPageKey = "server.metrics" | "project.application.metrics" | "project.database.metrics" | "metrics";
 
 /** DP-193: the Terminal pages of a server and of an application, a standalone database and a service (ExecuteContainerCommand). */
 export type TerminalPageKey = "server.command" | "project.application.command" | "project.database.command" | "project.service.command" | "terminal";
@@ -470,6 +470,8 @@ const ROUTES: Array<[RegExp, PageKey]> = [
   [/^\/select-team\/?$/, "team.select"],
   // DP-114: the team's Security page.
   [/^\/vulnerabilities\/?$/, "vulnerabilities"],
+  // DP-310: the team's Metrics page (fleet/metrics), from each server's Metrics endpoint. /analytics is not ported.
+  [/^\/metrics\/?$/, "metrics"],
   // The team's tags (DP-97): /tags/{tagName?}. The tags canvas (/canvas/tags) is not ported.
   [/^\/tags(?:\/[^/]+)?\/?$/, "tags.show"],
 ];

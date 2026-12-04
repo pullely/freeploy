@@ -2459,6 +2459,11 @@ html[data-theme="custom"]:not(.dark) :is(.application-settings-section, .applica
     display: none; /* Chrome/Safari */
 }
 
+/* DP-310: the entry of a link to a page Freeploy does not have (lib/unported.ts) takes no room in the menu. */
+li:has(> a.menu-item-unported) {
+    display: none;
+}
+
 /* Unified resource heading bar: hide tab-strip scrollbars; menus/actions stay overflow-visible for dropdowns */
 .resource-heading-navbar {
     overflow: visible;
