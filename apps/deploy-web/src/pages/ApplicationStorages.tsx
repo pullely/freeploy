@@ -16,7 +16,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Callout, Empty, FormInput, FormTextarea, Helper, Listbox, ModalConfirmation, ModalInput, SettingsSection, UnsavedBar, type ConfirmationCheckbox } from "../components/Coolify";
+import { passwordRefusal } from "../lib/password-confirmation";
+import { Callout, Empty, FormInput, FormTextarea, Helper, Listbox, ModalConfirmation, ModalInput, SettingsSection, UnsavedBar, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
 import { TableDropdown } from "../components/CoolifyList";
 import { resourceApi, resourceFrame, useResourceSection, yesNo, type PatchResult, type ResourceKind, type ResourceSectionData } from "./ApplicationSection";
 import { ResourceWorkspace } from "./ResourceWorkspace";
@@ -444,10 +445,11 @@ export function VolumeList({ storages, canUpdate, compose, send }: { storages: S
                               confirmationText={v.name}
                               confirmationLabel="Please confirm the execution of the actions by entering the Storage Name below"
                               shortConfirmationLabel="Storage Name"
-                              onSubmit={async () => {
+                              onSubmit={async (): Promise<ConfirmationOutcome> => {
                                 const r = await send("DELETE", `/volumes/${v.id}`);
-                                if (!r.ok) showError(r.error);
+                                if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
                               }}
+                              confirmWithPassword
                             />
                           </div>
                         </div>
@@ -511,11 +513,11 @@ export function FileStorage({ mount, gitBased, canUpdate, send }: { mount: Mount
   const fsPath = mount.fsPath.startsWith(".") ? mount.fsPath.slice(1) : mount.fsPath;
   const isReadOnly = mount.isTooLarge;
 
-  const run = async (method: "PATCH" | "DELETE", path: string, body?: Record<string, unknown>) => {
+  const run = async (method: "PATCH" | "DELETE", path: string, body?: Record<string, unknown>): Promise<ConfirmationOutcome> => {
     setSaving(true);
     const r = await send(method, `/files/${mount.id}${path}`, body);
     setSaving(false);
-    if (!r.ok) showError(r.error);
+    if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
   };
   const act = (action: string, extra: Record<string, unknown> = {}) => run("PATCH", "", { action, ...extra });
 
@@ -541,6 +543,7 @@ export function FileStorage({ mount, gitBased, canUpdate, send }: { mount: Mount
       confirmationLabel="Please confirm the execution of the actions by entering the Filepath below"
       shortConfirmationLabel="Filepath"
       onSubmit={(selected) => run("DELETE", `?permanently_delete=${selected.includes("permanently_delete")}`)}
+      confirmWithPassword
     />
   );
   const hidden = (

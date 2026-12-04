@@ -122,7 +122,7 @@ export interface RunnerPageDeps {
   /** DP-223: ProvisionGithubRunnerJob::dispatchQueued($githubAppId); absent until then. */
   dispatchQueued?(githubAppId: string | number): Promise<void>;
   /** The "sysbox-install" instance of the server's Workflow; absent without it. */
-  startSysboxInstall?(architecture: string, daemonConfig: string | null): Promise<boolean>;
+  startSysboxInstall?(architecture: string, daemonConfig: string | null): Promise<string | boolean | null>;
 }
 
 export type Toast = { type: "success" | "warning" | "error"; message: string };
@@ -271,7 +271,46 @@ export interface RunnerActionResult {
   errors: Errors;
   /** The form as it stands after the action (syncData() after a save). */
   form: RunnerForm;
+  /** DP-269: the auditLog() lines the action wrote (`ui.server.github_runners.*`), for the handler's sink. */
+  audit?: RunnerAudit[];
 }
+
+/** DP-269: one auditLog($event, $context) of GithubRunners. */
+export interface RunnerAudit {
+  event: "ui.server.github_runners.created" | "ui.server.github_runners.updated" | "ui.server.github_runners.enabled" | "ui.server.github_runners.disabled";
+  context: Record<string, unknown>;
+}
+
+/** The fill() of submit(), in its order: a new configuration's attributes (getAttributes()) after server_id. */
+const FILL_ORDER = ["github_app_id", "labels", "max_runners", "docker_mode", "runner_image", "cpu_limit", "memory_limit", "capacity_wait_timeout", "idle_timeout", "job_timeout", "is_dedicated", "allow_pull_requests"] as const;
+/** A stored configuration's attributes in the table's column order (allow_pull_requests was added last). */
+const COLUMN_ORDER = ["github_app_id", "labels", "is_dedicated", "max_runners", "docker_mode", "runner_image", "cpu_limit", "memory_limit", "capacity_wait_timeout", "idle_timeout", "job_timeout", "allow_pull_requests"] as const;
+
+const isNumeric = (v: unknown): boolean => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v));
+
+/** PHP 8's `==` of two scalars (or two lists of scalars), as auditChangedFields() compares an original and a new value. */
+export function phpLooseEquals(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => phpLooseEquals(v, b[i]));
+  if (a === b) return true;
+  if (a === null || a === undefined) return b === null || b === undefined || b === "" || b === 0 || b === false;
+  if (b === null || b === undefined) return phpLooseEquals(b, a);
+  if (typeof a === "boolean" || typeof b === "boolean") return Boolean(a === "0" ? false : a) === Boolean(b === "0" ? false : b);
+  if (isNumeric(a) && isNumeric(b)) return Number(a) === Number(b);
+  return String(a) === String(b);
+}
+
+/**
+ * auditChangedFields($config) before the save: the columns fill() changed (getDirty(), then compared with `==`); a new
+ * configuration's are every attribute auditConfigSaved() keeps (not id, uuid, server_id or the timestamps).
+ */
+export function runnerChangedFields(before: RunnerConfigRow | null, after: ConfigFields): string[] {
+  if (!before) return [...FILL_ORDER];
+  const cast = (field: (typeof COLUMN_ORDER)[number], v: unknown): unknown => (field === "labels" ? (v ?? null) : v);
+  return COLUMN_ORDER.filter((f) => !phpLooseEquals(cast(f, before[f]), cast(f, after[f])));
+}
+
+/** GithubRunners::auditContext(): the server's uuid and name (Coolify's team_id is the line's org here). */
+const runnerAuditContext = (server: RunnerServer, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ server_uuid: server.show.uuid, server_name: server.show.name, ...extra });
 
 /** The input as RunnerForm: what passed the rules. */
 function typedForm(input: Record<string, unknown>): RunnerForm {
@@ -335,7 +374,7 @@ export async function submitRunnerForm(deps: RunnerPageDeps, server: RunnerServe
     if (!server.canBuild) throw new RunnerFormError(GITHUB_RUNNER_MESSAGES.needsBuildRole);
     const config = await deps.store.config(server.id);
     if (config?.is_enabled ?? true) await prepareRunnerGroup(deps, app, toasts);
-    await deps.store.saveConfig(server.id, {
+    const fields: ConfigFields = {
       github_app_id: app.id,
       labels,
       max_runners: form.maxRunners,
@@ -348,9 +387,16 @@ export async function submitRunnerForm(deps: RunnerPageDeps, server: RunnerServe
       job_timeout: form.jobTimeout,
       is_dedicated: form.isDedicated,
       allow_pull_requests: form.allowPullRequests,
-    });
+    };
+    const changedFields = runnerChangedFields(config, fields);
+    await deps.store.saveConfig(server.id, fields);
+    // auditConfigSaved(): the created configuration's fields, or the changed ones; nothing when none changed.
+    const audit: RunnerAudit[] =
+      changedFields.length > 0
+        ? [{ event: config ? "ui.server.github_runners.updated" : "ui.server.github_runners.created", context: runnerAuditContext(server, { github_app_uuid: app.uuid, github_app_name: app.name, changed_fields: changedFields }) }]
+        : [];
     toasts.push({ type: "success", message: GITHUB_RUNNER_MESSAGES.saved });
-    return { toasts, errors: [], form: formOf(await deps.store.config(server.id), apps) };
+    return { toasts, errors: [], form: formOf(await deps.store.config(server.id), apps), audit };
   } catch (e) {
     toasts.push({ type: "error", message: errorText(e) });
     return { ...unsaved, toasts };
@@ -362,9 +408,11 @@ export async function toggleRunners(deps: RunnerPageDeps, server: RunnerServer, 
   const config = await deps.store.config(server.id);
   if (!config) return submitRunnerForm(deps, server, body, current);
   const toasts: Toast[] = [];
+  const audit: RunnerAudit[] = [];
   try {
     if (config.is_enabled) {
       await deps.store.setEnabled(config.id, false);
+      audit.push({ event: "ui.server.github_runners.disabled", context: runnerAuditContext(server) });
       for (const execution of await deps.store.idleExecutions(config.id)) {
         await deps.store.finish(execution.id, "cancelled", GITHUB_RUNNER_MESSAGES.disabledByUser);
         await deps.cleanup?.(execution);
@@ -376,13 +424,14 @@ export async function toggleRunners(deps: RunnerPageDeps, server: RunnerServer, 
       if (!app) throw new RunnerFormError("This action is unauthorized.");
       await prepareRunnerGroup(deps, app, toasts);
       await deps.store.setEnabled(config.id, true);
+      audit.push({ event: "ui.server.github_runners.enabled", context: runnerAuditContext(server) });
       await deps.dispatchQueued?.(config.github_app_id);
       toasts.push({ type: "success", message: GITHUB_RUNNER_MESSAGES.enabled });
     }
   } catch (e) {
     toasts.push({ type: "error", message: errorText(e) });
   }
-  return { toasts, errors: [], form: current };
+  return { toasts, errors: [], form: current, audit };
 }
 
 /** GithubRunnerExecutions::cancel(): an active runner of this server (or a queued job of its App) cancelled. */
@@ -405,13 +454,14 @@ export async function checkSysbox(deps: RunnerPageDeps): Promise<boolean> {
  * SysboxStatus::installSysbox(): InstallSysbox::run()'s checks over SSH, then its commands as a "sysbox-install" instance
  * of the server's Workflow. A refusal is the error toast.
  */
-export async function installSysbox(deps: RunnerPageDeps): Promise<{ started: boolean; toasts: Toast[] }> {
+export async function installSysbox(deps: RunnerPageDeps): Promise<{ started: boolean; toasts: Toast[]; activityId?: string | null }> {
   const remote = deps.remote;
   if (!remote || !deps.startSysboxInstall) throw new RunnerFormError(GITHUB_RUNNER_MESSAGES.sshUnavailable);
   try {
     const { architecture, daemonConfig } = await prepareSysboxInstall((command) => remote(command, true));
     const started = await deps.startSysboxInstall(architecture, daemonConfig);
-    return { started, toasts: [] };
+    // DP-269: $this->dispatch('activityMonitor', $activity->id, 'sysboxInstalled').
+    return { started: Boolean(started), toasts: [], activityId: typeof started === "string" ? started : null };
   } catch (e) {
     return { started: false, toasts: [{ type: "error", message: errorText(e) }] };
   }

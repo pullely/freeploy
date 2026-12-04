@@ -15,6 +15,7 @@ export interface LayoutMarkupProps {
   shellClass: string;
   teamName: string;
   teamInitial: string;
+  teamAvatar: string | null;
   userName: string;
   userInitial: string;
   userEmail: string;
@@ -212,7 +213,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                     <div className="relative min-w-0">
                       <button type="button" title="Switch team" className="group/team flex h-8 items-center gap-1.5 rounded-lg px-2 -ml-1 text-left opacity-70 transition-[background-color,opacity] hover:bg-neutral-100 hover:opacity-100 dark:hover:bg-white/[0.05]">
                         {" "}
-                        <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                        {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                         {" "}
                         {" "}
                         <span className="whitespace-nowrap text-[13px] font-semibold text-black dark:text-fg">{props.teamName}</span>
@@ -228,7 +229,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                         {" "}
                         <button type="button" className="listbox-option bg-neutral-100 font-medium dark:bg-white/[0.06]">
                           {" "}
-                          <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                          {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                           {" "}
                           {" "}
                           <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
@@ -258,7 +259,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                     <div className="hidden">
                       <button type="button" title={`Team: ${props.teamName}`} className="flex items-center justify-center w-8 h-8 p-0 rounded-lg cursor-pointer transition-colors hover:bg-neutral-100 dark:hover:bg-white/[0.06]">
                         {" "}
-                        <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-6 text-[12px]">{" "}{props.teamInitial}{" "}</span>
+                        {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-6 text-[12px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-6 text-[12px]">{" "}{props.teamInitial}{" "}</span>}
                         {" "}
                       </button>
                       {" "}
@@ -268,7 +269,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                         {" "}
                         <button type="button" className="listbox-option bg-neutral-100 font-medium dark:bg-white/[0.06]">
                           {" "}
-                          <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                          {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                           {" "}
                           {" "}
                           <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
@@ -1804,7 +1805,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                 <div className="relative min-w-0">
                   <button type="button" title="Switch team" className="group/team flex h-8 items-center gap-1.5 rounded-lg px-2 -ml-1 text-left opacity-70 transition-[background-color,opacity] hover:bg-neutral-100 hover:opacity-100 dark:hover:bg-white/[0.05]">
                     {" "}
-                    <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                    {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                     {" "}
                     {" "}
                     <span className="whitespace-nowrap text-[13px] font-semibold text-black dark:text-fg">{props.teamName}</span>
@@ -1820,7 +1821,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                     {" "}
                     <button type="button" className="listbox-option bg-neutral-100 font-medium dark:bg-white/[0.06]">
                       {" "}
-                      <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                      {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                       {" "}
                       {" "}
                       <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
@@ -1850,7 +1851,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                 <div className="hidden">
                   <button type="button" title={`Team: ${props.teamName}`} className="flex items-center justify-center w-8 h-8 p-0 rounded-lg cursor-pointer transition-colors hover:bg-neutral-100 dark:hover:bg-white/[0.06]">
                     {" "}
-                    <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-6 text-[12px]">{" "}{props.teamInitial}{" "}</span>
+                    {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-6 text-[12px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-6 text-[12px]">{" "}{props.teamInitial}{" "}</span>}
                     {" "}
                   </button>
                   {" "}
@@ -1860,7 +1861,7 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                     {" "}
                     <button type="button" className="listbox-option bg-neutral-100 font-medium dark:bg-white/[0.06]">
                       {" "}
-                      <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>
+                      {props.teamAvatar ? <img src={props.teamAvatar} alt={props.teamName} className="shrink-0 rounded-md object-cover size-5 text-[11px]" /> : <span className="flex shrink-0 items-center justify-center rounded-md bg-neutral-200 font-semibold text-neutral-700 dark:bg-white/[0.1] dark:text-fg size-5 text-[11px]">{" "}{props.teamInitial}{" "}</span>}
                       {" "}
                       {" "}
                       <span className="min-w-0 flex-1 truncate">{props.teamName}</span>

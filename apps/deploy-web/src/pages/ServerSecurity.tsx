@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
-import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, type ConfirmationOutcome } from "../components/Coolify";
 import { limit, ServerWorkspace, useServerPage, type ServerPageData } from "./ServerChrome";
 
 interface SecurityData extends ServerPageData {
@@ -74,7 +74,10 @@ function sourceLabel(source: string | null): string {
   }
 }
 
-function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof useServerPage<SecurityData>>["act"] }) {
+/** DP-266: what a dialog with a password step answers after confirmedAct(). */
+const outcome = (r: object | null): ConfirmationOutcome => (r && "passwordRequired" in r ? { passwordRequired: true } : undefined);
+
+function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof useServerPage<SecurityData>>["confirmedAct"] }) {
   const { server, hostKey: k, canUpdate } = data;
   const pending = k.pendingFingerprints.length > 0;
   const badge = pending ? (
@@ -117,7 +120,8 @@ function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof use
                   confirmationText={server.name}
                   shortConfirmationLabel="Server Name"
                   step2ButtonText="Trust New Key"
-                  onSubmit={async () => void (await act("security/host-key/trust", { pendingKeyHash: k.pendingKeyHash }))}
+                  onSubmit={async () => outcome(await act("security/host-key/trust", { pendingKeyHash: k.pendingKeyHash }))}
+                  confirmWithPassword
                 />
               ) : null}
               <ModalConfirmation
@@ -127,7 +131,8 @@ function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof use
                 confirmationText={server.name}
                 shortConfirmationLabel="Server Name"
                 step2ButtonText="Reset Host Key"
-                onSubmit={async () => void (await act("security/host-key/reset"))}
+                onSubmit={async () => outcome(await act("security/host-key/reset"))}
+                confirmWithPassword
               />
               <ModalConfirmation
                 title={k.checkDisabled ? "Enable the host key check?" : "Disable the host key check?"}
@@ -140,7 +145,8 @@ function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof use
                 confirmationText={server.name}
                 shortConfirmationLabel="Server Name"
                 step2ButtonText="Confirm"
-                onSubmit={async () => void (await act("security/host-key/check", { disabled: !k.checkDisabled }))}
+                onSubmit={async () => outcome(await act("security/host-key/check", { disabled: !k.checkDisabled }))}
+                confirmWithPassword
               />
             </div>
           ) : null
@@ -202,7 +208,7 @@ function HostKey({ data, act }: { data: SecurityData; act: ReturnType<typeof use
   );
 }
 
-function TerminalAccess({ data, act, onChange }: { data: SecurityData; act: ReturnType<typeof useServerPage<SecurityData>>["act"]; onChange: (enabled: boolean) => void }) {
+function TerminalAccess({ data, act, onChange }: { data: SecurityData; act: ReturnType<typeof useServerPage<SecurityData>>["confirmedAct"]; onChange: (enabled: boolean) => void }) {
   const { server, canUpdate } = data;
   const enabled = data.terminal.isTerminalEnabled;
   return (
@@ -224,8 +230,10 @@ function TerminalAccess({ data, act, onChange }: { data: SecurityData; act: Retu
               step2ButtonText={enabled ? "Disable Terminal" : "Enable Terminal"}
               onSubmit={async () => {
                 const r = await act<{ terminal: { isTerminalEnabled: boolean } }>("security/terminal");
-                if (r) onChange(r.terminal.isTerminalEnabled);
+                if (r && "terminal" in r) onChange(r.terminal.isTerminalEnabled);
+                return outcome(r);
               }}
+              confirmWithPassword
             />
           ) : null
         }
@@ -248,13 +256,13 @@ function TerminalAccess({ data, act, onChange }: { data: SecurityData; act: Retu
 
 function ServerSecurityContent() {
   const title = useCallback((name: string) => `${limit(name, 10)} > Security | Freeploy`, []);
-  const { me, data, setData, act } = useServerPage<SecurityData>("security", title);
+  const { me, data, setData, confirmedAct } = useServerPage<SecurityData>("security", title);
   if (!data) return null;
   return (
     <ServerWorkspace server={data.server} orgId={me.team?.id} active="security" activeSub="overview" canUpdate={data.canUpdate}>
       <div className="application-settings-form flex w-full min-w-0 flex-col gap-6">
-        <HostKey data={data} act={act} />
-        <TerminalAccess data={data} act={act} onChange={(enabled) => setData((d) => (d ? { ...d, terminal: { isTerminalEnabled: enabled } } : d))} />
+        <HostKey data={data} act={confirmedAct} />
+        <TerminalAccess data={data} act={confirmedAct} onChange={(enabled) => setData((d) => (d ? { ...d, terminal: { isTerminalEnabled: enabled } } : d))} />
       </div>
     </ServerWorkspace>
   );
@@ -426,6 +434,7 @@ function ServerPatchesContent() {
                         onSubmit={async () => {
                           await run("security/patches/update", { packages: selected });
                         }}
+                        confirmWithPassword
                       />
                     </>
                   ) : (
@@ -440,6 +449,7 @@ function ServerPatchesContent() {
                       onSubmit={async () => {
                         await run("security/patches/update", { all: true });
                       }}
+                      confirmWithPassword
                     />
                   )
                 ) : null}

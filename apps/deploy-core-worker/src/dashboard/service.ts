@@ -87,12 +87,13 @@ export function dashboardServerStatus(row: DeployDashboardServerRow, now = Date.
 
 /** Dashboard::mount() + render(): the projects, the servers and whether a private key exists. */
 export async function showDashboard(store: DashboardStore, now = Date.now()): Promise<DashboardPage> {
-  const projects = await listProjects({ list: store.projects } as ProjectStore);
-  const servers = (await store.servers()).map((row) => {
+  // DP-263: three independent reads, asked together: in one transaction postgres.js pipelines them (one round trip).
+  const [projects, serverRows, hasPrivateKeys] = await Promise.all([listProjects({ list: store.projects } as ProjectStore), store.servers(), store.hasPrivateKeys()]);
+  const servers = serverRows.map((row) => {
     const [status, statusType] = dashboardServerStatus(row, now);
     return { uuid: row.uuid, name: row.name, description: row.description ?? null, status, statusType, isMetricsEnabled: row.is_metrics_enabled === true };
   });
-  return { projects, servers, hasPrivateKeys: await store.hasPrivateKeys() };
+  return { projects, servers, hasPrivateKeys };
 }
 
 export interface DashboardDeployment {
@@ -138,5 +139,7 @@ function deployment(row: DeployDashboardDeploymentRow): DashboardDeployment {
 
 /** <livewire:dashboard.active-deployments>: the queued and running deployments, and the latest others. */
 export async function dashboardDeployments(store: DashboardStore): Promise<{ active: DashboardDeployment[]; recent: DashboardDeployment[] }> {
-  return { active: (await store.deployments(true)).map(deployment), recent: (await store.deployments(false)).map(deployment) };
+  // DP-263: both lists asked together (pipelined in the transaction).
+  const [active, recent] = await Promise.all([store.deployments(true), store.deployments(false)]);
+  return { active: active.map(deployment), recent: recent.map(deployment) };
 }

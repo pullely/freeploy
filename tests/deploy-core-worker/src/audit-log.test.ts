@@ -220,6 +220,8 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     "shared_environment_variables.key:4": "API_URL",
     "scheduled_tasks.name:tsk0000000000000000000001": "nightly",
     "swarm_dockers.name:dst0000000000000000000001": "net",
+    "servers.name:srv000000000000000000001": "my-server",
+    "s3_storages.name:s3s000000000000000000001": "backups",
   };
   async function written(routes: "ui" | "api", method: string, path: string, answer: unknown, body?: unknown) {
     const lines: Array<{ event: string; context: AuditContext }> = [];
@@ -268,6 +270,18 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
     ["api.server.cloudflare_tunnel.enabled", () => written("api", "POST", `servers/${SRV}/cloudflare-tunnel/enable`, { message: "ok" })],
     ["ui.server.packages_update_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/update`, { data: { packagesUpdateRunning: true } }, { packages: ["curl", "openssl"] })],
     ["ui.server.reboot_requested", () => written("ui", "POST", `servers/${SRV}/security/patches/reboot`, { data: { message: "Reboot started." } })],
+    // DP-267
+    ["ui.proxy.started", () => written("ui", "POST", `servers/${SRV}/proxy/start`, { data: { message: "Proxy starting." } })],
+    ["ui.proxy.restarted", () => written("ui", "POST", `servers/${SRV}/proxy/restart`, { data: { message: "Proxy restarting." } })],
+    ["ui.proxy.stopped", () => written("ui", "POST", `servers/${SRV}/proxy/stop`, { data: { message: "Proxy stopping." } })],
+    ["ui.server.cloudflare_tunnel.enabled", () => written("ui", "POST", `servers/${SRV}/cloudflare-tunnel/manual`, { data: { message: "Cloudflare Tunnel enabled." } })],
+    ["ui.server.cloudflare_tunnel.disabled", () => written("ui", "POST", `servers/${SRV}/cloudflare-tunnel/disable`, { data: { message: "Cloudflare Tunnel disabled." } })],
+    ["ui.server.sentinel.restarted", () => written("ui", "POST", `servers/${SRV}/sentinel/restart`, { data: { message: "Sentinel restarted." } })],
+    ["ui.server.sentinel.token_regenerated", () => written("ui", "POST", `servers/${SRV}/sentinel/regenerate-token`, { data: { message: "Token regenerated." } })],
+    ["ui.server.sentinel.defaults_restored", () => written("ui", "POST", `servers/${SRV}/sentinel/restore-defaults`, { data: { message: "Restored." } })],
+    ["ui.server.docker_cleanup_started", () => written("ui", "POST", `servers/${SRV}/docker-cleanup/run`, { data: { message: "Manual cleanup job started.", deleteUnusedVolumes: true, deleteUnusedNetworks: false } })],
+    ["ui.s3_storage.created", () => written("ui", "POST", "storages", { data: { uuid: "s3s000000000000000000001" } }, { name: "backups", bucket: "b" })],
+    ["ui.s3_storage.deleted", () => written("ui", "DELETE", "storages/s3s000000000000000000001", { data: { deleted: true } })],
     ["ui.server.patch_settings_updated", () => written("ui", "POST", `servers/${SRV}/security/patches/settings`, { data: { message: "Patch settings saved." } }, { frequency: "daily", time: "04:30" })],
     ["ui.server.auto_security_updates_updated", () => written("ui", "POST", `servers/${SRV}/security/patches/auto-security-updates`, { data: { message: "on", autoSecurityUpdates: true } }, { time: " 04:30 " })],
   ];
@@ -277,7 +291,12 @@ describe("the lines of the other pages and endpoints (DP-252)", () => {
   });
 
   it("covers the lines the goldens added after DP-241's", () => {
-    const added = goldens.slice(28).map((g) => g.event).filter((e) => e !== "api.auth.policy_denied" && e !== "ui.application.image_scan_gate_bypassed");
+    // DP-269: GithubRunners' lines are written by its handler (github-runners-page.test.ts), not by a route. DP-272:
+    // the model lines (the last 12) are driven with their rows in audit-model-mutations.test.ts.
+    const added = goldens
+      .slice(28, -12)
+      .map((g) => g.event)
+      .filter((e) => e !== "api.auth.policy_denied" && e !== "ui.application.image_scan_gate_bypassed" && !e.startsWith("ui.server.github_runners."));
     expect(added.filter((e) => !CASES.some(([c]) => c === e))).toEqual(["api.application.env_deleted", "api.s3_storage.validated"]);
   });
 

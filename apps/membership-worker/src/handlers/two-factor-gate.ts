@@ -40,7 +40,9 @@ export async function handleTwoFactorGate(request: Request, env: Env, requestId:
   if (!orgId || !uuidFromPublicId(subjectId, "usr")) return successResponse({ required: false, confirmed: false, blocked: false }, requestId);
   const owned = deps.db ? null : createSqlExecutor(env.PLATFORM_DB!);
   try {
-    const facts = await findTwoFactorGate(deps.db ?? owned!, orgId, subjectId);
+    // DP-263: in a transaction, so Hyperdrive's query cache never answers it (a team that starts requiring two-factor
+    // authentication is enforced at once here; api-edge's own copy of a "not blocked" is the one bound, for reads).
+    const facts = deps.db ? await findTwoFactorGate(deps.db, orgId, subjectId) : await owned!.transaction((tx) => findTwoFactorGate(tx, orgId, subjectId));
     if (!facts) return successResponse({ required: false, confirmed: false, blocked: false }, requestId);
     return successResponse({ required: facts.required, confirmed: facts.confirmed, blocked: facts.required && facts.member && !facts.confirmed }, requestId);
   } catch {

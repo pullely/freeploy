@@ -4,14 +4,16 @@
 //
 // /server/{uuid}/github-runners (DP-222): ephemeral GitHub Actions runners for an organization GitHub App — the
 // settings, the enable and disable switch, the recent runners (every 10 seconds) and the Sysbox status with its
-// installation. The installation runs in the server's Workflow: Freeploy shows no activity log for it; the status is
-// checked again a minute later and with "Check again".
+// installation. The installation runs in the server's Workflow; DP-269: its "Sysbox Installation Logs" dialog (the
+// x-process-dialog's <livewire:activity-monitor>) shows the activity's status and log until it ends, then the status
+// is checked again ('sysboxInstalled').
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
-import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
+import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
+import { activityDone, type SysboxActivity } from "../lib/sysbox-activity";
 import { BetaBadge, limit, ServerWorkspace, serverUuidFromPath, type ServerInfo } from "./ServerChrome";
 
 interface Form {
@@ -135,30 +137,66 @@ function SysboxStatus({ base, version, canUpdate }: { base: string; version: str
     if (r.ok) setInstalled(r.data.isInstalled);
     else setUnavailable(summarize(r.error.messages));
   }, [base]);
-  // The page can be left without a full load (DP-255): the delayed check after an install is then dropped.
-  const later = useRef<number | undefined>(undefined);
+  // DP-269: the activity monitor — polled every second (wire:poll.1000ms) until the activity ends; leaving the page
+  // (DP-255: no full load) stops it.
+  const [activity, setActivity] = useState<SysboxActivity | null>(null);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const alive = useRef(true);
   useEffect(() => {
+    alive.current = true;
     void check();
-    return () => window.clearTimeout(later.current);
+    return () => {
+      alive.current = false;
+    };
   }, [check]);
+  const monitor = async (id: string) => {
+    while (alive.current) {
+      const r = await getJson<{ activity: SysboxActivity }>(`${base}/sysbox/install/${encodeURIComponent(id)}`);
+      if (r.data) setActivity(r.data.activity);
+      if (r.data && activityDone(r.data.activity)) {
+        // $this->dispatch('activityMonitor', $activity->id, 'sysboxInstalled'): checkSysbox() once it ended.
+        void check();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  };
   const install = async () => {
     setInstalling(true);
-    const r = await postJson<{ started: boolean; toasts: Page["toasts"] }>(`${base}/sysbox/install`, {});
+    const r = await postJson<{ started: boolean; toasts: Page["toasts"]; activityId?: string | null }>(`${base}/sysbox/install`, {});
     setInstalling(false);
     if (!r.ok) return notify.error(summarize(r.error.messages));
     for (const t of r.data.toasts) toast(t.message, { type: t.type === "error" ? "danger" : t.type });
-    if (r.data.started) {
-      toast("Sysbox installation started.", { type: "info" });
-      later.current = window.setTimeout(() => void check(), 60_000);
+    if (r.data.started && r.data.activityId) {
+      // sysbox-install-started: the process dialog opens on the activity.
+      setActivity({ status: "queued", output: "", done: false });
+      setLogsOpen(true);
+      void monitor(r.data.activityId);
     }
   };
+  const logs = (
+    <ModalInput title="Sysbox Installation Logs" open={logsOpen} onOpenChange={setLogsOpen}>
+      {activity ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[12px]">
+            Status: {activity.status}
+            {activity.done ? null : " …"}
+          </p>
+          <pre className="font-logs min-w-0 max-w-full max-h-[60vh] overflow-auto whitespace-pre-wrap wrap-anywhere text-[12px]">{activity.output || (activity.done ? "" : "Waiting for the installation to start…")}</pre>
+        </div>
+      ) : null}
+    </ModalInput>
+  );
   if (unavailable) return <Callout title="Sysbox status unavailable">{unavailable}</Callout>;
   if (installed === null) return null;
   if (installed)
     return (
-      <Callout type="info" title="Sysbox is installed">
-        Jobs get a private Docker daemon in an unprivileged container.
-      </Callout>
+      <>
+        <Callout type="info" title="Sysbox is installed">
+          Jobs get a private Docker daemon in an unprivileged container.
+        </Callout>
+        {logs}
+      </>
     );
   return (
     <Callout type="warning" title="Sysbox is not installed">
@@ -169,8 +207,10 @@ function SysboxStatus({ base, version, canUpdate }: { base: string; version: str
             Install Sysbox
           </Button>
           <Button onClick={() => void check()}>Check again</Button>
+          {activity ? <Button onClick={() => setLogsOpen(true)}>Show logs</Button> : null}
         </div>
       ) : null}
+      {logs}
     </Callout>
   );
 }

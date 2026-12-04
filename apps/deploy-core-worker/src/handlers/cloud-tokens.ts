@@ -46,6 +46,7 @@ import {
 } from "@saas/db/deploy";
 import { fetchAuthorizationContext } from "../membership-client.js";
 import { authorizeViaPolicy, type AuthorizeResult } from "../policy-client.js";
+import { requirePasswordConfirmation } from "../password-confirmation.js";
 import { deniedResponse, errorResponse, methodNotAllowed, successResponse, validationError } from "../http.js";
 import type { KeyCipher } from "../private-keys/service.js";
 import { providerFetch, validateNewToken, validateServerToken, validateStoredToken, validateTokenForServer, type ProviderHttp } from "../cloud-tokens/providers.js";
@@ -132,13 +133,18 @@ export async function authorizeDeploy(
   if (!env.PLATFORM_DB || !env.MEMBERSHIP_WORKER || !env.POLICY_WORKER) {
     return { ok: false, response: errorResponse("internal_error", "Service unavailable", 503, requestId) };
   }
-  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId);
+  const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER, actor.subjectId, actor.subjectType, orgId, requestId, { cached: !needsWrite });
   if (!ctx.ok) return { ok: false, response: deniedResponse(env.ENVIRONMENT, requestId, ctx.reason) };
   const ask = (action: string) =>
     authorizeViaPolicy(env.POLICY_WORKER!, actor.subjectId, actor.subjectType, action, { kind: "organization", orgId: orgId as never }, ctx.memberships, requestId);
   const [read, write] = await Promise.all([needsWrite ? Promise.resolve<AuthorizeResult>({ allow: true }) : ask("deploy.resource.read"), ask("deploy.resource.write")]);
   if (!read.allow || (needsWrite && !write.allow)) {
     return { ok: false, response: deniedResponse(env.ENVIRONMENT, requestId, (read.allow ? write.reason : read.reason) ?? "denied", { memberships: ctx.memberships.length }) };
+  }
+  // DP-266: an action of PASSWORD_CONFIRMED_ROUTES then calls verifyPasswordConfirmation().
+  if (needsWrite && actor.passwordConfirmation) {
+    const refused = await requirePasswordConfirmation(actor, requestId, actor.passwordConfirmation);
+    if (refused) return { ok: false, response: refused };
   }
   return { ok: true, canWrite: write.allow };
 }

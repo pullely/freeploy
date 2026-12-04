@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-262
+  title: "HTTP caching: the console's hashed bundles kept for a year, ETags and 304s on api-edge's JSON reads"
+spec:
+  goal: >-
+    The console's files were served with the platform's default (max-age=0, must-revalidate), so every load
+    revalidated every chunk. public/_headers now keeps /build/* (Vite's content-hashed bundles) for a year, immutable,
+    and fonts, icons and the favicon for a week or a day with stale-while-revalidate; index.html and the SPA's routes
+    keep the default, so a deploy is seen on the next load. api-edge adds a weak ETag of the bytes and Cache-Control
+    private, no-cache (with Vary Authorization) to a successful JSON GET of /v1/… up to 1 MiB, and answers 304 with no
+    body to an If-None-Match that names it: the answer is still computed for the caller, so a 304 can never show one
+    user another's data. Coolify's /api/v1, writes, errors, non-JSON, and responses that already set Cache-Control,
+    an ETag or a cookie are left alone; CORS's Vary: Origin is appended, not overwritten. Compression stays
+    Cloudflare's, at the edge.
+  affects:
+    - apps/deploy-web/public/_headers
+    - apps/deploy-web/test/static-headers.test.ts
+    - apps/api-edge/src/http-cache.ts
+    - apps/api-edge/src/cors.ts
+    - apps/api-edge/src/index.ts
+    - tests/api-edge/src/http-cache.test.ts
+    - tasks/**
+  doneWhen:
+    - "/build/* is public, max-age=31536000, immutable, Vite writes its bundles there, and no rule makes index.html or a route cacheable without revalidation (static-headers.test.ts); vite build copies _headers into dist"
+    - "a JSON GET of /v1/… gets a weak ETag, private no-cache and Vary Authorization; the same bytes answer 304 without a body, changed or another caller's bytes 200; writes, errors, non-JSON, /api/v1 and responses that say how to cache are untouched (http-cache.test.ts)"
+    - "tests: api-edge 3332 passed, deploy-web 247 passed; deploy-web typecheck, lint and vite build clean"
+  gates: []

@@ -16,8 +16,29 @@ export interface SqlExecutor {
   ): Promise<SqlExecutorResult<T>>;
 }
 
+export interface TransactionOptions {
+  /**
+   * Statements without parameters run right after BEGIN, before fn's first query (DP-259). An executor that says
+   * `supportsTransactionSetup` sends BEGIN, these and fn's first query in one flight (one round trip, where the
+   * three separate statements of withOrg cost four); any other executor never sees this option.
+   */
+  setup?: readonly string[];
+  /**
+   * DP-259: a comment added to every query of the transaction (letters, digits, spaces and hyphens only), so two
+   * transactions that differ only in their setup never send the same query text. Hyperdrive's query cache keys on
+   * the text and its parameters, not on SET LOCAL ROLE or set_config: withOrg tags its queries with the org, and a
+   * read that row-level security confines to one org could then never be answered with another org's cached rows.
+   * (Hyperdrive is not expected to cache inside a transaction at all; this holds even if it did.)
+   */
+  tag?: string;
+}
+
+const TAG_RE = /^[A-Za-z0-9 -]{1,100}$/;
+
 export interface TransactionalSqlExecutor extends SqlExecutor {
-  transaction<T>(fn: (executor: SqlExecutor) => Promise<T>): Promise<T>;
+  transaction<T>(fn: (executor: SqlExecutor) => Promise<T>, options?: TransactionOptions): Promise<T>;
+  /** True when transaction() runs `options.setup` (DP-259). Callers fall back to running the statements themselves. */
+  readonly supportsTransactionSetup?: boolean;
 }
 
 export interface SqlExecutorFactory {
@@ -59,12 +80,49 @@ export const PG_JSON_TYPES = {
   json: { to: 114, from: [114, 3802], serialize: serializeJsonParam, parse: (x: string): unknown => JSON.parse(x) },
 } as const;
 
+/**
+ * DP-259: a transaction whose setup statements go out pipelined with fn's first query, in one flight after BEGIN.
+ * Awaited one by one, withOrg's two setup statements cost three round trips (set_config's parameter made postgres.js
+ * describe it first); written without parameters and not awaited, they cost none of their own. (BEGIN stays its own
+ * round trip: sql.begin() awaits it, and sql.reserve() — which would let it be pipelined too — never resolves on a
+ * pool with no open connection in postgres.js 3.4, which is every request's first transaction.)
+ *
+ * Safety is Postgres's: the statements run in order on the transaction's one connection, so when one fails the
+ * transaction is aborted and every later query of fn fails (25P02) — nothing of fn runs without the setup. sql.begin()
+ * records the first failed query of the scope (the setup's, then) and rolls back with it, even when fn caught it.
+ */
+async function pipelinedTransaction<T>(sql: postgres.Sql, setup: readonly string[], fn: (executor: SqlExecutor) => Promise<T>, tag?: string): Promise<T> {
+  const suffix = tag ? `\n/* ${tag} */` : "";
+  return sql.begin(async (txSql) => {
+    const opening = setup.map((text) => txSql.unsafe(text).execute());
+    const txExecutor: SqlExecutor = {
+      async execute<R extends SqlRow = SqlRow>(text: string, params?: unknown[]): Promise<SqlExecutorResult<R>> {
+        const result = await txSql.unsafe(text + suffix, toPgParams(params));
+        return { rows: result as unknown as R[], rowCount: result.length };
+      },
+    };
+    const outcome = await fn(txExecutor).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    // The setup's own error, ahead of the 25P02 it caused in fn (sql.begin() then rolls back).
+    const failed = (await Promise.allSettled(opening)).find((s): s is PromiseRejectedResult => s.status === "rejected");
+    if (failed) throw failed.reason;
+    if (!outcome.ok) throw outcome.error;
+    return outcome.value;
+  }) as Promise<T>;
+}
+
 // NOTE: Per-request client. A module-scoped reuse pool was attempted (task 0134)
 // but the Cloudflare Workers runtime rejects reusing a postgres client/socket
 // opened in one request from another ("Cannot perform I/O on behalf of a
 // different request"), which broke membership/billing on stage and the
 // self-heal retry did not reliably recover. Reverted to per-request creation.
 // Any future reuse attempt MUST be canary-verified on stage before rollout.
+// DP-259 kept it that way: the I/O-context rule is the runtime's, and Hyperdrive's
+// own pool (next to the database) is what saves the origin handshake — a client's
+// connect only reaches Hyperdrive at the Worker's colo. The round trips saved are
+// inside a request: withOrg's setup (pipelinedTransaction) and the auth caches.
 export function createSqlExecutor(
   binding: { connectionString: string },
   clientFactory?: (connectionString: string) => postgres.Sql,
@@ -93,7 +151,11 @@ export function createSqlExecutor(
       };
     },
 
-    async transaction<T>(fn: (executor: SqlExecutor) => Promise<T>): Promise<T> {
+    supportsTransactionSetup: true,
+
+    async transaction<T>(fn: (executor: SqlExecutor) => Promise<T>, options?: TransactionOptions): Promise<T> {
+      if (options?.tag !== undefined && !TAG_RE.test(options.tag)) throw new Error("a transaction tag is letters, digits, spaces and hyphens");
+      if ((options?.setup && options.setup.length > 0) || options?.tag) return pipelinedTransaction(sql, options.setup ?? [], fn, options.tag);
       return sql.begin(async (txSql) => {
         const txExecutor: SqlExecutor = {
           async execute<R extends SqlRow = SqlRow>(

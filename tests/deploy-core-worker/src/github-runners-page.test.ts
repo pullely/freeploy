@@ -32,7 +32,12 @@ import {
   type RunnerExecutionRow,
   type RunnerPageDeps,
   type RunnerServer,
+  phpLooseEquals,
+  runnerChangedFields,
 } from "@deploy-core-worker/servers/github-runners-page";
+import { dispatchSysboxInstall, isSysboxInstallOf, sysboxInstallActivity, sysboxInstallInstanceId, sysboxInstallLog } from "@deploy-core-worker/servers/sysbox-install-job";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { serverShow } from "@deploy-core-worker/servers/service";
 import type { DeployServerRow } from "@saas/db/deploy";
 
@@ -361,7 +366,7 @@ describe("cancel()", () => {
 describe("installSysbox()", () => {
   it("runs the checks over SSH and starts the installation", async () => {
     const w = world({ ssh: { "command -v apt-get": "/usr/bin/apt-get", dpkg: "amd64", "uname -r": "6.1.0-18-amd64", "cat /etc/docker/daemon.json": '{"log-driver": "json-file"}', "docker network inspect": "172.17.0.1 172.17.0.0/16" } });
-    expect(await installSysbox(w.deps)).toEqual({ started: true, toasts: [] });
+    expect(await installSysbox(w.deps)).toEqual({ started: true, toasts: [], activityId: null });
     expect(w.ssh).toEqual([
       "command -v apt-get || true",
       "dpkg --print-architecture",
@@ -376,5 +381,80 @@ describe("installSysbox()", () => {
     const w = world({ ssh: { "command -v apt-get": "" } });
     expect((await installSysbox(w.deps)).toasts[0]!.message).toMatch(/^Automatic Sysbox installation is only available on Debian and Ubuntu servers/);
     expect(w.installs).toEqual([]);
+  });
+});
+
+// DP-269: GithubRunners' auditLog() lines and the Sysbox installation's activity.
+describe("the audit lines (auditConfigSaved(), toggleEnabled())", () => {
+  const goldens = (JSON.parse(readFileSync(join(process.cwd(), "fixtures", "audit", "goldens.json"), "utf8")) as { cases: Array<{ event: string; context: Record<string, unknown> }> }).cases;
+  const golden = (event: string) => goldens.find((g) => g.event === event)!.context;
+  const READY_GROUP = { [`POST ${GROUPS}`]: [{ status: 201, body: { id: 55, default: false } }], [`GET ${GROUPS}/55`]: [{ status: 200, body: { id: 55, default: false } }] };
+
+  it("a new configuration: created, with every field fill() set, in its order", async () => {
+    const w = world({ http: READY_GROUP });
+    const r = await submitRunnerForm(w.deps, serverOf("build"), { labels: "coolify" }, formOf(null, w.apps));
+    expect(r.audit).toEqual([
+      { event: "ui.server.github_runners.created", context: { server_uuid: "s1parityserveruuid000001", server_name: "parity-server-1", github_app_uuid: "app0000000000000000000001", github_app_name: "runner-app-1", changed_fields: golden("ui.server.github_runners.created").changed_fields } },
+    ]);
+  });
+
+  it("a stored one: updated, with the changed columns in the table's order; nothing when nothing changed", async () => {
+    const w = world({ config: { labels: ["coolify"], max_runners: 2 }, http: READY_GROUP });
+    const r = await submitRunnerForm(w.deps, serverOf("build"), { labels: "coolify, gpu", maxRunners: 4 }, formOf(w.config, w.apps));
+    expect(r.audit).toEqual([{ event: "ui.server.github_runners.updated", context: { server_uuid: "s1parityserveruuid000001", server_name: "parity-server-1", github_app_uuid: "app0000000000000000000001", github_app_name: "runner-app-1", changed_fields: golden("ui.server.github_runners.updated").changed_fields } }]);
+    const again = await submitRunnerForm(w.deps, serverOf("build"), { labels: "coolify, gpu", maxRunners: 4 }, formOf(w.config, w.apps));
+    expect(again.audit).toEqual([]);
+  });
+
+  it("auditChangedFields() compares as PHP's ==", () => {
+    const base: RunnerConfigRow = { id: "1", uuid: "c", server_id: "7", github_app_id: "1", labels: ["coolify"], is_enabled: true, is_dedicated: false, allow_pull_requests: false, max_runners: 2, docker_mode: "none", runner_image: null, cpu_limit: "1.5", memory_limit: null, capacity_wait_timeout: 60, idle_timeout: 10, job_timeout: 360 };
+    const same: ConfigFields = { github_app_id: 1, labels: ["coolify"], max_runners: 2, docker_mode: "none", runner_image: null, cpu_limit: "1.50", memory_limit: null, capacity_wait_timeout: 60, idle_timeout: 10, job_timeout: 360, is_dedicated: false, allow_pull_requests: false };
+    expect(runnerChangedFields(base, same)).toEqual([]);
+    expect(runnerChangedFields(base, { ...same, is_dedicated: true, allow_pull_requests: true, runner_image: "img", labels: ["gpu"] })).toEqual(["labels", "is_dedicated", "runner_image", "allow_pull_requests"]);
+    expect(phpLooseEquals(null, "")).toBe(true);
+    expect(phpLooseEquals("1e1", "10")).toBe(true);
+    expect(phpLooseEquals("abc", 0)).toBe(false);
+  });
+
+  it("toggleEnabled(): disabled and enabled, with the server only", async () => {
+    const off = world({ config: { is_enabled: true } });
+    expect((await toggleRunners(off.deps, serverOf("build"), {}, formOf(off.config, off.apps))).audit).toEqual([{ event: "ui.server.github_runners.disabled", context: { server_uuid: "s1parityserveruuid000001", server_name: "parity-server-1" } }]);
+    const on = world({ config: { is_enabled: false }, http: READY_GROUP });
+    expect((await toggleRunners(on.deps, serverOf("build"), {}, formOf(on.config, on.apps))).audit).toEqual([{ event: "ui.server.github_runners.enabled", context: { server_uuid: "s1parityserveruuid000001", server_name: "parity-server-1" } }]);
+    // A refused enable writes nothing.
+    const refused = world({ config: { is_enabled: false } });
+    expect((await toggleRunners(refused.deps, serverOf("deployment"), {}, formOf(refused.config, refused.apps))).audit).toEqual([]);
+    expect(Object.keys(golden("ui.server.github_runners.enabled"))).toEqual(["server_uuid", "server_name"]);
+  });
+});
+
+describe("the Sysbox installation's activity (DP-269)", () => {
+  it("installSysbox() answers the activity's id", async () => {
+    const w = world({ ssh: { "command -v apt-get": "/usr/bin/apt-get", "dpkg --print-architecture": "amd64", "uname -r": "6.8.0-41-generic", "cat /etc/docker/daemon.json": "{}", "docker network inspect": "172.17.0.1 172.17.0.0/16" } });
+    w.deps.startSysboxInstall = async () => "sysbox-install-s1parityserveruuid000001-abc";
+    expect(await installSysbox(w.deps)).toEqual({ started: true, toasts: [], activityId: "sysbox-install-s1parityserveruuid000001-abc" });
+  });
+
+  it("the monitor reads the Workflow instance: queued, running, the log, the failure, a terminated one", async () => {
+    const wf = (s: { status: string; output?: unknown; error?: unknown }) => ({ create: async () => undefined, get: async () => ({ status: async () => s }) });
+    const id = "sysbox-install-s1parityserveruuid000001-abc";
+    expect(await sysboxInstallActivity(wf({ status: "queued" }), id)).toEqual({ status: "queued", output: "", done: false });
+    expect(await sysboxInstallActivity(wf({ status: "running" }), id)).toEqual({ status: "in_progress", output: "", done: false });
+    expect(await sysboxInstallActivity(wf({ status: "complete", output: { ran: true, message: null, output: "Reading package lists...\nDone" } }), id)).toEqual({ status: "finished", output: "Reading package lists...\nDone", done: true });
+    expect(await sysboxInstallActivity(wf({ status: "complete", output: { ran: false, message: "Command failed (exit 100)", output: "E: Unable to locate package" } }), id)).toEqual({ status: "error", output: "E: Unable to locate package\nCommand failed (exit 100)", done: true });
+    expect(await sysboxInstallActivity(wf({ status: "errored", error: { message: "boom" } }), id)).toEqual({ status: "error", output: "boom", done: true });
+    expect(await sysboxInstallActivity(wf({ status: "terminated" }), id)).toEqual({ status: "killed", output: "", done: true });
+    expect(await sysboxInstallActivity({ create: async () => undefined }, id)).toBeNull();
+    expect(isSysboxInstallOf("s1parityserveruuid000001", id)).toBe(true);
+    expect(isSysboxInstallOf("s2otherserver", id)).toBe(false);
+    expect(sysboxInstallLog(["a", "b", "c"], 3)).toBe("b\nc");
+  });
+
+  it("dispatchSysboxInstall() answers the instance id", async () => {
+    const created: string[] = [];
+    const at = new Date("2026-12-04T10:00:00Z");
+    expect(await dispatchSysboxInstall({ create: async (o) => void created.push(o.id) }, "s1", { kind: "sysbox-install", orgId: "o", serverId: "7", architecture: "amd64", daemonConfig: null }, at)).toBe(sysboxInstallInstanceId("s1", at));
+    expect(await dispatchSysboxInstall(undefined, "s1", { kind: "sysbox-install", orgId: "o", serverId: "7", architecture: "amd64", daemonConfig: null }, at)).toBeNull();
+    expect(created).toEqual([sysboxInstallInstanceId("s1", at)]);
   });
 });

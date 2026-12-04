@@ -29,13 +29,50 @@ export function twoFactorGateOrg(pathname: string, authorization: string | null)
   return pathname.match(ORG_SCOPED_RE)?.[1] ?? null;
 }
 
+/**
+ * DP-263: the isolate's copy of a "not blocked" answer, by org and user, for reads. A GET or HEAD may pass on an answer
+ * membership-worker gave within GATE_PASS_TTL_MS; every other method asks, and so does any request after a "blocked",
+ * an error or no answer at all (none is kept: the gate still fails closed). So a team that starts requiring two-factor
+ * authentication refuses a member's reads within 30 s on an isolate that held a pass, and its writes at once.
+ */
+export const GATE_PASS_TTL_MS = 30_000;
+const GATE_MAX_ENTRIES = 2000;
+
+export interface GatePassStore {
+  passed(key: string): boolean;
+  remember(key: string): void;
+  forget(key: string): void;
+}
+
+/** An isolate's store; `now` replaceable for tests. */
+export function memoryGatePasses(now: () => number = Date.now): GatePassStore {
+  const passes = new Map<string, number>();
+  return {
+    passed: (key) => (passes.get(key) ?? 0) > now(),
+    remember(key) {
+      passes.delete(key);
+      passes.set(key, now() + GATE_PASS_TTL_MS);
+      while (passes.size > GATE_MAX_ENTRIES) passes.delete(passes.keys().next().value!);
+    },
+    forget: (key) => void passes.delete(key),
+  };
+}
+
+const noPasses: GatePassStore = { passed: () => false, remember: () => undefined, forget: () => undefined };
+// In a Worker (the Cache API exists): the isolate's copy. Under jest: none, so every test asks, as before.
+const isolatePasses: GatePassStore = typeof caches !== "undefined" ? memoryGatePasses() : noPasses;
+
 /** Null to go on; Coolify's 403 when the team requires two-factor authentication the user has not confirmed. */
-export async function twoFactorGate(request: Request, env: Env, requestId: string, pathname: string): Promise<Response | null> {
+export async function twoFactorGate(request: Request, env: Env, requestId: string, pathname: string, passes: GatePassStore = isolatePasses): Promise<Response | null> {
   const org = twoFactorGateOrg(pathname, request.headers.get("authorization"));
   if (!org || request.method === "OPTIONS") return null;
   // The session as every facade resolves it (cached); a failure is the facade's to answer.
   const actor = await resolveActor(request, env, requestId);
   if ("error" in actor || actor.subjectType !== "user") return null;
+  const key = `${org}\u0000${actor.subjectId}`;
+  const read = request.method === "GET" || request.method === "HEAD";
+  if (read && passes.passed(key)) return null;
+  passes.forget(key);
   if (!env.MEMBERSHIP_WORKER) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
   try {
     const res = await env.MEMBERSHIP_WORKER.fetch("https://membership.internal/v1/internal/membership/two-factor-gate", {
@@ -46,6 +83,7 @@ export async function twoFactorGate(request: Request, env: Env, requestId: strin
     if (!res.ok) return errorResponse("internal_error", "Membership service unavailable", 503, requestId);
     const body = (await res.json()) as { data?: { blocked?: unknown } };
     if (body.data?.blocked === true) return errorResponse("two_factor_required", TWO_FACTOR_REQUIRED_MESSAGE, 403, requestId);
+    if (body.data?.blocked === false) passes.remember(key);
     return null;
   } catch {
     return errorResponse("internal_error", "Membership service unavailable", 503, requestId);

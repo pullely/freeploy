@@ -49,7 +49,11 @@ export interface Env {
    * DP-128), and starts, stops and restarts its proxy (a "proxy" instance, DP-129). Bound on stage and prod with SSH_SESSION;
    * without it the installation and the proxy's start, stop and restart answer 501.
    */
-  SERVER_INSTALL_WORKFLOW?: { create(options: { id: string; params: import("./servers/install-sql.js").ServerWorkflowParams }): Promise<unknown> };
+  SERVER_INSTALL_WORKFLOW?: {
+    create(options: { id: string; params: import("./servers/install-sql.js").ServerWorkflowParams }): Promise<unknown>;
+    /** DP-269: an instance's status (the Sysbox installation's activity monitor). */
+    get?(id: string): Promise<{ status(): Promise<{ status: string; output?: unknown; error?: unknown }> }>;
+  };
   /** The console's URL for links in notifications (base_url()); https://app.freeploy.io when unset (DP-67). */
   DEPLOY_CONSOLE_URL?: string;
   ENVIRONMENT: string;

@@ -1,0 +1,31 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-269
+  title: "GitHub runners' audit lines and the Sysbox installation's activity log"
+spec:
+  goal: >-
+    Coolify 91b7e3e's GithubRunners writes ui.server.github_runners.created / updated (auditConfigSaved(), with the
+    changed fields) and enabled / disabled (toggleEnabled()), and SysboxStatus::installSysbox() opens the
+    "Sysbox Installation Logs" activity monitor on InstallSysbox's Activity. DP-222 left both out. The runner page's
+    handler now writes those lines through DP-241's audit sink, the installation keeps its output in its Workflow
+    instance, and the console shows its status and log until it ends, then checks Sysbox again.
+  affects:
+    - apps/deploy-core-worker/src/handlers/github-runners.ts
+    - apps/deploy-core-worker/src/servers/github-runners-page.ts
+    - apps/deploy-core-worker/src/servers/sysbox-install-job.ts
+    - apps/deploy-core-worker/src/env.ts
+    - apps/deploy-web/src/pages/ServerGithubRunners.tsx
+    - apps/deploy-web/src/lib/sysbox-activity.ts
+    - apps/deploy-web/test/sysbox-activity.test.ts
+    - tests/deploy-core-worker/src/github-runners-page.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a first save, a changed save, enable and disable write Coolify's lines with the goldens' context; an unchanged save writes none (tests/deploy-core-worker)"
+    - "GET …/github-runners/sysbox/install/{activityId} answers the installation's status and log, for this server's installations only"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker"
+    - "after the merge deploys stage, Install Sysbox opens the Sysbox Installation Logs dialog with the apt output, and Team → Audit Log shows the runner lines"
+  gates: []

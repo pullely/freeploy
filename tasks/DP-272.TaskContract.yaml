@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-272
+  title: "The field changes of Auditable's lines, and the model lines of the variables, tags, S3 and Git sources pages"
+spec:
+  goal: >-
+    Coolify 91b7e3e's Auditable trait writes ui.<model>.created / updated / deleted with changed_fields and the old
+    and new values (changes) when an Auditable model is saved, and no line for an update that changed nothing. The
+    request wrapper now reads the resource's row before and after the request, so each console route's handler
+    reports the columns it changed; the existing update lines carry their changed fields, and the variables, shared
+    variables, tags, S3 storages and Git sources write their model lines, with goldens from Coolify's AuditEvent.
+  affects:
+    - apps/deploy-core-worker/src/audit/model-mutations.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-core-worker/src/audit/audit-log.ts
+    - apps/deploy-core-worker/src/router.ts
+    - tests/deploy-core-worker/src/audit-model-mutations.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - tests/deploy-core-worker/fixtures/audit/**
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "an update line carries the changed columns and their changes, and none is written when nothing changed (tests/deploy-core-worker)"
+    - "the variables, shared variables, tags, S3 and Git sources routes write their model lines with the context of their goldens"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker and tests/deploy-core-worker"
+    - "after the merge deploys stage, renaming an application adds a line with changed_fields [\"name\"] to Team → Audit Log"
+  gates: []

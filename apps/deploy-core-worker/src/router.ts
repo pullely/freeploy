@@ -1,6 +1,6 @@
 import type { Env } from "./env.js";
 import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
-import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader } from "./audit/request-audit.js";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, hyperdriveSnapshotReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader, type AuditSnapshotReader } from "./audit/request-audit.js";
 import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
 import { handleDatabases } from "./handlers/databases.js";
 import { handleDestinations } from "./handlers/destinations.js";
@@ -30,6 +30,7 @@ import { handleCanvasApi } from "./handlers/canvas-api.js";
 import { ORG_DEPLOY_TAGS_RE, handleTagPages } from "./handlers/tag-pages.js";
 import { ORG_DEPLOY_DASHBOARD_RE, handleDashboard } from "./handlers/dashboard.js";
 import { ORG_DEPLOY_PASSWORD_CONFIRMATION_RE, handlePasswordConfirmation } from "./handlers/password-confirmation.js";
+import { passwordConfirmedRoute, passwordGate, type PasswordConfirmationDeps } from "./password-confirmation.js";
 import { ORG_DEPLOY_VULNERABILITIES_RE, handleFleetVulnerabilities } from "./handlers/image-scan-pages.js";
 import { ORG_DEPLOY_TEAM_IMAGE_SCANNING_RE, handleTeamImageScanning } from "./handlers/image-scan-settings.js";
 import { handleEnvironmentClone } from "./handlers/environment-clone.js";
@@ -47,9 +48,17 @@ export interface ActorContext {
   clientIp?: string;
   /** DP-254: the browser's user agent (api-edge's x-actor-user-agent, 200 characters at most). */
   userAgent?: string;
+  /**
+   * DP-266: set for a console request of PASSWORD_CONFIRMED_ROUTES — authorizeDeploy() then asks whether the session
+   * confirmed its password (verifyPasswordConfirmation()) once the actor is authorized.
+   */
+  passwordConfirmation?: PasswordConfirmationDeps;
 }
 
 const SESSION_ID_RE = /^ses_[0-9a-f]{32}$/;
+
+/** DP-266: the requests route() found among PASSWORD_CONFIRMED_ROUTES, with the questions to ask for them. */
+const passwordConfirmedRequests = new WeakMap<Request, PasswordConfirmationDeps>();
 
 function resolveRequestId(request: Request): string {
   const header = request.headers.get("x-request-id");
@@ -67,6 +76,8 @@ function resolveActor(request: Request): ActorContext | null {
   if (clientIp && /^[0-9a-fA-F:.]{2,45}$/.test(clientIp)) actor.clientIp = clientIp;
   const userAgent = request.headers.get("x-actor-user-agent");
   if (userAgent) actor.userAgent = userAgent.slice(0, 200);
+  const confirmation = passwordConfirmedRequests.get(request);
+  if (confirmation) actor.passwordConfirmation = confirmation;
   return actor;
 }
 
@@ -111,8 +122,10 @@ export interface AuditDeps {
   rows: (env: Env, orgId: string) => AuditRowReader;
   /** DP-252: a column of a sub-resource read before the request (a deleted variable's key). */
   fields?: (env: Env, orgId: string) => AuditFieldReader;
+  /** DP-272: an Auditable model's whole row, before and after the request (its field changes). */
+  snapshots?: (env: Env, orgId: string) => AuditSnapshotReader;
 }
-export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader };
+export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader, snapshots: hyperdriveSnapshotReader };
 
 /**
  * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
@@ -131,9 +144,13 @@ export async function route(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET" && !apiV1) return run();
   if (!match || !actor || !orgId) return run();
   const path = apiV1 ? apiV1[2]!.replace(/^\/+|\/+$/g, "") : console_![2]!;
+  // DP-266: the actions whose Livewire method calls verifyPasswordConfirmation() wait for the session's confirmation,
+  // which authorizeDeploy() asks for once the actor is authorized (Coolify's order: authorize, then the password),
+  // inside the request's access scope (run()).
+  if (console_ && passwordConfirmedRoute(request.method, path)) passwordConfirmedRequests.set(request, passwordGate.deps(env, requestId));
   const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId };
   const sink = auditDeps.sink(env);
-  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null);
+  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null, auditDeps.snapshots?.(env, orgId) ?? null);
   // DP-252: Handler::render()'s api.auth.policy_denied for an /api/v1 request a policy refused.
   return apiV1 ? withPolicyDenialAudit(response, audit, sink) : response;
 }

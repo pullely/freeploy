@@ -4,6 +4,7 @@ import { replayOrExecute } from "./idempotency";
 import { cacheApiStore, bearerToken } from "./actor-cache";
 
 const LOGOUT_PATH = "/v1/auth/logout";
+const PASSWORD_CHANGE_PATH = "/v1/auth/password/change";
 
 const AUTH_ROUTES: Record<string, string> = {
   "/v1/auth/login/start": "POST",
@@ -175,7 +176,8 @@ export async function handleAuthRoute(
       const downstream = await env.IDENTITY_WORKER.fetch(target.toString(), init);
       // On a successful logout, evict the cached actor so the (now-revoked)
       // session can't be served from the edge cache for the rest of its TTL.
-      if (pathname === LOGOUT_PATH && downstream.ok) {
+      // DP-260: and after a password change, which revokes the user's other sessions (theirs age out within the TTL).
+      if ((pathname === LOGOUT_PATH || pathname === PASSWORD_CHANGE_PATH) && downstream.ok) {
         const token = bearerToken(request.headers.get("authorization"));
         if (token) await cacheApiStore().evict(token);
       }

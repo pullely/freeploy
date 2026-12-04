@@ -91,6 +91,36 @@ $cases = [
     ['api.auth.policy_denied', ['reason' => 'This action is unauthorized.', 'route' => 'api/v1/applications/app0000000000000000000001']],
     // DP-254: the scan gate's Deploy anyway (DeploymentImageScan::logGateBypass()).
     ['ui.application.image_scan_gate_bypassed', ['application_uuid' => 'app0000000000000000000001', 'deployment_uuid' => 'dpl0000000000000000000004', 'user_id' => 'usr_1', 'actor_id' => 'usr_1', 'actor_name' => null, 'actor_email' => 'dev@example.com']],
+    // DP-269: GithubRunners' lines (auditContext() without team_id: the line's org is Freeploy's).
+    ['ui.server.github_runners.created', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-runners', 'changed_fields' => ['github_app_id', 'labels', 'max_runners', 'docker_mode', 'runner_image', 'cpu_limit', 'memory_limit', 'capacity_wait_timeout', 'idle_timeout', 'job_timeout', 'is_dedicated', 'allow_pull_requests']]],
+    ['ui.server.github_runners.updated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-runners', 'changed_fields' => ['labels', 'max_runners']]],
+    ['ui.server.github_runners.enabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.github_runners.disabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    // DP-267: the console's own lines of the proxy, Cloudflare Tunnel, Sentinel, Docker cleanup and S3 pages.
+    ['ui.proxy.started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.proxy.restarted', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.proxy.stopped', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'force' => true]],
+    ['ui.server.cloudflare_tunnel.enabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.cloudflare_tunnel.disabled', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.restarted', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.token_regenerated', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.sentinel.defaults_restored', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server']],
+    ['ui.server.docker_cleanup_started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'delete_unused_volumes' => true, 'delete_unused_networks' => false]],
+    ['ui.s3_storage.created', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
+    ['ui.s3_storage.deleted', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
+    // DP-272: Auditable's model lines (recordAuditMutation()'s context; the changes are AuditEvent's own column).
+    ['ui.application.updated', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'changed_fields' => ['name', 'fqdn'], 'audit_changes' => ['name' => ['old' => 'a', 'new' => 'b']]]],
+    ['ui.s3_storage.updated', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => ['bucket']]],
+    ['ui.environment_variable.created', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => []]],
+    ['ui.environment_variable.updated', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => ['is_literal']]],
+    ['ui.environment_variable.deleted', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => []]],
+    ['ui.shared_environment_variable.updated', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => ['comment']]],
+    ['ui.shared_environment_variable.deleted', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => []]],
+    ['ui.tag.deleted', ['tag_uuid' => 'tag0000000000000000000001', 'tag_name' => 'production', 'changed_fields' => []]],
+    ['ui.github_app.created', ['github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-app', 'changed_fields' => []]],
+    ['ui.github_app.updated', ['github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-app', 'changed_fields' => ['organization']]],
+    ['ui.gitlab_app.deleted', ['gitlab_app_uuid' => 'glb000000000000000000001', 'gitlab_app_name' => 'gitlab', 'changed_fields' => []]],
+    ['ui.gitea_app.updated', ['gitea_app_uuid' => 'gte000000000000000000001', 'gitea_app_name' => 'forgejo', 'changed_fields' => ['html_url']]],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');

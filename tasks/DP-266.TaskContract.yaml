@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-266
+  title: "The password step of the other destructive confirmations"
+spec:
+  goal: >-
+    Coolify 91b7e3e's <x-modal-confirmation> asks for the account password unless a view passes
+    :confirmWithPassword="false", and the Livewire actions behind Danger::delete and flush, Service\Index's deletes,
+    the storages' and file mounts' deletes, BackupEdit, the backup executions, ImportForm, VolumeBackups,
+    TerminalAccess and HostKey call verifyPasswordConfirmation(). DP-244 did this for Remove server and Delete server
+    only. Those console routes now answer 423 password_confirmation_required, once the actor is authorized, until
+    the session confirmed its password, and every console dialog Coolify asks the password in gets the step.
+  affects:
+    - apps/deploy-core-worker/src/password-confirmation.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/handlers/cloud-tokens.ts
+    - apps/deploy-web/src/components/Coolify.tsx
+    - apps/deploy-web/src/lib/password-confirmation.ts
+    - apps/deploy-web/src/pages/**
+    - apps/deploy-web/test/password-confirmation.test.ts
+    - tests/deploy-core-worker/src/password-confirmed-routes.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "each console route of PASSWORD_CONFIRMED_ROUTES answers 423 after authorization until the session's password is confirmed, a denied actor still 404, and /api/v1 is not asked (tests/deploy-core-worker)"
+    - "the console's dialogs that ask for the password in Coolify show step 3 unless it is skipped, and an action's 423 reopens it"
+    - "pnpm typecheck, lint and test pass for apps/deploy-core-worker, apps/deploy-web and tests/deploy-core-worker"
+    - "after the merge deploys stage, deleting an application from the console asks for the password in the dialog's last step"
+  gates: []

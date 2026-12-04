@@ -1,0 +1,16 @@
+# DP-262: how browsers keep the console's files (Workers Static Assets reads this file from dist/).
+# Vite names every file under /build/ by a hash of its content, so a copy never goes stale: kept for a year.
+# index.html (and every route the SPA answers with it) keeps the platform's default — max-age=0,
+# must-revalidate with an ETag — so a deploy is seen on the next load, at the cost of a 304.
+/build/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Fonts and icons keep their names across deploys: a week, then served while they are checked again.
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/svgs/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/favicon.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

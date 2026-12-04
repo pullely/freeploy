@@ -22,9 +22,12 @@ export async function handleResolveBearer(request: Request, env: Env, requestId:
   const endTotal = timings.start("total");
   const route = "identity.resolve";
   try {
-    const repo = createIdentityRepository(executor);
-    const auth = createAuthService({ repo, now: () => new Date() });
-    const result = await timings.measure("resolve", () => auth.resolveBearer(token));
+    // DP-260: in a transaction, so Hyperdrive's query cache never answers it. Outside one, the session's SELECT is
+    // a cacheable read (60 s by default), and a revoked session or key would resolve for that long after its
+    // revocation — on top of api-edge's own 30 s, and for writes too, which api-edge always resolves live.
+    const result = await timings.measure("resolve", () =>
+      executor.transaction((tx) => createAuthService({ repo: createIdentityRepository(tx), now: () => new Date() }).resolveBearer(token)),
+    );
     endTotal();
 
     if ("error" in result) {

@@ -110,3 +110,62 @@ export async function requirePasswordConfirmation(actor: ActorContext, requestId
   }
   return passwordConfirmationRequired(requestId);
 }
+
+const U = "[^/]+";
+const ID = "\\d{1,18}";
+
+/** One console route whose Livewire action calls verifyPasswordConfirmation() (DP-266). */
+export interface PasswordConfirmedRoute {
+  method: string;
+  /** Matched against the path below the org's /deploy/. */
+  pattern: RegExp;
+  /** The Livewire action Coolify checks the password in. */
+  coolify: string;
+}
+
+/**
+ * DP-266: the console's routes of the other actions whose Livewire method calls verifyPasswordConfirmation() — the
+ * dialogs that ask for the password (<x-modal-confirmation> without :confirmWithPassword="false") and whose action
+ * checks it. route() asks before it dispatches, so the answer depends on the path alone (never on whether the
+ * resource exists or on the actor's rights). DP-243/244's three (Show::revealPrivateKey, Destination::removeServer,
+ * Server\Delete::delete) ask in their handlers.
+ */
+export const PASSWORD_CONFIRMED_ROUTES: PasswordConfirmedRoute[] = [
+  { method: "DELETE", pattern: new RegExp(`^applications/${U}$`), coolify: "Project\\Shared\\Danger::delete" },
+  { method: "DELETE", pattern: new RegExp(`^databases/${U}$`), coolify: "Project\\Shared\\Danger::delete" },
+  { method: "DELETE", pattern: new RegExp(`^services/${U}/danger$`), coolify: "Project\\Shared\\Danger::delete" },
+  { method: "POST", pattern: new RegExp(`^databases/${U}/danger/flush$`), coolify: "Project\\Shared\\Danger::flush" },
+  { method: "DELETE", pattern: new RegExp(`^services/${U}/parts/${U}$`), coolify: "Project\\Service\\Index::deleteApplication / deleteDatabase" },
+  { method: "DELETE", pattern: new RegExp(`^(?:applications|databases)/${U}/storages/volumes/${ID}$`), coolify: "Project\\Shared\\Storages\\All::delete" },
+  { method: "DELETE", pattern: new RegExp(`^services/${U}/storages/${U}/volumes/${ID}$`), coolify: "Project\\Shared\\Storages\\All::delete" },
+  { method: "DELETE", pattern: new RegExp(`^(?:applications|databases)/${U}/storages/files/${ID}$`), coolify: "Project\\Service\\FileStorage::delete" },
+  { method: "DELETE", pattern: new RegExp(`^services/${U}/storages/${U}/files/${ID}$`), coolify: "Project\\Service\\FileStorage::delete" },
+  { method: "DELETE", pattern: new RegExp(`^(?:databases/${U}|services/${U}/databases/${U})/backups/${U}$`), coolify: "Project\\Database\\BackupEdit::delete" },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^databases/${U}/backups/${U}/executions/${U}$`),
+    coolify: "Project\\Database\\BackupExecutions::deleteBackup / Backup\\ExecutionHistory::deleteExecution",
+  },
+  { method: "POST", pattern: new RegExp(`^(?:databases/${U}|services/${U}/databases/${U})/import$`), coolify: "Project\\Database\\ImportForm::runImport / restoreFromS3" },
+  { method: "DELETE", pattern: new RegExp(`^(?:applications/${U}/backups|services/${U}/storage-backups)/${U}$`), coolify: "Project\\Shared\\Storages\\VolumeBackups::delete" },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^(?:applications/${U}/backups|services/${U}/storage-backups)/${U}/executions/${ID}$`),
+    coolify: "Project\\Shared\\Storages\\VolumeBackups::deleteBackup",
+  },
+  { method: "POST", pattern: new RegExp(`^servers/${U}/security/terminal$`), coolify: "Server\\Security\\TerminalAccess::toggleTerminal" },
+  {
+    method: "POST",
+    pattern: new RegExp(`^servers/${U}/security/host-key/(?:trust|reset|check)$`),
+    coolify: "Server\\Security\\HostKey::trustPendingKey / resetHostKey / setHostKeyCheckDisabled",
+  },
+];
+
+/** The route of a console request (its path below /deploy/) that waits for a password confirmation, or null. */
+export function passwordConfirmedRoute(method: string, path: string): PasswordConfirmedRoute | null {
+  const p = path.replace(/^\/+|\/+$/g, "");
+  return PASSWORD_CONFIRMED_ROUTES.find((r) => r.method === method && r.pattern.test(p)) ?? null;
+}
+
+/** Replaceable for tests: the questions route() asks for PASSWORD_CONFIRMED_ROUTES. */
+export const passwordGate: { deps: (env: Env, requestId: string) => PasswordConfirmationDeps } = { deps: passwordConfirmationDeps };

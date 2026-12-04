@@ -47,7 +47,10 @@ export async function resolveActor(
   }
 
   const cache = deps?.cache ?? cacheApiStore();
-  const cached = await cache.get(token);
+  // DP-260: only a read is answered from the cache; a write is always vouched for by identity, so a revoked
+  // session or key changes nothing after its revocation (its reads age out within ACTOR_CACHE_TTL_SECONDS).
+  const read = request.method === "GET" || request.method === "HEAD";
+  const cached = read ? await cache.get(token) : null;
   if (cached) return cached;
 
   const headers = new Headers();

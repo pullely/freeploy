@@ -1,5 +1,6 @@
 import type { Env } from "./env";
 import { consoleWorkersDevOrigin, deployWebWorkersDevOrigin } from "./app-config";
+import { appendVary } from "./http-cache";
 
 // Deploy hostnames for `apps/web-console-next` (Next.js + opennextjs/cloudflare)
 // under the cloudflare-workers-assets-turbo composition. Per-env naming via
@@ -96,7 +97,7 @@ export function applyCorsHeaders(response: Response, request: Request, env: Env)
   headers.set("access-control-allow-origin", origin!);
   headers.set("access-control-allow-credentials", "true");
   headers.set("access-control-expose-headers", EXPOSED_HEADERS);
-  headers.set("vary", "Origin");
+  headers.set("vary", appendVary(response.headers.get("vary"), "Origin"));
 
   return new Response(response.body, {
     status: response.status,

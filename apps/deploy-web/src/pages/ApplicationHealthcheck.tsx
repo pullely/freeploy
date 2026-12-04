@@ -129,6 +129,7 @@ function ApplicationHealthcheckContent() {
                   confirmationText={null}
                   step2ButtonText="Enable healthcheck"
                   onSubmit={toggle}
+                  confirmWithPassword
                 />
               ) : (
                 <button className="button button-highlighted" type="button" disabled>

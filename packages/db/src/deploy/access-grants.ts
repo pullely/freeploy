@@ -163,6 +163,29 @@ export async function resolveDeployAccess(tx: SqlExecutor, grants: readonly Depl
   };
 }
 
+/** Characters a visibility value may hold to be written into a statement (ids and uuids); anything else is a parameter. */
+const LITERAL_SAFE_RE = /^[A-Za-z0-9._-]*$/;
+
+/**
+ * DP-259 with DP-264: what withOrg() adds to its setup statements for the request's access, decided before the
+ * transaction opens, with applyDeployAccess()'s refusals thrown here. `statement`: the `deploy.access` setting of
+ * grants the request already resolved, without a parameter, so it goes out in the same flight as BEGIN and the org;
+ * `resolve`: the grants are not resolved yet (or a value is not safe to write into a statement), so applyDeployAccess()
+ * runs inside the transaction before fn, as before. Neither: the request is not limited (or has no scope).
+ */
+export function deployAccessSetup(orgId: string): { statement?: string; resolve: boolean } {
+  const scope = accessStore.getStore();
+  if (!scope) return { resolve: false };
+  if (scope.orgId !== orgId) throw new AccessGrantsError("A request's deploy queries are for its own org only.");
+  if (scope.grants === undefined) throw new AccessGrantsError("The actor's access grants were not read before a deploy query.");
+  if (scope.grants === null) return { resolve: false };
+  if (scope.visibility === undefined) return { resolve: true };
+  if (scope.visibility === null) return { resolve: false };
+  const v = scope.visibility;
+  if (![...v.p, ...v.gp, ...v.e, ...v.f, ...v.r].every((x) => LITERAL_SAFE_RE.test(x))) return { resolve: true };
+  return { statement: `SELECT set_config('deploy.access', '${JSON.stringify(v)}', true)`, resolve: false };
+}
+
 /**
  * Inside withOrg(), after the org is set: confine the transaction to the request actor's grants, when the request
  * has a scope for this org. A scope whose grants were never read refuses the query (fail closed).

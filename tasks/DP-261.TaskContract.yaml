@@ -1,0 +1,39 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-261
+  title: "deploy-core-worker keeps membership facts for reads and policy decisions per isolate; one request never asks twice at once"
+spec:
+  goal: >-
+    Every deploy route asked membership-worker for the caller's facts (a binding, a connection and a query) and
+    policy-worker twice (read and write) before its own transaction. fetchAuthorizationContext now takes { cached }:
+    a read may rest on facts this isolate fetched within 30 s; a write (and the terminal's DP-235 check, which never
+    passes it) always asks, and its answer replaces the copy; a failure is never kept and drops the copy. The facts carry
+    DP-264's access_grants fact, so a narrowed grant reaches a read within the same 30 s and a write at once. Within one
+    request the answer is kept by DP-264's access scope (the request's own; nothing is shared between requests but the
+    isolate's copy of the facts), and a call that needs a fresh answer never takes a kept copy; the router's access
+    scope reads the copy for a GET only. authorizeViaPolicy remembers well-formed decisions for 60 s keyed
+    by the whole question (subject, action, resource, membership facts), so a change of role is a different question;
+    failures are never kept and platform actions, which PLATFORM_OPERATORS decides, are always asked. A warm console
+    read crosses one binding (api-edge to deploy-core-worker) instead of five. The suites run with both caches off
+    (their fakes change answers for the same question); auth-cache.test.ts runs them as the Worker does.
+  affects:
+    - apps/deploy-core-worker/src/membership-client.ts
+    - apps/deploy-core-worker/src/policy-client.ts
+    - apps/deploy-core-worker/src/access-scope.ts
+    - apps/deploy-core-worker/src/handlers/cloud-tokens.ts
+    - apps/deploy-core-worker/src/handlers/projects.ts
+    - apps/deploy-core-worker/src/handlers/servers.ts
+    - apps/deploy-core-worker/src/handlers/destinations.ts
+    - apps/deploy-core-worker/src/handlers/private-keys.ts
+    - apps/deploy-core-worker/src/api-v1/handler.ts
+    - tests/deploy-core-worker/src/auth-cache.test.ts
+    - tests/deploy-core-worker/src/setup-caches.ts
+    - tests/deploy-core-worker/package.json
+    - tasks/**
+  doneWhen:
+    - "GET /deploy/projects asks membership once and policy twice when cold, neither when warm; a POST asks membership again (auth-cache.test.ts)"
+    - "facts serve a read for the TTL and not a millisecond longer; a write's fresh answer (a removal) replaces the copy at once; failures are never kept; subjects and orgs are kept apart; one request (its access scope) asks once and two requests with the same id do not share; a kept copy sets the scope's grants and a fresh ask replaces them; the access_grants fact changes within the TTL for reads, at once for writes (auth-cache.test.ts)"
+    - "a decision is kept by the whole question, a denial with its reason, never a failure, never a platform action, and ages out (auth-cache.test.ts)"
+    - "tests/deploy-core-worker passes in full (with DP-264's access-grants.test.ts); typecheck and lint of apps/deploy-core-worker clean"
+  gates: []

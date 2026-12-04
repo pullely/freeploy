@@ -12,6 +12,7 @@ import { useSignedIn } from "../layout/Layout";
 import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
+import { passwordRefusal } from "../lib/password-confirmation";
 import { Empty, SettingsSection } from "../components/Coolify";
 import { Reicon } from "../components/Reicon";
 
@@ -475,20 +476,25 @@ export function useServerPage<T extends ServerPageData>(path: string, title: (se
   }, [data, title]);
 
   /** A Livewire action: Coolify's message as a toast, a refusal (or what needs the SSH executor) as an error toast. */
-  const act = useCallback(
-    async <R extends object>(action: string, body: unknown = {}, method: "POST" | "PATCH" = "POST"): Promise<R | null> => {
+  const confirmedAct = useCallback(
+    async <R extends object>(action: string, body: unknown = {}, method: "POST" | "PATCH" = "POST"): Promise<R | { passwordRequired: true } | null> => {
       const r = await postJson<R & { message?: string; level?: "success" | "warning"; unavailable?: string | null }>(`${base}/${action}`, body, method);
-      if (!r.ok) {
-        notify.error(summarize(r.error.messages));
-        return null;
-      }
+      if (!r.ok) return passwordRefusal(r.error, () => notify.error(summarize(r.error.messages))) ?? null;
       if (r.data.message) toast(r.data.message, { type: r.data.level === "warning" ? "warning" : "success" });
       if (r.data.unavailable) notify.error(r.data.unavailable);
       return r.data;
     },
     [base],
   );
-  return { me, uuid, base, data, setData, reload, act };
+  const act = useCallback(
+    async <R extends object>(action: string, body: unknown = {}, method: "POST" | "PATCH" = "POST"): Promise<R | null> => {
+      const r = await confirmedAct<R>(action, body, method);
+      return r && "passwordRequired" in r ? null : (r as R | null);
+    },
+    [confirmedAct],
+  );
+  // DP-266: confirmedAct() is act() inside a password dialog: the 423 asks for the password again.
+  return { me, uuid, base, data, setData, reload, act, confirmedAct };
 }
 
 /** <x-empty> in a settings section: what a page shows for a server that is not validated. */
