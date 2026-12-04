@@ -61,6 +61,7 @@
 // $this->authorize(…) is policy-worker's deploy.resource.read (view) or deploy.resource.write (create,
 // update, delete) for the token's user; a denial is the exception handler's 403 (COOLIFY_API.unauthorized(), DP-93).
 import type { Env } from "../env.js";
+import type { ValidationOutcome } from "../servers/connection.js";
 import type { ActorContext } from "../router.js";
 import { createSqlExecutor } from "@saas/db/hyperdrive";
 import { apiRows, withOrg, type ApiRow, type ApiTable } from "@saas/db/deploy";
@@ -87,7 +88,7 @@ import { fingerprintSha256, formatPrivateKey, publicKeyOpenSSH, validationError 
 import { generateRandomName, newPublicId } from "../helpers/names.js";
 import { isTransferredAway, effectiveServerRole } from "../servers/service.js";
 import { SERVER_SERVICE_MESSAGES } from "../servers/service.js";
-import { throttleValidationInOrg, validateServerInOrg } from "../servers/connection-sql.js";
+import { throttleValidationInOrg, validateServerPerStatement } from "../servers/connection-sql.js";
 import { throttledAnswer } from "./context.js";
 import {
   booleanRule,
@@ -174,6 +175,8 @@ export interface ApiV1Runners {
   rows: RowsRunner;
   /** One org's transaction, for the groups that call the services with their SQL stores (DP-71). */
   sql?: SqlRunner;
+  /** DP-290: the validation over its own per-statement executor (validateServerPerStatement); replaceable for tests. */
+  validate?: (env: Env, orgId: string, serverId: string | number, flow: "action" | "job", install: boolean) => Promise<ValidationOutcome | null>;
   /** policy-worker's answer for the token's user; replaceable for tests. */
   allows?: (action: "deploy.resource.read" | "deploy.resource.write") => Promise<boolean>;
   /** The org as membership-worker shows it to the token's user (DP-78); replaceable for tests. */
@@ -729,11 +732,10 @@ export async function handleApiV1(request: Request, env: Env, requestId: string,
     const install = requestBoolean(body.all, "install");
     const serverId = rowValue(found.row, "id") as string | number;
     // Server::throttleValidation() first (DP-127): a limit reached answers 429, and nothing runs.
-    const outcome = await (r.sql ?? runSql)(env, orgId, async (tx) => {
-      const retryAfter = await throttleValidationInOrg(tx, env, rowValue(found.row, "ip") as string | null);
-      return retryAfter !== null ? { throttled: retryAfter } : validateServerInOrg(tx, orgId, env, serverId, install ? "job" : "action", install);
-    });
-    if (outcome && "throttled" in outcome) return throttledAnswer(outcome.throttled);
+    const retryAfter = await (r.sql ?? runSql)(env, orgId, (tx) => throttleValidationInOrg(tx, env, rowValue(found.row, "ip") as string | null));
+    if (retryAfter !== null) return throttledAnswer(retryAfter);
+    // DP-290: the validation itself statement by statement — no transaction is held while it runs commands.
+    const outcome = await (r.validate ?? validateServerPerStatement)(env, orgId, serverId, install ? "job" : "action", install);
     if (outcome && !outcome.ok && outcome.status === 501) return message(outcome.error, 501);
     return message(install ? "Validation and installation started." : "Validation started.", 201);
   }

@@ -9,7 +9,7 @@ import { columnCipher } from "../handlers/cloud-tokens.js";
 import { newPublicId } from "../helpers/names.js";
 import { sessionFetch } from "../deployments/session-executor.js";
 import { SSL_CERTIFICATE_COLUMN, SSL_PRIVATE_KEY_COLUMN } from "../ssl/ca-certificate.js";
-import { sqlServerSsh, type ProxyStarter } from "./connection-sql.js";
+import { perStatement, sqlServerSsh, type ProxyStarter } from "./connection-sql.js";
 import { proxyJobOps, startProxyAfterValidation, type ProxyJobOps } from "./proxy.js";
 import { proxyDepsOf, proxyFilesDepsOf, sqlProxyStore, sqlTraefikVersionStore } from "./proxy-sql.js";
 import { afterProxyRunning, checkTraefikVersionForServer, type TraefikOutdated } from "./proxy-files.js";
@@ -45,10 +45,8 @@ export type ServerWorkflowParams =
   | import("./github-runner-reconcile.js").ReconcileParams
   | import("./package-update-jobs.js").PackageJobParams;
 
-/** An executor whose every statement is one transaction confined to the org. */
-export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
-  return { execute: (sql, params) => withOrg(db, orgId, (tx) => tx.execute(sql, params)) } as SqlExecutor;
-}
+/** An executor whose every statement is one transaction confined to the org (DP-290: it lives in connection-sql.ts). */
+export { perStatement };
 
 /** The installation's store over one org's rows. */
 export function sqlInstallStore(tx: SqlExecutor, orgId: string, secret: string | undefined, serverId: string | number): InstallStore {
@@ -94,20 +92,22 @@ export function sqlInstallJobOps(db: TransactionalSqlExecutor, env: Pick<Env, "S
       if (!ssh) throw new Error("The server is gone.");
       await installOnServer({ ssh: withoutLimiter(ssh), store: sqlInstallStore(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, serverId) }, step);
     },
-    validate: (tries) =>
-      withOrg(db, orgId, async (tx) => {
-        // StartProxy::dispatch() after a validation that passed: this instance's proxy steps (runInstallJob).
-        let proxyDispatched = false;
-        const startProxy: ProxyStarter = async (ssh, server) => {
-          await startProxyAfterValidation({ ssh, store: sqlProxyStore(tx, server.id) }, async () => {
-            proxyDispatched = true;
-          });
-        };
-        const ssh = await sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, fetcherOf, undefined, startProxy)(serverId);
-        if (!ssh) return null;
-        const { next } = await validateAfterInstall(ssh, flow, tries);
-        return next ?? (proxyDispatched ? "proxy" : null);
-      }),
+    // DP-290: the validation's statements commit one by one; no transaction is held while it runs commands on the
+    // server, so what it saved is kept even when a command hangs or the step is cut short.
+    validate: async (tries) => {
+      const tx = perStatement(db, orgId);
+      // StartProxy::dispatch() after a validation that passed: this instance's proxy steps (runInstallJob).
+      let proxyDispatched = false;
+      const startProxy: ProxyStarter = async (ssh, server) => {
+        await startProxyAfterValidation({ ssh, store: sqlProxyStore(tx, server.id) }, async () => {
+          proxyDispatched = true;
+        });
+      };
+      const ssh = await sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, fetcherOf, undefined, startProxy)(serverId);
+      if (!ssh) return null;
+      const { next } = await validateAfterInstall(ssh, flow, tries);
+      return next ?? (proxyDispatched ? "proxy" : null);
+    },
     proxy: sqlProxyJobOps(db, env, { kind: "proxy", orgId, serverId, action: "start" }, notifyTraefik),
     failed: (message) => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { validation_logs: installFailureLog(flow, message), is_validating: false })),
     finish: () => withOrg(db, orgId, (tx) => updateServerValidation(tx, serverId, { is_validating: false })),

@@ -1,8 +1,8 @@
 // The rows and the executor behind servers/connection.ts (DP-126): one server of one org, in the caller's
 // transaction, reached through its SshSession. The connection itself (address, decrypted key, pinned host key) is
 // deployments/sql.ts's loadServerConnection(), which deployments and databases use too.
-import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { findServerSshState, mergeServerMetadata, pinServerSshHostKey, setServerPrivateKey, setServerSshHostKeyPending, updateServerSshSettings, updateServerValidation } from "@saas/db/deploy";
+import { createSqlExecutor, type SqlExecutor, type TransactionalSqlExecutor } from "@saas/db/hyperdrive";
+import { findServerSshState, mergeServerMetadata, pinServerSshHostKey, setServerPrivateKey, setServerSshHostKeyPending, updateServerSshSettings, updateServerValidation, withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import { loadServerConnection } from "../deployments/sql.js";
 import { sessionFetch } from "../deployments/session-executor.js";
@@ -83,6 +83,34 @@ export function serverSshOf(tx: SqlExecutor, orgId: string, env: Pick<Env, "SSH_
   // ValidateAndInstall / ValidateAndInstallServerJob: CheckProxy, the networks, then StartProxy::dispatch().
   const startProxy: ProxyStarter | undefined = dispatch ? (ssh, server) => startProxyAfterValidation({ ssh, store: sqlProxyStore(tx, server.id) }, () => dispatch(server, "start")).then(() => undefined) : undefined;
   return sqlServerSsh(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, (uuid) => sessionFetch(namespace, uuid), startInstall, startProxy);
+}
+
+/**
+ * An executor whose every statement is one transaction confined to the org. DP-290: what a validation runs over, so
+ * that no transaction stays open while a command runs on the server — a server that answers slowly then holds no row
+ * lock, and what the validation saved (the cleared logs, is_reachable, is_usable) is kept even when it is cut short.
+ */
+export function perStatement(db: TransactionalSqlExecutor, orgId: string): SqlExecutor {
+  return { execute: (sql, params) => withOrg(db, orgId, (tx) => tx.execute(sql, params)) } as SqlExecutor;
+}
+
+/** DP-290: validateServerInOrg() over its own per-statement executor (the API's validate), never inside a transaction. */
+export async function validateServerPerStatement(
+  env: Pick<Env, "SSH_SESSION" | "DEPLOY_ENCRYPTION_KEY" | "SERVER_INSTALL_WORKFLOW" | "PLATFORM_DB">,
+  orgId: string,
+  serverId: string | number,
+  flow: "action" | "job",
+  install: boolean,
+  /** The database to use (tests); by default one of its own, disposed after. */
+  given?: TransactionalSqlExecutor,
+): Promise<ValidationOutcome | null> {
+  if (given) return validateServerInOrg(perStatement(given, orgId), orgId, env, serverId, flow, install);
+  const db = createSqlExecutor(env.PLATFORM_DB!);
+  try {
+    return await validateServerInOrg(perStatement(db, orgId), orgId, env, serverId, flow, install);
+  } finally {
+    await db.dispose();
+  }
 }
 
 /**
