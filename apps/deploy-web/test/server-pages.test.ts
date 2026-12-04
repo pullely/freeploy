@@ -2,7 +2,7 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, tunnelDisableActions, tunnelDnsConflictOf, proxySwitchConfirmable, traefikCallouts, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { certificatesListState, headline, imagesListState, logsReadState, plainMessage, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, isSilentServerMessage, SILENT_SERVER_HINT, silentServerNotice, tunnelDisableActions, tunnelDnsConflictOf, proxySwitchConfirmable, traefikCallouts, sortedImages, pageOf, unusedCertificates, deleteUnusedActions, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
 
 // DP-302: the Images page over the SSH executor.
 const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
@@ -201,4 +201,35 @@ test("DP-329: the Traefik callouts of proxy.blade.php, in its order", () => {
     ],
   );
   assert.deepEqual(traefikCallouts({ ...none, versionForWarning: "latest", latestVersion: "v3.7.16" }).map((c) => c.text), ["The proxy uses the latest tag. Pin traefik:v3.7.16 for predictable updates."]);
+});
+
+test("DP-331: DockerImages' column sorts: by the column then the reference, the whole order reversed for desc", () => {
+  const rows = [
+    image("redis", "7", { size_bytes: 5, created_at: 30, reference: "redis:7" }),
+    image("nginx", "alpine", { size_bytes: 9, created_at: 10, reference: "nginx:alpine" }),
+    image("nginx", "1.27", { size_bytes: 9, created_at: 20, reference: "nginx:1.27", containers: ["web"] }),
+  ];
+  assert.deepEqual(sortedImages(rows, "").map((i) => i.reference), ["redis:7", "nginx:alpine", "nginx:1.27"]);
+  assert.deepEqual(sortedImages(rows, "repository_asc").map((i) => i.reference), ["nginx:1.27", "nginx:alpine", "redis:7"]);
+  assert.deepEqual(sortedImages(rows, "size_desc").map((i) => i.reference), ["nginx:alpine", "nginx:1.27", "redis:7"]);
+  assert.deepEqual(sortedImages(rows, "created_desc").map((i) => i.reference), ["redis:7", "nginx:1.27", "nginx:alpine"]);
+  assert.deepEqual(sortedImages(rows, "used_desc").map((i) => i.reference)[0], "nginx:1.27");
+  // An unknown column or direction keeps docker image ls's order.
+  assert.deepEqual(sortedImages(rows, "bogus_asc").map((i) => i.reference), ["redis:7", "nginx:alpine", "nginx:1.27"]);
+  assert.deepEqual(sortedImages(rows, "size_up").map((i) => i.reference), ["redis:7", "nginx:alpine", "nginx:1.27"]);
+});
+
+test("DP-331: the images' pages: the size clamped to 1-100, the page to the pages there are", () => {
+  const rows = Array.from({ length: 23 }, (_, i) => i);
+  assert.deepEqual(pageOf(rows, 3, 10), { total: 23, page: 3, lastPage: 3, rows: [20, 21, 22], from: 21, to: 23 });
+  assert.deepEqual(pageOf(rows, 9, 10).page, 3);
+  assert.deepEqual(pageOf(rows, 1, 500).rows.length, 23);
+  assert.deepEqual(pageOf([], 1, 10), { total: 0, page: 1, lastPage: 1, rows: [], from: 0, to: 0 });
+});
+
+test("DP-331: Delete unused takes the certificates in_use false only", () => {
+  const cert = (main_domain: string, in_use: boolean | null) => ({ id: main_domain, resolver: "le", main_domain, sans: [], store: null, expires_at: null, in_use });
+  const unused = unusedCertificates([cert("a.example.com", true), cert("b.example.com", false), cert("c.example.com", null)]);
+  assert.deepEqual(unused.map((c) => c.main_domain), ["b.example.com"]);
+  assert.deepEqual(deleteUnusedActions(unused), ["Save the current acme.json as a backup that you can restore below.", "Delete 1 certificates that no route and no resource on this server uses: b.example.com."]);
 });

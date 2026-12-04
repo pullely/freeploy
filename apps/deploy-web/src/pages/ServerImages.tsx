@@ -4,26 +4,53 @@
 // /server/{uuid}/images: the Docker images on the server. load() reads nothing from a server that is not validated,
 // so the list is its "No images found" state. DP-302: a validated server's images, the containers using them and the
 // disk usage are read over the SSH executor, and an image no container uses can be deleted. A read that fails shows
-// its error in the section (and Coolify's error toast), never "No images found". The column sorts and pages of
-// Coolify's table are not ported: the list keeps `docker image ls`'s order (newest first).
-import { useCallback, useEffect, useState } from "react";
+// its error in the section (and Coolify's error toast), never "No images found". DP-331: the table's column sorts
+// (setSort(): the first click of Created and Size sorts descending) and its pages of 10 (1–100 rows a page); with no
+// sort the list keeps `docker image ls`'s order (newest first). A new search or sort goes back to the first page.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, CopyButton, Empty, ModalConfirmation, SettingsSection, StatusBadge } from "../components/Coolify";
+import { PAGER_BUTTON, PageSizeSelect } from "../components/CoolifyList";
 import { limit, ServerWorkspace, useServerPage, type ServerPageData } from "./ServerChrome";
 import { postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
-import { imagesListState, shownImages, type DockerImageRow } from "../lib/server-pages";
+import { imagesListState, pageOf, shownImages, sortedImages, type DockerImageRow } from "../lib/server-pages";
 
 interface ImagesAnswer {
   images: DockerImageRow[];
   usage: { size: string | null; reclaimable: string | null } | null;
 }
 
+/** <x-table.sort-header> over setSort(): the first click sorts by `first`, the next flips the direction. */
+function SortHeader({ label, column, first = "asc", sort, onSort }: { label: string; column: string; first?: "asc" | "desc"; sort: string; onSort: (sort: string) => void }) {
+  const asc = `${column}_asc`;
+  const desc = `${column}_desc`;
+  const firstValue = first === "desc" ? desc : asc;
+  const otherValue = first === "desc" ? asc : desc;
+  const sorted = sort === asc || sort === desc;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(sort === firstValue ? otherValue : firstValue)}
+      aria-label={`Sort by ${label.toLowerCase()}${sort === asc ? ", sorted ascending" : sort === desc ? ", sorted descending" : ""}`}
+      className={["table-sort-header group", sorted ? "is-sorted" : ""].filter(Boolean).join(" ")}
+    >
+      <span className="truncate">{label}</span>
+      <svg className={["table-sort-header-icon", sorted ? "is-visible" : "", sort === desc ? "rotate-180" : ""].filter(Boolean).join(" ")} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 15l6-6 6 6" />
+      </svg>
+    </button>
+  );
+}
+
 function ServerImagesContent() {
   const title = useCallback((name: string) => `${limit(name, 10)} > Images | Freeploy`, []);
   const { me, base, data, act } = useServerPage<ServerPageData>("images", title);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
   const [loaded, setLoaded] = useState(false);
   const [images, setImages] = useState<DockerImageRow[]>([]);
   const [usage, setUsage] = useState<ImagesAnswer["usage"]>(null);
@@ -49,10 +76,15 @@ function ServerImagesContent() {
   useEffect(() => {
     if (data) void load();
   }, [data, load]);
+  const matching = useMemo(() => sortedImages(shownImages(images, search), sort), [images, search, sort]);
+  const shown = pageOf(matching, page, perPage);
   if (!data) return null;
   const { server, canUpdate } = data;
-  const shown = shownImages(images, search);
-  const state = imagesListState({ loaded, error, shown: shown.length, search });
+  const state = imagesListState({ loaded, error, shown: shown.total, search });
+  const onSort = (next: string) => {
+    setSort(next);
+    setPage(1);
+  };
   return (
     <ServerWorkspace server={server} orgId={me.team?.id} active="docker-images" canUpdate={canUpdate}>
       <div className="application-settings-form w-full min-w-0">
@@ -84,7 +116,11 @@ function ServerImagesContent() {
                 placeholder="Search images by repository, tag or ID"
                 aria-label="Search images"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  // updatedSearch(): resetPage()
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 className="h-8! w-full rounded-lg! border-neutral-200! bg-white! py-0! pr-8! pl-8! text-[12px]! shadow-none! placeholder:text-neutral-400 focus:border-accent! focus:ring-0! dark:border-white/[0.08]! dark:bg-white/[0.035]! dark:text-fg! dark:placeholder:text-fg-faint"
               />
             </div>
@@ -103,15 +139,15 @@ function ServerImagesContent() {
             <div className="overflow-x-auto">
               <div className="data-table">
                 <div className="data-table-header server-images-table-grid">
-                  <span>Repository</span>
-                  <span>Tag</span>
-                  <span>Image ID</span>
-                  <span>Created</span>
-                  <span>Size</span>
-                  <span>Used by</span>
+                  <SortHeader label="Repository" column="repository" sort={sort} onSort={onSort} />
+                  <SortHeader label="Tag" column="tag" sort={sort} onSort={onSort} />
+                  <SortHeader label="Image ID" column="id" sort={sort} onSort={onSort} />
+                  <SortHeader label="Created" column="created" first="desc" sort={sort} onSort={onSort} />
+                  <SortHeader label="Size" column="size" first="desc" sort={sort} onSort={onSort} />
+                  <SortHeader label="Used by" column="used" sort={sort} onSort={onSort} />
                   <span className="text-right">Actions</span>
                 </div>
-                {shown.map((image) => (
+                {shown.rows.map((image) => (
                   <div key={image.reference} className="data-table-row server-images-table-grid border-b border-neutral-200 last:border-b-0 dark:border-white/[0.08]">
                     <div className="min-w-0 truncate text-[12px] font-medium text-neutral-950 dark:text-fg" title={image.repository}>
                       {image.repository}
@@ -155,6 +191,28 @@ function ServerImagesContent() {
                   </div>
                 ))}
               </div>
+              <footer className="pager flex min-h-11 items-center justify-between border-t border-neutral-200 px-4 text-[11px] text-neutral-500 dark:border-white/[0.08] dark:text-fg-faint">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-7 items-center whitespace-nowrap tabular-nums">{`${shown.from}-${shown.to} of ${shown.total}`}</span>
+                  <PageSizeSelect
+                    value={perPage}
+                    onChange={(size) => {
+                      // updatedPerPage(): clamped, then resetPage()
+                      setPerPage(size);
+                      setPage(1);
+                    }}
+                    options={[10, 25, 50, 100]}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" className={PAGER_BUTTON} aria-label="Previous page" disabled={shown.page <= 1} onClick={() => setPage(shown.page - 1)}>
+                    <Reicon name="arrow-right" className="size-3.5 rotate-180" />
+                  </button>
+                  <button type="button" className={PAGER_BUTTON} aria-label="Next page" disabled={shown.page >= shown.lastPage} onClick={() => setPage(shown.page + 1)}>
+                    <Reicon name="arrow-right" className="size-3.5" />
+                  </button>
+                </div>
+              </footer>
             </div>
           ) : (
             <div className="p-6">

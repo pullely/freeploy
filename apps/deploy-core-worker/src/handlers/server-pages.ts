@@ -37,6 +37,10 @@
 //   POST  /proxy/certificates             Proxy/Certificates::loadTraefikCertificates — DP-303: Traefik's acme.json (or
 //                                         Caddy's certificate store) over SSH, without the keys; none from a server
 //                                         that is not functional; 501 without SSH_SESSION
+//   POST  /proxy/certificates/delete      DP-331: deleteTraefikCertificate { id } (DeleteTraefikCertificate over SSH)
+//   POST  /proxy/certificates/delete-unused  DP-331: deleteUnusedTraefikCertificates (those no route nor resource uses)
+//   POST  /proxy/certificates/backups/restore  DP-331: restoreTraefikAcmeBackup { name, restartProxy }
+//   POST  /proxy/certificates/backups/delete   DP-331: deleteTraefikAcmeBackup { name }
 //   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional (nor for a
 //                                         member who may not update it), else
 //                                         over the SSH executor (DP-228; 501 without it)
@@ -133,7 +137,19 @@ import { closeServerTerminals } from "../terminal/tokens.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { getLogs } from "../runtime-logs/get-logs.js";
 import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
-import { proxyCertificates } from "../servers/proxy-certificates.js";
+import {
+  ACME_MESSAGES,
+  deleteAcmeBackup,
+  deleteTraefikCertificates,
+  listAcmeBackups,
+  proxyCertificates,
+  restoreAcmeBackup,
+  routingConfiguration,
+  withInUse,
+  type AcmeRemote,
+  type ProxyCertificate,
+} from "../servers/proxy-certificates.js";
+import { uploadFile } from "../executor.js";
 import { DOCKER_LOGS_LOCAL_TIMEOUT } from "../servers/container-logs.js";
 import { CLOUDFLARED_FIND_DIRECTORY, CLOUDFLARED_NO_CONFIGURATION, cloudflaredDirectoryOf, cloudflaredWriteCommands, dispatchCloudflared, isCloudflaredOf, normalizeSshDomain } from "../servers/cloudflared.js";
 import {
@@ -368,6 +384,10 @@ export async function handleServerPages(
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
     "proxy/certificates": { POST: { write: false, run: certificates } },
+    "proxy/certificates/delete": { POST: { write: true, run: () => certificateAction("delete") } },
+    "proxy/certificates/delete-unused": { POST: { write: true, run: () => certificateAction("delete-unused") } },
+    "proxy/certificates/backups/restore": { POST: { write: true, run: () => certificateAction("restore") } },
+    "proxy/certificates/backups/delete": { POST: { write: true, run: () => certificateAction("delete-backup") } },
     "proxy/logs": { POST: { write: false, run: (canWrite) => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable, "coolify-proxy", canWrite) } },
     "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
     "proxy/start": { POST: { write: true, run: () => proxyAction("start") } },
@@ -453,24 +473,135 @@ export async function handleServerPages(
   /**
    * DP-303: Certificates::loadTraefikCertificates() over the SSH executor (servers/proxy-certificates.ts): the proxy's
    * certificates, never their keys. A server that is not functional has none to read; without the executor, 501;
-   * what fails on the server (or an unreadable acme.json), handleError()'s toast.
+   * what fails on the server (or an unreadable acme.json), handleError()'s toast. DP-331: a Traefik certificate's
+   * `in_use` (GetTraefikCertificates::handle()), the acme.json backups for a member who may manage the proxy
+   * (loadTraefikAcmeBackups()), and `restartRequired` (hasPendingProxyConfiguration(), the page's callout).
    */
-  async function certificates(): Promise<Response> {
+  async function certificates(canWrite: boolean): Promise<Response> {
     return ok(
       await page(async (l, tx) => {
         const type = (proxyOf(l.f).type as string | undefined) ?? null;
-        if (!functional(l.f)) return { certificates: [], proxyType: type };
+        const restartRequired = certificatesRestartRequired(proxyOf(l.f));
+        if (!functional(l.f)) return { certificates: [], backups: [], proxyType: type, restartRequired };
         const remoteOf = serverRemoteOf(tx, orgId, env);
         const remote = remoteOf ? await remoteOf(l.row.id) : null;
         if (!remote) throw new PageError(SERVER_PAGE_MESSAGES.certificatesUnavailable, 501);
+        const run = (commands: string[], throwError: boolean) => remote.run(commands, throwError);
+        const path = proxyPath({ proxy: proxyOf(l.f) });
         try {
-          const list = await proxyCertificates((commands, throwError) => remote.run(commands, throwError), type, proxyPath({ proxy: proxyOf(l.f) }));
-          return { certificates: list, proxyType: type };
+          let list: Array<ProxyCertificate & { in_use?: boolean | null }> = await proxyCertificates(run, type, path);
+          if (type === "TRAEFIK" && list.length > 0) list = withInUse(list, await routingConfiguration(run, path, () => serverDomains(tx, l.row.id)));
+          const backups = type === "TRAEFIK" && canWrite ? await listAcmeBackups(run, path) : [];
+          return { certificates: list, backups, proxyType: type, restartRequired };
         } catch (e) {
           throw new PageError(e instanceof Error ? e.message : String(e));
         }
       }),
     );
+  }
+
+  /** hasPendingProxyConfiguration() */
+  function certificatesRestartRequired(proxy: Record<string, unknown>): boolean {
+    if (proxy.status !== "running") return false;
+    if (proxy.certificates_restart_required === true) return true;
+    return filled(proxy.last_saved_settings) && filled(proxy.last_applied_settings) && proxy.last_saved_settings !== proxy.last_applied_settings;
+  }
+
+  /**
+   * routingConfiguration()'s domains of the server's resources: its applications' and their previews' fqdn and Compose
+   * domains, and its services' applications' fqdn (stopped resources have no container to read them from).
+   */
+  async function serverDomains(tx: SqlExecutor, serverId: string | number): Promise<string[]> {
+    const r = await tx.execute<{ v: string | null }>(
+      `WITH apps AS (
+         SELECT a.id, a.fqdn, a.docker_compose_domains FROM deploy.applications a
+          WHERE a.deleted_at IS NULL
+            AND ((a.destination_type = 'App\\Models\\StandaloneDocker' AND a.destination_id IN (SELECT id FROM deploy.standalone_dockers WHERE server_id = $1))
+              OR (a.destination_type = 'App\\Models\\SwarmDocker' AND a.destination_id IN (SELECT id FROM deploy.swarm_dockers WHERE server_id = $1))))
+       SELECT fqdn AS v FROM apps UNION ALL SELECT docker_compose_domains FROM apps
+       UNION ALL SELECT p.fqdn FROM deploy.application_previews p WHERE p.deleted_at IS NULL AND p.application_id IN (SELECT id FROM apps)
+       UNION ALL SELECT p.docker_compose_domains FROM deploy.application_previews p WHERE p.deleted_at IS NULL AND p.application_id IN (SELECT id FROM apps)
+       UNION ALL SELECT sa.fqdn FROM deploy.service_applications sa JOIN deploy.services s ON s.id = sa.service_id WHERE s.server_id = $1 AND s.deleted_at IS NULL AND sa.deleted_at IS NULL`,
+      [serverId],
+    );
+    return r.rows.map((row) => row.v ?? "").filter((v) => v !== "");
+  }
+
+  /**
+   * DP-331: Certificates' actions on Traefik's acme.json over SSH: deleteTraefikCertificate() and
+   * deleteUnusedTraefikCertificates() (DeleteTraefikCertificate: one write, the old file kept as a backup, the proxy
+   * marked as needing a restart; a ui.proxy.certificate_deleted line each), restoreTraefikAcmeBackup() (the current
+   * file backed up first, the restart needed or, with restartProxy, RestartProxyJob in the server's Workflow) and
+   * deleteTraefikAcmeBackup(), with Coolify's messages and lines. Without the executor, 501.
+   */
+  async function certificateAction(action: "delete" | "delete-unused" | "restore" | "delete-backup"): Promise<Response> {
+    const body = action === "delete-unused" ? {} : await readJson(request);
+    const ssh = env.SSH_SESSION;
+    const lines: Array<{ event: string; context: Record<string, unknown> }> = [];
+    let restart: { id: string | number; uuid: string } | null = null;
+    const r = await page(async (l, tx) => {
+      if (proxyOf(l.f).type !== "TRAEFIK") throw new PageError(ACME_MESSAGES.traefikOnly);
+      const connection = ssh ? await loadServerConnection(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, String(l.row.id)) : null;
+      const remote = await serverRemoteOf(tx, orgId, env)?.(l.row.id);
+      if (!ssh || !remote) throw new PageError(SERVER_PAGE_MESSAGES.certificatesUnavailable, 501);
+      if (connection === null) throw new PageError("The server has no private key.");
+      const random = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const acme: AcmeRemote = {
+        run: (commands, throwError) => remote.run(commands, throwError),
+        upload: (path, contents) => uploadFile(sessionFetch(ssh, connection.serverUuid), connection.conn, path, new TextEncoder().encode(contents), "0600"),
+        randomHex: random,
+        now: () => new Date(),
+      };
+      const path = proxyPath({ proxy: proxyOf(l.f) });
+      const context = { server_uuid: l.row.uuid, server_name: l.row.name };
+      /** $server->proxy->certificates_restart_required = true; $server->save() */
+      const restartRequired = async () => {
+        const now = (await findServer(tx, l.row.uuid))!;
+        await saveServer(tx, now, { proxy: { ...proxyOf(now), certificates_restart_required: true } });
+      };
+      try {
+        if (action === "delete" || action === "delete-unused") {
+          let ids: string[];
+          if (action === "delete") ids = typeof body.id === "string" && body.id !== "" ? [body.id] : [];
+          else {
+            const run = acme.run;
+            const list = await proxyCertificates(run, "TRAEFIK", path);
+            const routing = list.length > 0 ? await routingConfiguration(run, path, () => serverDomains(tx, l.row.id)) : null;
+            ids = withInUse(list, routing)
+              .filter((c) => c.in_use === false)
+              .map((c) => c.id);
+            if (ids.length === 0) return { message: ACME_MESSAGES.noUnused, level: "info" };
+          }
+          const deleted = await deleteTraefikCertificates(acme, path, ids);
+          await restartRequired();
+          for (const c of deleted) lines.push({ event: "ui.proxy.certificate_deleted", context: { ...context, domain: c.main_domain, resolver: c.resolver } });
+          return { message: action === "delete" ? ACME_MESSAGES.deleted : ACME_MESSAGES.unusedDeleted(deleted.length), level: "success" };
+        }
+        const name = typeof body.name === "string" ? body.name : "";
+        if (action === "delete-backup") {
+          await deleteAcmeBackup(acme.run, path, name);
+          lines.push({ event: "ui.proxy.acme_backup_deleted", context: { ...context, backup: name } });
+          return { message: ACME_MESSAGES.backupDeleted, level: "success" };
+        }
+        await restoreAcmeBackup(acme, path, name);
+        await restartRequired();
+        lines.push({ event: "ui.proxy.acme_backup_restored", context: { ...context, backup: name } });
+        if (body.restartProxy === true) {
+          if (!proxyDispatcherOf(orgId, env)) throw new PageError(SERVER_PAGE_MESSAGES.proxyRestartUnavailable, 501);
+          restart = { id: rowValue(l.f.server, "id") as string | number, uuid: l.row.uuid };
+          lines.push({ event: "ui.proxy.restarted", context });
+          return { message: ACME_MESSAGES.restoredRestarting, level: "success" };
+        }
+        return { message: ACME_MESSAGES.restored, level: "success" };
+      } catch (e) {
+        if (e instanceof PageError) throw e;
+        throw new PageError(e instanceof Error ? e.message : String(e));
+      }
+    });
+    if (r === null) return notFound();
+    if (restart) await proxyDispatcherOf(orgId, env)!(restart, "restart");
+    for (const line of lines) await audit({ orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId }, line.event, line.context);
+    return successResponse(r, requestId);
   }
 
   async function proxyPage(canWrite: boolean): Promise<Response> {

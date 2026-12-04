@@ -11,7 +11,8 @@
 // the proxy's docker-compose file over SSH (Server\Proxy's overview and file sections); a saved change applies on the
 // proxy's next restart (the navbar's Restart Proxy), as the overview's callout says. DP-329: Server\Proxy's Routing
 // behavior section, Switch proxy (and the choice of a proxy) and the Traefik version callouts. DP-303: TLS Certificates lists the certificates of Traefik's acme.json
-// (and of Caddy's certificate store) read over SSH, without their keys. A server that is not validated shows Coolify's
+// (and of Caddy's certificate store) read over SSH, without their keys; DP-331: with Traefik's "Not used" flag,
+// deleting certificates and the acme.json backups. A server that is not validated shows Coolify's
 // "Server validation required" (the logs page its empty log viewer, as GetLogs reads nothing from such a server).
 //
 // The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
@@ -23,9 +24,10 @@ import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Empty, FormInput, FormTextarea, Listbox, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { certificatesListState, headline, logsReadState, PROXY_OPTIONS, proxySwitchConfirmable, traefikCallouts, type TraefikNotices, proxyCanBeStopped, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
+import { certificatesListState, deleteUnusedActions, unusedCertificates, type AcmeBackupRow, headline, logsReadState, PROXY_OPTIONS, proxySwitchConfirmable, traefikCallouts, type TraefikNotices, proxyCanBeStopped, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
 import { postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
+import { formatBytes } from "../lib/metrics";
 
 interface ProxyState {
   type: string | null;
@@ -337,25 +339,32 @@ function DynamicConfigurations({ canUpdate, act }: { canUpdate: boolean; act: <R
 
 /**
  * DP-303: Certificates (loadTraefikCertificates on x-init and Refresh): the proxy's certificates read over SSH — their
- * domains, resolver and expiry, never their keys — Coolify's "No TLS certificates found", or the read's error. Deleting
- * certificates and the acme.json backups are not ported.
+ * domains, resolver and expiry, never their keys — Coolify's "No TLS certificates found", or the read's error. DP-331:
+ * a Traefik certificate that nothing uses shows "Not used"; a member who may update the server deletes one (confirmed
+ * with its domain) or all unused ones, and restores or deletes the acme.json backups Freeploy keeps (the last ten); the
+ * page says when the proxy needs a restart for the change.
  */
-function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
+function TlsCertificates({ base, caddy, canUpdate, act }: { base: string; caddy: boolean; canUpdate: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null> }) {
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [certificates, setCertificates] = useState<ProxyCertificateRow[]>([]);
+  const [backups, setBackups] = useState<AcmeBackupRow[]>([]);
+  const [restartRequired, setRestartRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
-    const r = await postJson<{ certificates: ProxyCertificateRow[] }>(`${base}/proxy/certificates`, {});
+    const r = await postJson<{ certificates: ProxyCertificateRow[]; backups?: AcmeBackupRow[]; restartRequired?: boolean }>(`${base}/proxy/certificates`, {});
     if (r.ok) {
       setCertificates(r.data.certificates);
+      setBackups(r.data.backups ?? []);
+      setRestartRequired(r.data.restartRequired === true);
       setError(null);
     } else {
       // handleError(): the error toast; the section keeps the message so the page is never blank.
       const message = summarize(r.error.messages);
       notify.error(message);
       setCertificates([]);
+      setBackups([]);
       setError(message);
     }
     setLoading(false);
@@ -364,21 +373,46 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
   useEffect(() => {
     void load();
   }, [load]);
+  /** An action, then the list read again (Coolify's components reload theirs). */
+  const run = async (action: string, body: unknown = {}) => {
+    if (await act(action, body)) await load();
+  };
   const state = certificatesListState({ loaded: loaded && !loading, error, count: certificates.length });
+  const unused = unusedCertificates(certificates);
+  const manage = canUpdate && !caddy;
   return (
     <div className="application-settings-form flex w-full flex-col gap-6">
+      {restartRequired ? (
+        <Callout type="warning" title="Restart required">
+          Restart the proxy to apply TLS certificate changes.
+        </Callout>
+      ) : null}
       <SettingsSection
         id="server-proxy-certificates-section"
         title="TLS certificates"
         helper={
           caddy
             ? "Review certificates stored in Caddy's certificate store on this server. Caddy renews them while a route uses their domain."
-            : "Review certificates stored in Traefik's acme.json file. Traefik renews every certificate in this file, also when no route uses its domain any more."
+            : "Review certificates stored in Traefik's acme.json file. Traefik renews every certificate in this file, also when no route uses its domain any more. Deleting an entry removes it from local ACME storage. It does not revoke the certificate at the certificate authority. If a route still uses the domain, Traefik requests a new certificate after the restart."
         }
         actions={
-          <Button disabled={loading} onClick={() => void load()}>
-            Refresh
-          </Button>
+          <>
+            {manage && unused.length > 0 ? (
+              <ModalConfirmation
+                title="Delete Unused TLS Certificates?"
+                buttonTitle={`Delete unused (${unused.length})`}
+                actions={deleteUnusedActions(unused)}
+                warningMessage="The proxy keeps using the certificates until you restart it. If a route still uses a domain, Traefik requests a new certificate after the restart. You can restore the backup below to undo this."
+                step2ButtonText="Delete Certificates"
+                confirmationText={null}
+                trigger={<Button error>{`Delete unused (${unused.length})`}</Button>}
+                onSubmit={() => run("proxy/certificates/delete-unused")}
+              />
+            ) : null}
+            <Button disabled={loading} onClick={() => void load()}>
+              Refresh
+            </Button>
+          </>
         }
       >
         {state === "loading" ? (
@@ -404,12 +438,22 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
                     <th>{caddy ? "Issuer" : "Resolver"}</th>
                     <th>Alternative names</th>
                     <th>Expires</th>
+                    {manage ? <th className="text-right">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {certificates.map((c) => (
                     <tr key={c.id}>
-                      <td className="font-medium text-neutral-950 dark:text-fg">{c.main_domain}</td>
+                      <td className="font-medium text-neutral-950 dark:text-fg">
+                        <div className="flex flex-col items-start gap-1">
+                          {c.main_domain}
+                          {c.in_use === false ? (
+                            <span title="No route and no resource on this server uses this domain. Traefik renews the certificate until you delete it.">
+                              <StatusBadge label="Not used" type="warning" />
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
                       <td>
                         <span className="font-mono text-xs">{c.resolver}</span>
                         {c.store ? <span className="text-xs text-neutral-500 dark:text-fg-dim"> ({c.store})</span> : null}
@@ -428,6 +472,27 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
                         )}
                       </td>
                       <td>{c.expires_at ?? "Unknown"}</td>
+                      {manage ? (
+                        <td>
+                          <div className="flex justify-end">
+                            <ModalConfirmation
+                              title="Delete TLS Certificate?"
+                              actions={["Save the current acme.json as a backup that you can restore below.", `Delete the certificate for ${c.main_domain} from acme.json.`]}
+                              warningMessage="The proxy keeps using the certificate until you restart it. If a route still uses the domain, Traefik requests a new certificate after the restart. You can restore the backup below to undo this."
+                              confirmationText={c.main_domain}
+                              confirmationLabel="Confirm by entering the domain"
+                              shortConfirmationLabel="Domain"
+                              step2ButtonText="Delete Certificate"
+                              trigger={
+                                <button type="button" className="icon-button shrink-0 text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300" title="Delete certificate" aria-label={`Delete certificate for ${c.main_domain}`}>
+                                  <Reicon name="trash" className="size-3.5" />
+                                </button>
+                              }
+                              onSubmit={() => run("proxy/certificates/delete", { id: c.id })}
+                            />
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -435,6 +500,59 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
             </div>
           </div>
         )}
+        {state !== "loading" && manage && backups.length > 0 ? (
+          <div className="mt-6 flex flex-col gap-2">
+            <div>
+              <h4 className="text-sm font-medium text-neutral-950 dark:text-fg">acme.json backups</h4>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-fg-dim">Freeploy saves a copy of acme.json before it changes the file and keeps the last 10 copies.</p>
+            </div>
+            <div className="overflow-hidden rounded-lg ring-1 ring-neutral-200 dark:ring-white/[0.08]">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-2xl">
+                  <thead>
+                    <tr>
+                      <th>Backup</th>
+                      <th>Created</th>
+                      <th>Size</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {backups.map((b) => (
+                      <tr key={b.name}>
+                        <td className="font-mono text-xs text-neutral-950 dark:text-fg">{b.name}</td>
+                        <td>{b.created_at}</td>
+                        <td>{formatBytes(b.size)}</td>
+                        <td>
+                          <div className="flex justify-end gap-2">
+                            <ModalConfirmation
+                              title="Restore acme.json Backup?"
+                              checkboxes={[{ id: "restartProxyAfterAcmeRestore", label: "Restart the proxy now. Sites on this server are unavailable for a few seconds.", checked: true }]}
+                              actions={["Save the current acme.json as a new backup.", `Replace acme.json with the backup from ${b.created_at}.`]}
+                              warningMessage="Until the proxy restarts, it keeps its loaded certificates and can write them back to acme.json. Certificates issued after this backup are removed from acme.json."
+                              step2ButtonText="Restore Backup"
+                              confirmationText={null}
+                              trigger={<Button>Restore</Button>}
+                              onSubmit={(selected) => run("proxy/certificates/backups/restore", { name: b.name, restartProxy: selected.includes("restartProxyAfterAcmeRestore") })}
+                            />
+                            <ModalConfirmation
+                              title="Delete acme.json Backup?"
+                              actions={[`Delete the backup ${b.name}.`]}
+                              step2ButtonText="Delete Backup"
+                              confirmationText={null}
+                              trigger={<Button error>Delete</Button>}
+                              onSubmit={() => run("proxy/certificates/backups/delete", { name: b.name })}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </SettingsSection>
     </div>
   );
@@ -781,7 +899,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
   } else if (page === "certificates") {
     content =
       server.isFunctional && withCertificates ? (
-        <TlsCertificates base={base} caddy={proxy.type === "CADDY"} />
+        <TlsCertificates base={base} caddy={proxy.type === "CADDY"} canUpdate={canUpdate} act={act} />
       ) : (
         <div className="application-settings-form w-full">
           <SettingsSection title="TLS certificates" helper="Review certificates stored by the proxy for this server.">

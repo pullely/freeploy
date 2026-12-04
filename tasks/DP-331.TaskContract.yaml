@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-331
+  title: "Server Images sorts and pages; TLS Certificates deletes certificates, flags unused ones and manages acme.json backups"
+spec:
+  goal: >-
+    Server → Images sorts by its columns and pages its rows as Coolify's DockerImages table does. Server → Proxy → TLS
+    Certificates shows whether a route or a resource of the server still uses each Traefik certificate ("Not used"),
+    deletes one certificate or all unused ones (acme.json rewritten over SSH, the previous file kept as a backup, the
+    proxy marked as needing a restart), and lists, restores (optionally restarting the proxy) and deletes the
+    acme.json backups, with Coolify's messages and audit lines.
+  affects:
+    - apps/deploy-core-worker/src/servers/proxy-certificates.ts
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-web/src/pages/ServerImages.tsx
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and apps/deploy-web"
+    - "tests/deploy-core-worker server-pages.test.ts and apps/deploy-web test/server-pages.test.ts pass"
+    - "on stage, deleting a certificate on TLS Certificates adds an acme.json backup that Restore puts back"
+  gates: []
