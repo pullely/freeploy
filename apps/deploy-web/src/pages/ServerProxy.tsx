@@ -7,11 +7,12 @@
 // /server/{uuid}/proxy, /proxy/dynamic, /proxy/certificates and /proxy/logs. Each reads the server's proxy from its
 // row (GET …/proxy). DP-209: the dynamic configurations are read, added, edited and deleted on the server over the SSH
 // executor (DynamicConfigurations, NewDynamicConfiguration, DynamicConfigurationNavbar); the logs page shows the proxy
-// container's last lines, or the read's error (DP-304). What else Coolify reads on the server — the proxy's
-// configuration file — answers that it is not available yet. DP-303: TLS Certificates lists the certificates of
-// Traefik's acme.json (and of Caddy's certificate store) read over SSH, without their keys. A server that is not
-// validated shows Coolify's "Server validation required" (the logs page its empty log viewer, as GetLogs reads
-// nothing from such a server).
+// container's last lines, or the read's error (DP-304). DP-305: the Configuration page shows, edits, saves and resets
+// the proxy's docker-compose file over SSH (Server\Proxy's overview and file sections); a saved change applies on the
+// proxy's next restart (the navbar's Restart Proxy), as the overview's callout says. Server\Proxy's Routing behavior
+// section and Switch proxy are not ported yet. DP-303: TLS Certificates lists the certificates of Traefik's acme.json
+// (and of Caddy's certificate store) read over SSH, without their keys. A server that is not validated shows Coolify's
+// "Server validation required" (the logs page its empty log viewer, as GetLogs reads nothing from such a server).
 //
 // The navbar's proxy actions (DP-129) sit above every proxy page for a server whose proxy is set and a member who may
 // update it: Start Proxy, or Restart Proxy and Stop Proxy (each confirmed, with Coolify's dialogs), and Refresh Proxy
@@ -22,12 +23,20 @@ import { Layout } from "../layout/Layout";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Empty, FormInput, FormTextarea, Loading, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { ServerWorkspace, useServerPage, ValidationRequired, type ServerPageData, type ServerSubMenu } from "./ServerChrome";
-import { certificatesListState, headline, logsReadState, proxyCanBeStopped, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
+import { certificatesListState, headline, logsReadState, proxyCanBeStopped, proxyConfigurationNotice, proxyConfigurationTitle, proxyHasCertificates, proxyStatusNotification, proxyTransitioning, type ProxyCertificateRow } from "../lib/server-pages";
 import { postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 
+interface ProxyState {
+  type: string | null;
+  status: string | null;
+  /** DP-305: the saved configuration differs from the applied one; the proxy waits for a restart. */
+  configurationChanged?: boolean;
+  restartRequired?: boolean;
+}
+
 interface ProxyData extends ServerPageData {
-  proxy: { type: string | null; status: string | null };
+  proxy: ProxyState;
   proxySet: boolean;
 }
 
@@ -40,8 +49,6 @@ const TITLES: Record<ProxyPage, string> = {
   logs: "Proxy Logs | Freeploy",
 };
 
-/** Freeploy's: the proxy component (Server\Proxy) loads and saves its configuration file over SSH. */
-export const PROXY_CONFIGURATION_UNAVAILABLE = "Reading the proxy configuration on the server needs the SSH executor, which is not available yet.";
 
 /** DP-304: Traefik writes only errors to its container output (its default log level; the access log is a file). */
 export const TRAEFIK_LOGS_HINT = "Traefik logs only errors here by default, so a proxy that serves traffic without errors can have none.";
@@ -423,6 +430,117 @@ function TlsCertificates({ base, caddy }: { base: string; caddy: boolean }) {
   );
 }
 
+interface LoadedConfiguration {
+  configuration: string | null;
+  path: string | null;
+  proxy: ProxyState;
+}
+
+/**
+ * DP-305: Server\Proxy (proxy.blade.php) — the overview (the proxy's type and whether its saved configuration is the
+ * running one) and, for Traefik and Caddy, the configuration file: loadProxyConfiguration on mount (no contents for a
+ * member who may not update the server), Save (submit) and Reset configuration (resetProxyConfiguration, confirmed with
+ * the server's name). The answers' proxy state updates the overview.
+ */
+function ProxyConfiguration(props: { serverName: string; proxy: ProxyState; canUpdate: boolean; act: <R extends object>(action: string, body?: unknown) => Promise<R | null>; reload: () => Promise<void> }) {
+  const { act, reload } = props;
+  const fileTitle = proxyConfigurationTitle(props.proxy.type);
+  const [loaded, setLoaded] = useState<LoadedConfiguration | null>(null);
+  const [value, setValue] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const apply = useCallback(
+    (r: LoadedConfiguration | null, refresh: boolean) => {
+      if (!r) return;
+      setLoaded(r);
+      setValue(r.configuration ?? "");
+      if (refresh) void reload();
+    },
+    [reload],
+  );
+  useEffect(() => {
+    if (!fileTitle) return;
+    setLoading(true);
+    void act<LoadedConfiguration>("proxy/configuration").then((r) => {
+      setLoading(false);
+      apply(r, false);
+    });
+  }, [fileTitle, act, apply]);
+  const notice = proxyConfigurationNotice(props.proxy);
+  const configuration = loaded?.configuration ?? null;
+  return (
+    <div className="application-settings-form flex w-full flex-col gap-6">
+      <SettingsSection id="server-proxy-overview-section" title="Proxy configuration" helper="Configure the reverse proxy and request handling for this server." actions={<ProxyStatus status={props.proxy.status} />}>
+        {notice.type === "warning" ? (
+          <Callout type="warning" title={notice.title}>
+            {notice.text}
+          </Callout>
+        ) : (
+          <div className="flex items-start gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-fg-dim">
+              <Reicon name="servers" className="size-4" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-neutral-950 dark:text-fg">{headline(props.proxy.type ?? "")}</p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-fg-dim">{notice.text}</p>
+            </div>
+          </div>
+        )}
+      </SettingsSection>
+      {fileTitle ? (
+        <SettingsSection
+          id="server-proxy-file-section"
+          title={fileTitle}
+          helper="Edit the generated proxy compose configuration used on this server."
+          actions={
+            props.canUpdate && configuration ? (
+              <ModalConfirmation
+                title="Reset Proxy Configuration?"
+                buttonTitle="Reset configuration"
+                actions={["Reset the proxy configuration to Freeploy defaults.", "Remove custom ports, entrypoints, and other manual changes."]}
+                confirmationText={props.serverName}
+                confirmationLabel="Confirm by entering the server name"
+                shortConfirmationLabel="Server Name"
+                step2ButtonText="Reset Configuration"
+                trigger={<Button disabled={busy}>Reset configuration</Button>}
+                onSubmit={async () => {
+                  setBusy(true);
+                  apply(await act<LoadedConfiguration>("proxy/configuration/reset"), true);
+                  setBusy(false);
+                }}
+              />
+            ) : null
+          }
+        >
+          {loading && loaded === null ? <Loading text="Loading proxy configuration" /> : null}
+          {configuration !== null ? (
+            <form
+              className="mt-4 flex flex-col gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBusy(true);
+                void act<LoadedConfiguration>("proxy/configuration/save", { configuration: value }).then((r) => {
+                  setBusy(false);
+                  apply(r, true);
+                });
+              }}
+            >
+              <FormTextarea id="proxySettings" label={`Configuration file · ${loaded?.path ?? ""}`} rows={30} value={value} onChange={setValue} disabled={!props.canUpdate || busy} />
+              {props.canUpdate ? (
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={busy || value === configuration}>
+                    {busy ? "Updating proxy configuration…" : "Save"}
+                  </Button>
+                </div>
+              ) : null}
+            </form>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+    </div>
+  );
+}
+
 function ServerProxyContent({ page }: { page: ProxyPage }) {
   const title = useCallback(() => TITLES[page], [page]);
   const { me, base, data, act, reload } = useServerPage<ProxyData>("proxy", title);
@@ -437,13 +555,7 @@ function ServerProxyContent({ page }: { page: ProxyPage }) {
   let content;
   if (page === "configuration") {
     content = server.isFunctional ? (
-      <div className="application-settings-form flex w-full flex-col gap-6">
-        <SettingsSection id="server-proxy-overview-section" title="Proxy configuration" helper="Configure the reverse proxy and request handling for this server." actions={<ProxyStatus status={proxy.status} />}>
-          <Callout type="warning" title="Not available yet">
-            {PROXY_CONFIGURATION_UNAVAILABLE}
-          </Callout>
-        </SettingsSection>
-      </div>
+      <ProxyConfiguration serverName={server.name} proxy={proxy} canUpdate={canUpdate} act={act} reload={reload} />
     ) : (
       <ValidationRequired title="Proxy" helper="Configure the reverse proxy for this server." description="Validate this server before configuring its proxy." iconName="servers" />
     );

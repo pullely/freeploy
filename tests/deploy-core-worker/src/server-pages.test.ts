@@ -273,6 +273,92 @@ describe("the proxy pages", () => {
   });
 });
 
+describe("DP-305: the proxy configuration file (Server\\Proxy)", () => {
+  const STORED = [
+    "name: coolify-proxy",
+    "services:",
+    "  traefik:",
+    "    container_name: coolify-proxy",
+    "    image: 'traefik:v3.7'",
+    "    ports:",
+    "      - '80:80'",
+    "      - '443:443'",
+    "    command:",
+    "      - '--providers.docker=true'",
+    "",
+  ].join("\n");
+  /** A fake SSH_SESSION: every batch succeeds, the scripts recorded. */
+  function fakeSsh() {
+    const batches: string[] = [];
+    const binding = {
+      idFromName: (n: string) => n,
+      get: () => ({
+        fetch: async (req: Request) => {
+          batches.push(((await req.json()) as { commands: string[] }).commands.join("\n"));
+          return new Response(JSON.stringify({ t: "exit", code: 0 }) + "\n");
+        },
+      }),
+    } as unknown as NonNullable<Env["SSH_SESSION"]>;
+    return { batches, binding };
+  }
+  const traefik = (db: TransactionalSqlExecutor, extra = "") =>
+    setServer(db, `proxy = $1::json`, [JSON.stringify({ type: "TRAEFIK", status: "running", last_saved_proxy_configuration: STORED, last_saved_settings: "a", last_applied_settings: "a", ...(extra ? JSON.parse(extra) : {}) })]);
+
+  it("reads the stored configuration for a writer, nothing for a member, and needs the executor without one", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      await traefik(db);
+      const ssh = fakeSsh();
+      const loaded = await client(db, {}, { SSH_SESSION: ssh.binding }).call("POST", "proxy/configuration");
+      expect(loaded.status).toBe(200);
+      expect(loaded.body.data).toMatchObject({ configuration: STORED, path: "/data/coolify/proxy/docker-compose.yml", proxy: { type: "TRAEFIK", configurationChanged: false, restartRequired: false } });
+      // loadProxyConfiguration(): the file can hold secrets.
+      const member = await client(db, { write: false }, { SSH_SESSION: ssh.binding }).call("POST", "proxy/configuration");
+      expect(member.body.data).toMatchObject({ configuration: null });
+      const none = await client(db).call("POST", "proxy/configuration");
+      expect([none.status, none.body.error?.message]).toEqual([501, UNAVAILABLE("Reading the proxy configuration on the server")]);
+      await setServer(db, `proxy = '{"type":"NONE"}'::json`);
+      expect((await client(db, {}, { SSH_SESSION: ssh.binding }).call("POST", "proxy/configuration")).body.error?.message).toBe(SERVER_PAGE_MESSAGES.proxyNoConfiguration);
+    });
+  });
+
+  it("saves the file with SaveProxyConfiguration's checks and asks for a restart", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      await traefik(db);
+      const ssh = fakeSsh();
+      const c = client(db, {}, { SSH_SESSION: ssh.binding });
+      const empty = await c.call("POST", "proxy/configuration/save", { configuration: "  \n" });
+      expect([empty.status, empty.body.error?.message]).toEqual([422, SERVER_PAGE_MESSAGES.proxyConfigurationRequired]);
+      const renamed = await c.call("POST", "proxy/configuration/save", { configuration: STORED.replace("container_name: coolify-proxy", "container_name: my-proxy") });
+      expect([renamed.status, renamed.body.error?.message]).toEqual([422, "The traefik container_name must be coolify-proxy. Coolify uses this name to manage the proxy."]);
+      expect(ssh.batches).toEqual([]);
+      const edited = STORED.replace("'--providers.docker=true'", "'--providers.docker=true'\n      - '--log.level=INFO'");
+      const saved = await c.call("POST", "proxy/configuration/save", { configuration: edited });
+      expect(saved.status).toBe(200);
+      expect(saved.body.data).toMatchObject({ message: "Proxy configuration saved.", configuration: edited, proxy: { configurationChanged: true } });
+      expect(ssh.batches.at(-1)).toContain("| base64 -d | tee /data/coolify/proxy//docker-compose.yml > /dev/null");
+      const proxy = (await server(db, "proxy")) as Record<string, unknown>;
+      expect(proxy.last_saved_proxy_configuration).toBe(edited);
+      expect((await c.call("GET", "proxy")).body.data).toMatchObject({ proxy: { configurationChanged: true } });
+    });
+  });
+
+  it("resets the configuration to Coolify's default", async () => {
+    await fixture.inCase(async (db) => {
+      await makeFunctional(db);
+      await traefik(db);
+      const ssh = fakeSsh();
+      const reset = await client(db, {}, { SSH_SESSION: ssh.binding }).call("POST", "proxy/configuration/reset");
+      expect(reset.status).toBe(200);
+      expect(reset.body.data?.message).toBe("Proxy configuration reset to default.");
+      expect(String(reset.body.data?.configuration)).toContain("image: 'traefik:v3.7'");
+      expect(String(reset.body.data?.configuration)).toContain("--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json");
+      expect(ssh.batches.some((b) => b.includes("tee /data/coolify/proxy//docker-compose.yml"))).toBe(true);
+    });
+  });
+});
+
 describe("Security", () => {
   it("shows the host key's fingerprints, its source and mode, and terminal access", async () => {
     await fixture.inCase(async (db) => {

@@ -19,6 +19,7 @@
 // sub-resource's key, path or name is read before the request (`lookups`).
 //
 // DP-267: the console's own lines of the proxy (Navbar), Cloudflare Tunnel, Sentinel, Docker cleanup and S3 pages.
+// DP-305: the proxy configuration's lines (Server\Proxy: configuration_saved, configuration_reset).
 //
 // DP-272: Auditable's field changes (`changed_fields`, `changes`) from the row before and after the request
 // (`model`, model-mutations.ts), and the model lines of the variables, tags, S3 and Git sources pages.
@@ -219,6 +220,18 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
       lookups: [{ as: "server_name", table: "servers", column: "name", group: 1 }],
       // Navbar::stop(true): the console's Stop Proxy is the forced stop.
       extra: (m, _a, _u, { before }) => ({ server_uuid: decodeURIComponent(m[1]!), server_name: before.server_name ?? null, ...(action === "stopped" ? { force: true } : {}) }),
+    }),
+  ),
+  // DP-305: Server\Proxy::submit() and resetProxyConfiguration(): proxyAuditContext() (the server's uuid and name).
+  ...(["saved", "reset"] as const).map(
+    (action): AuditRoute => ({
+      method: "POST",
+      pattern: new RegExp(`^servers/${U}/proxy/configuration/${action === "saved" ? "save" : "reset"}$`),
+      event: `ui.server.proxy.configuration_${action}`,
+      kind: null,
+      uuid: null,
+      lookups: [{ as: "server_name", table: "servers", column: "name", group: 1 }],
+      extra: (m, _a, _u, { before }) => ({ server_uuid: decodeURIComponent(m[1]!), server_name: before.server_name ?? null }),
     }),
   ),
   { method: "POST", pattern: new RegExp(`^servers/${U}/cloudflare-tunnel/manual$`), event: "ui.server.cloudflare_tunnel.enabled", kind: "server", uuid: 1 },

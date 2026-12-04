@@ -1,0 +1,28 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-305
+  title: "Server → Proxy → Configuration reads, edits, saves and resets the proxy's file"
+spec:
+  goal: >-
+    The proxy's Configuration page no longer says "Not available yet". It loads the proxy's docker-compose
+    configuration over SSH (GetProxyConfiguration; no contents for a member who may not update the server), saves an
+    edit with SaveProxyConfiguration's checks (published ports, container_name coolify-proxy, a backup of the previous
+    file) and resets it to the default, as Server\Proxy does. A saved change applies on the proxy's next restart: the
+    overview says so until the navbar's Restart Proxy applies it. The save and the reset write
+    ui.server.proxy.configuration_saved and ui.server.proxy.configuration_reset.
+  affects:
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/audit/request-audit.ts
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - tests/deploy-core-worker/src/audit-log.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and the scoped tests pass for apps/deploy-web, apps/deploy-core-worker and tests/deploy-core-worker"
+    - "on prod, Server → Proxy → Configuration shows the Traefik docker-compose file; an edit saves, the overview asks for a restart, and Restart Proxy applies it"
+    - "on prod, Reset configuration restores the default file and the audit log has ui.server.proxy.configuration_saved and configuration_reset lines"
+  gates: []
