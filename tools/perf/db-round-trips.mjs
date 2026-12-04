@@ -63,7 +63,7 @@ function startProxy(target, oneWayMs) {
 }
 
 const { createSqlExecutor } = await import(path.join(dist, "hyperdrive/index.js"));
-const { withOrg, listProjectsWithCounts } = await import(path.join(dist, "deploy/index.js"));
+const { withOrg, listProjectsWithCounts, listDashboardServers, orgHasPrivateKeys, listDashboardDeployments } = await import(path.join(dist, "deploy/index.js"));
 
 const proxy = await startProxy({ host: url.hostname, port: Number(url.port || 5432) }, rtt / 2);
 const proxied = new URL(url);
@@ -93,6 +93,22 @@ const scenarios = {
   },
   "deploy-core: withOrg + projects list": async (db) => {
     await withOrg(db, orgId, (tx) => listProjectsWithCounts(tx));
+  },
+  // The dashboard's five reads, one after another (before DP-263) and asked together (after).
+  "deploy-core: dashboard, reads in series": async (db) => {
+    await withOrg(db, orgId, async (tx) => {
+      await listProjectsWithCounts(tx);
+      await listDashboardServers(tx);
+      await orgHasPrivateKeys(tx);
+    });
+    await withOrg(db, orgId, async (tx) => {
+      await listDashboardDeployments(tx, true);
+      await listDashboardDeployments(tx, false);
+    });
+  },
+  "deploy-core: dashboard, reads together": async (db) => {
+    await withOrg(db, orgId, (tx) => Promise.all([listProjectsWithCounts(tx), listDashboardServers(tx), orgHasPrivateKeys(tx)]));
+    await withOrg(db, orgId, (tx) => Promise.all([listDashboardDeployments(tx, true), listDashboardDeployments(tx, false)]));
   },
 };
 

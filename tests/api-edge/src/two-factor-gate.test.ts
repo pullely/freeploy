@@ -3,7 +3,7 @@
 // sign-out, the profile and the org list (identity's /v1/auth/*, /v1/organizations) stay reachable; tokens are not
 // gated (Coolify's `api` middleware group has no RequireTeamTwoFactor): an API key on /v1 and a token on /api/v1.
 import worker from "@api-edge/index";
-import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorGateOrg } from "@api-edge/two-factor-gate";
+import { GATE_PASS_TTL_MS, memoryGatePasses, TWO_FACTOR_REQUIRED_MESSAGE, twoFactorGate, twoFactorGateOrg } from "@api-edge/two-factor-gate";
 
 interface Call {
   url: string;
@@ -103,5 +103,39 @@ describe("RequireTeamTwoFactor at the edge (DP-265)", () => {
     const sp = setup({ blocked: true, actorType: "service_principal" });
     await worker.fetch(req(`/v1/organizations/${ORG}/deploy/servers`), sp.env as never);
     expect(sp.calls.some((c) => c.url.endsWith("/two-factor-gate"))).toBe(false);
+  });
+});
+
+describe("the isolate's copy of a pass (DP-263)", () => {
+  const path = `/v1/organizations/${ORG}/deploy/servers`;
+  const gateCalls = (calls: Call[]) => calls.filter((c) => c.url.endsWith("/two-factor-gate")).length;
+
+  it("a read may pass on a pass within 30 s; a write always asks; then it ages out", async () => {
+    let t = 0;
+    const passes = memoryGatePasses(() => t);
+    const { env, calls } = setup({ blocked: false });
+    expect(await twoFactorGate(req(path), env as never, "r1", path, passes)).toBeNull();
+    expect(await twoFactorGate(req(path), env as never, "r2", path, passes)).toBeNull();
+    expect(gateCalls(calls)).toBe(1);
+    expect(await twoFactorGate(req(path, "POST"), env as never, "r3", path, passes)).toBeNull();
+    expect(gateCalls(calls)).toBe(2);
+    t = GATE_PASS_TTL_MS;
+    await twoFactorGate(req(path), env as never, "r4", path, passes);
+    expect(gateCalls(calls)).toBe(3);
+  });
+
+  it("never keeps a refusal or a failure, and a write's refusal drops the pass", async () => {
+    const passes = memoryGatePasses();
+    const blocked = setup({ blocked: true });
+    for (let i = 0; i < 2; i++) expect((await twoFactorGate(req(path), blocked.env as never, "r", path, passes))!.status).toBe(403);
+    expect(gateCalls(blocked.calls)).toBe(2);
+    const down = setup({ gateStatus: 500 });
+    for (let i = 0; i < 2; i++) expect((await twoFactorGate(req(path), down.env as never, "r", path, passes))!.status).toBe(503);
+    expect(gateCalls(down.calls)).toBe(2);
+    // A pass, then the team starts requiring it: a write is refused at once, and the pass is gone for reads too.
+    await twoFactorGate(req(path), setup({ blocked: false }).env as never, "r", path, passes);
+    const now = setup({ blocked: true });
+    expect((await twoFactorGate(req(path, "PATCH"), now.env as never, "r", path, passes))!.status).toBe(403);
+    expect((await twoFactorGate(req(path), now.env as never, "r", path, passes))!.status).toBe(403);
   });
 });

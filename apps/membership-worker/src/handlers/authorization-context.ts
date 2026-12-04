@@ -2,7 +2,7 @@ import type { Env } from "../env.js";
 import type { AuthorizationContextRequest, AuthorizationContextResponse } from "@saas/contracts/policy";
 import type { MembershipRepository } from "@saas/db/membership";
 import { createMembershipRepository } from "@saas/db/membership";
-import { createSqlExecutor } from "@saas/db/hyperdrive";
+import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { asUuid } from "@saas/db/ids";
 import { authorizationFacts } from "../membership-facts.js";
 import { findMemberAccess } from "@saas/db/membership";
@@ -65,18 +65,24 @@ export async function handleAuthorizationContext(
     // DP-260: the facts every authorization decision rests on are read in a transaction, so Hyperdrive's query cache
     // never answers them: a removed member or a lost role takes effect at once here (deploy-core-worker's own cache
     // of these facts is the one bound, and only for reads).
-    const list = (repo: MembershipRepository) => repo.listRoleAssignments(asUuid(typedReq.orgId), typedReq.subject.id);
-    const rolesResult = deps?.repo ? await list(deps.repo) : await executor!.transaction((tx) => list(createMembershipRepository(tx)));
+    // DP-264: after the role facts, the subject's access grants (AccessResolver::memberGrants()) — in the same
+    // transaction, so a narrowed grant is never answered from Hyperdrive's cache either.
+    const read = async (repo: MembershipRepository, db: SqlExecutor | null) => {
+      const roles = await repo.listRoleAssignments(asUuid(typedReq.orgId), typedReq.subject.id);
+      if (!roles.ok) return { roles, access: null as unknown };
+      const access = deps?.memberAccess
+        ? await deps.memberAccess(typedReq.orgId, typedReq.subject.id)
+        : db && roles.value.some((ra) => ra.scopeKind === "organization")
+          ? (await findMemberAccess(db, asUuid(typedReq.orgId), typedReq.subject.id)).access
+          : null;
+      return { roles, access };
+    };
+    const { roles: rolesResult, access: storedAccess } = deps?.repo
+      ? await read(deps.repo, executor)
+      : await executor!.transaction((tx) => read(createMembershipRepository(tx), tx));
     if (!rolesResult.ok) {
       return errorResponse("internal_error", "Failed to retrieve authorization context", 500, requestId);
     }
-
-    // DP-264: after the role facts, the subject's access grants (AccessResolver::memberGrants()).
-    const storedAccess = deps?.memberAccess
-      ? await deps.memberAccess(typedReq.orgId, typedReq.subject.id)
-      : executor && rolesResult.value.some((ra) => ra.scopeKind === "organization")
-        ? (await findMemberAccess(executor, asUuid(typedReq.orgId), typedReq.subject.id)).access
-        : null;
     const memberships = authorizationFacts(typedReq.orgId, rolesResult.value, storedAccess);
     const responseBody: AuthorizationContextResponse = { memberships: memberships as AuthorizationContextResponse["memberships"] };
 

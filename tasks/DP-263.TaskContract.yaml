@@ -1,0 +1,37 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-263
+  title: "The dashboard's reads asked together, the two-factor gate's pass kept for reads; the hot path and cache bounds written down"
+spec:
+  goal: >-
+    The dashboard (the first page after sign-in) read the projects, the servers and whether a private key exists one
+    after another, then the active and recent deployments one after another, each a round trip to the database.
+    They are independent, so they are now asked together: inside one transaction postgres.js pipelines them (none has
+    a parameter), and the two transactions cost 10 client flights instead of 13 through the proxy at 40 ms (814 ms
+    instead of 1092 ms at 80 ms), and 19 before DP-259. Pipelining BEGIN as well, on a one-connection client, was
+    tried and dropped: after a dropped connection postgres.js reconnects, and a query fn sent next would run outside
+    the transaction without row-level security. DP-265's two-factor gate called membership-worker on every request of
+    a session in an org: api-edge now keeps a "not blocked" answer per isolate for 30 s, for GET and HEAD only; a
+    refusal, an error or a malformed answer is never kept (the gate still fails closed), every other method asks, and
+    membership-worker reads the gate's facts, like DP-264's access grants of the authorization context, in a
+    transaction, out of Hyperdrive's query cache. IMPLEMENTATION-STATUS.md (Notes on DP13) maps the hot path before and
+    after; risks-and-open-questions.md (DP-Q, with notes under DP-O and DP-P) gives each cache's TTL, what invalidates
+    it, the revocation bound and why org-confined reads stay out of Hyperdrive's query cache.
+  affects:
+    - apps/deploy-core-worker/src/dashboard/service.ts
+    - apps/api-edge/src/two-factor-gate.ts
+    - apps/membership-worker/src/handlers/two-factor-gate.ts
+    - apps/membership-worker/src/handlers/authorization-context.ts
+    - tests/api-edge/src/two-factor-gate.test.ts
+    - tools/perf/db-round-trips.mjs
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - tasks/**
+  doneWhen:
+    - "showDashboard and dashboardDeployments ask their reads together and answer as before (dashboard.test.ts over PGlite)"
+    - "a read passes on a pass within 30 s and asks after it; a write always asks; a refusal or a failure is never kept and a write's refusal drops the pass (two-factor-gate.test.ts); under jest the gate keeps nothing, as before"
+    - "membership-worker's authorization context reads the roles and the access grants in one transaction, and the gate's facts in one (authorization-context.test.ts, two-factor-gate.test.ts of membership-worker)"
+    - "tools/perf/db-round-trips.mjs measures the dashboard in series and together"
+    - "tools/parity/inventory.ts --check reports no drift; tests/deploy-core-worker passes in full"
+  gates: []

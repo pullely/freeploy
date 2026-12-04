@@ -187,6 +187,14 @@ on PGlite, the same checks ran on the local Postgres, and
 tests/deploy-core-worker drives a limited member through the console and
 /api/v1.
 
+*Bound (DP-261, see DP-Q):* the grants travel in the membership facts, which a
+console read may take from deploy-core-worker's isolate copy, so a narrowed or
+removed grant reaches a member's **reads within 30 s and its writes at once**;
+membership-worker reads the grants in the same transaction as the roles, out
+of Hyperdrive's query cache. Each request still resolves its own grants in its
+own access scope (`deploy.access`, set in the same round trip as the org since
+DP-259); no scope is shared between requests.
+
 ## DP-P — Two-factor gate at the edge (RISK, accepted; WAITING W8 resolved by DP-265)
 
 Every org-scoped request of a sign-in session now costs api-edge one
@@ -198,3 +206,59 @@ than let through, so a membership outage now also stops requests that do
 not otherwise need membership. Tokens (`/api/v1`, API keys) are not gated,
 following Coolify's `api` middleware group; a team that wants its tokens
 stopped too has to revoke them.
+
+*Cost and bound (DP-263, see DP-Q):* api-edge keeps a "not blocked" answer per
+isolate for 30 s, for GET and HEAD only, so a warm console read skips the
+call. A team that starts requiring two-factor authentication refuses a
+member's **reads within 30 s and its writes at once**; a refusal, an error or a
+malformed answer is never kept, so the gate still fails closed, and
+membership-worker reads the facts in a transaction, out of Hyperdrive's query
+cache.
+
+## DP-Q — Caches on the authorization path: how long a revocation takes (DECIDED, DP-259..DP-263; to be checked on stage)
+
+The hot path now keeps four answers per isolate so that a warm console read
+crosses one service binding (api-edge → deploy-core-worker) instead of six
+(identity, DP-265's two-factor gate, deploy-core, membership, policy twice).
+Each is bounded, and none is ever used for a write:
+
+| What | Where | TTL | Writes | Invalidation |
+|---|---|---|---|---|
+| Bearer → actor (session or service key) | api-edge: the isolate's copy in front of the colo's Cache API, keyed by the token's SHA-256 | 30 s from identity's answer, across both layers (a copy keeps the stamp it was given) | never read from the cache: every POST/PATCH/PUT/DELETE is resolved by identity | logout and a password change evict the caller's own entry (this isolate and colo); every other copy ages out |
+| Membership facts (subject, org → role assignments and DP-264's access_grants fact) | deploy-core-worker, the isolate; within a request, its access scope (DP-264, never shared between requests) | 30 s | never read from the cache; a write's fresh answer replaces the copy and the scope's grants | none across isolates: the TTL is the bound |
+| Two-factor gate pass (org, user → not blocked) | api-edge, the isolate | 30 s | never read: every other method asks membership-worker | a refusal or a failure is never kept and drops the pass |
+| Policy decisions | deploy-core-worker, the isolate | 60 s | — | none needed: the key is the whole question, membership facts included, so a change of role is another question; platform actions (PLATFORM_OPERATORS) are never kept |
+
+So: **a revoked session, a revoked key, a removed member, a lost role, a
+narrowed access grant or a newly required two-factor authentication can keep
+reading for at most 30 s, and cannot write at all** once identity or
+membership says so. The DP-235 terminal check asks identity, membership and
+policy without caches (its facts are fetched fresh every 60 s, as before).
+Denials and failures are never cached anywhere.
+
+**Hyperdrive's own query cache** (on for our config: `caching.disabled = false`,
+60 s `max_age` and 15 s `stale_while_revalidate` by default) caches a read by its
+text and parameters, outside a transaction — not by the session's role or
+`set_config`. Two consequences, both handled:
+
+- The reads that decide authentication and authorization (identity's session
+  and key lookup, the terminal's session check, membership's role
+  assignments and access grants, the two-factor gate's facts) were plain SELECTs and so could be answered from Hyperdrive's
+  cache for up to 75 s after a revocation, for writes too. They now run inside a
+  transaction (two round trips more, only when the caches above miss).
+- Reads that row-level security confines to an org (everything in `withOrg`)
+  must never be served from that cache: the same text would return another
+  org's rows. They were and stay inside a transaction, and since DP-259 each
+  query of an org transaction carries a comment naming the org, so its text
+  differs per org even if a transaction's reads were ever cached. **This is
+  why `withOrg` reads are not made "cacheable" by moving them out of the
+  transaction.**
+
+**To check on stage** (no Cloudflare documentation was reachable from the
+build machine; the above is Hyperdrive's documented behaviour as we know it):
+sign out, then reuse the old bearer for a GET at once (401 within 30 s) and for a
+POST (401 at once); remove a member from a second org's team and read its
+projects (404 within 30 s). If Hyperdrive turns out to cache inside a
+transaction, the bound for those reads would be 30 s plus Hyperdrive's
+`max_age`; the fix would then be a second Hyperdrive config with caching
+disabled for the authorization reads.
