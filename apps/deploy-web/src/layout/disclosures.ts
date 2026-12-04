@@ -3,15 +3,17 @@
 // else, or Escape, closes every open panel.
 import { useEffect } from "react";
 
+/** Close every open panel (except one); DP-255: the layout stays across pages, so a page change closes them too. */
+export function closeAll(except?: Element): void {
+  document.querySelectorAll<HTMLElement>(".listbox-panel[data-open]").forEach((p) => {
+    if (p === except) return;
+    p.style.display = "none";
+    p.removeAttribute("data-open");
+  });
+}
+
 export function useDisclosures(): void {
   useEffect(() => {
-    const closeAll = (except?: Element) => {
-      document.querySelectorAll<HTMLElement>(".listbox-panel[data-open]").forEach((p) => {
-        if (p === except) return;
-        p.style.display = "none";
-        p.removeAttribute("data-open");
-      });
-    };
     const onClick = (e: MouseEvent) => {
       const button = (e.target as Element | null)?.closest("button");
       const panel = button?.nextElementSibling;

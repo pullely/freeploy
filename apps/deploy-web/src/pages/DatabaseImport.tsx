@@ -4,7 +4,7 @@
 // DP-148: the "Import backup" dialog of a database's Backups page — the restore's options and the import command,
 // then the source: a file on the server (a backup execution's file, or any path), a file uploaded in chunks of
 // 8 MiB, or a file in an S3 storage; the restore's output follows its status until it ends.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { edgeBase, getJson, postJson, sessionToken, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Button, Checkbox, Empty, FormInput, FormTextarea, Listbox, ModalConfirmation } from "../components/Coolify";
@@ -99,10 +99,17 @@ export function DatabaseImport(props: { api: string; initialPath?: string | null
     })();
   }, [api, info?.supported, dumpAll, replaceExisting, keepOwners, restoreMysqlUsers, sqliteDatabase]);
 
-  // The activity monitor: the import's status until it ends.
+  // The activity monitor: the import's status until it ends (or the page is left: DP-255, no full load stops it).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const poll = useCallback(
     async (id: number) => {
-      for (;;) {
+      while (alive.current) {
         const r = await getJson<ImportRun>(`${api}/import/${id}`);
         if (r.data) setRun(r.data);
         if (r.data && TERMINAL.includes(r.data.status)) return;

@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 import { LayoutMarkup } from "./generated/LayoutMarkup";
 import { clearSession, getJson, postJson, sessionToken } from "../lib/api";
 import { appearance, type PageWidth } from "../theme";
-import { useDisclosures } from "./disclosures";
+import { closeAll, useDisclosures } from "./disclosures";
 import { activeSubmenu, childActive, mainMenuActive, sidebarMenu, type NavSwap } from "./sidebar";
 import { Toasts } from "./Toasts";
 import { platformSlots } from "./PlatformMenu";
@@ -170,6 +170,8 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
     setDesktopNav({ submenu: current, navSwap: "" });
     setMobileNav({ submenu: current, navSwap: "" });
   }, [current]);
+  // A page change closes the team switcher and the account menu, as the full page load used to.
+  useEffect(() => closeAll(), [path]);
   useEffect(() => {
     const onWidth = (e: Event) => setPageWidth((e as CustomEvent<PageWidth>).detail);
     window.addEventListener("page-width-changed", onWidth);
