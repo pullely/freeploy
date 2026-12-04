@@ -29,6 +29,8 @@ export interface DeployS3StorageRow extends SqlRow {
   unusable_email_sent: boolean;
   use_path_style_endpoint: boolean;
   skip_tls_verification: boolean;
+  /** DP-313: an SFTP storage's pinned host key ("<algorithm> <base64>"), saved by its first connection test. */
+  sftp_host_key: string | null;
   created_at: string | Date | null;
   updated_at: string | Date | null;
 }
@@ -39,7 +41,7 @@ export interface DeployS3StorageWithSecretRow extends DeployS3StorageRow {
   secret: string;
 }
 
-const COLUMNS = "id, uuid, type, name, description, region, bucket, endpoint, is_usable, unusable_email_sent, use_path_style_endpoint, skip_tls_verification, created_at, updated_at";
+const COLUMNS = "id, uuid, type, name, description, region, bucket, endpoint, is_usable, unusable_email_sent, use_path_style_endpoint, skip_tls_verification, sftp_host_key, created_at, updated_at";
 
 /** S3Storage::ownedByCurrentTeam()->get(): by name. */
 export async function listS3Storages(tx: SqlExecutor): Promise<DeployS3StorageRow[]> {
@@ -74,13 +76,15 @@ export interface NewS3Storage extends S3StorageFields {
   orgId: string;
   uuid: string;
   type: string;
+  /** DP-313: an SFTP storage's host key, as its first connection test read it. */
+  sftpHostKey?: string | null;
 }
 
 export async function insertS3Storage(tx: SqlExecutor, s: NewS3Storage): Promise<DeployS3StorageRow> {
   const r = await tx.execute<DeployS3StorageRow>(
-    `INSERT INTO deploy.s3_storages (uuid, type, name, description, region, key, secret, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, is_usable, unusable_email_sent, org_id, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
-    [s.uuid, s.type, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent, s.orgId],
+    `INSERT INTO deploy.s3_storages (uuid, type, name, description, region, key, secret, bucket, endpoint, use_path_style_endpoint, skip_tls_verification, is_usable, unusable_email_sent, org_id, sftp_host_key, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, ${NOW}, ${NOW}) RETURNING ${COLUMNS}`,
+    [s.uuid, s.type, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent, s.orgId, s.sftpHostKey ?? null],
   );
   return r.rows[0]!;
 }
@@ -94,6 +98,28 @@ export async function updateS3Storage(tx: SqlExecutor, id: string | number, s: S
     [id, s.name, s.description, s.region, s.key, s.secret, s.bucket, s.endpoint, s.usePathStyleEndpoint, s.skipTlsVerification, s.isUsable, s.unusableEmailSent],
   );
   return r.rows[0] ?? null;
+}
+
+/**
+ * DP-313: an SFTP storage's pinned host key — the endpoint setter's reset (another host or port is another server) and
+ * pinSftpHostKey()'s save after a test.
+ */
+export async function setS3StorageSftpHostKey(tx: SqlExecutor, id: string | number, hostKey: string | null): Promise<void> {
+  await tx.execute(`UPDATE deploy.s3_storages SET sftp_host_key = $2 WHERE id = $1`, [id, hostKey]);
+}
+
+/**
+ * DP-313: the server an SFTP, FTPS or WebDAV storage's connection test runs on — the org's first functional server
+ * (Server::isFunctional(): reachable, usable, not disabled, with an address), not a Swarm worker.
+ */
+export async function storageTestServerId(tx: SqlExecutor): Promise<string | null> {
+  const r = await tx.execute<{ id: string }>(
+    `SELECT s.id::text AS id FROM deploy.servers s JOIN deploy.server_settings ss ON ss.server_id = s.id
+      WHERE s.deleted_at IS NULL AND ss.is_reachable AND ss.is_usable AND NOT ss.force_disabled AND NOT ss.is_swarm_worker
+        AND s.ip <> '' AND s.ip <> '1.2.3.4'
+      ORDER BY s.id LIMIT 1`,
+  );
+  return r.rows[0]?.id ?? null;
 }
 
 /** The columns Coolify's API writes of a storage (DP-81: S3StoragesController::update() and validateStorage()). */

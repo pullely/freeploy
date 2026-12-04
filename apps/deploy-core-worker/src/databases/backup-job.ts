@@ -78,6 +78,7 @@ import { validateShellSafePath } from "../services/compose-helpers.js";
 import { orgPublicId } from "../ids.js";
 import { deleteS3Objects } from "../s3-storages/objects.js";
 import { prepareCurlUpload, usesCurlTransfer as usesCurlTransferOf } from "../s3-storages/curl-transfer.js";
+import { rcloneUpload, startRclone, type RcloneStorage, type RcloneStorageType } from "../s3-storages/rclone.js";
 import type { S3Http } from "../s3-storages/connection.js";
 import { buildNotification, type NotificationInput } from "../notifications/payloads.js";
 import type { PayloadContext } from "../notifications/messages.js";
@@ -112,8 +113,6 @@ export const BACKUP_JOB_MESSAGES = {
   stale: "Marked as failed - backup execution exceeded maximum allowed time",
   noStorage: (id: string | null) => `Backup storage configuration is missing or has been deleted (storage ID: ${id ?? "null"}). Uploads to a backup storage are disabled for this schedule.`,
   storageUploadFailed: "Warning: Storage upload failed: ",
-  /** Freeploy's: only S3 storages can be created, so another type is only an old row. */
-  notS3: "Uploading to an SFTP, FTPS or WebDAV storage is not available yet.",
   permanentlyFailed: (message: string) => `Job permanently failed after 1 attempts: ${message}`,
   queued: "Backup queued. It will be available in a few minutes.",
   /** DP-197: a service's database */
@@ -1012,7 +1011,10 @@ async function decryptStorage(tx: SqlExecutor, deps: BackupJobDeps, orgId: strin
   return { ...s, key: await columnCipher(tx, orgId, deps.secret, "s3_storages.key").decrypt(s.key), secret: await columnCipher(tx, orgId, deps.secret, "s3_storages.secret").decrypt(s.secret) };
 }
 
-/** upload_to_s3() with the MinIO client; the helper container is removed afterwards. */
+/**
+ * upload_to_s3() with the MinIO client, or (DP-313) uploadWithRclone() for an SFTP, FTPS or WebDAV storage; the
+ * container is removed afterwards.
+ */
 async function uploadToS3(
   deps: BackupJobDeps,
   remote: Remote,
@@ -1022,7 +1024,14 @@ async function uploadToS3(
   u: { executionUuid: string; network: string; backupLocation: string; backupDir: string; size: number; helperImage: string },
 ): Promise<void> {
   try {
-    if (s3.type !== "s3") throw new Error(BACKUP_JOB_MESSAGES.notS3);
+    if (s3.type !== "s3") {
+      // RcloneTransfer: the backup file mounted read-only at its own path, uploaded to that path below the storage's base.
+      const storage: RcloneStorage = { type: s3.type as RcloneStorageType, endpoint: s3.endpoint ?? "", key: s3.key, secret: s3.secret, sftpHostKey: s3.sftp_host_key ?? null };
+      const container = uploadContainer(u.executionUuid);
+      await startRclone(remote, storage, container, { files: { [u.backupLocation]: u.backupLocation }, network: u.network, timeout: remaining() });
+      await rcloneUpload(remote, storage, container, u.backupLocation, u.backupLocation, remaining());
+      return;
+    }
     await remote(uploadContainerCommands(u.executionUuid, u.network, s3, u.backupLocation, u.helperImage), true, remaining());
     let upload: string;
     if (usesCurlTransfer(s3.endpoint)) {
@@ -1105,6 +1114,8 @@ async function removeOldBackups(deps: BackupJobDeps, params: BackupJobParams): P
           return row ? decryptStorage(tx, deps, orgId, row) : null;
         });
         if (!storage) continue;
+        // DP-313: the retention of SFTP, FTPS and WebDAV copies (rclone delete on the server) is not ported; they stay.
+        if (storage.type !== "s3") continue;
         await deleteS3Objects({ endpoint: storage.endpoint, bucket: storage.bucket, region: storage.region, key: storage.key, secret: storage.secret, usePathStyleEndpoint: storage.use_path_style_endpoint }, files, deps.s3Http, deps.now);
         const ids = new Set(toDelete.map((x) => x.id));
         deleted.push(...group.filter((r) => ids.has(r.execution_id)).map((r) => r.id));

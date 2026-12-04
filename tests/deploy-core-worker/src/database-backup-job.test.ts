@@ -355,6 +355,32 @@ describe("the job's own rules", () => {
     });
   });
 
+  it("DP-313: an SFTP storage is uploaded to with rclone in a container on the server (it failed with 'not available yet')", async () => {
+    const c = caseOf("postgresql.s3");
+    await fixture.inCase(async (db) => {
+      const { backupUuid } = await world(db, c);
+      await withOrg(db, ORG, (tx) => tx.execute("UPDATE deploy.s3_storages SET type = 'sftp', bucket = '', endpoint = 'sftp://files.example.com:23/home/backups', sftp_host_key = 'ssh-ed25519 AAAAC3NzaPinned'"));
+      const server = fakeServer(c.responses);
+      const { deps } = depsOf(db, server.fetch);
+      await runBackupJob(steps(), deps, { orgId: ORG, backup: backupUuid, trigger: "manual" });
+      const replicas = await rows(db, "SELECT r.s3_uploaded, r.message FROM deploy.database_backup_s3_replicas r ORDER BY r.id");
+      expect(replicas).toEqual([{ s3_uploaded: true, message: null }]);
+      const start = server.processes.find((p) => p.script.includes("rclone/rclone"))!;
+      const file = /--mount 'type=bind,source=([^,]+),target=\1,readonly'/.exec(start.script)![1]!;
+      const container = /--name '(backup-of-[^']+)'/.exec(start.script)![1]!;
+      expect(start.script).toBe(
+        `docker rm -f '${container}' >/dev/null 2>&1 || true\ndocker run -d --rm --name '${container}' --label coolify.type=rclone --mount 'type=bind,source=${file},target=${file},readonly' --network 'coolify' --entrypoint sleep 'docker.io/rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5' ${start.script.match(/ (\d+) >\/dev\/null$/)![1]} >/dev/null`,
+      );
+      // The config, with the password obscured, only on the stdin of the command that writes it.
+      const config = server.processes.find((p) => p.script.includes("cat > /tmp/rclone.conf"))!;
+      expect(config.script).toBe(`docker exec -i '${container}' sh -c 'umask 077 && cat > /tmp/rclone.conf'`);
+      expect(config.stdin).toMatch(/^\[storage\]\ntype = sftp\nhost = files\.example\.com\nport = 23\nshell_type = none\nhost_keys = ssh-ed25519 AAAAC3NzaPinned\nuser = AKIAEXAMPLEKEY\npass = [A-Za-z0-9_-]+\n$/);
+      expect(server.processes.map((p) => `${p.script}\n${p.stdin ?? ""}`).join("\n")).not.toContain("s3cr3tS3cr3tS3cr3t");
+      expect(server.processes.map((p) => p.script)).toContain(`docker exec '${container}' rclone --config /tmp/rclone.conf --contimeout 15s 'copyto' '${file}' 'storage:/home/backups/${file.replace(/^\//, "")}'`);
+      expect(server.processes.some((p) => p.script.includes("mc "))).toBe(false);
+    });
+  });
+
   it("another org's schedule is not found", async () => {
     await fixture.inCase(async (db) => {
       const { deps } = depsOf(db, fakeServer([]).fetch);

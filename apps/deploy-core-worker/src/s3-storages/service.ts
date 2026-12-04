@@ -2,17 +2,20 @@
 // app/Models/S3Storage.php (the trimming mutators and saving hook) and app/Traits/HasS3Destinations.php
 // (Apache-2.0), modified.
 //
-// The storage pages without what only an SFTP, FTPS or WebDAV storage does:
-// list, create (validate, test the connection, then store), show, update
-// (validate, test, then store), Validate connection, delete (the schedules
-// that use the storage let it go first) and the Resources tab (move a
-// schedule to another storage, or take this one out of it).
+// The storage pages: list, create (validate, test the connection, then
+// store), show, update (validate, test, then store), Validate connection,
+// delete (the schedules that use the storage let it go first) and the
+// Resources tab (move a schedule to another storage, or take this one out of
+// it). DP-313: an SFTP, FTPS or WebDAV storage is tested with rclone on a
+// server of the org (rclone.ts); SFTP logs in with a password only.
 import type { DeployS3StorageRow, DeployS3StorageWithSecretRow, DeployStorageBackupRow, NewS3Storage, S3StorageFields } from "@saas/db/deploy";
 import type { KeyCipher } from "../private-keys/service.js";
 import { newPublicId } from "../helpers/names.js";
 import { S3ConnectionError, testS3Connection, detectPathStyleEndpoint, type ConnectionTestOptions, type S3Connection } from "./connection.js";
-import type { HostResolver } from "./safe-url.js";
-import type { StorageInput, StorageType } from "./validation.js";
+import { parseUrl, type HostResolver } from "./safe-url.js";
+import { formEndpoint, type StorageInput, type StorageType } from "./validation.js";
+import { RCLONE_MESSAGES, testRcloneStorage, type RcloneRemote, type RcloneStorageType } from "./rclone.js";
+import { redactSensitiveText } from "../helpers/remote-process.js";
 
 export interface S3StorageStore {
   list(): Promise<DeployS3StorageRow[]>;
@@ -20,6 +23,8 @@ export interface S3StorageStore {
   insert(storage: Omit<NewS3Storage, "orgId">): Promise<DeployS3StorageRow>;
   update(id: string | number, fields: S3StorageFields): Promise<DeployS3StorageRow | null>;
   setUsable(id: string | number, isUsable: boolean, unusableEmailSent: boolean): Promise<boolean>;
+  /** DP-313: an SFTP storage's pinned host key. */
+  setSftpHostKey(id: string | number, hostKey: string | null): Promise<void>;
   backupCount(id: string | number): Promise<number>;
   delete(id: string | number): Promise<boolean>;
   listBackups(id: string | number): Promise<DeployStorageBackupRow[]>;
@@ -37,6 +42,45 @@ export interface S3StorageContext {
 /** What the connection test needs from outside: the resolver and the HTTP exchange. */
 export interface S3StorageNetwork extends ConnectionTestOptions {
   resolve: HostResolver;
+  /**
+   * DP-313: a server of the org to test an SFTP, FTPS or WebDAV storage on (instant_remote_process() over its
+   * SshSession); null when the org has no functional server.
+   */
+  server?: () => Promise<RcloneRemote | null>;
+}
+
+/** DP-313: an SFTP, FTPS or WebDAV storage tested with rclone on a server of the org; the SFTP host key it pinned. */
+async function testServerStorage(
+  s: { type: string; endpoint: string; key: string; secret: string; sftpHostKey: string | null },
+  net: S3StorageNetwork,
+): Promise<{ ok: true; sftpHostKey: string | null } | { ok: false; message: string }> {
+  const remote = net.server ? await net.server() : null;
+  if (!remote) return { ok: false, message: RCLONE_MESSAGES.noServer };
+  const id = newPublicId();
+  try {
+    const r = await testRcloneStorage(remote, { type: s.type as RcloneStorageType, endpoint: s.endpoint, key: s.key, secret: s.secret, sftpHostKey: s.sftpHostKey }, { acceptNewHostKey: true, container: `rclone-test-${id}`, testFile: `.coolify-write-test-${id.slice(0, 12)}` });
+    return { ok: true, sftpHostKey: r.sftpHostKey };
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    // The password never stands in rclone's output, but a server's error could echo what it was sent.
+    return { ok: false, message: redactSensitiveText(text, [s.secret].filter((x) => x.trim() !== "")) };
+  }
+}
+
+/** The endpoint the form sends, when it sends one. */
+function endpointFromForm(type: string, body: Record<string, unknown>): string | null {
+  if (!(body.serverParts && typeof body.serverParts === "object") && typeof body.endpoint !== "string") return null;
+  const endpoint = formEndpoint(type as StorageType, body);
+  return typeof endpoint === "string" ? endpoint : null;
+}
+
+/** S3Storage::endpoint()'s setter: another host or port is another server, so the saved SFTP host key no longer applies. */
+export function sameServer(a: string | null, b: string | null): boolean {
+  const of = (endpoint: string | null) => {
+    const p = parseUrl((endpoint ?? "").trim()) ?? {};
+    return `${(p.host ?? "").replace(/^\[|\]$/g, "").toLowerCase()}|${p.port ?? ""}`;
+  };
+  return of(a) === of(b);
 }
 
 export class StorageError extends Error {
@@ -57,6 +101,8 @@ export const STORAGE_TOASTS = {
   testFailed: "Failed to test connection.",
   switched: 'The provider rejects path-style URLs, so "Use path-style URLs" is now off. Save to keep it.',
   testedWith: 'Tested with "ListObjectsV2" action.',
+  /** Form::testConnection() for SFTP, FTPS and WebDAV */
+  testedByListing: "Tested by listing the backup directory.",
   storageRemoved: "Storage removed.",
   removedFromDestinations: "This storage was removed from the schedule destinations.",
   s3Disabled: "S3 backup has been disabled for this schedule.",
@@ -114,7 +160,27 @@ export async function createStorage(
   net: S3StorageNetwork,
   store: (fields: Omit<NewS3Storage, "orgId" | "key" | "secret"> & { key: string; secret: string }) => Promise<DeployS3StorageRow>,
 ): Promise<DeployS3StorageRow> {
-  if (input.type !== "s3") throw new StorageError(STORAGE_TOASTS.typeUnavailable(typeLabel(input.type)), 501, STORAGE_TOASTS.createFailed);
+  if (input.type !== "s3") {
+    // DP-313: tested with rclone on a server of the org; an SFTP storage keeps the host key it saw.
+    const tested = await testServerStorage({ type: input.type, endpoint: input.endpoint, key: input.key, secret: input.secret, sftpHostKey: null }, net);
+    if (!tested.ok) throw new StorageError(tested.message, 422, STORAGE_TOASTS.createFailed);
+    return store({
+      uuid: newPublicId(),
+      type: input.type,
+      name: input.name,
+      description: input.description,
+      region: "us-east-1",
+      key: input.key.trim(),
+      secret: input.secret.trim(),
+      bucket: "",
+      endpoint: input.endpoint.trim(),
+      usePathStyleEndpoint: true,
+      skipTlsVerification: false,
+      isUsable: true,
+      unusableEmailSent: false,
+      sftpHostKey: tested.sftpHostKey,
+    });
+  }
   const endpoint = input.endpoint === "" ? `https://s3.${input.region}.amazonaws.com` : input.endpoint;
   const conn: S3Connection = { endpoint: trimmed(endpoint), bucket: trimmed(input.bucket), region: trimmed(input.region), key: input.key, secret: input.secret, usePathStyleEndpoint: input.usePathStyleEndpoint };
   const tested = await testConnection(conn, net);
@@ -200,9 +266,31 @@ export async function updateStorage(
   stored: StoredStorage,
   input: StorageInput,
   net: S3StorageNetwork,
-  write: (fields: S3StorageFields) => Promise<DeployS3StorageRow | null>,
+  write: (fields: S3StorageFields, sftpHostKey?: string | null) => Promise<DeployS3StorageRow | null>,
 ): Promise<DeployS3StorageRow | null> {
   const secret = input.secret.trim() !== "" ? input.secret : stored.secret;
+  if (stored.row.type !== "s3") {
+    // DP-313: the saved host key applies while the host and the port stay the same.
+    const hostKey = sameServer(stored.row.endpoint, input.endpoint) ? stored.row.sftp_host_key : null;
+    const tested = await testServerStorage({ type: stored.row.type, endpoint: input.endpoint, key: input.key, secret, sftpHostKey: hostKey }, net);
+    if (!tested.ok) throw new StorageError(tested.message);
+    return write(
+      {
+        name: input.name ?? "",
+        description: input.description,
+        region: "us-east-1",
+        key: input.key.trim(),
+        secret: secret.trim(),
+        bucket: "",
+        endpoint: input.endpoint.trim(),
+        usePathStyleEndpoint: true,
+        skipTlsVerification: false,
+        isUsable: true,
+        unusableEmailSent: false,
+      },
+      tested.sftpHostKey,
+    );
+  }
   const conn: S3Connection = { endpoint: trimmed(input.endpoint), bucket: trimmed(input.bucket), region: trimmed(input.region), key: input.key, secret, usePathStyleEndpoint: input.usePathStyleEndpoint };
   const tested = await testConnection(conn, net);
   if (!tested.ok) throw new StorageError(tested.message);
@@ -222,8 +310,13 @@ export async function updateStorage(
 }
 
 /** Encrypts and writes: the second half of an update. */
-export async function writeStorage(c: S3StorageContext, id: string | number, fields: S3StorageFields): Promise<DeployS3StorageRow | null> {
-  return c.store.update(id, { ...fields, key: await c.cipher("s3_storages.key").encrypt(fields.key), secret: await c.cipher("s3_storages.secret").encrypt(fields.secret) });
+export async function writeStorage(c: S3StorageContext, id: string | number, fields: S3StorageFields, sftpHostKey?: string | null): Promise<DeployS3StorageRow | null> {
+  const row = await c.store.update(id, { ...fields, key: await c.cipher("s3_storages.key").encrypt(fields.key), secret: await c.cipher("s3_storages.secret").encrypt(fields.secret) });
+  if (row && sftpHostKey !== undefined) {
+    await c.store.setSftpHostKey(id, sftpHostKey);
+    return { ...row, sftp_host_key: sftpHostKey };
+  }
+  return row;
 }
 
 export interface ValidationOutcome {
@@ -239,9 +332,24 @@ export interface ValidationOutcome {
  * secret where the form leaves it empty, the stored value for a field it does
  * not send). Only the storage's status is stored afterwards.
  */
-export async function validateStorage(stored: StoredStorage, body: Record<string, unknown>, net: S3StorageNetwork): Promise<ValidationOutcome> {
+export async function validateStorage(stored: StoredStorage, body: Record<string, unknown>, net: S3StorageNetwork): Promise<ValidationOutcome & { saveSftpHostKey?: string | null }> {
   const pick = (field: string, fallback: string | null): string | null => (typeof body[field] === "string" ? (body[field] as string) : fallback);
   const formSecret = typeof body.secret === "string" ? body.secret : "";
+  if (stored.row.type !== "s3") {
+    // DP-313: Form::testConnection() for SFTP, FTPS and WebDAV, on a server of the org. The host key it pinned is saved
+    // only when the form's endpoint is the saved one.
+    const endpoint = (endpointFromForm(stored.row.type, body) ?? stored.row.endpoint ?? "").trim();
+    const hostKey = sameServer(stored.row.endpoint, endpoint) ? stored.row.sftp_host_key : null;
+    const tested = await testServerStorage({ type: stored.row.type, endpoint, key: pick("key", stored.key) ?? "", secret: formSecret.trim() !== "" ? formSecret : stored.secret, sftpHostKey: hostKey }, net);
+    if (!tested.ok) return { valid: false, title: STORAGE_TOASTS.testFailed, message: tested.message, usePathStyleEndpoint: stored.row.use_path_style_endpoint };
+    return {
+      valid: true,
+      title: STORAGE_TOASTS.works,
+      message: STORAGE_TOASTS.testedByListing,
+      usePathStyleEndpoint: stored.row.use_path_style_endpoint,
+      ...(stored.row.type === "sftp" && endpoint === (stored.row.endpoint ?? "").trim() ? { saveSftpHostKey: tested.sftpHostKey } : {}),
+    };
+  }
   const usePathStyle = typeof body.usePathStyleEndpoint === "boolean" ? body.usePathStyleEndpoint : stored.row.use_path_style_endpoint;
   const conn: S3Connection = {
     endpoint: trimmed(pick("endpoint", stored.row.endpoint)),

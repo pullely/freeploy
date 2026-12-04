@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-313
+  title: "SFTP, FTPS and WebDAV backup storages: created and tested on a server, database backups upload to them"
+spec:
+  goal: >-
+    Creating an SFTP, FTPS or WebDAV backup storage answered 501 because a Worker has no SFTP or FTPS client. As
+    Coolify does, these storages are reached with rclone in a container on the user's server: the console's create,
+    update and Validate connection test the storage over SSH_SESSION on the org's first functional server (listing,
+    then writing and deleting a small file; an SFTP host key read with ssh-keyscan and pinned), and the database backup
+    job uploads to them with rclone copyto. Credentials stay encrypted with the existing column ciphers and reach the
+    server only on a command's stdin.
+  affects:
+    - apps/deploy-core-worker/src/s3-storages/rclone.ts
+    - apps/deploy-core-worker/src/s3-storages/service.ts
+    - apps/deploy-core-worker/src/s3-storages/validation.ts
+    - apps/deploy-core-worker/src/handlers/s3-storages.ts
+    - apps/deploy-core-worker/src/databases/backup-job.ts
+    - apps/deploy-web/src/pages/Storages.tsx
+    - packages/db/src/deploy/s3-storages.ts
+    - packages/db/src/deploy/database-backup-runs.ts
+    - packages/db/src/deploy/index.ts
+    - tests/deploy-core-worker/src/rclone-transfer.test.ts
+    - tests/deploy-core-worker/src/s3-storages.test.ts
+    - tests/deploy-core-worker/src/database-backup-job.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web, packages/db and tests/deploy-core-worker"
+    - "rclone-transfer.test.ts, s3-storages.test.ts and database-backup-job.test.ts pass"
+    - "on stage, an SFTP storage (for example a Hetzner Storage Box) is created and validated, and a database backup with it as destination shows its copy uploaded"
+  gates: []
