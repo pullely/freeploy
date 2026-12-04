@@ -16,6 +16,7 @@
 // ResourceCreateDatabase.tsx.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -495,7 +496,7 @@ function Select({ data, here, onReload, imageStep }: { data: NewResourceData; he
   const [destination, setDestinationValue] = useState<Destination | null>(imageStep?.destination ?? null);
 
   const redirect = (chosenType: string, chosenServer: Server, chosen: Destination, image?: string) =>
-    window.location.assign(`${here}/new?${new URLSearchParams({ type: chosenType, destination: chosen.uuid, server_id: chosenServer.uuid, ...(image ? { database_image: image } : {}) }).toString()}`);
+    navigate(`${here}/new?${new URLSearchParams({ type: chosenType, destination: chosen.uuid, server_id: chosenServer.uuid, ...(image ? { database_image: image } : {}) }).toString()}`);
   /** whatToDoNext(): the image step of a PostgreSQL or Redis / Valkey database, else the redirect. */
   function next(chosenType: string, chosenServer: Server, chosen: Destination) {
     if (!DATABASE_IMAGE_STEPS[chosenType]) return redirect(chosenType, chosenServer, chosen);
@@ -557,7 +558,7 @@ function DockerImage({ orgId, data, destination, serverUuid }: { orgId: string |
       if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+    navigate(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
   }
 
   return (
@@ -647,7 +648,7 @@ function ResourceCreateContent() {
       const r = await getJson<NewResourceData>(base);
       if (!r.data) {
         // Create::mount() redirects to the dashboard; the route's can.create.resources answers 403. Here: back to the environment.
-        if (r.status === 404) window.location.replace(here);
+        if (r.status === 404) redirect(here);
         return;
       }
       setData(r.data);
@@ -663,7 +664,7 @@ function ResourceCreateContent() {
     // Create::mount(): find_resource_destination_for_current_team(), or back to the dashboard.
     const known = data.servers.some((s) => s.destinations.some((d) => d.uuid === destination));
     if (!known) {
-      window.location.replace("/");
+      redirect("/");
       return null;
     }
     const target = { orgId: me.team?.id, projectUuid: data.project.uuid, environmentUuid: data.environment.uuid, destination, serverUuid: query.get("server_id") };

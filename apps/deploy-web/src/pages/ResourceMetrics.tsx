@@ -9,6 +9,7 @@
 // changes, not at every refresh.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Empty, Listbox, SettingsSection, StatusBadge } from "../components/Coolify";
@@ -51,11 +52,11 @@ function ResourceMetricsContent({ kind }: { kind: MetricsKind }) {
     async (minutes: number) => {
       const r = await getJson<Data>(`${base}?interval=${minutes}`);
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
       const frame = resourceFrame(r.data);
-      if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+      if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return redirect("/projects");
       setData(r.data);
       const error = r.data.metrics.error;
       if (error && error !== lastError.current) notify.error(error);

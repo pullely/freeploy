@@ -10,6 +10,7 @@
 // The view is not remembered in a cookie (RemembersCanvasView): the list page stays the default.
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
 import { EnvironmentCanvas } from "../components/canvas/environment/EnvironmentCanvas";
@@ -30,7 +31,7 @@ function EnvironmentCanvasContent() {
   useEffect(() => {
     void getJson<EnvironmentShowData>(base).then((r) => {
       if (r.data) setData(r.data);
-      else if (r.status === 404) window.location.replace("/projects");
+      else if (r.status === 404) redirect("/projects");
     });
   }, [base]);
   useEffect(() => {

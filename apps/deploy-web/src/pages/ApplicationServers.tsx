@@ -9,6 +9,7 @@
 // password, as Coolify's dialog does, unless the session confirmed it recently.
 import { useEffect, useRef, useState } from "react";
 import { Layout } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, Empty, ModalConfirmation, SettingsSection, StatusBadge, type ConfirmationOutcome } from "../components/Coolify";
 import { isPasswordConfirmationRequired } from "../lib/password-confirmation";
@@ -130,7 +131,7 @@ function ApplicationServersContent() {
     const r = await sendJson<{ status?: string; title?: string; message?: string; redirect?: string }>("POST", `${base}/${card.networkId}/redeploy`, { server_id: card.serverId });
     if (!r.ok) return showError(r.error);
     if (r.data.status === "skipped") return toast(r.data.title ?? "Deployment skipped", { type: "success", description: r.data.message ?? "" });
-    if (r.data.redirect) return window.location.assign(r.data.redirect);
+    if (r.data.redirect) return navigate(r.data.redirect);
   }
   const deploy = (card: ServerCard): Action => ({ label: "Deploy", icon: "refresh", iconClass: "opacity-70", run: () => void redeploy(card) });
   const stop = (card: ServerCard): Action => ({ label: "Stop", icon: "stop-circle", iconClass: "text-error", run: () => void send("POST", "/stop", { server_id: card.serverId }) });

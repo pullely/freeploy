@@ -11,6 +11,7 @@
 // (Hetzner, Vultr, DigitalOcean, Hostinger): ServerCreateCloud.tsx.
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -50,7 +51,7 @@ function ByIp() {
     async (select?: string) => {
       const r = await getJson<{ name: string; privateKeys: Array<{ uuid: string; name: string }>; canCreatePrivateKey: boolean }>(`${orgBase}/servers/new`);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setKeys(r.data.privateKeys);
@@ -104,7 +105,7 @@ function ByIp() {
       return;
     }
     setErrors({});
-    window.location.assign(`/server/${r.data.uuid}`);
+    navigate(`/server/${r.data.uuid}`);
   }
 
   if (!loaded) return null;

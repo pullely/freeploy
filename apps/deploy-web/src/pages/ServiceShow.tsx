@@ -7,6 +7,7 @@
 // opens the part's own settings (project.service.index, ServicePart.tsx), which Coolify opens in a dialog.
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { toast } from "../lib/toast";
 import { Callout, Checkbox, Empty, FormInput, FormTextarea, Helper, Listbox, ModalInput, SettingsSection, SettingsSubsection, StatusBadge, UnsavedBar, Button } from "../components/Coolify";
@@ -185,10 +186,10 @@ function ServiceGeneralContent() {
       const r = await getJson<Page>(api);
       // Configuration::mount(): the service through its project and environment, or back to the environment.
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
-      if (r.data.service.project.uuid !== projectUuid || r.data.service.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+      if (r.data.service.project.uuid !== projectUuid || r.data.service.environment.uuid !== environmentUuid) return redirect("/projects");
       show(r.data, r.data.canUpdate);
     })();
   }, [api, projectUuid, environmentUuid, show]);

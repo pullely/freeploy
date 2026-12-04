@@ -10,6 +10,7 @@
 // first page. A commit is shown without the link to the Git host.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { ago } from "../lib/ago";
 import { notify } from "../lib/toast";
@@ -162,10 +163,10 @@ export function useApplicationFrame() {
   const load = useCallback(async () => {
     const r = await getJson<ApplicationShowData>(base);
     if (!r.data) {
-      if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+      if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
       return;
     }
-    if (r.data.application.project.uuid !== projectUuid || r.data.application.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+    if (r.data.application.project.uuid !== projectUuid || r.data.application.environment.uuid !== environmentUuid) return redirect("/projects");
     setFrame(r.data);
   }, [base, projectUuid, environmentUuid]);
   useEffect(() => {

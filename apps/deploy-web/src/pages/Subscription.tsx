@@ -19,6 +19,7 @@
 // that would fail. "Contact us" / "Need help?" are not ported (no contact page).
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -54,7 +55,7 @@ function useSummary(): { status: number | null; summary: BillingSummary | null; 
 async function openPortal(base: string) {
   const r = await postJson<{ portalUrl: string }>(`${base}/portal`, {});
   if (!r.ok) return notify.error(r.error.status === 503 ? PROVIDER_NOT_AVAILABLE : "Could not open the billing portal. Please try again shortly.");
-  window.location.assign(r.data.portalUrl);
+  navigate(r.data.portalUrl);
 }
 
 /** <x-skeleton.settings-sections :count="2">. */
@@ -93,7 +94,7 @@ function PricingPlans({ base, selfServe }: { base: string; selfServe: { availabl
       setBusy(null);
       return notify.error(r.error.status === 503 ? PROVIDER_NOT_AVAILABLE : checkoutError(r.error.status));
     }
-    window.location.assign(r.data.checkoutUrl);
+    navigate(r.data.checkoutUrl);
   }
 
   if (!selfServe.available) {
@@ -153,7 +154,7 @@ function SubscriptionIndex() {
   const { status, summary, base } = useSummary();
   const state = indexState(status, summary);
   useEffect(() => {
-    if (state === "redirect-show") window.location.replace("/subscription");
+    if (state === "redirect-show") redirect("/subscription");
   }, [state]);
   const selfServe = summary?.selfServe ?? { available: false, purchasablePlanCodes: [] };
   return (
@@ -215,7 +216,7 @@ function SubscriptionActions({ summary, base }: { summary: BillingSummary; base:
     const r = await postJson<{ cancelAtPeriodEnd: boolean }>(`${base}/subscription/cancel`, {});
     if (!r.ok) return notify.error(r.error.status === 503 ? PROVIDER_NOT_AVAILABLE : "Something went wrong with the cancellation.");
     notify.success(r.data.cancelAtPeriodEnd ? "Subscription will be cancelled at the end of the billing period." : "Subscription cancelled successfully.");
-    window.location.assign("/subscription");
+    navigate("/subscription");
   }
 
   return (
@@ -293,8 +294,8 @@ function SubscriptionShow() {
   const { status, summary, base } = useSummary();
   const state = showState(status, summary);
   useEffect(() => {
-    if (state === "redirect-dashboard") window.location.replace("/");
-    if (state === "redirect-new") window.location.replace("/subscription/new");
+    if (state === "redirect-dashboard") redirect("/");
+    if (state === "redirect-new") redirect("/subscription/new");
   }, [state]);
   return (
     <div className="application-settings-form w-full max-w-none">

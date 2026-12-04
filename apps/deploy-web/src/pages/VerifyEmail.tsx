@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { Reicon } from "../components/Reicon";
 import { postJson, sessionToken, summarize } from "../lib/api";
+import { redirect } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { Toasts } from "../layout/Toasts";
 
@@ -30,7 +31,7 @@ function AuthShell({ description, children, footer }: { description: string; chi
 
 export function VerifyEmailPage() {
   if (!sessionToken()) {
-    window.location.replace("/login");
+    redirect("/login");
     return null;
   }
   async function again() {
@@ -78,7 +79,7 @@ export function EmailVerifyLinkPage() {
       } catch {
         /* storage blocked */
       }
-      window.location.replace("/login");
+      redirect("/login");
       return;
     }
     const [, , , id, hash] = window.location.pathname.split("/");

@@ -16,6 +16,7 @@
 // which Coolify reads from the container on the server.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -463,10 +464,10 @@ function DatabaseGeneralContent() {
       const r = await getJson<DatabaseShowData>(base);
       // Configuration::mount(): the database through its project and environment, or back.
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
-      if (r.data.database.project.uuid !== projectUuid || r.data.database.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+      if (r.data.database.project.uuid !== projectUuid || r.data.database.environment.uuid !== environmentUuid) return redirect("/projects");
       setData(r.data);
       setForm(formOf(r.data.database));
       setSaved(formOf(r.data.database));

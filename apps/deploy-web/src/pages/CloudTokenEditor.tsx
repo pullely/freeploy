@@ -9,6 +9,7 @@
 // itself is never loaded: Coolify does not show it again once stored.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -238,7 +239,7 @@ function uuidFromPath(pathname = window.location.pathname): string {
   return decodeURIComponent(pathname.split("/")[3] ?? "");
 }
 
-const toList = () => window.location.replace("/security/cloud-tokens");
+const toList = () => redirect("/security/cloud-tokens");
 
 function CloudTokenShowContent() {
   const { me } = useSignedIn();
@@ -270,7 +271,7 @@ function CloudTokenShowContent() {
                 step2ButtonText="Delete token"
                 onSubmit={async () => {
                   // redirectRoute($this, 'security.cloud-tokens')
-                  if (await token.remove()) window.location.assign("/security/cloud-tokens");
+                  if (await token.remove()) navigate("/security/cloud-tokens");
                 }}
               />
             ) : null}

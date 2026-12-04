@@ -4,12 +4,13 @@
 // harness still reports the route as failing until its page is ported.
 import { lazy, Suspense } from "react";
 import { sessionToken } from "../lib/api";
+import { redirect } from "../lib/nav";
 
 const Layout = lazy(() => import("../layout/Layout").then((m) => ({ default: m.Layout })));
 
 export function NotPortedPage() {
   if (!sessionToken()) {
-    window.location.replace("/login");
+    redirect("/login");
     return null;
   }
   const path = window.location.pathname.replace(/\/$/, "") || "/";

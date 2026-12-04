@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-257
+  title: "Redirects made while a page renders wait for the render to end"
+spec:
+  goal: >-
+    Some pages redirect while they render (no session: /login; ResourceCreate's unknown destination: /), as they did
+    with window.location.replace. Through DP-255's router that would update the app while another component renders;
+    navigate() and redirect() now hand the change to the router once the current work is done.
+  affects:
+    - apps/deploy-web/src/lib/nav.ts
+    - tasks/**
+  doneWhen:
+    - "a signed-out visit to /user/confirm-password (a render-time redirect) lands on /login (the Playwright smoke run of DP-255)"
+    - "pnpm typecheck, lint, test and vite build pass for apps/deploy-web"
+  gates: []

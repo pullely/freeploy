@@ -9,6 +9,7 @@
 // has no such page (Coolify redirects to the server's General page).
 import { useCallback, useEffect } from "react";
 import { Layout } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { Callout, ModalConfirmation, SettingsSection, StatusBadge, Button } from "../components/Coolify";
 import { limit, ServerWorkspace, useServerPage, type ServerPageData } from "./ServerChrome";
 
@@ -24,7 +25,7 @@ function ServerCloudflareTunnelContent() {
   const { me, data, setData, act } = useServerPage<TunnelData>("cloudflare-tunnel", title);
   useEffect(() => {
     // mount(): the localhost server redirects to its General page.
-    if (data?.server.isLocalhost) window.location.replace(`/server/${data.server.uuid}`);
+    if (data?.server.isLocalhost) redirect(`/server/${data.server.uuid}`);
   }, [data]);
   if (!data || data.server.isLocalhost) return null;
   const { server, tunnel, canUpdate } = data;

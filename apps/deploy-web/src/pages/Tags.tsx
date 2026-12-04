@@ -10,6 +10,7 @@
 // of the list when it was the last one chosen.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { edgeBase, getJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
 import { Empty, FormInput, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
@@ -68,7 +69,7 @@ export function NewTagForm({ orgId }: { orgId: string | undefined }) {
       if (!r.error.messages.length) showError(r.error);
       return;
     }
-    window.location.assign(`/tags/${encodeURIComponent(r.data.name)}`);
+    navigate(`/tags/${encodeURIComponent(r.data.name)}`);
   }
   return (
     <form className="flex w-full flex-col gap-4" onSubmit={(e) => void submit(e)}>
@@ -301,7 +302,7 @@ function TagShow({ data, orgId, reload }: { data: TagData; orgId: string | undef
   async function remove() {
     const r = await sendJson<{ deleted: true }>("DELETE", base);
     if (!r.ok) return showError(r.error);
-    window.location.assign("/tags");
+    navigate("/tags");
   }
   /** Show::redeployAll() */
   async function redeploy() {
@@ -421,7 +422,7 @@ function TagsContent() {
       const r = await getJson<TagData>(path);
       // Show::mount(): a name the team has no tag of goes back to the list.
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/tags");
+        if (r.status === 404) redirect("/tags");
         return;
       }
       setTag(r.data);

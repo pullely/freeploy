@@ -7,6 +7,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { ProfileMarkup } from "./generated/ProfileMarkup";
 import { ProfilePortalMarkup } from "./generated/ProfilePortalMarkup";
 import { postJson, summarize } from "../lib/api";
@@ -27,7 +28,7 @@ function requirePasswordConfirmation(status: number, intended = window.location.
   } catch {
     /* storage blocked: the confirm page falls back to / */
   }
-  window.location.assign("/user/confirm-password");
+  navigate("/user/confirm-password");
   return true;
 }
 

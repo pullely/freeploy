@@ -16,6 +16,7 @@
 // reads "Freeploy default", and the Swarm deprecation notice drops Coolify's v5 plans, as the server's Swarm page does.
 import { useEffect, useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { clearSession, getJson, postJson, sessionToken, summarize } from "../lib/api";
 import { Reicon } from "../components/Reicon";
@@ -226,7 +227,7 @@ export function SelectTeamPage() {
   const [orgs, setOrgs] = useState<OrgSummary[] | null>(null);
   useEffect(() => {
     if (!sessionToken()) {
-      window.location.replace("/login");
+      redirect("/login");
       return;
     }
     void (async () => {
@@ -234,7 +235,7 @@ export function SelectTeamPage() {
       if (!session.data) {
         if (session.status === 401) {
           clearSession();
-          window.location.replace("/login");
+          redirect("/login");
         }
         return;
       }
@@ -243,7 +244,7 @@ export function SelectTeamPage() {
       if (mount.action === "redirect") {
         // refreshSession($resolved), then redirect()->route('dashboard').
         if (mount.store !== null) await postJson("/v1/auth/profile", { lastOrgSlug: mount.store }, "PATCH");
-        window.location.replace("/");
+        redirect("/");
         return;
       }
       setOrgs(list);
@@ -254,7 +255,7 @@ export function SelectTeamPage() {
     if (!orgs || selectTeam(orgs, slug) === null) return;
     const r = await postJson("/v1/auth/profile", { lastOrgSlug: slug }, "PATCH");
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign("/");
+    navigate("/");
   }
 
   useEffect(() => {

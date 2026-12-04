@@ -8,6 +8,7 @@
 // destination stays. A Swarm destination is deleted.
 import { useCallback, useEffect, useState } from "react";
 import { Layout } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { postJson, summarize } from "../lib/api";
 import { takeNotice } from "../lib/flash";
 import { notify } from "../lib/toast";
@@ -61,7 +62,7 @@ function DestinationShowContent({ danger }: { danger: boolean }) {
   async function remove() {
     const r = await postJson<{ deleted: boolean }>(base, {}, "DELETE");
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign("/destinations");
+    navigate("/destinations");
   }
 
   if (!data) return null;

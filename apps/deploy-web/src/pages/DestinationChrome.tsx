@@ -9,6 +9,7 @@
 // inside the main sidebar.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { flashNotice } from "../lib/flash";
 import { kebab } from "../lib/kebab";
@@ -48,7 +49,7 @@ export function useDestination<T extends { destination: DestinationInfo; canUpda
     void (async () => {
       const r = await getJson<T>(base + path);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/destinations");
+        if (r.status === 404) redirect("/destinations");
         return;
       }
       setData(r.data);
@@ -155,7 +156,7 @@ export function NewDestinationForm(props: { servers: NewDestinationServer[]; ini
       return;
     }
     if (r.data.unavailable) flashNotice(r.data.unavailable);
-    window.location.assign(`/destination/${r.data.uuid}`);
+    navigate(`/destination/${r.data.uuid}`);
   }
 
   return (

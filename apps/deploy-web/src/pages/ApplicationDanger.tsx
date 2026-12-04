@@ -13,6 +13,7 @@
 // and Dragonfly add "Flush all data" (which needs the SSH executor), and a
 // database that was never started is removed at once.
 import { Layout } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { Button, Callout, DangerCallout, DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox } from "../components/Coolify";
 import { environmentPath } from "./ProjectChrome";
 import { resourceApi, resourceFrame, useResourceSection, type ResourceKind, type ResourceSectionData } from "./ApplicationSection";
@@ -68,7 +69,7 @@ export function DangerContent({ kind }: { kind: ResourceKind }) {
     // A service's delete is DELETE …/services/{uuid}/danger (DP-66).
     const r = await sendJson<{ deleted: boolean }>("DELETE", kind === "service" ? `${base}/danger?${query}` : `${base}?${query}`);
     if (!r.ok) return showError(r.error);
-    window.location.assign(environmentPath(resource.project.uuid, resource.environment.uuid));
+    navigate(environmentPath(resource.project.uuid, resource.environment.uuid));
   }
 
   return (

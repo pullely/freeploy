@@ -7,6 +7,7 @@
 // opens the project's canvas (DP-98).
 import { useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -46,7 +47,7 @@ export function NewEnvironmentForm({ base, projectUuid }: { base: string; projec
       if (!inline) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(environmentPath(projectUuid, r.data.uuid));
+    navigate(environmentPath(projectUuid, r.data.uuid));
   }
 
   return (
@@ -74,7 +75,7 @@ function ProjectShowContent() {
     void (async () => {
       const r = await getJson<ProjectShowData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/projects");
+        if (r.status === 404) redirect("/projects");
         return;
       }
       setData(r.data);

@@ -8,6 +8,7 @@ import { LoginMarkup } from "./generated/LoginMarkup";
 import { AuthAlert, ErrorList } from "../components/AuthAlert";
 import { takeOAuthError, takeStatus } from "../lib/flash";
 import { getJson, postJson, storeSession } from "../lib/api";
+import { navigate } from "../lib/nav";
 import { loginLabel, type OAuthLoginProvider } from "../lib/oauth-login";
 import { CHALLENGE_KEY } from "./TwoFactorChallenge";
 
@@ -104,7 +105,7 @@ export function LoginPage() {
       } catch {
         /* storage blocked */
       }
-      window.location.assign("/two-factor-challenge");
+      navigate("/two-factor-challenge");
       return;
     }
     if (result.data.token) storeSession(result.data.token);

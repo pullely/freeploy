@@ -20,6 +20,7 @@
 // saves the name and description.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMe } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { Toasts } from "../layout/Toasts";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
@@ -151,7 +152,7 @@ export function BoardingPage() {
     if (!me?.team) return;
     void (async () => {
       const role = await getJson<{ role: string }>(`/v1/organizations/${me.team!.id}/team/members`);
-      if (role.data?.role === "member") return window.location.replace("/");
+      if (role.data?.role === "member") return redirect("/");
       const fresh = await getJson<{ name: string }>(`${orgBase}/servers/new`);
       setServer((s) => ({ ...s, name: s.name || fresh.data?.name || "" }));
       setKey((k) => ({ ...k, name: k.name || fresh.data?.name || "" }));
@@ -162,7 +163,7 @@ export function BoardingPage() {
   }, [me?.team, orgBase, loadProjects]);
 
   /** skipBoarding(): Freeploy stores no show_boarding; to the dashboard. */
-  const skip = () => window.location.assign("/");
+  const skip = () => navigate("/");
 
   /** setServerType(): localhost is not available yet; remote lists the SSH keys (not the Git ones). */
   async function setServerType(type: "localhost" | "remote") {
@@ -266,7 +267,7 @@ export function BoardingPage() {
   function showNewResource() {
     if (!createdProject?.environmentUuid) return notify.error("Project not found.");
     const query = createdServer ? `?${new URLSearchParams({ server: createdServer.uuid }).toString()}` : "";
-    window.location.assign(`/project/${encodeURIComponent(createdProject.uuid)}/environment/${encodeURIComponent(createdProject.environmentUuid)}/new${query}`);
+    navigate(`/project/${encodeURIComponent(createdProject.uuid)}/environment/${encodeURIComponent(createdProject.environmentUuid)}/new${query}`);
   }
 
   useEffect(() => {
@@ -682,7 +683,7 @@ export function BoardingPage() {
                   Skip setup
                 </button>
                 {/* restartBoarding(): redirect()->route('onboarding'). */}
-                <button type="button" className={PILL} onClick={() => window.location.assign("/onboarding")}>
+                <button type="button" className={PILL} onClick={() => navigate("/onboarding")}>
                   <Reicon name="restart" className="size-3.5 shrink-0" />
                   Restart
                 </button>

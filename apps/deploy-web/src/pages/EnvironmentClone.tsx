@@ -8,6 +8,7 @@
 // resources, and a project or environment that is not the org's, get Coolify's way back: the dashboard.
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Checkbox, FormInput, ModalConfirmation } from "../components/Coolify";
@@ -47,7 +48,7 @@ function CloneContent() {
       const r = await getJson<CloneMeData>(base);
       if (!r.data) {
         // can.create.resources' 403 and mount()'s firstOrFail(): back to the dashboard.
-        if (r.status !== 401) window.location.replace("/");
+        if (r.status !== 401) redirect("/");
         return;
       }
       setData(r.data);
@@ -67,7 +68,7 @@ function CloneContent() {
       notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(environmentPath(r.data.projectUuid, r.data.environmentUuid));
+    navigate(environmentPath(r.data.projectUuid, r.data.environmentUuid));
   }
 
   if (!data) return null;

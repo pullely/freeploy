@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Empty, SettingsSection } from "../components/Coolify";
@@ -404,7 +405,7 @@ export function useServerSection<T, Extra extends object = object>(section: stri
       const r = await getJson<SectionData<T> & Extra>(base);
       if (!r.data) {
         // mount(): a server of another team (or none) redirects to the server list.
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setData(r.data);
@@ -461,7 +462,7 @@ export function useServerPage<T extends ServerPageData>(path: string, title: (se
   const reload = useCallback(async () => {
     const r = await getJson<T>(`${base}/${path}`);
     if (!r.data) {
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setData(r.data);

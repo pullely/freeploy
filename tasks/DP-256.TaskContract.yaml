@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-256
+  title: "What a full page load used to reset: open menus, a page's leftover polling"
+spec:
+  goal: >-
+    With DP-255 the layout stays and a page can be left without a full load, so what the load used to reset must be
+    reset by the console: the team switcher and account menu close when another page opens, a database import's
+    activity monitor stops polling when its page is left, and a GitHub runners page's delayed Sysbox check after an
+    install is dropped when the page is left.
+  affects:
+    - apps/deploy-web/src/layout/disclosures.ts
+    - apps/deploy-web/src/layout/Layout.tsx
+    - apps/deploy-web/src/pages/DatabaseImport.tsx
+    - apps/deploy-web/src/pages/ServerGithubRunners.tsx
+    - tasks/**
+  doneWhen:
+    - "a page change closes every open .listbox-panel of the layout"
+    - "DatabaseImport's poll loop and ServerGithubRunners' 60 s check end with their page"
+    - "pnpm typecheck, lint, test and vite build pass for apps/deploy-web; the Playwright smoke run of DP-255 passes"
+  gates: []

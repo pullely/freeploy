@@ -8,6 +8,7 @@
 // Coolify, the page asks for validation first when the server is not functional.
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -38,7 +39,7 @@ function ServerDestinationsContent() {
       const r = await getJson<ServerDestinations>(base);
       if (!r.data) {
         // mount(): a server of another team (or none) redirects to the server list.
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setData(r.data);

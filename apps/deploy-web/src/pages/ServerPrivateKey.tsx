@@ -7,6 +7,7 @@
 // unchecked and "Check connection" answers that it is not available yet.
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -56,7 +57,7 @@ function ServerPrivateKeyContent() {
   const load = useCallback(async () => {
     const r = await getJson<{ server: ServerInfo; privateKeys: KeyItem[]; canUpdate: boolean }>(`${base}/private-key`);
     if (!r.data) {
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return null;
     }
     setServer(r.data.server);

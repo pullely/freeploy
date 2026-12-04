@@ -7,6 +7,7 @@
 // that member is sent back to the project.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { FormInput, ModalConfirmation, UnsavedBar } from "../components/Coolify";
@@ -31,10 +32,10 @@ function ProjectEditContent() {
     void (async () => {
       const r = await getJson<ProjectShowData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/projects");
+        if (r.status === 404) redirect("/projects");
         return;
       }
-      if (!r.data.canUpdate) return window.location.replace(projectPath(uuid));
+      if (!r.data.canUpdate) return redirect(projectPath(uuid));
       const details = { name: r.data.project.name, description: r.data.project.description ?? "" };
       setData(r.data);
       setForm(details);
@@ -71,7 +72,7 @@ function ProjectEditContent() {
   async function remove() {
     const r = await postJson<{ deleted: boolean }>(base, {}, "DELETE");
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign("/projects");
+    navigate("/projects");
   }
 
   if (!data || !form || !saved) return null;

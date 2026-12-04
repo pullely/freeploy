@@ -12,6 +12,7 @@
 // deployed yet). Domains are edited on the Domains page, as in Coolify.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -81,10 +82,10 @@ function ApplicationGeneralContent() {
       const r = await getJson<ApplicationShowData & WithBuild>(base);
       // Configuration::mount(): the application through its project and environment, or a 404.
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
-      if (r.data.application.project.uuid !== projectUuid || r.data.application.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+      if (r.data.application.project.uuid !== projectUuid || r.data.application.environment.uuid !== environmentUuid) return redirect("/projects");
       setData(r.data);
       setForm(formOf(r.data.application, r.data.build));
       setSaved(formOf(r.data.application, r.data.build));

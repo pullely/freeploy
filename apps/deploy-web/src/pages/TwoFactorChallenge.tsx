@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Reicon } from "../components/Reicon";
 import { ErrorList } from "../components/AuthAlert";
 import { postJson, storeSession } from "../lib/api";
+import { redirect } from "../lib/nav";
 
 export const CHALLENGE_KEY = "freeploy.two-factor-challenge";
 
@@ -24,7 +25,7 @@ export function TwoFactorChallengePage() {
   }
   if (!challenge) {
     // Fortify: no pending sign-in, back to /login.
-    window.location.replace("/login");
+    redirect("/login");
     return null;
   }
 
@@ -38,7 +39,7 @@ export function TwoFactorChallengePage() {
     setSubmitting(false);
     if (!result.ok) {
       if (result.error.status === 401) {
-        window.location.replace("/login");
+        redirect("/login");
         return;
       }
       setErrors(result.error.messages);
