@@ -1,0 +1,30 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-309
+  title: "Remove the never-started duplicates that Configure created before DP-296"
+spec:
+  goal: >-
+    Before DP-296 one click on Configure on the New Resource page created every service and database twice, and one
+    copy stayed Exited, never started. The environment page lists these never-started duplicates (a service of the
+    same template or a database of the same engine in the same environment, created within seconds of a sibling,
+    never started) and removes exactly the listed ones, each re-checked, through the delete path of a resource that
+    never ran, which needs no SSH.
+  affects:
+    - apps/deploy-core-worker/src/projects/duplicates.ts
+    - apps/deploy-core-worker/src/handlers/environment-duplicates.ts
+    - apps/deploy-core-worker/src/router.ts
+    - apps/deploy-core-worker/src/password-confirmation.ts
+    - packages/db/src/deploy/service-configuration.ts
+    - packages/db/src/deploy/index.ts
+    - apps/deploy-web/src/lib/duplicates.ts
+    - apps/deploy-web/src/pages/EnvironmentResources.tsx
+    - apps/deploy-web/test/duplicates.test.ts
+    - tests/deploy-core-worker/src/environment-duplicates.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker, apps/deploy-web, packages/db and tests/deploy-core-worker"
+    - "tests/deploy-core-worker/src/environment-duplicates.test.ts and apps/deploy-web/test/duplicates.test.ts pass"
+    - "on prod, an environment with a pair from before DP-296 shows the notice, and Remove them deletes only the never-started copies"
+  gates: []

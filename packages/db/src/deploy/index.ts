@@ -751,6 +751,7 @@ export {
   deleteServiceVariables,
   deleteServicePartFiles,
   serviceHasRun,
+  serviceWasEverStarted,
   setServicePartStatus,
   resetServiceApplicationsRestartLimit,
   deleteService,

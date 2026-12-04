@@ -6,18 +6,22 @@
 // resources — applications and standalone databases — as a table or a grid, with search, sort
 // and paging; "No resources yet" when it has none. The filters (type, status,
 // server, tags), the tags column's values, the image scan markers and a
-// resource's favicon are not ported; "Canvas" leads to the environment canvas (DP-91).
-import { useEffect, useState } from "react";
+// resource's favicon are not ported; "Canvas" leads to the environment canvas (DP-91). DP-309: a notice lists the
+// never-started duplicates that the New Resource page created before DP-296, and removes them after a confirmation.
+import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
 import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
-import { Empty } from "../components/Coolify";
+import { Callout, Empty, ModalConfirmation, type ConfirmationOutcome } from "../components/Coolify";
 import { CanvasViewToggle, ClientPagination, ListSearch, SortDropdown, SortHeader, useListState, type ListState, type SortOption } from "../components/CoolifyList";
 import { environmentPath, environmentUuidFromPath, limit, ProjectBreadcrumb, projectPath, projectsApi, projectUuidFromPath, type EnvironmentShowData } from "./ProjectChrome";
 import { applicationPath } from "./ApplicationChrome";
 import { databasePath } from "./DatabaseChrome";
 import { servicePath } from "../lib/service-templates";
+import { passwordRefusal } from "../lib/password-confirmation";
+import { duplicateLine, duplicatesPath, duplicatesTitle, type DuplicatesData } from "../lib/duplicates";
+import { sendJson, showError, showSaved } from "./ApplicationResource";
 
 /** Index::toSearchableArray(). */
 interface ResourceItem {
@@ -251,6 +255,38 @@ function ResourceList({ list, href, canvasUrl }: { list: ListState<ResourceItem>
   );
 }
 
+/** DP-309: the never-started duplicates of DP-296's bug, with "Remove them" (each through the delete path of a resource that never ran). */
+function DuplicatesNotice({ duplicates, api, onRemoved }: { duplicates: DuplicatesData; api: string; onRemoved: () => void }) {
+  const { candidates } = duplicates;
+  if (!candidates.length) return null;
+  async function remove(): Promise<ConfirmationOutcome> {
+    const r = await sendJson<{ deleted: string[]; message: string }>("POST", api, { uuids: candidates.map((c) => c.uuid) });
+    if (!r.ok) return passwordRefusal(r.error, () => showError(r.error));
+    showSaved(r.data);
+    onRemoved();
+  }
+  return (
+    <Callout type="warning" title={duplicatesTitle(candidates.length)} className="mb-4">
+      <p>Each was created twice by one click on Configure, and the copy listed here was never started. Removing them deletes only these copies; nothing on a server is touched.</p>
+      <ul className="my-1.5 list-disc pl-5" data-duplicates="">
+        {candidates.map((c) => (
+          <li key={c.uuid}>{duplicateLine(c)}</li>
+        ))}
+      </ul>
+      {duplicates.canDelete ? (
+        <ModalConfirmation
+          title="Remove the unused duplicates?"
+          buttonTitle="Remove them"
+          actions={candidates.map(duplicateLine)}
+          confirmationText={null}
+          onSubmit={remove}
+          confirmWithPassword
+        />
+      ) : null}
+    </Callout>
+  );
+}
+
 function EnvironmentResourcesContent() {
   const { me } = useSignedIn();
   const projectUuid = projectUuidFromPath();
@@ -258,6 +294,7 @@ function EnvironmentResourcesContent() {
   const base = `${projectsApi(me.team?.id)}/${encodeURIComponent(projectUuid)}/environments/${encodeURIComponent(environmentUuid)}`;
   const [data, setData] = useState<EnvironmentShowData | null>(null);
   const [resources, setResources] = useState<ResourceItem[] | null>(null);
+  const [duplicates, setDuplicates] = useState<DuplicatesData | null>(null);
   const list = useListState({
     items: resources ?? [],
     page: "environment",
@@ -268,17 +305,23 @@ function EnvironmentResourcesContent() {
     defaultView: "table",
   });
 
-  useEffect(() => {
-    void (async () => {
-      const [r, listed] = await Promise.all([getJson<EnvironmentShowData>(base), getJson<{ resources: ResourceItem[] }>(`${base}/resources`)]);
-      if (!r.data) {
-        if (r.status === 404) redirect("/projects");
-        return;
-      }
-      setData(r.data);
-      setResources(listed.data?.resources ?? []);
-    })();
+  const load = useCallback(async () => {
+    const [r, listed, found] = await Promise.all([
+      getJson<EnvironmentShowData>(base),
+      getJson<{ resources: ResourceItem[] }>(`${base}/resources`),
+      getJson<DuplicatesData>(duplicatesPath(base)),
+    ]);
+    if (!r.data) {
+      if (r.status === 404) redirect("/projects");
+      return;
+    }
+    setData(r.data);
+    setResources(listed.data?.resources ?? []);
+    setDuplicates(found.data ?? null);
   }, [base]);
+  useEffect(() => {
+    void load();
+  }, [load]);
   useEffect(() => {
     if (data) document.title = `${limit(data.environment.name, 10)} > Resources | Freeploy`;
   }, [data]);
@@ -337,6 +380,8 @@ function EnvironmentResourcesContent() {
             ) : null}
           </div>
         </header>
+
+        {duplicates ? <DuplicatesNotice duplicates={duplicates} api={duplicatesPath(base)} onRemoved={() => void load()} /> : null}
 
         {environment.isEmpty ? (
           <Empty title="No resources yet" description="Add an application, database, or service to this environment." iconName="layers">
