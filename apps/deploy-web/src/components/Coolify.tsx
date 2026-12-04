@@ -983,8 +983,10 @@ export function Listbox(props: {
           aria-multiselectable={multiple || undefined}
           style={
             open
-              ? // Unplaced, the panel takes its content's width (max-content), so place() measures that and not the viewport.
-                { position: "fixed", zIndex: 9999, visibility: position ? "visible" : "hidden", ...(position ? { top: `${position.top}px`, left: `${position.left}px`, width: `${position.width}px` } : { top: 0, left: 0, width: "max-content", maxWidth: "calc(100vw - 24px)" }) }
+              ? // The panel is portaled to <body>, where .listbox-panel's min-width (max(100%, 13rem)) is the
+                // viewport. Unplaced, it takes its content's width between 13rem and the class's max-width, so
+                // place() measures that; placed, it is exactly the width place() chose (at least the trigger's).
+                { position: "fixed", zIndex: 9999, visibility: position ? "visible" : "hidden", ...(position ? { top: `${position.top}px`, left: `${position.left}px`, width: `${position.width}px`, minWidth: 0, maxWidth: "none" } : { top: 0, left: 0, width: "max-content", minWidth: "13rem" }) }
               : { position: "fixed", zIndex: 9999, display: "none" }
           }
         >

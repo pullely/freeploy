@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-295
+  title: "A Listbox panel portaled to the body is as wide as its field, not the window"
+spec:
+  goal: >-
+    DP-294 measured the unplaced panel at max-content, but .listbox-panel's min-width (max(100%, 13rem)) resolves
+    against <body> once the panel is portaled there, so it still opened across the window. The portaled panel
+    overrides it: unplaced it measures its content between 13rem and the class's max-width, placed it takes exactly
+    the width place() chose (at least the trigger's).
+  affects:
+    - apps/deploy-web/src/components/Coolify.tsx
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, the Hetzner new-server form's Location list opens under its field at the field's width"
+  gates: []
