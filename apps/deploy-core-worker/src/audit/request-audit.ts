@@ -20,14 +20,17 @@
 //
 // DP-267: the console's own lines of the proxy (Navbar), Cloudflare Tunnel, Sentinel, Docker cleanup and S3 pages.
 //
-// Not ported: the field changes (Auditable's `changes`, encrypted, and `changed_fields`: the handlers do not
-// report which columns they changed) and so the update lines, the console's own lines of the other pages
-// (Livewire's `ui.*` of variables, storages, previews, tags, backups, registries and Git sources),
+// DP-272: Auditable's field changes (`changed_fields`, `changes`) from the row before and after the request
+// (`model`, model-mutations.ts), and the model lines of the variables, tags, S3 and Git sources pages.
+//
+// Not ported: the changed fields of the lines a component or controller writes itself, the console's own lines of
+// the previews and backups pages,
 // the failure lines of an action that ran (`result: failed`), and the token denials of ApiAbility (api-edge's).
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/hyperdrive";
 import { withOrg } from "@saas/db/deploy";
 import type { Env } from "../env.js";
 import type { AuditContext, AuditSink } from "./audit-log.js";
+import { AUDITABLE_MODELS, AUDITABLE_TABLES, databaseModel, modelMutation, type AuditableModel, type AuditRowValues } from "./model-mutations.js";
 
 /** The kinds of rows a line names, with the table and Coolify's resource type (Str::snake(class_basename)). */
 type Kind = "application" | "database" | "service" | "server" | "private_key" | "project" | "environment" | "cloud_token";
@@ -73,6 +76,38 @@ export interface AuditRoute {
   lookups?: AuditLookup[];
   /** More of the line's context, from the path, the answer and the query (DP-252: the body, the lookups, a list answer). */
   extra?: (match: RegExpMatchArray, answer: Record<string, unknown>, request: URL, more: AuditMore) => AuditContext;
+  /**
+   * DP-272: an Auditable model's line — its row read before and after the request gives `changed_fields` and the
+   * `changes` (model-mutations.ts); an update that changed nothing writes no line. `name` is the model (a database's
+   * is its row's type); `group` is where its key is (or the answer's uuid), `by` which column that key is. Without
+   * `kind`, the line's `<model>_uuid` and `<model>_name` are the row's.
+   */
+  model?: { name: keyof typeof AUDITABLE_MODELS | "database"; group: number | "response"; by?: AuditSnapshotKey };
+}
+
+/** DP-272: the column a model's row is found by. */
+export type AuditSnapshotKey = "uuid" | "id" | "name";
+/** DP-272: one row of an Auditable model's table, every column. */
+export type AuditSnapshotReader = (table: string, by: AuditSnapshotKey, value: string) => Promise<AuditRowValues | null>;
+
+/** The row through withOrg(): only the org's own; the table is one of AUDITABLE_TABLES. */
+export async function readAuditSnapshot(tx: SqlExecutor, table: string, by: AuditSnapshotKey, value: string): Promise<AuditRowValues | null> {
+  if (!AUDITABLE_TABLES.includes(table)) return null;
+  if (by === "id" && !/^\d{1,18}$/.test(value)) return null;
+  const r = await tx.execute<{ v: AuditRowValues }>(`SELECT row_to_json(t) AS v FROM deploy.${table} t WHERE ${by} = $1 LIMIT 1`, [value]);
+  return r.rows[0]?.v ?? null;
+}
+
+export function hyperdriveSnapshotReader(env: Env, orgId: string): AuditSnapshotReader {
+  return async (table, by, value) => {
+    if (!env.PLATFORM_DB) return null;
+    const db = createSqlExecutor(env.PLATFORM_DB);
+    try {
+      return await withOrg(db, orgId, (tx) => readAuditSnapshot(tx, table, by, value));
+    } finally {
+      await db.dispose();
+    }
+  };
 }
 
 /** DP-252: the tables a lookup may read, by the path's uuid or id. */
@@ -113,27 +148,27 @@ const any = ["GET", "POST"];
 /** The console's routes (the Livewire actions Coolify audits). */
 export const UI_AUDIT_ROUTES: AuditRoute[] = [
   { method: "POST", pattern: /^applications$/, event: "ui.application.created", kind: "application", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^applications/${U}$`), event: "ui.application.updated", kind: "application", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^applications/${U}$`), event: "ui.application.updated", kind: "application", uuid: 1, model: { name: "application", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^applications/${U}$`), event: "ui.application.deleted", kind: "application", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^applications/${U}/stop$`), event: "ui.application.stopped", kind: "application", uuid: 1 },
   { method: "POST", pattern: /^databases$/, event: "ui.{model}.created", kind: "database", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^databases/${U}$`), event: "ui.{model}.updated", kind: "database", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^databases/${U}$`), event: "ui.{model}.updated", kind: "database", uuid: 1, model: { name: "database", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^databases/${U}$`), event: "ui.{model}.deleted", kind: "database", uuid: 1 },
   { method: "POST", pattern: /^services$/, event: "ui.service.created", kind: "service", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^services/${U}/configuration$`), event: "ui.service.updated", kind: "service", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^services/${U}/configuration$`), event: "ui.service.updated", kind: "service", uuid: 1, model: { name: "service", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^services/${U}/danger$`), event: "ui.service.deleted", kind: "service", uuid: 1 },
   { method: "POST", pattern: /^servers$/, event: "ui.server.created", kind: "server", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^servers/${U}$`), event: "ui.server.updated", kind: "server", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^servers/${U}$`), event: "ui.server.updated", kind: "server", uuid: 1, model: { name: "server", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^servers/${U}$`), event: "ui.server.deleted", kind: "server", uuid: 1 },
   { method: "POST", pattern: /^private-keys(?:\/generate)?$/, event: "ui.private_key.created", kind: "private_key", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^private-keys/${U}$`), event: "ui.private_key.updated", kind: "private_key", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^private-keys/${U}$`), event: "ui.private_key.updated", kind: "private_key", uuid: 1, model: { name: "private_key", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^private-keys/${U}$`), event: "ui.private_key.deleted", kind: "private_key", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^private-keys/${U}/rotate$`), event: "ui.private_key.rotation_started", kind: "private_key", uuid: 1 },
   { method: "POST", pattern: /^projects$/, event: "ui.project.created", kind: "project", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^projects/${U}$`), event: "ui.project.updated", kind: "project", uuid: 1 },
+  { method: "PATCH", pattern: new RegExp(`^projects/${U}$`), event: "ui.project.updated", kind: "project", uuid: 1, model: { name: "project", group: 1 } },
   { method: "DELETE", pattern: new RegExp(`^projects/${U}$`), event: "ui.project.deleted", kind: "project", uuid: 1 },
   { method: "POST", pattern: new RegExp(`^projects/${U}/environments$`), event: "ui.environment.created", kind: "environment", uuid: "response" },
-  { method: "PATCH", pattern: new RegExp(`^projects/${U}/environments/${U}$`), event: "ui.environment.updated", kind: "environment", uuid: 2 },
+  { method: "PATCH", pattern: new RegExp(`^projects/${U}/environments/${U}$`), event: "ui.environment.updated", kind: "environment", uuid: 2, model: { name: "environment", group: 2 } },
   { method: "DELETE", pattern: new RegExp(`^projects/${U}/environments/${U}$`), event: "ui.environment.deleted", kind: "environment", uuid: 2 },
   { method: "POST", pattern: /^cloud-tokens$/, event: "ui.cloud_token.created", kind: "cloud_token", uuid: "response" },
   { method: "PATCH", pattern: new RegExp(`^cloud-tokens/${U}$`), event: "ui.cloud_token.updated", kind: "cloud_token", uuid: 1 },
@@ -200,17 +235,37 @@ export const UI_AUDIT_ROUTES: AuditRoute[] = [
     extra: (_m, a) => ({ delete_unused_volumes: a.deleteUnusedVolumes === true, delete_unused_networks: a.deleteUnusedNetworks === true }),
   },
   // S3Storage is Auditable: its created and deleted lines carry no changed fields.
-  { method: "POST", pattern: /^storages$/, event: "ui.s3_storage.created", kind: null, uuid: "response", extra: (_m, a, _u, { body }) => ({ s3_storage_name: str(a.name ?? body.name), changed_fields: [] }) },
+  { method: "POST", pattern: /^storages$/, event: "ui.s3_storage.created", kind: null, uuid: "response", model: { name: "s3_storage", group: "response" }, extra: (_m, a, _u, { body }) => ({ s3_storage_name: str(a.name ?? body.name), changed_fields: [] }) },
   {
     method: "DELETE",
     pattern: new RegExp(`^storages/${U}$`),
     event: "ui.s3_storage.deleted",
     kind: null,
     uuid: 1,
+    model: { name: "s3_storage", group: 1 },
     lookups: [{ as: "s3_storage_name", table: "s3_storages", column: "name", group: 1 }],
     extra: (_m, _a, _u, { before }) => ({ s3_storage_name: before.s3_storage_name ?? null, changed_fields: [] }),
   },
+  // DP-272: the Auditable models of the variables, tags, S3 and Git sources pages (recordAuditMutation()): the line
+  // names the row, with the columns the request changed.
+  { method: "PATCH", pattern: new RegExp(`^storages/${U}$`), event: "ui.s3_storage.updated", kind: null, uuid: null, model: { name: "s3_storage", group: 1 } },
+  ...auditableRoutes("environment_variable", new RegExp(`^(?:applications|databases|services)/${U}/environment-variables$`), new RegExp(`^(?:applications|databases|services)/${U}/environment-variables/(?!settings$|dev$)([^/]+)$`), 2),
+  { method: "PATCH", pattern: /^shared-variables\/(.+)\/(\d{1,18})$/, event: "ui.shared_environment_variable.updated", kind: null, uuid: null, model: { name: "shared_environment_variable", group: 2, by: "id" } },
+  { method: "DELETE", pattern: /^shared-variables\/(.+)\/(\d{1,18})$/, event: "ui.shared_environment_variable.deleted", kind: null, uuid: null, model: { name: "shared_environment_variable", group: 2, by: "id" } },
+  { method: "DELETE", pattern: new RegExp(`^tags/${U}$`), event: "ui.tag.deleted", kind: null, uuid: null, model: { name: "tag", group: 1, by: "name" } },
+  ...auditableRoutes("github_app", /^sources$/, new RegExp(`^sources/github/${U}$`), 1),
+  ...auditableRoutes("gitlab_app", /^sources\/gitlab$/, new RegExp(`^sources/gitlab/${U}$`), 1),
+  ...auditableRoutes("gitea_app", /^sources\/gitea$/, new RegExp(`^sources/gitea/${U}$`), 1),
 ];
+
+/** DP-272: an Auditable model's created (POST, the answer's uuid), updated (PATCH) and deleted (DELETE) lines. */
+function auditableRoutes(model: keyof typeof AUDITABLE_MODELS, collection: RegExp, one: RegExp, group: number): AuditRoute[] {
+  return [
+    { method: "POST", pattern: collection, event: `ui.${model}.created`, kind: null, uuid: null, model: { name: model, group: "response" } },
+    { method: "PATCH", pattern: one, event: `ui.${model}.updated`, kind: null, uuid: null, model: { name: model, group } },
+    { method: "DELETE", pattern: one, event: `ui.${model}.deleted`, kind: null, uuid: null, model: { name: model, group } },
+  ];
+}
 
 /** Coolify's /api/v1 (the controllers' auditLog() lines). */
 export const API_AUDIT_ROUTES: AuditRoute[] = [
@@ -578,6 +633,7 @@ export async function withRequestAudit(
   rows: AuditRowReader,
   handle: () => Promise<Response>,
   fields: AuditFieldReader | null = null,
+  snapshots: AuditSnapshotReader | null = null,
 ): Promise<Response> {
   const found = matchAuditRoute(audit.routes, request.method, audit.path);
   if (!found) return handle();
@@ -588,6 +644,10 @@ export async function withRequestAudit(
   let before: AuditRow | null = null;
   const looked: AuditContext = {};
   let body: Record<string, unknown> = {};
+  // DP-272: an Auditable model's row before the request (its key in the path).
+  const modelKey = route.model && typeof route.model.group === "number" ? decodeURIComponent(match[route.model.group] ?? "") : null;
+  let modelSpec: AuditableModel | null = route.model && route.model.name !== "database" ? AUDITABLE_MODELS[route.model.name]! : null;
+  let modelBefore: AuditRowValues | null = null;
   try {
     // DP-252: the request's own fields (the handler reads the request itself).
     if (route.extra && request.method !== "GET" && request.method !== "DELETE") {
@@ -601,12 +661,26 @@ export async function withRequestAudit(
       const v = value === "" ? null : await fields(l.table, l.column, l.by ?? "uuid", value);
       if (v !== null && v !== undefined) Object.assign(looked, { [l.as]: v }, l.tag ?? {});
     }
+    if (route.model?.name === "database" && before) modelSpec = databaseModel(before.type);
+    if (snapshots && modelSpec && modelKey) modelBefore = await snapshots(modelSpec.table, route.model!.by ?? "uuid", modelKey);
   } catch {
     before = null;
   }
   const response = await handle();
   if (response.status < 200 || response.status >= 300) return response;
   try {
+    // DP-272: recordAuditMutation()'s field changes, from the row before and after.
+    let mutation: ReturnType<typeof modelMutation> | undefined;
+    let modelRow: AuditRowValues | null = modelBefore;
+    if (route.model && snapshots && modelSpec) {
+      const action = route.event.split(".").pop() as "created" | "updated" | "deleted";
+      const key = modelKey ?? (route.model.group === "response" ? str((await answerOf(response)).uuid) : null);
+      const after = action === "deleted" || !key ? null : await snapshots(modelSpec.table, modelKey ? (route.model.by ?? "uuid") : "uuid", key);
+      mutation = modelMutation(action, modelSpec, modelBefore, after);
+      // An update that changed nothing: Auditable writes no line.
+      if (mutation === null) return response;
+      modelRow = after ?? modelBefore;
+    }
     const answer = await answerOf(response);
     const list = await listOf(response);
     const uuid = pathUuid ?? (route.uuid === "response" && typeof answer.uuid === "string" ? answer.uuid : null);
@@ -620,6 +694,16 @@ export async function withRequestAudit(
     // DatabasesController's lines name the engine ($database->type(): "standalone-postgresql").
     if (event.startsWith("api.database.") && row) context.database_type = row.type.replace(/_/g, "-");
     if (row?.provider !== undefined) context.provider = row.provider;
+    if (mutation && modelSpec) {
+      // Auditable's context: `<model>_uuid`, `<model>_name` (its name, else its key) and `changed_fields`; the
+      // changes go with it as `audit_changes` (out of the metadata, as AuditEvent keeps them in `changes`).
+      if (!kind) {
+        context[`${resource}_uuid`] = str(modelRow?.uuid ?? uuid);
+        context[`${resource}_name`] = str(modelRow?.[modelSpec.nameColumn ?? "name"] ?? modelRow?.key ?? null);
+      }
+      context.changed_fields = mutation.changedFields;
+      if (Object.keys(mutation.changes).length > 0) context.audit_changes = mutation.changes;
+    }
     Object.assign(context, route.extra?.(match, answer, new URL(request.url), { body, before: looked, list, actor: { subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, email: request.headers.get("x-actor-email") } }) ?? {});
     await sink({ orgId: audit.orgId, subjectId: audit.actor.subjectId, subjectType: audit.actor.subjectType, requestId: audit.requestId }, event, context);
   } catch {

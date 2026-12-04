@@ -100,6 +100,8 @@ export interface AuditAttributes {
   resourceName: string | null;
   description: string;
   metadata: Record<string, unknown>;
+  /** DP-272: an Auditable model's `changes` (the context's audit_changes), null without. */
+  changes: Record<string, unknown> | null;
 }
 
 const filled = (v: unknown) => v !== null && v !== undefined && !(typeof v === "string" && v.trim() === "") && !(Array.isArray(v) && v.length === 0);
@@ -124,7 +126,8 @@ export function auditAttributes(event: string, context: AuditContext, level: Aud
   const description = scalar(context.audit_description) ?? `${resourceName ?? headline(resourceType ?? "")} ${headline(action)}`.trim();
   const metadata: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(context)) if (!["audit_changes", "actor_email", "actor_ip", "actor_user_agent"].includes(k)) metadata[k] = redact(v, k);
-  return { event, source, action, level: ["info", "warning", "error"].includes(level) ? level : "info", resourceType, resourceUuid, resourceName, description, metadata };
+  const changes = context.audit_changes && typeof context.audit_changes === "object" && !Array.isArray(context.audit_changes) ? (context.audit_changes as Record<string, unknown>) : null;
+  return { event, source, action, level: ["info", "warning", "error"].includes(level) ? level : "info", resourceType, resourceUuid, resourceName, description, metadata, changes };
 }
 
 /** Who acted, in which org, in which request. */
@@ -159,7 +162,8 @@ export function auditEventInput(actor: AuditActor, attrs: AuditAttributes, now: 
       subjectId: attrs.resourceUuid ?? actor.orgId,
       subjectName: attrs.resourceName,
       requestId: actor.requestId,
-      payload: { ...attrs.metadata, level: attrs.level },
+      // DP-272: Coolify keeps the changes in their own (encrypted) column; here they ride in the payload, redacted.
+      payload: { ...attrs.metadata, level: attrs.level, ...(attrs.changes ? { changes: attrs.changes } : {}) },
     },
     audit: { id: genId(), category: "deploy", description: attrs.description },
   };

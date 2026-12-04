@@ -1618,6 +1618,278 @@
                 "s3_storage_name": "backups",
                 "changed_fields": []
             }
+        },
+        {
+            "event": "ui.application.updated",
+            "context": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "changed_fields": [
+                    "name",
+                    "fqdn"
+                ],
+                "audit_changes": {
+                    "name": {
+                        "old": "a",
+                        "new": "b"
+                    }
+                }
+            },
+            "source": "ui",
+            "resource_type": "application",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "app0000000000000000000001",
+            "resource_name": "fixture-app",
+            "description": "fixture-app Updated",
+            "metadata": {
+                "application_uuid": "app0000000000000000000001",
+                "application_name": "fixture-app",
+                "changed_fields": [
+                    "name",
+                    "fqdn"
+                ]
+            }
+        },
+        {
+            "event": "ui.s3_storage.updated",
+            "context": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": [
+                    "bucket"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "s3_storage",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "s3s000000000000000000001",
+            "resource_name": "backups",
+            "description": "backups Updated",
+            "metadata": {
+                "s3_storage_uuid": "s3s000000000000000000001",
+                "s3_storage_name": "backups",
+                "changed_fields": [
+                    "bucket"
+                ]
+            }
+        },
+        {
+            "event": "ui.environment_variable.created",
+            "context": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "environment_variable",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "env0000000000000000000009",
+            "resource_name": "DATABASE_URL",
+            "description": "DATABASE_URL Created",
+            "metadata": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.environment_variable.updated",
+            "context": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": [
+                    "is_literal"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "environment_variable",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "env0000000000000000000009",
+            "resource_name": "DATABASE_URL",
+            "description": "DATABASE_URL Updated",
+            "metadata": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": [
+                    "is_literal"
+                ]
+            }
+        },
+        {
+            "event": "ui.environment_variable.deleted",
+            "context": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "environment_variable",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "env0000000000000000000009",
+            "resource_name": "DATABASE_URL",
+            "description": "DATABASE_URL Deleted",
+            "metadata": {
+                "environment_variable_uuid": "env0000000000000000000009",
+                "environment_variable_name": "DATABASE_URL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.shared_environment_variable.updated",
+            "context": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": [
+                    "comment"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "shared_environment_variable",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": "API_URL",
+            "description": "API_URL Updated",
+            "metadata": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": [
+                    "comment"
+                ]
+            }
+        },
+        {
+            "event": "ui.shared_environment_variable.deleted",
+            "context": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "shared_environment_variable",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": null,
+            "resource_name": "API_URL",
+            "description": "API_URL Deleted",
+            "metadata": {
+                "shared_environment_variable_uuid": null,
+                "shared_environment_variable_name": "API_URL",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.tag.deleted",
+            "context": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "tag",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "tag0000000000000000000001",
+            "resource_name": "production",
+            "description": "production Deleted",
+            "metadata": {
+                "tag_uuid": "tag0000000000000000000001",
+                "tag_name": "production",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.github_app.created",
+            "context": {
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-app",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "github_app",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "gha000000000000000000001",
+            "resource_name": "acme-app",
+            "description": "acme-app Created",
+            "metadata": {
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-app",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.github_app.updated",
+            "context": {
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-app",
+                "changed_fields": [
+                    "organization"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "github_app",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "gha000000000000000000001",
+            "resource_name": "acme-app",
+            "description": "acme-app Updated",
+            "metadata": {
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-app",
+                "changed_fields": [
+                    "organization"
+                ]
+            }
+        },
+        {
+            "event": "ui.gitlab_app.deleted",
+            "context": {
+                "gitlab_app_uuid": "glb000000000000000000001",
+                "gitlab_app_name": "gitlab",
+                "changed_fields": []
+            },
+            "source": "ui",
+            "resource_type": "gitlab_app",
+            "action": "deleted",
+            "level": "info",
+            "resource_uuid": "glb000000000000000000001",
+            "resource_name": "gitlab",
+            "description": "gitlab Deleted",
+            "metadata": {
+                "gitlab_app_uuid": "glb000000000000000000001",
+                "gitlab_app_name": "gitlab",
+                "changed_fields": []
+            }
+        },
+        {
+            "event": "ui.gitea_app.updated",
+            "context": {
+                "gitea_app_uuid": "gte000000000000000000001",
+                "gitea_app_name": "forgejo",
+                "changed_fields": [
+                    "html_url"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "gitea_app",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "gte000000000000000000001",
+            "resource_name": "forgejo",
+            "description": "forgejo Updated",
+            "metadata": {
+                "gitea_app_uuid": "gte000000000000000000001",
+                "gitea_app_name": "forgejo",
+                "changed_fields": [
+                    "html_url"
+                ]
+            }
         }
     ]
 }

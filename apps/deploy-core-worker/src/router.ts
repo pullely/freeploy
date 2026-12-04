@@ -1,6 +1,6 @@
 import type { Env } from "./env.js";
 import { hyperdriveAuditSink, type AuditSink } from "./audit/audit-log.js";
-import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader } from "./audit/request-audit.js";
+import { API_AUDIT_ROUTES, UI_AUDIT_ROUTES, hyperdriveFieldReader, hyperdriveRowReader, hyperdriveSnapshotReader, withPolicyDenialAudit, withRequestAudit, type AuditFieldReader, type AuditRowReader, type AuditSnapshotReader } from "./audit/request-audit.js";
 import { ENVIRONMENT_RESOURCE_PAGES, handleApplications, handleEnvironmentCanvas, handleEnvironmentResources } from "./handlers/applications.js";
 import { handleDatabases } from "./handlers/databases.js";
 import { handleDestinations } from "./handlers/destinations.js";
@@ -122,8 +122,10 @@ export interface AuditDeps {
   rows: (env: Env, orgId: string) => AuditRowReader;
   /** DP-252: a column of a sub-resource read before the request (a deleted variable's key). */
   fields?: (env: Env, orgId: string) => AuditFieldReader;
+  /** DP-272: an Auditable model's whole row, before and after the request (its field changes). */
+  snapshots?: (env: Env, orgId: string) => AuditSnapshotReader;
 }
-export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader };
+export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader, snapshots: hyperdriveSnapshotReader };
 
 /**
  * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
@@ -148,7 +150,7 @@ export async function route(request: Request, env: Env): Promise<Response> {
   if (console_ && passwordConfirmedRoute(request.method, path)) passwordConfirmedRequests.set(request, passwordGate.deps(env, requestId));
   const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId };
   const sink = auditDeps.sink(env);
-  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null);
+  const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null, auditDeps.snapshots?.(env, orgId) ?? null);
   // DP-252: Handler::render()'s api.auth.policy_denied for an /api/v1 request a policy refused.
   return apiV1 ? withPolicyDenialAudit(response, audit, sink) : response;
 }

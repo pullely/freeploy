@@ -108,6 +108,19 @@ $cases = [
     ['ui.server.docker_cleanup_started', ['server_uuid' => 'srv000000000000000000001', 'server_name' => 'my-server', 'delete_unused_volumes' => true, 'delete_unused_networks' => false]],
     ['ui.s3_storage.created', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
     ['ui.s3_storage.deleted', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => []]],
+    // DP-272: Auditable's model lines (recordAuditMutation()'s context; the changes are AuditEvent's own column).
+    ['ui.application.updated', ['application_uuid' => 'app0000000000000000000001', 'application_name' => 'fixture-app', 'changed_fields' => ['name', 'fqdn'], 'audit_changes' => ['name' => ['old' => 'a', 'new' => 'b']]]],
+    ['ui.s3_storage.updated', ['s3_storage_uuid' => 's3s000000000000000000001', 's3_storage_name' => 'backups', 'changed_fields' => ['bucket']]],
+    ['ui.environment_variable.created', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => []]],
+    ['ui.environment_variable.updated', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => ['is_literal']]],
+    ['ui.environment_variable.deleted', ['environment_variable_uuid' => 'env0000000000000000000009', 'environment_variable_name' => 'DATABASE_URL', 'changed_fields' => []]],
+    ['ui.shared_environment_variable.updated', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => ['comment']]],
+    ['ui.shared_environment_variable.deleted', ['shared_environment_variable_uuid' => null, 'shared_environment_variable_name' => 'API_URL', 'changed_fields' => []]],
+    ['ui.tag.deleted', ['tag_uuid' => 'tag0000000000000000000001', 'tag_name' => 'production', 'changed_fields' => []]],
+    ['ui.github_app.created', ['github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-app', 'changed_fields' => []]],
+    ['ui.github_app.updated', ['github_app_uuid' => 'gha000000000000000000001', 'github_app_name' => 'acme-app', 'changed_fields' => ['organization']]],
+    ['ui.gitlab_app.deleted', ['gitlab_app_uuid' => 'glb000000000000000000001', 'gitlab_app_name' => 'gitlab', 'changed_fields' => []]],
+    ['ui.gitea_app.updated', ['gitea_app_uuid' => 'gte000000000000000000001', 'gitea_app_name' => 'forgejo', 'changed_fields' => ['html_url']]],
 ];
 
 $attributesFor = new ReflectionMethod(AuditEvent::class, 'attributesFor');
