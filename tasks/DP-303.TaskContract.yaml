@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-303
+  title: "Proxy TLS Certificates lists the proxy's certificates over SSH, without their keys"
+spec:
+  goal: >-
+    Server → Proxy → TLS Certificates lists the certificates the proxy stores on the server. POST
+    /servers/{uuid}/proxy/certificates answered 501 although the SSH executor is bound, and the page rendered an
+    empty section. The route reads Traefik's acme.json (or Caddy's certificate store) over SSH_SESSION and answers
+    each certificate's domains, resolver and expiry, never a private key; the page shows the list, an empty state or
+    the error, never a blank page.
+  affects:
+    - apps/deploy-core-worker/src/handlers/server-pages.ts
+    - apps/deploy-core-worker/src/servers/proxy-certificates.ts
+    - apps/deploy-web/src/pages/ServerProxy.tsx
+    - apps/deploy-web/src/pages/ServerChrome.tsx
+    - apps/deploy-web/src/lib/server-pages.ts
+    - apps/deploy-web/test/server-pages.test.ts
+    - tests/deploy-core-worker/src/server-pages.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and apps/deploy-web"
+    - "tests/deploy-core-worker src/server-pages.test.ts and apps/deploy-web test/server-pages.test.ts pass"
+    - "on prod, Proxy → TLS Certificates of a Traefik server lists its certificates with their expiry, and the answer holds no key"
+  gates: []

@@ -19,7 +19,9 @@
 //                                         contents only for writers; 501 without SSH_SESSION)
 //   POST  /proxy/dynamic/save             NewDynamicConfiguration::addDynamicConfiguration { fileName, value, newFile }
 //   POST  /proxy/dynamic/delete           DynamicConfigurationNavbar::delete { fileName } (dots as "|")
-//   POST  /proxy/certificates             Proxy/Certificates — reads acme.json over SSH (501)
+//   POST  /proxy/certificates             Proxy/Certificates::loadTraefikCertificates — DP-303: Traefik's acme.json (or
+//                                         Caddy's certificate store) over SSH, without the keys; none from a server
+//                                         that is not functional; 501 without SSH_SESSION
 //   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else
 //                                         over the SSH executor (DP-228; 501 without it)
 //   POST  /proxy/check                    Navbar::checkProxyStatus — CheckProxy over SSH (DP-129; 501 without SSH_SESSION)
@@ -95,7 +97,7 @@ import { sshFingerprints } from "../api-v1/handler.js";
 import { definedResources, resourceStatus } from "../api-v1/servers.js";
 import { findServer, functional, isBuildServer, proxyOf, saveSettings, sentinelEnabled, setTunnel, transferredAway, type Found } from "../api-v1/server-settings.js";
 import { metadataOf, transferStartError } from "../api-v1/server-registries-transfer.js";
-import { checkProxy, prepareStartProxy } from "../servers/proxy.js";
+import { checkProxy, prepareStartProxy, proxyPath } from "../servers/proxy.js";
 import { deleteDynamicConfiguration, DYNAMIC_CONFIGURATION_MESSAGES, loadDynamicConfigurations, saveDynamicConfiguration } from "../servers/proxy-files.js";
 import { sqlProxyDeps } from "../servers/proxy-sql.js";
 import { proxyDispatcherOf } from "../servers/connection-sql.js";
@@ -103,6 +105,7 @@ import { closeServerTerminals } from "../terminal/tokens.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { getLogs } from "../runtime-logs/get-logs.js";
 import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
+import { proxyCertificates } from "../servers/proxy-certificates.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -250,7 +253,7 @@ export async function handleServerPages(
     "proxy/dynamic": { POST: { write: false, run: (canWrite) => dynamicConfigurations("load", canWrite) } },
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
-    "proxy/certificates": { POST: { write: false, run: () => onServer(SERVER_PAGE_MESSAGES.certificatesUnavailable) } },
+    "proxy/certificates": { POST: { write: false, run: certificates } },
     "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable, "coolify-proxy") } },
     "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
     "proxy/start": { POST: { write: true, run: () => proxyAction("start") } },
@@ -324,6 +327,29 @@ export async function handleServerPages(
     });
     if (read === null) return notFound();
     return read === "unavailable" ? errorResponse("unsupported", text, 501, requestId) : successResponse(read, requestId);
+  }
+
+  /**
+   * DP-303: Certificates::loadTraefikCertificates() over the SSH executor (servers/proxy-certificates.ts): the proxy's
+   * certificates, never their keys. A server that is not functional has none to read; without the executor, 501;
+   * what fails on the server (or an unreadable acme.json), handleError()'s toast.
+   */
+  async function certificates(): Promise<Response> {
+    return ok(
+      await page(async (l, tx) => {
+        const type = (proxyOf(l.f).type as string | undefined) ?? null;
+        if (!functional(l.f)) return { certificates: [], proxyType: type };
+        const remoteOf = serverRemoteOf(tx, orgId, env);
+        const remote = remoteOf ? await remoteOf(l.row.id) : null;
+        if (!remote) throw new PageError(SERVER_PAGE_MESSAGES.certificatesUnavailable, 501);
+        try {
+          const list = await proxyCertificates((commands, throwError) => remote.run(commands, throwError), type, proxyPath({ proxy: proxyOf(l.f) }));
+          return { certificates: list, proxyType: type };
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
+      }),
+    );
   }
 
   async function proxyPage(canWrite: boolean): Promise<Response> {

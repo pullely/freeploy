@@ -10,6 +10,7 @@ import { withOrg } from "@saas/db/deploy";
 import type { Env } from "@deploy-core-worker/env";
 import { handleServerPages, isServerPageRoute, SERVER_PAGE_MESSAGES, type ServerPagesRunner } from "@deploy-core-worker/handlers/server-pages";
 import type { HostResolver } from "@deploy-core-worker/s3-storages/safe-url";
+import { generateSslCertificate } from "@deploy-core-worker/ssl/ssl-helper";
 import { fixtureDatabase, ORG_UUID, TEST_KEK, type FixtureDatabase } from "./api-v1-database.js";
 
 const ORG1 = ORG_UUID[1]!;
@@ -174,7 +175,88 @@ describe("the proxy pages", () => {
     await fixture.inCase(async (db) => {
       const c = client(db, { write: false });
       expect(await c.call("POST", "proxy/dynamic")).toEqual({ status: 501, body: expect.objectContaining({ error: expect.objectContaining({ code: "unsupported", message: UNAVAILABLE("Reading the dynamic configurations on the server") }) }) });
+      // DP-303: a server that is not functional has no certificates to read; a functional one's need the executor.
+      expect((await c.call("POST", "proxy/certificates")).body.data).toMatchObject({ certificates: [] });
+      await makeFunctional(db);
       expect((await c.call("POST", "proxy/certificates")).body.error?.message).toBe(UNAVAILABLE("Reading the TLS certificates on the server"));
+    });
+  });
+
+  describe("DP-303: the TLS certificates over the SSH executor", () => {
+    function withSsh(db: TransactionalSqlExecutor, answer: (script: string) => { out?: string; exit?: number }) {
+      const scripts: string[] = [];
+      const ssh = {
+        idFromName: (n: string) => n,
+        get: () => ({
+          fetch: async (req: Request) => {
+            const script = ((await req.json()) as { commands: string[] }).commands.join("\n");
+            scripts.push(script);
+            const a = answer(script);
+            const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+            return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+          },
+        }),
+      } as unknown as NonNullable<Env["SSH_SESSION"]>;
+      return { ...client(db, { write: false }, { SSH_SESSION: ssh }), scripts };
+    }
+    const KEY_MARKER = "PRIVATE-KEY-MUST-NOT-LEAVE";
+    const NOW = new Date(Date.UTC(2026, 11, 1, 12, 0, 0));
+
+    it("reads Traefik's acme.json: domains, resolver and expiry, never a key", async () => {
+      await fixture.inCase(async (db) => {
+        const cert = await generateSslCertificate({ commonName: "app.example.com", subjectAlternativeNames: ["DNS:www.example.com"], validityDays: 90, now: NOW });
+        const acme = {
+          letsencrypt: {
+            Account: { Email: "a@example.com", PrivateKey: KEY_MARKER },
+            Certificates: [
+              { domain: { main: "app.example.com", sans: ["www.example.com"] }, certificate: btoa(cert.sslCertificate), key: btoa(KEY_MARKER), Store: "default" },
+              { domain: { main: "" }, certificate: "", key: KEY_MARKER },
+            ],
+          },
+        };
+        await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
+        await makeFunctional(db);
+        const c = withSsh(db, (s) => (s.includes("acme.json") ? { out: btoa(JSON.stringify(acme)) } : {}));
+        const r = await c.call("POST", "proxy/certificates");
+        expect(r.status).toBe(200);
+        expect(r.body.data).toEqual({
+          proxyType: "TRAEFIK",
+          certificates: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), resolver: "letsencrypt", main_domain: "app.example.com", sans: ["www.example.com"], store: "default", expires_at: "2027-03-01 12:00:00" }],
+        });
+        expect(JSON.stringify(r.body)).not.toContain(KEY_MARKER);
+        expect(JSON.stringify(r.body)).not.toContain(btoa(KEY_MARKER));
+        expect(c.scripts.some((s) => s.includes("/data/coolify/proxy/acme.json"))).toBe(true);
+      });
+    });
+
+    it("no acme.json is an empty list; a failed read or invalid JSON is an error, not an empty list", async () => {
+      await fixture.inCase(async (db) => {
+        await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
+        await makeFunctional(db);
+        expect((await withSsh(db, () => ({})).call("POST", "proxy/certificates")).body.data).toEqual({ proxyType: "TRAEFIK", certificates: [] });
+        const failed = await withSsh(db, () => ({ exit: 1 })).call("POST", "proxy/certificates");
+        expect([failed.status, failed.body.error?.message]).toEqual([422, "SSH command failed with exit code: 1"]);
+        const invalid = await withSsh(db, () => ({ out: btoa("{not json") })).call("POST", "proxy/certificates");
+        expect([invalid.status, invalid.body.error?.message]).toEqual([422, "The Traefik ACME file contains invalid JSON."]);
+        const large = await withSsh(db, () => ({ out: "__COOLIFY_ACME_FILE_TOO_LARGE__" })).call("POST", "proxy/certificates");
+        expect(large.body.error?.message).toBe("The Traefik ACME file exceeds the 10 MiB size limit.");
+      });
+    });
+
+    it("reads Caddy's certificate store: only its .crt files", async () => {
+      await fixture.inCase(async (db) => {
+        const cert = await generateSslCertificate({ commonName: "shop.example.com", validityDays: 30, now: NOW });
+        await setServer(db, `proxy = '{"type":"CADDY","status":"running"}'::json`);
+        await makeFunctional(db);
+        const path = "/data/coolify/proxy/caddy/data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/shop.example.com/shop.example.com.crt";
+        const c = withSsh(db, (s) => (s.includes("caddy/certificates") ? { out: `${path}\t${btoa(cert.sslCertificate)}` } : {}));
+        const r = await c.call("POST", "proxy/certificates");
+        expect(r.body.data).toEqual({
+          proxyType: "CADDY",
+          certificates: [{ id: expect.any(String), resolver: "acme-v02.api.letsencrypt.org-directory", main_domain: "shop.example.com", sans: [], store: null, expires_at: "2026-12-31 12:00:00" }],
+        });
+        expect(c.scripts.some((s) => s.includes("-name '\\''*.crt'\\''") && !s.includes(".key"))).toBe(true);
+      });
     });
   });
 
