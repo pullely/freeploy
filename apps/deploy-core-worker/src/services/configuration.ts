@@ -450,6 +450,8 @@ export const SERVICE_ACTION_MESSAGES = {
   pullingAndRestarting: "Pulling new images and restarting service.",
   /** start(), forceDeploy(): Coolify opens the activity monitor; here ServicesController's answer. */
   startQueued: "Service starting request queued.",
+  /** DP-293: refused before anything is queued, as the resource job would refuse it after the toast. */
+  serverNotFunctional: "The server of this service is not functional. Validate its connection on the server's page first.",
 } as const;
 
 export interface ServiceActionQueued {
@@ -469,11 +471,16 @@ export interface ServiceActionQueued {
  * Null when the service is not the org's.
  */
 export async function runServiceAction(ctx: ServiceConfigurationContext, uuid: string, action: ServiceAction, queue?: ServiceJobQueue, dockerCleanup = true): Promise<ServiceActionQueued | null> {
-  if (!(await ctx.store.find(uuid))) return null;
+  const row = await ctx.store.find(uuid);
+  if (!row) return null;
   if (!queue) {
     const message = action === "stop" ? SERVICE_CONFIGURATION_MESSAGES.stop : action === "restart" || action === "pull-restart" ? SERVICE_CONFIGURATION_MESSAGES.restart : SERVICE_CONFIGURATION_MESSAGES.start;
     throw new ServiceConfigurationError(message, 501);
   }
+  // DP-293: a server that is not functional (not validated, unreachable, disabled) would make the queued job fail
+  // with "Server is not functional" after the console said "Service starting request queued.", and the console
+  // would show Deploying… until it gave up. Refused here, before anything is queued, with what to do.
+  if (!serviceServerIsFunctional(row)) throw new ServiceConfigurationError(SERVICE_ACTION_MESSAGES.serverNotFunctional, 422);
   switch (action) {
     case "start":
       queue({ job: "start", pullLatestImages: true, dockerCleanup: true });

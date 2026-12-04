@@ -266,7 +266,7 @@ function serviceCloneStore(replicas: unknown[] = []): ServiceCloneStore {
 
 const same = (a: Id, b: Id) => String(a) === String(b);
 
-function setup(opts: { write?: boolean; read?: boolean; template?: string; jobs?: boolean } = {}) {
+function setup(opts: { write?: boolean; read?: boolean; template?: string; jobs?: boolean; functional?: boolean } = {}) {
   const db = new MemoryDb(opts.template);
   const replicas: unknown[] = [];
   const store = db;
@@ -283,6 +283,8 @@ function setup(opts: { write?: boolean; read?: boolean; template?: string; jobs?
   // DP-141: the SSH executor and the deployment Workflow, whose instances are recorded.
   const created: { id: string; params: Record<string, unknown> }[] = [];
   if (opts.jobs) {
+    // DP-293: with the executor, the service's server is validated unless the case says otherwise.
+    if (opts.functional !== false) Object.assign(db.service, { server_is_reachable: true, server_is_usable: true });
     env.SSH_SESSION = {} as NonNullable<Env["SSH_SESSION"]>;
     env.DEPLOYMENT_WORKFLOW = { create: async (o: { id: string; params: Record<string, unknown> }) => (created.push(o), { id: o.id }) } as unknown as NonNullable<Env["DEPLOYMENT_WORKFLOW"]>;
   }
@@ -454,6 +456,14 @@ describe("Heading's actions as resource jobs (DP-141)", () => {
     expect(created).toHaveLength(1);
     expect(created[0]!.params).toEqual({ orgId: ORG_UUID, resource: "service", uuid: "svc1", ...params });
     expect(created[0]!.id).toMatch(new RegExp(`^service-${params.job}-svc1-`));
+  });
+
+  it.each(["start", "force-deploy", "restart", "pull-restart", "stop"])("DP-293: refuses %s on a server that is not functional, and queues nothing", async (action) => {
+    const { call, created } = setup({ jobs: true, functional: false });
+    const r = await call("POST", `svc1/actions/${action}`, {});
+    expect(r.status).toBe(422);
+    expect(JSON.stringify(r.body)).toContain("The server of this service is not functional. Validate its connection on the server");
+    expect(created).toHaveLength(0);
   });
 
   it("passes Stop's docker_cleanup, and queues nothing for a service that is not the org's or a reader", async () => {
