@@ -112,7 +112,7 @@ export function DatabaseHeading({ database, orgId, canManage }: { database: Data
     <nav className="w-full max-w-none">
       <ProjectBreadcrumb orgId={orgId} project={database.project} environment={database.environment} />
       <div>
-        <div className="mb-3 flex w-full min-w-0 items-start gap-3">
+        <div className="resource-heading mb-3 flex w-full min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-col items-start gap-2">
               <h1 className="min-w-0 max-w-full truncate text-[24px]! leading-7! font-semibold! tracking-tight! text-black dark:text-fg">{database.name}</h1>
