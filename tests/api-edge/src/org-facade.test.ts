@@ -1350,7 +1350,9 @@ describe("api-edge org facade: the team routes", () => {
       const { fetcher: membership, calls } = createFakeFetcher();
       const init: RequestInit = { method, headers: { authorization: "Bearer sps_ses_abc.secret", "content-type": "application/json" } };
       if (method === "POST" || method === "PATCH") init.body = "{}";
-      const res = await handleOrgRoute(new Request(`https://api.example.com${path}`, init), { IDENTITY_WORKER: identity, MEMBERSHIP_WORKER: membership, ENVIRONMENT: "test" }, "req_test", path);
+      // DP-321: DELETE …/team asks deploy-core whether the session confirmed its password (password-gate.test.ts).
+      const { fetcher: deployCore } = createFakeFetcher(Response.json({ data: { skip: true } }));
+      const res = await handleOrgRoute(new Request(`https://api.example.com${path}`, init), { IDENTITY_WORKER: identity, MEMBERSHIP_WORKER: membership, DEPLOY_CORE_WORKER: deployCore, ENVIRONMENT: "test" }, "req_test", path);
       if (!methods.includes(method)) {
         expect([method, res.status]).toEqual([method, 405]);
         expect(calls).toHaveLength(0);

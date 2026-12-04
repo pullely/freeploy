@@ -2,6 +2,7 @@ import type { Env } from "./env.js";
 import { errorResponse, withEdgeTimings } from "./http.js";
 import { replayOrExecute } from "./idempotency.js";
 import { resolveActor } from "./resolve-actor.js";
+import { requirePasswordConfirmationAtEdge } from "./password-gate.js";
 import { createTimings } from "@saas/contracts/timing";
 
 const ORG_BILLING_PLANS_RE = /^\/v1\/organizations\/[^/]+\/billing\/plans$/;
@@ -74,6 +75,10 @@ export async function handleBillingRoute(
     if ("error" in sessionResult) {
       return sessionResult.error;
     }
+    // DP-321: the subscription's cancellation waits for a password confirmation (Subscription\Actions::cancelAtPeriodEnd),
+    // checked here (password-gate.ts).
+    const gated = await requirePasswordConfirmationAtEdge(request, env, requestId, pathname, sessionResult);
+    if (gated) return gated;
 
     const headers = new Headers();
     headers.set("x-request-id", requestId);

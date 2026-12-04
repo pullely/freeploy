@@ -2,6 +2,7 @@ import type { Env } from "./env.js";
 import { errorResponse, withEdgeTimings } from "./http.js";
 import { replayOrExecute } from "./idempotency.js";
 import { resolveActor } from "./resolve-actor.js";
+import { requirePasswordConfirmationAtEdge } from "./password-gate.js";
 import { createTimings } from "@saas/contracts/timing";
 
 const ORG_ROUTES: Record<string, string> = {
@@ -140,6 +141,9 @@ export async function handleOrgRoute(
     if ("error" in sessionResult) {
       return sessionResult.error;
     }
+    // DP-321: Delete team waits for a password confirmation (NavbarDeleteTeam::delete), checked here (password-gate.ts).
+    const gated = await requirePasswordConfirmationAtEdge(request, env, requestId, pathname, sessionResult);
+    if (gated) return gated;
 
     const headers = new Headers();
     headers.set("x-request-id", requestId);

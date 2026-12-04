@@ -14,6 +14,7 @@ import { Layout, useSignedIn } from "../layout/Layout";
 import { navigate } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
+import { passwordRefusal } from "../lib/password-confirmation";
 import { Reicon } from "../components/Reicon";
 import { DangerZone, ModalConfirmation, SettingsSection } from "../components/Coolify";
 import { TeamLayout, teamApi, type TeamData } from "./Team";
@@ -87,12 +88,16 @@ function TeamDangerZone() {
     void load();
   }, [load]);
 
-  /** DangerZone::delete(): DeleteTeam, refreshSession($newTeam), redirect to team.index. */
+  /**
+   * DangerZone::delete(): DeleteTeam, refreshSession($newTeam), redirect to team.index. DP-321: api-edge checks the
+   * password confirmation first; its 423 asks for the password again.
+   */
   async function remove() {
     const r = await postJson<{ deleted: string }>(base, {}, "DELETE");
-    if (!r.ok) return notify.error(summarize(r.error.messages));
+    if (!r.ok) return passwordRefusal(r.error, () => notify.error(summarize(r.error.messages)));
     // The next team is the one the layout resolves: the user's last one if it still exists, else their first.
     navigate("/team");
+    return undefined;
   }
 
   if (denied) return <Forbidden />;
