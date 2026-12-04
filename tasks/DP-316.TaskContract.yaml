@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-316
+  title: "The team page's Send email is ported; the status row saying it answers 501 is corrected"
+spec:
+  goal: >-
+    The team page's "Send email" (InviteLink::viaEmail) was ported by DP-200: membership-worker sends the invitation
+    through notifications-worker's hosted email service over its existing NOTIFICATIONS_WORKER binding, with
+    DEPLOY_CONSOLE_URL set on stage and prod, so no binding is added. The DP10 row of the status table still said it
+    answers 501; the row is corrected. No code changes.
+  affects:
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/membership-worker src/team.test.ts passes (viaEmail sends, and answers 501 only without email delivery)"
+    - "on stage, Team -> Invite a member -> Send email to an @freeploy.io address answers \"Invitation sent via email.\" and the email arrives"
+  gates: []
