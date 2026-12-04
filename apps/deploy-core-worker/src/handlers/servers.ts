@@ -98,7 +98,7 @@ import {
   type ServerSshAnswer,
   type ServerStore,
 } from "../servers/service.js";
-import { serverSshOf } from "../servers/connection-sql.js";
+import { perStatement, serverSshOf } from "../servers/connection-sql.js";
 import { definedResources } from "../api-v1/servers.js";
 import { deleteFromPage, deletePage } from "../servers/delete-page.js";
 import { rowsOf } from "../api-v1/context.js";
@@ -107,7 +107,11 @@ const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
 
 /** Runs fn with one org's server store, in one transaction confined to that org. */
-export type ServerRunner = <T>(env: Env, orgId: string, fn: (ctx: ServerContext) => Promise<T>) => Promise<T>;
+/**
+ * `opts.perStatement` (DP-266): every statement its own transaction instead of one for the request — for what runs
+ * commands on a server (Validate, Check connection), so that no transaction stays open while they run.
+ */
+export type ServerRunner = <T>(env: Env, orgId: string, fn: (ctx: ServerContext) => Promise<T>, opts?: { perStatement?: boolean }) => Promise<T>;
 
 function sqlStore(tx: SqlExecutor, orgId: string): ServerStore {
   return {
@@ -156,9 +160,10 @@ export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DE
   };
 }
 
-export const runServersInOrg: ServerRunner = async (env, orgId, fn) => {
+export const runServersInOrg: ServerRunner = async (env, orgId, fn, opts) => {
   const db = createSqlExecutor(env.PLATFORM_DB!);
   try {
+    if (opts?.perStatement) return await fn(serverContext(perStatement(db, orgId), orgId, env));
     return await withOrg(db, orgId, (tx) => fn(serverContext(tx, orgId, env)));
   } finally {
     await db.dispose();
@@ -349,7 +354,8 @@ export async function handleServers(
   async function onServer(uuid: string, action: "validate" | "check-connection"): Promise<Response> {
     // validateServer($install = true): the modal installs unless asked not to.
     const install = action === "validate" ? (await readJson(request)).install !== false : true;
-    return answered(await runner(env, orgId, (c) => runOnServer(c, uuid, action, install)));
+    // DP-266: statement by statement — the SSH steps can take minutes, and must hold no transaction meanwhile.
+    return answered(await runner(env, orgId, (c) => runOnServer(c, uuid, action, install), { perStatement: true }));
   }
 
   async function settings(uuid: string, s: SettingsSection, action: string | null): Promise<Response> {
