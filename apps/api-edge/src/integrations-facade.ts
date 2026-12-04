@@ -32,7 +32,12 @@ export const RELAY_HEADERS = {
   org: "x-freeploy-relay-org",
   connection: "x-freeploy-relay-connection",
   installation: "x-freeploy-relay-installation",
+  /** DP-271: the inbox row the relay's outcome is reported against. */
+  delivery: "x-freeploy-relay-delivery",
 } as const;
+/** DP-271: where the first attempt's outcome goes (integrations-worker keeps the relay durable and retries it). */
+const RELAY_OUTCOME_TARGET = (deliveryId: string) => `https://integrations.internal/v1/internal/github/relays/${encodeURIComponent(deliveryId)}/outcome`;
+const RELAY_DELIVERY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLATFORM_WEBHOOK_TARGET = "https://deploy-core.internal/v1/internal/webhooks/platform/github";
 /** GitHub's largest delivery (integrations-worker keeps its own, lower cap). */
 const PLATFORM_WEBHOOK_MAX_BYTES = 25 * 1024 * 1024;
@@ -103,6 +108,7 @@ export async function handleIntegrationsIngressRoute(
         org: downstream.headers.get(RELAY_HEADERS.org),
         connection: downstream.headers.get(RELAY_HEADERS.connection),
         installation: downstream.headers.get(RELAY_HEADERS.installation),
+        delivery: downstream.headers.get(RELAY_HEADERS.delivery),
       };
       const answer = new Headers(downstream.headers);
       for (const name of Object.values(RELAY_HEADERS)) answer.delete(name);
@@ -122,6 +128,22 @@ export async function handleIntegrationsIngressRoute(
           const value = request.headers.get(name);
           if (value) relay.set(name, value);
         }
+        // DP-271: the attempt's outcome goes back to integrations-worker, which retries a failed relay (deploy-core's
+        // cron pulls it); no answer at all leaves it pending, retried once its lease lapses.
+        const deliveryId = route.delivery && RELAY_DELIVERY_RE.test(route.delivery) ? route.delivery : null;
+        const report = async (outcome: { ok: boolean; status: number; error?: string }) => {
+          if (!deliveryId) return;
+          try {
+            const res = await env.INTEGRATIONS_WORKER!.fetch(RELAY_OUTCOME_TARGET(deliveryId), {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-request-id": requestId, "x-internal-caller": "api-edge" },
+              body: JSON.stringify(outcome),
+            });
+            void res.body?.cancel().catch(() => undefined);
+          } catch {
+            // Unreported: the relay stays pending and is retried after its lease.
+          }
+        };
         try {
           const handled = await env.DEPLOY_CORE_WORKER.fetch(PLATFORM_WEBHOOK_TARGET, {
             method: "POST",
@@ -129,13 +151,17 @@ export async function handleIntegrationsIngressRoute(
             body: raw,
           });
           if (handled.status < 500) {
+            await report({ ok: true, status: handled.status });
             return mergeRateLimitHeaders(
               new Response(handled.body, { status: handled.status, headers: handled.headers }),
               rateDecision.headers,
             );
           }
+          void handled.body?.cancel().catch(() => undefined);
+          await report({ ok: false, status: handled.status, error: `http_${handled.status}` });
         } catch {
-          // The delivery is in integrations-worker's inbox; the ack stands.
+          // The delivery is in integrations-worker's inbox; the ack stands, and the relay is retried.
+          await report({ ok: false, status: 0, error: "binding_error" });
         }
       }
       return mergeRateLimitHeaders(

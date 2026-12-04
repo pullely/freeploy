@@ -10,6 +10,8 @@
 //   PATCH /v1/platform/settings     their submit() / instantSave(): { section: general|advanced, action, values }
 //   GET   /v1/platform/admin        Admin\Index: the subscriber counts and, with ?search=, the user lookup
 //   GET   /v1/platform/admin/users  Team\AdminView: the instance's users (?search, teamFilter, orgId, sort, perPage, page)
+//   GET   /v1/platform/admin/github-relays, POST …/{id}/retry  DP-271: the Freeploy GitHub App's failed relays
+//                                   (handlers/platform-relays.ts)
 //   GET|PATCH /v1/platform/settings/{updates,backup,email,oauth[/{provider}]}  DP-101's pages
 //                                   (handlers/platform-settings-more.ts), behind the same gate
 //   GET|PATCH /v1/platform/settings/image-scanning  DP-116's InstanceImageScanning (handlers/image-scan-settings.ts),
@@ -35,6 +37,7 @@ import { readJson } from "./cloud-tokens.js";
 import { handlePlatformMore, isPlatformMorePage, runPlatformMoreAsAdmin, type PlatformMoreRunner } from "./platform-settings-more.js";
 import type { EmailTransport } from "../notifications/email.js";
 import { handleInstanceImageScanning, type ImageScanSettingsDeps } from "./image-scan-settings.js";
+import { handlePlatformRelays, isPlatformRelaysPage } from "./platform-relays.js";
 
 /** The paths api-edge forwards: /v1/platform and below. */
 export const PLATFORM_RE = /^\/v1\/platform(\/[^?]*)?$/;
@@ -170,6 +173,9 @@ export async function handlePlatform(
   if (isPlatformMorePage(page)) return handlePlatformMore(env, requestId, page, request, (a) => allowed(env, requestId, actor, a), moreRunner, emailTransport);
   // DP-116: Image Scanning (InstanceImageScanning), the instance-wide scan rules.
   if (page === "settings/image-scanning") return handleInstanceImageScanning(env, requestId, request, (a) => allowed(env, requestId, actor, a), imageScanDeps);
+
+  // DP-271: the Freeploy GitHub App's failed relays, listed and queued again.
+  if (isPlatformRelaysPage(page)) return handlePlatformRelays(env, requestId, page, request, (a) => allowed(env, requestId, actor, a));
 
   // A path that is no platform page answers the 404 a denial answers, whoever asks.
   if (!["operator", "settings", "admin", "admin/users"].includes(page)) {

@@ -115,6 +115,22 @@ export interface PublicInboundDelivery {
   /** Event-log id of the emitted `scm.*` event, when status = "emitted". */
   emittedEventId: string | null;
   receivedAt: string;
+  /**
+   * DP-271: the relay to deploy-core-worker of a Freeploy GitHub App delivery it acts on (push, pull_request,
+   * workflow_job); null for any other delivery. "failed" = its attempts are spent; a replay queues it again.
+   */
+  relay?: PublicInboundRelay | null;
+}
+
+export interface PublicInboundRelay {
+  status: "pending" | "relayed" | "failed";
+  attempts: number;
+  /** deploy-core-worker's last HTTP status (0 when the call failed). */
+  lastStatus: number | null;
+  /** A safe summary (http_502, binding_error); never a body. */
+  lastError: string | null;
+  nextAttemptAt: string | null;
+  relayedAt: string | null;
 }
 
 // ── Cursor pagination (matches the platform list convention) ─

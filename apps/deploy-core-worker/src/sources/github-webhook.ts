@@ -103,6 +103,13 @@ export interface WebhookOrgContext {
   oauthSourceApplications?(kind: OauthSourceKind, sourceId: string | number, repositoryProjectId: number, branch: string | null): Promise<DeployWebhookApplicationRow[]>;
   /** DP-223: the workflow_job demand's rows, run event and jobs, where the runner jobs can run. */
   runnerDemand?(app: DeployGithubAppRow): WorkflowJobDeps;
+  /**
+   * DP-271: claims a relayed delivery (X-GitHub-Delivery) in this transaction — false when it was already acted on, so
+   * a retried relay does nothing (deploy.platform_github_deliveries).
+   */
+  claimDelivery?(deliveryId: string, event: string): Promise<boolean>;
+  /** DP-271: the answer's status on the claimed delivery. */
+  recordDeliveryAnswer?(deliveryId: string, status: number): Promise<void>;
 }
 
 /** What a webhook queues a deployment with (DP-144). */

@@ -177,6 +177,39 @@ export interface InboundDelivery {
   emittedEventId: string | null;
   receivedAt: Date;
   updatedAt: Date;
+  /** DP-271: the relay to deploy-core-worker (990_integrations_platform_relays); null when it is not a relayed delivery. */
+  relay?: InboundRelay | null;
+}
+
+/** DP-271: a relayed delivery's route and the outcome of its attempts. */
+export type InboundRelayStatus = "pending" | "relayed" | "failed";
+
+export interface InboundRelay {
+  status: InboundRelayStatus;
+  orgId: string | null;
+  connectionId: string | null;
+  installationId: number | null;
+  attempts: number;
+  /** Due again at (pending) — also the lease of the attempt in flight. */
+  nextAttemptAt: Date | null;
+  lastStatus: number | null;
+  /** A safe summary (http_502, binding_error), never a body. */
+  lastError: string | null;
+  relayedAt: Date | null;
+}
+
+export interface RelayRoute {
+  orgId: Uuid;
+  connectionId: Uuid;
+  installationId: number;
+}
+
+export interface RelayAttemptOutcome {
+  /** deploy-core-worker answered below 500. */
+  ok: boolean;
+  /** Its HTTP status; 0 when the call itself failed. */
+  status: number;
+  error?: string | null;
 }
 
 export interface InsertInboundDeliveryInput {
@@ -322,6 +355,16 @@ export interface IntegrationsRepository {
    * not backing off, not processed). not_found when it is not.
    */
   claimInboundDelivery(id: Uuid, until: Date): Promise<IntegrationsResult<InboundDelivery>>;
+  /** DP-271: a routed first receipt becomes a pending relay, leased to api-edge's first attempt until `until`. */
+  markRelayPending(id: Uuid, route: RelayRoute, until: Date): Promise<IntegrationsResult<InboundDelivery>>;
+  /** DP-271: an attempt's outcome — relayed, or due again with backoff, or failed once `maxAttempts` are spent. */
+  recordRelayOutcome(id: Uuid, outcome: RelayAttemptOutcome, maxAttempts: number): Promise<IntegrationsResult<InboundDelivery>>;
+  /** DP-271: the due pending relays, oldest due first, each leased until `until` (SKIP LOCKED). */
+  claimDueRelays(limit: number, until: Date): Promise<IntegrationsResult<InboundDelivery[]>>;
+  /** DP-271: the relays whose attempts are spent, newest first. */
+  listFailedRelays(limit: number): Promise<IntegrationsResult<InboundDelivery[]>>;
+  /** DP-271: a failed relay queued again, due now, with a fresh budget of attempts. */
+  requeueRelay(id: Uuid): Promise<IntegrationsResult<InboundDelivery>>;
   markInboundDelivery(
     id: Uuid,
     input: MarkInboundDeliveryInput,

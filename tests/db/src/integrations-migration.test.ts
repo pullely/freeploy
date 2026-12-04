@@ -52,6 +52,18 @@ describe("Integrations Migration Verification", () => {
     expect(sql).toContain("WHERE connection_id IS NOT NULL");
   });
 
+  it("DP-271: 990 adds the relay columns additively, with its checksum", () => {
+    const entry = manifest.migrations.find((m) => m.id === "990_integrations_platform_relays")!;
+    expect(entry.context).toBe("integrations");
+    const content = readFileSync(resolve(MIGRATIONS_ROOT, entry.path));
+    expect(entry.checksum).toBe(createHash("sha256").update(content).digest("hex"));
+    const sql = content.toString("utf-8");
+    expect(sql).toContain("ADD COLUMN IF NOT EXISTS relay_status");
+    expect(sql).toContain("CHECK (relay_status IS NULL OR relay_status IN ('pending', 'relayed', 'failed'))");
+    expect(sql).toContain("WHERE relay_status = 'pending'");
+    expect(sql).not.toMatch(/DROP TABLE|DROP COLUMN/);
+  });
+
   describe("integrations SQL schema validation", () => {
     const sql = readFileSync(
       resolve(MIGRATIONS_ROOT, "180_integrations_foundation/up.sql"),

@@ -1,0 +1,41 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-271
+  title: "The Freeploy GitHub App's relays to deploy-core-worker made durable: outcome per delivery, bounded retries pulled by deploy-core's cron, idempotent on the delivery id"
+spec:
+  goal: >-
+    A push, pull_request or workflow_job delivery integrations-worker routes to an org is a pending relay on its inbox
+    row (990_integrations_platform_relays). api-edge reports the first attempt's outcome; a failed or unreported relay
+    is retried with backoff and a bounded number of attempts by deploy-core-worker's existing cron, which claims the
+    due relays over its INTEGRATIONS_WORKER binding (no binding from integrations-worker to deploy-core-worker) and
+    reports each outcome. deploy-core-worker claims each delivery id in the transaction that acts on it
+    (991_deploy_platform_github_deliveries), so a retry never deploys twice. Failed relays are visible to the platform
+    operator and to the org's delivery log, and can be queued again.
+  affects:
+    - packages/db/src/migrations/990_integrations_platform_relays/**
+    - packages/db/src/migrations/991_deploy_platform_github_deliveries/**
+    - packages/db/src/manifest.ts
+    - packages/db/src/integrations/**
+    - packages/db/src/deploy/platform-github-sources.ts
+    - packages/contracts/src/integrations.ts
+    - apps/integrations-worker/src/**
+    - apps/integrations-worker/docs/runbook.md
+    - apps/api-edge/src/integrations-facade.ts
+    - apps/deploy-core-worker/src/**
+    - tests/integrations-worker/src/**
+    - tests/api-edge/src/integrations-facade.test.ts
+    - tests/deploy-core-worker/src/**
+    - tests/db/src/**
+    - specs/epics/freeploy-coolify-parity/parity/schema-diff.md
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "A routed first receipt is marked a pending relay, leased to api-edge's attempt, attributed to the org, and its row id rides back to api-edge"
+    - "api-edge reports ok below 500, and a 5xx or binding error as failed; GitHub still gets integrations-worker's ack on failure"
+    - "A failed attempt is due again after 1, 2, 4, 8, 16 minutes and the sixth makes it failed (checked against Postgres)"
+    - "deploy-core-worker's cron claims the due relays (SKIP LOCKED, leased), runs each through the relay's handler and reports each outcome"
+    - "A delivery id claimed in its transaction makes a retry of an acted-on delivery do nothing; a thrown or 500 attempt leaves no claim"
+    - "GET /v1/platform/admin/github-relays lists failed relays without payloads behind platform.admin.read; POST .../{id}/retry re-queues one"
+    - "No new cron trigger and no new service binding (tests/config-worker, tests/platform-limits pass)"
+  gates: []

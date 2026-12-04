@@ -8,6 +8,9 @@ import type {
   CursorPosition,
   GithubInstallation,
   InboundDelivery,
+  InboundRelay,
+  RelayAttemptOutcome,
+  RelayRoute,
   InsertInboundDeliveryInput,
   InsertInboundDeliveryOutcome,
   InstallationTokenCacheEntry,
@@ -142,6 +145,20 @@ function mapInboundDelivery(row: Record<string, unknown>): InboundDelivery {
     emittedEventId: (row.emitted_event_id as string) ?? null,
     receivedAt: toDate(row.received_at),
     updatedAt: toDate(row.updated_at),
+    relay:
+      typeof row.relay_status === "string"
+        ? {
+            status: row.relay_status as InboundRelay["status"],
+            orgId: (row.relay_org_id as string) ?? null,
+            connectionId: (row.relay_connection_id as string) ?? null,
+            installationId: row.relay_installation_id == null ? null : Number(row.relay_installation_id),
+            attempts: Number(row.relay_attempts ?? 0),
+            nextAttemptAt: dateOrNull(row.relay_next_attempt_at),
+            lastStatus: row.relay_last_status == null ? null : Number(row.relay_last_status),
+            lastError: (row.relay_last_error as string) ?? null,
+            relayedAt: dateOrNull(row.relayed_at),
+          }
+        : null,
   };
 }
 
@@ -692,6 +709,114 @@ export function createIntegrationsRepository(executor: SqlExecutor): Integration
         return { ok: true, value: mapInboundDelivery(result.rows[0]!) };
       } catch {
         return safeError("Failed to claim inbound delivery");
+      }
+    },
+
+    async markRelayPending(id: Uuid, route: RelayRoute, until: Date): Promise<IntegrationsResult<InboundDelivery>> {
+      try {
+        // The route is the delivery's attribution too (stage has no drain to attribute it).
+        const result = await executor.execute<Record<string, unknown>>(
+          `UPDATE integrations.inbound_deliveries
+              SET relay_status = 'pending',
+                  relay_org_id = $2, relay_connection_id = $3, relay_installation_id = $4,
+                  relay_next_attempt_at = $5,
+                  org_id = COALESCE(org_id, $2), connection_id = COALESCE(connection_id, $3),
+                  updated_at = now()
+            WHERE id = $1 AND relay_status IS NULL
+            RETURNING *`,
+          [id, route.orgId, route.connectionId, route.installationId, until.toISOString()],
+        );
+        if (result.rowCount === 0) return { ok: false, error: { kind: "not_found" } };
+        return { ok: true, value: mapInboundDelivery(result.rows[0]!) };
+      } catch {
+        return safeError("Failed to mark relay pending");
+      }
+    },
+
+    async recordRelayOutcome(
+      id: Uuid,
+      outcome: RelayAttemptOutcome,
+      maxAttempts: number,
+    ): Promise<IntegrationsResult<InboundDelivery>> {
+      try {
+        // Backoff after the n-th failed attempt: 2^(n-1) minutes (1, 2, 4, 8, 16), capped at 30.
+        const result = outcome.ok
+          ? await executor.execute<Record<string, unknown>>(
+              `UPDATE integrations.inbound_deliveries
+                  SET relay_status = 'relayed', relay_attempts = relay_attempts + 1,
+                      relay_last_status = $2, relay_last_error = NULL,
+                      relay_next_attempt_at = NULL, relayed_at = now(), updated_at = now()
+                WHERE id = $1 AND relay_status IN ('pending', 'failed')
+                RETURNING *`,
+              [id, outcome.status],
+            )
+          : await executor.execute<Record<string, unknown>>(
+              `UPDATE integrations.inbound_deliveries
+                  SET relay_attempts = relay_attempts + 1,
+                      relay_last_status = $2, relay_last_error = $3,
+                      relay_status = CASE WHEN relay_attempts + 1 >= $4 THEN 'failed' ELSE 'pending' END,
+                      relay_next_attempt_at = CASE WHEN relay_attempts + 1 >= $4 THEN NULL
+                        ELSE now() + make_interval(mins => LEAST(power(2, relay_attempts)::int, 30)) END,
+                      updated_at = now()
+                WHERE id = $1 AND relay_status = 'pending'
+                RETURNING *`,
+              [id, outcome.status, outcome.error ?? null, maxAttempts],
+            );
+        if (result.rowCount === 0) return { ok: false, error: { kind: "not_found" } };
+        return { ok: true, value: mapInboundDelivery(result.rows[0]!) };
+      } catch {
+        return safeError("Failed to record relay outcome");
+      }
+    },
+
+    async claimDueRelays(limit: number, until: Date): Promise<IntegrationsResult<InboundDelivery[]>> {
+      try {
+        const result = await executor.execute<Record<string, unknown>>(
+          `UPDATE integrations.inbound_deliveries
+              SET relay_next_attempt_at = $2, updated_at = now()
+            WHERE id IN (
+              SELECT id FROM integrations.inbound_deliveries
+               WHERE relay_status = 'pending' AND relay_next_attempt_at <= now()
+               ORDER BY relay_next_attempt_at ASC, id ASC
+               LIMIT $1
+               FOR UPDATE SKIP LOCKED)
+            RETURNING *`,
+          [limit, until.toISOString()],
+        );
+        return { ok: true, value: result.rows.map(mapInboundDelivery) };
+      } catch {
+        return safeError("Failed to claim due relays");
+      }
+    },
+
+    async listFailedRelays(limit: number): Promise<IntegrationsResult<InboundDelivery[]>> {
+      try {
+        const result = await executor.execute<Record<string, unknown>>(
+          `SELECT * FROM integrations.inbound_deliveries
+            WHERE relay_status = 'failed'
+            ORDER BY received_at DESC, id DESC
+            LIMIT $1`,
+          [limit],
+        );
+        return { ok: true, value: result.rows.map(mapInboundDelivery) };
+      } catch {
+        return safeError("Failed to list failed relays");
+      }
+    },
+
+    async requeueRelay(id: Uuid): Promise<IntegrationsResult<InboundDelivery>> {
+      try {
+        const result = await executor.execute<Record<string, unknown>>(
+          `UPDATE integrations.inbound_deliveries
+              SET relay_status = 'pending', relay_attempts = 0, relay_next_attempt_at = now(), updated_at = now()
+            WHERE id = $1 AND relay_status = 'failed'
+            RETURNING *`,
+          [id],
+        );
+        if (result.rowCount === 0) return { ok: false, error: { kind: "not_found" } };
+        return { ok: true, value: mapInboundDelivery(result.rows[0]!) };
+      } catch {
+        return safeError("Failed to requeue relay");
       }
     },
 

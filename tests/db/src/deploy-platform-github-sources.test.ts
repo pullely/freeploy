@@ -15,6 +15,10 @@ import {
   linkPlatformGithubSource,
   updatePlatformGithubApp,
   clearPlatformGithubInstallation,
+  claimPlatformGithubDelivery,
+  recordPlatformGithubDeliveryAnswer,
+  prunePlatformGithubDeliveries,
+  asPlatformAdmin,
   type PlatformGithubAppFacts,
 } from "@saas/db/deploy";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
@@ -96,5 +100,31 @@ describe("deploy.platform_github_sources", () => {
       ["fpgha", true, true, true],
       ["own", false, false, false],
     ]);
+  });
+});
+
+// DP-271: the deliveries an org acted on (991_deploy_platform_github_deliveries).
+describe("deploy.platform_github_deliveries", () => {
+  it("claims a delivery once per org, in the transaction that acts on it; a rolled-back claim is gone", async () => {
+    expect(await withOrg(ex, A, (tx) => claimPlatformGithubDelivery(tx, A, "gh-1", "push"))).toBe(true);
+    expect(await withOrg(ex, A, (tx) => claimPlatformGithubDelivery(tx, A, "gh-1", "push"))).toBe(false);
+    // The same delivery id in another org is that org's.
+    expect(await withOrg(ex, B, (tx) => claimPlatformGithubDelivery(tx, B, "gh-1", "push"))).toBe(true);
+    await expect(
+      withOrg(ex, A, async (tx) => {
+        expect(await claimPlatformGithubDelivery(tx, A, "gh-2", "pull_request")).toBe(true);
+        throw new Error("the delivery failed");
+      }),
+    ).rejects.toThrow("the delivery failed");
+    expect(await withOrg(ex, A, (tx) => claimPlatformGithubDelivery(tx, A, "gh-2", "pull_request"))).toBe(true);
+    await withOrg(ex, A, (tx) => recordPlatformGithubDeliveryAnswer(tx, A, "gh-2", 200));
+    const rows = await withOrg(ex, A, (tx) => tx.execute<{ delivery_id: string; answer_status: number | null }>("SELECT delivery_id, answer_status FROM deploy.platform_github_deliveries ORDER BY delivery_id"));
+    expect(rows.rows).toEqual([{ delivery_id: "gh-1", answer_status: null }, { delivery_id: "gh-2", answer_status: 200 }]);
+  });
+
+  it("keeps each org's claims to itself, and the operator forgets the old ones", async () => {
+    expect(await sqlState(() => withOrg(ex, B, (tx) => claimPlatformGithubDelivery(tx, A, "gh-9", "push")))).toBe("42501");
+    expect(await asPlatformAdmin(ex, (tx) => prunePlatformGithubDeliveries(tx, new Date(Date.now() - 60_000)))).toBe(0);
+    expect(await asPlatformAdmin(ex, (tx) => prunePlatformGithubDeliveries(tx, new Date(Date.now() + 60_000)))).toBe(3);
   });
 });

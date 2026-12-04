@@ -20,6 +20,8 @@ import { runImageScanDigestCron } from "./image-scan/digest-job.js";
 import { runMissingVolumeBackupsCron, runVolumeBackupCron } from "./volume-backups/schedule.js";
 import { runGithubRunnersReconcileCron } from "./servers/github-runner-reconcile.js";
 import { bindPlatformGithub } from "./sources/platform-github.js";
+import { runPlatformRelayRetryCron } from "./sources/platform-relays.js";
+import { handlePlatformGithubWebhook, prunePlatformDeliveriesCron } from "./handlers/platform-webhooks.js";
 import { runPatchCheckCron } from "./servers/patch-settings.js";
 
 export { SshSession } from "./ssh-session.js";
@@ -54,7 +56,9 @@ export default {
     // CheckMissingVolumeBackupsJob hourly.
     // DP-224: and ReconcileGithubRunnersJob, two passes a minute apart per tick (servers/github-runner-reconcile.ts).
     // DP-251: and each server's scheduled ServerPatchCheckJob at its patchCheckCron() (servers/patch-settings.ts).
-    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks] = await Promise.allSettled([
+    // DP-271: and the Freeploy GitHub App's failed relays, pulled from integrations-worker and run again
+    // (sources/platform-relays.ts); hourly, the delivery claims older than a day are forgotten.
+    const [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks, relays, deliveries] = await Promise.allSettled([
       runMonitoringCron(env, at),
       runBackupCron(env, at),
       runDockerCleanupCron(env, at, notifyCleanupFailed),
@@ -69,7 +73,11 @@ export default {
       runMissingVolumeBackupsCron(env, at),
       runGithubRunnersReconcileCron(env, at),
       runPatchCheckCron(env, at),
+      runPlatformRelayRetryCron(env, (request, requestId) => handlePlatformGithubWebhook(request, env, requestId)),
+      prunePlatformDeliveriesCron(env, at),
     ]);
+    const rl = relays.status === "fulfilled" ? relays.value : null;
+    if (rl && rl.claimed > 0) console.warn(`[scheduled] GitHub App relays: ${rl.relayed} relayed, ${rl.failed} failed of ${rl.claimed} retried`);
     const pc = patchChecks.status === "fulfilled" ? patchChecks.value : null;
     if (pc && pc.dispatched > 0) console.warn(`[scheduled] patch checks: ${pc.dispatched} started`);
     const dg = digests.status === "fulfilled" ? digests.value : null;
@@ -94,6 +102,6 @@ export default {
     const t = tasks.status === "fulfilled" ? tasks.value : null;
     if (t && (t.dispatched > 0 || t.deleted > 0)) console.warn(`[scheduled] scheduled tasks: ${t.dispatched} started, ${t.skipped} skipped (server not functional or resource not running), ${t.deleted} deleted (server or resource gone)`);
     if (traefik.status === "fulfilled" && traefik.value?.dispatched) console.warn("[scheduled] Traefik version check started");
-    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks]) if (r.status === "rejected") throw r.reason;
+    for (const r of [checks, backups, cleanups, certificates, tasks, missing, uploads, traefik, rescans, digests, volumes, missingVolumes, runners, patchChecks, relays, deliveries]) if (r.status === "rejected") throw r.reason;
   },
 } satisfies ExportedHandler<Env>;

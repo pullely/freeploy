@@ -21,6 +21,7 @@ import { getConfiguredProvider } from "../providers/registry.js";
 import type { FetchLike } from "../github-app.js";
 import { INLINE_LEASE_MS, processLifecycleDeliveryInline } from "../drain.js";
 import { LIFECYCLE_EVENT_TYPES } from "../normalize.js";
+import { RELAY_FIRST_LEASE_MS } from "./relays.js";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MiB — push payloads are chunky
 const DELIVERY_KEY_RE = /^[\w-]{1,128}$/;
@@ -43,6 +44,8 @@ export const RELAY_HEADERS = {
   org: "x-freeploy-relay-org",
   connection: "x-freeploy-relay-connection",
   installation: "x-freeploy-relay-installation",
+  /** DP-271: the inbox row the relay's outcome is reported against (POST /v1/internal/github/relays/{id}/outcome). */
+  delivery: "x-freeploy-relay-delivery",
 } as const;
 
 export interface DeliveryRoute {
@@ -179,6 +182,18 @@ export async function handleGithubWebhookIngest(
         response.headers.set(RELAY_HEADERS.org, route.orgId);
         response.headers.set(RELAY_HEADERS.connection, route.connectionId);
         response.headers.set(RELAY_HEADERS.installation, String(route.installationId));
+        // DP-271: the relay is durable — a pending relay on the row, leased to api-edge's first attempt; a failed or
+        // unreported attempt is retried from deploy-core-worker's cron. Best effort: without it the relay still runs.
+        try {
+          const pending = await repo.markRelayPending(
+            asUuid(inserted.value.delivery.id),
+            { orgId: asUuid(route.orgId), connectionId: asUuid(route.connectionId), installationId: route.installationId },
+            new Date(now().getTime() + RELAY_FIRST_LEASE_MS),
+          );
+          if (pending.ok) response.headers.set(RELAY_HEADERS.delivery, inserted.value.delivery.id);
+        } catch {
+          // Not durable, still relayed.
+        }
       }
     }
     return response;
