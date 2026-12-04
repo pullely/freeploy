@@ -21,6 +21,14 @@ describe("deploy-core-worker's start-up (DP-277)", () => {
     expect(typeof new ApplicationDeploymentWorkflow({} as never, {} as Env).run).toBe("function");
   });
 
+  it("DP-322: a Sysbox installation's instance answers its activity (the log the page's monitor shows)", async () => {
+    const install = new ServerInstallWorkflow({} as never, { PLATFORM_DB: { connectionString: "postgres://unused" }, SSH_SESSION: {} } as unknown as Env);
+    const answer = { ran: true, message: null, output: "Installing Sysbox 0.7.1\nDone." };
+    const answering = { do: async () => JSON.stringify(answer), sleep: async () => undefined } as never;
+    const output = await install.run(event({ kind: "sysbox-install", orgId: "org", serverId: "1", architecture: "amd64", daemonConfig: null }), answering);
+    expect(output).toEqual(answer);
+  });
+
   it("the handler modules export the router's paths", () => {
     expect(ORG_DEPLOY_DASHBOARD_RE).toBe(routes.ORG_DEPLOY_DASHBOARD_RE);
     expect(TERMINAL_PAGE_RE).toBe(routes.TERMINAL_PAGE_RE);

@@ -190,7 +190,8 @@ export class ServerInstallWorkflow extends WorkflowEntrypoint<Env, ServerWorkflo
       else if (params.kind === "image-scan-digest") await runImageScanDigestJob(this.scanSteps(step), imageScanDeps(this.env), params);
       else if (params.kind === "sentinel") await runSentinelJob(steps, sentinelDeps(this.env), params);
       else if (params.kind === "log-drain") await runLogDrainJob(steps, sentinelDeps(this.env), params);
-      else if (params.kind === "sysbox-install") await runSysboxInstallJob(this.scanSteps(step, 65), sentinelDeps(this.env), params);
+      // DP-322: the instance's output is the installation's activity (its log), which the page's monitor reads.
+      else if (params.kind === "sysbox-install") return await runSysboxInstallJob(this.scanSteps(step, 65), sentinelDeps(this.env), params);
       else if (params.kind === "github-runners-reconcile") await runReconcileJob(this.scanSteps(step, 10), githubRunnerJobDeps(this.env));
       else if (params.kind === "github-runner-deregister") await this.scanSteps(step, 5).do("deregister", () => deregisterRunner(githubRunnerJobDeps(this.env), params));
       else if (params.kind === "github-runner") await runGithubRunnerJob(this.scanSteps(step, Math.ceil(PROVISION_TIMEOUT_SECONDS / 60) + 5), githubRunnerJobDeps(this.env), params);
