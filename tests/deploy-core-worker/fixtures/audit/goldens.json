@@ -1294,6 +1294,122 @@
                 "actor_id": "usr_1",
                 "actor_name": null
             }
+        },
+        {
+            "event": "ui.server.github_runners.created",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-runners",
+                "changed_fields": [
+                    "github_app_id",
+                    "labels",
+                    "max_runners",
+                    "docker_mode",
+                    "runner_image",
+                    "cpu_limit",
+                    "memory_limit",
+                    "capacity_wait_timeout",
+                    "idle_timeout",
+                    "job_timeout",
+                    "is_dedicated",
+                    "allow_pull_requests"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "created",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Created",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-runners",
+                "changed_fields": [
+                    "github_app_id",
+                    "labels",
+                    "max_runners",
+                    "docker_mode",
+                    "runner_image",
+                    "cpu_limit",
+                    "memory_limit",
+                    "capacity_wait_timeout",
+                    "idle_timeout",
+                    "job_timeout",
+                    "is_dedicated",
+                    "allow_pull_requests"
+                ]
+            }
+        },
+        {
+            "event": "ui.server.github_runners.updated",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-runners",
+                "changed_fields": [
+                    "labels",
+                    "max_runners"
+                ]
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "updated",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Updated",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server",
+                "github_app_uuid": "gha000000000000000000001",
+                "github_app_name": "acme-runners",
+                "changed_fields": [
+                    "labels",
+                    "max_runners"
+                ]
+            }
+        },
+        {
+            "event": "ui.server.github_runners.enabled",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "enabled",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Enabled",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
+        },
+        {
+            "event": "ui.server.github_runners.disabled",
+            "context": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            },
+            "source": "ui",
+            "resource_type": "server",
+            "action": "disabled",
+            "level": "info",
+            "resource_uuid": "srv000000000000000000001",
+            "resource_name": "my-server",
+            "description": "my-server Disabled",
+            "metadata": {
+                "server_uuid": "srv000000000000000000001",
+                "server_name": "my-server"
+            }
         }
     ]
 }
