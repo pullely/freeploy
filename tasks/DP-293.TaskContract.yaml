@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-293
+  title: "A service's actions refuse a server that is not functional"
+spec:
+  goal: >-
+    The console's service Start, Force deploy, Restart, Pull and restart and Stop answer 422 with what to do when the
+    service's server is not functional, and queue nothing, instead of answering "queued" for a job that will fail.
+  affects:
+    - apps/deploy-core-worker/src/services/configuration.ts
+    - tests/deploy-core-worker/src/service-configuration.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "tests/deploy-core-worker/src/service-configuration.test.ts shows each action refused with 422 and nothing queued on a server that is not functional"
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+  gates: []
