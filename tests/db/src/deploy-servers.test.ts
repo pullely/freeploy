@@ -128,6 +128,14 @@ describe("deploy.servers", () => {
     await withOrg(ex, A, (tx) => tx.execute(`UPDATE deploy.server_settings SET is_reachable = true, is_usable = true WHERE server_id = $1`, [a.id]));
     expect(await withOrg(ex, A, (tx) => otherBuildServerExists(tx, b.id))).toBe(true);
     expect(await withOrg(ex, A, (tx) => otherBuildServerExists(tx, a.id))).toBe(false);
+    // DP-320: Server::buildServers() leaves out a server dedicated to enabled GitHub Actions runners.
+    await withOrg(ex, A, (tx) =>
+      tx.execute(`INSERT INTO deploy.github_runner_configs (uuid, org_id, server_id, github_app_id, labels, is_enabled, is_dedicated) VALUES ('runnercfg', $1::uuid, $2, 1, '["coolify"]'::json, true, true)`, [A, a.id]),
+    );
+    expect(await withOrg(ex, A, (tx) => otherBuildServerExists(tx, b.id))).toBe(false);
+    await withOrg(ex, A, (tx) => tx.execute(`UPDATE deploy.github_runner_configs SET is_dedicated = false WHERE server_id = $1`, [a.id]));
+    expect(await withOrg(ex, A, (tx) => otherBuildServerExists(tx, b.id))).toBe(true);
+    await withOrg(ex, A, (tx) => tx.execute(`DELETE FROM deploy.github_runner_configs WHERE server_id = $1`, [a.id]));
     await withOrg(ex, A, (tx) => updateServerRole(tx, b.id, "build", true));
     expect(await withOrg(ex, A, (tx) => findServerByUuid(tx, "srvbbbbbbbbbbbbbbbbbbbbb"))).toMatchObject({ server_role: "build", is_build_server: true, is_sentinel_enabled: false, is_metrics_enabled: false });
   });

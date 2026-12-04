@@ -70,7 +70,8 @@ export async function findBuildServerNeed(tx: SqlExecutor, applicationId: string
 
 /**
  * Application::buildServerCandidates($server): Server::buildServers($teamId)->whereKeyNot($server->id) — the org's
- * reachable, usable, enabled build-only servers that are no Swarm worker (no GitHub runner dedicates one here) — with
+ * reachable, usable, enabled build-only servers that are no Swarm worker and not dedicated to GitHub Actions runners
+ * (DP-320) — with
  * their running builds. Empty when the deployment builds on its own server, or pulls the image on an additional one.
  */
 export async function listBuildServerCandidates(tx: SqlExecutor, applicationId: string | number, serverId: string | number): Promise<DeployBuildServerRow[]> {
@@ -86,6 +87,7 @@ export async function listBuildServerCandidates(tx: SqlExecutor, applicationId: 
        JOIN deploy.server_settings ss ON ss.server_id = s.id
       WHERE s.id <> $1 AND s.deleted_at IS NULL
         AND ss.is_reachable AND ss.is_usable AND NOT ss.is_swarm_worker AND NOT ss.force_disabled
+        AND NOT EXISTS (SELECT 1 FROM deploy.github_runner_configs g WHERE g.server_id = s.id AND g.is_enabled AND g.is_dedicated)
         AND (ss.server_role = 'build' OR (ss.server_role IS NULL AND ss.is_build_server))
       ORDER BY s.id`,
     [serverId],

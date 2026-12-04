@@ -26,7 +26,7 @@ import {
   findOtherApplicationBuildingImage,
   deleteApplicationServiceVariables,
   clearApplicationFileStoragesBasedOnGit,
-  listResourceServers,
+  otherBuildServerExists,
   findGithubAppByUuid,
   findPrivateKeyByUuid,
 } from "@saas/db/deploy";
@@ -73,8 +73,8 @@ export function sqlBuildStore(tx: SqlExecutor, orgId: string): ApplicationBuildS
     otherApplicationBuildingImage: (id, imageName) => findOtherApplicationBuildingImage(tx, id, imageName),
     deleteServiceVariables: (id) => deleteApplicationServiceVariables(tx, id),
     clearFileStoragesBasedOnGit: (id) => clearApplicationFileStoragesBasedOnGit(tx, id),
-    // Server::buildServers(): the usable servers whose role is build.
-    hasBuildServers: async () => (await listResourceServers(tx, "build")).length > 0,
+    // Server::buildServers(): the usable servers whose role is build, but those dedicated to GitHub Actions runners (DP-320).
+    hasBuildServers: () => otherBuildServerExists(tx, -1),
     // DP-72: the private repositories' GitHub App (registered, not public) and deploy key.
     findGithubApp: async (uuid) => {
       const app = await findGithubAppByUuid(tx, uuid);

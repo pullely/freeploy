@@ -266,14 +266,15 @@ export async function serverSshEndpointInUse(tx: SqlExecutor, ip: string, port: 
 
 /**
  * Server::buildServers($teamId)->whereKeyNot($id)->exists(): another reachable,
- * usable, enabled build server of the org (the GitHub runner condition has no
- * table rows yet).
+ * usable, enabled build server of the org that is not dedicated to GitHub
+ * Actions runners (DP-320).
  */
 export async function otherBuildServerExists(tx: SqlExecutor, exceptId: string | number): Promise<boolean> {
   const r = await tx.execute(
     `SELECT 1 FROM deploy.servers s JOIN deploy.server_settings ss ON ss.server_id = s.id
       WHERE s.id <> $1 AND s.deleted_at IS NULL
         AND ss.is_reachable AND ss.is_usable AND NOT ss.is_swarm_worker AND NOT ss.force_disabled
+        AND NOT EXISTS (SELECT 1 FROM deploy.github_runner_configs g WHERE g.server_id = s.id AND g.is_enabled AND g.is_dedicated)
         AND (ss.server_role = 'build' OR (ss.server_role IS NULL AND ss.is_build_server))
       LIMIT 1`,
     [exceptId],
