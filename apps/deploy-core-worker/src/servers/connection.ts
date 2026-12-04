@@ -29,7 +29,7 @@
 //   answers at once; without it the validation stops with installUnavailable (501). Starting the proxy after a
 //   validation (DP-129) is servers/proxy.ts, through ServerSsh.startProxy when the server's Workflow is bound.
 import type { DeployServerSshStateRow, ServerSshSettingsChanges } from "@saas/db/deploy";
-import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, remoteErrorMessage, sudoCommands, type ExecutorConn, type ExecutorFetch } from "../executor.js";
+import { execBatch, HOST_KEY_CHANGED_MESSAGE, instantRemoteProcess, RemoteConnectionError, remoteErrorMessage, sudoCommands, type ExecutorConn, type ExecutorFetch } from "../executor.js";
 import { dockerEngineVersionFromJson, parseDockerEngineVersion } from "../helpers/docker.js";
 import { dockerProxyNetworkEnsureCommand } from "../helpers/proxy.js";
 import { e } from "../notifications/php.js";
@@ -219,7 +219,9 @@ async function remote(ssh: ServerSsh, state: ServerSshState, commands: string[],
     if (!throwError) return null;
     throw new Error(SERVER_CONNECTION_MESSAGES.noPrivateKey);
   }
-  return (await instantRemoteProcess(ssh.fetcher, conn, commands, { throwError, noSudo })).output;
+  // DP-267: once the connection was validated, a connection that fails is never read as "no output" (a missing
+  // command, Docker not installed): it throws RemoteConnectionError, which the validation reports as unreachable.
+  return (await instantRemoteProcess(ssh.fetcher, conn, commands, { throwError, noSudo, connectionErrors: "throw" })).output;
 }
 
 /**
@@ -344,7 +346,9 @@ export async function validateDockerEngine(ssh: ServerSsh, state: ServerSshState
   }
   try {
     await remote(ssh, state, ["docker version"]);
-  } catch {
+  } catch (err) {
+    // DP-267: a connection that broke is not Docker that is not running.
+    if (err instanceof RemoteConnectionError) throw err;
     await ssh.store.saveSettings({ is_usable: false });
     if (throwError) throw new Error(SERVER_CONNECTION_MESSAGES.dockerNotRunning);
     return false;
@@ -503,6 +507,9 @@ export async function validateServer(ssh: ServerSsh, flow: ValidationFlow, insta
       return { ok: true, message: SERVER_CONNECTION_MESSAGES.validatedProxyStarting, info: null, proxyError: err instanceof Error ? err.message : String(err) };
     }
   } catch (err) {
+    // DP-267: the connection broke after it was validated (a timed-out handshake, the executor gone): the server is
+    // unreachable, not without Docker — nothing is installed, and the reason is saved as an unreachable server's.
+    if (err instanceof RemoteConnectionError) return await fail(copy.unreachable(err.message));
     const message = err instanceof Error ? err.message : String(err);
     // The job saves what went wrong; the modal and the action show it (handleError, or the job's failure).
     if (flow === "job") return await fail(message, 422, "An error occurred during validation: " + e(message));

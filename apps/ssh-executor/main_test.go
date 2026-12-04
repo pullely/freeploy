@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -319,5 +320,72 @@ func TestBatchesShareTheConnection(t *testing.T) {
 	}
 	if n := s.accepted.Load(); n != 4 {
 		t.Fatalf("connections = %d, want 4", n)
+	}
+}
+
+// DP-267: a server that accepts the TCP connection but never sends its SSH banner fails within ConnectTimeout,
+// not after the command timeout.
+func TestHandshakeTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close() // silent: no banner, ever
+		}
+	}()
+	_, key := newKey(t)
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	p, _ := strconv.Atoi(port)
+	start := time.Now()
+	evts := collect(t, execRequest{Conn: Conn{Host: host, Port: p, User: "root", PrivateKey: key, ConnectTimeout: 1}, Commands: []string{"true"}, Timeout: 30})
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the handshake took %s", took)
+	}
+	if c := exitCode(evts); c != 255 {
+		t.Fatalf("exit = %d, events %+v", c, evts)
+	}
+	var msg string
+	for _, e := range evts {
+		if e.T == "error" {
+			msg = e.Message
+		}
+	}
+	if !strings.Contains(msg, "SSH handshake timed out") {
+		t.Fatalf("message = %q", msg)
+	}
+}
+
+// DP-267: a request that ends while the handshake waits stops it.
+func TestHandshakeStopsWithTheRequest(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	_, key := newKey(t)
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	p, _ := strconv.Atoi(port)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _, err = dial(ctx, Conn{Host: host, Port: p, User: "root", PrivateKey: key, ConnectTimeout: 30})
+	if err == nil || time.Since(start) > 5*time.Second {
+		t.Fatalf("err = %v after %s", err, time.Since(start))
 	}
 }

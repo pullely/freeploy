@@ -133,8 +133,26 @@ func dial(ctx context.Context, c Conn) (*ssh.Client, string, error) {
 	if err != nil {
 		return nil, seen, err
 	}
+	// DP-267: cfg.Timeout bounds only the TCP connect. The banner exchange, key exchange and authentication get the
+	// same deadline (ConnectTimeout, as OpenSSH's ConnectTimeout also covers the banner), and end with the request:
+	// a server that accepts the connection but never sends its banner (sshd at MaxStartups, a stalled host) would
+	// otherwise hold the batch until the command timeout (an hour by default).
+	_ = raw.SetDeadline(time.Now().Add(cfg.Timeout))
+	stop := context.AfterFunc(ctx, func() { _ = raw.SetDeadline(time.Unix(1, 0)) })
 	conn, chans, reqs, err := ssh.NewClientConn(raw, addr, cfg)
+	stopped := !stop()
+	if err == nil && stopped {
+		err = ctx.Err()
+		conn.Close()
+	}
+	if err == nil {
+		_ = raw.SetDeadline(time.Time{})
+	}
 	if err != nil {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			err = fmt.Errorf("the SSH handshake timed out after %s (the server accepted the connection but did not answer): %w", cfg.Timeout, err)
+		}
 		raw.Close()
 		if errors.Is(err, errHostKeyChanged) || strings.Contains(err.Error(), HostKeyChangedMessage) {
 			return nil, seen, errHostKeyChanged

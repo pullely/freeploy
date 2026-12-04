@@ -108,6 +108,14 @@ export class RemoteProcessError extends Error {
   }
 }
 
+/**
+ * DP-267: the connection itself failed (no route, a refused or timed-out handshake, a changed host key) — the
+ * executor's `error` event, not a command's exit code. Thrown even with throwError false when the caller asks for it
+ * (`connectionErrors: "throw"`), so that a check reading "no output" as "not installed" cannot mistake a server it
+ * could not reach for one without Docker.
+ */
+export class RemoteConnectionError extends RemoteProcessError {}
+
 /** Base64 of bytes, in slices (String.fromCharCode takes a bounded number of arguments). */
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -154,9 +162,15 @@ export function sudoCommands(conn: Pick<ExecutorConn, "user">, commands: string[
  * instant_remote_process(): the batch's output, or throw (when throwError) like Coolify. DP-162: a non-root SSH user's
  * commands run with sudo, unless `noSudo` (Coolify's `no_sudo: true`).
  */
-export async function instantRemoteProcess(fetcher: ExecutorFetch, conn: ExecutorConn, commands: string[], opts: { throwError?: boolean; timeout?: number; noSudo?: boolean } = {}): Promise<{ output: string | null; hostKey: string | null }> {
+export async function instantRemoteProcess(
+  fetcher: ExecutorFetch,
+  conn: ExecutorConn,
+  commands: string[],
+  opts: { throwError?: boolean; timeout?: number; noSudo?: boolean; connectionErrors?: "throw" } = {},
+): Promise<{ output: string | null; hostKey: string | null }> {
   const r = await execBatch(fetcher, conn, opts.noSudo ? commands : sudoCommands(conn, commands), opts.timeout);
   if (r.error) {
+    if (opts.connectionErrors === "throw") throw new RemoteConnectionError(r.error, r.exitCode);
     if (opts.throwError === false) return { output: null, hostKey: r.hostKey };
     throw new RemoteProcessError(r.error, r.exitCode);
   }

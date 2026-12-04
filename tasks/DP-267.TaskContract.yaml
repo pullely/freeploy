@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-267
+  title: "The SSH handshake has a deadline, and a broken connection is not a missing Docker"
+spec:
+  goal: >-
+    ssh-executor gives the SSH banner, key exchange and authentication the connection's deadline and stops them with
+    the request, and a server validation reports a connection that fails during its checks as unreachable instead of
+    installing prerequisites or Docker.
+  affects:
+    - apps/ssh-executor/main.go
+    - apps/ssh-executor/main_test.go
+    - apps/deploy-core-worker/src/executor.ts
+    - apps/deploy-core-worker/src/servers/connection.ts
+    - tests/deploy-core-worker/src/server-connection.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "go test in apps/ssh-executor shows a server that never sends its banner failing within ConnectTimeout, and a cancelled request stopping the handshake"
+    - "tests/deploy-core-worker shows a connection that breaks during a validation's Docker or prerequisite check answered as unreachable, with no installation started and is_usable unchanged"
+    - "pnpm typecheck and lint pass for apps/deploy-core-worker and tests/deploy-core-worker"
+  gates: []
