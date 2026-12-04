@@ -130,3 +130,35 @@ export function validateButton(s: { functional: boolean; canUpdate: boolean; req
   if (s.installing) return { label: "Installing…", icon: "refresh", spinning: true, disabled: true, tooltip: "Installing on the server. Its output appears below as it runs." };
   return { label: s.functional ? "Revalidate connection" : "Validate connection", icon: s.functional ? "refresh" : "alert-circle", spinning: false, disabled: !s.canUpdate, tooltip: null };
 }
+
+/** DP-302: an image of POST /servers/{uuid}/images (DockerImages::summarize()). */
+export interface DockerImageRow {
+  id: string;
+  short_id: string;
+  repository: string;
+  tag: string;
+  dangling: boolean;
+  reference: string;
+  size: string | null;
+  size_bytes: number;
+  created: string | null;
+  created_at: number;
+  containers: string[];
+}
+
+/** DockerImages::render()'s search: repository:tag and the short ID, case-insensitive; `docker image ls`'s order. */
+export function shownImages(images: readonly DockerImageRow[], search: string): DockerImageRow[] {
+  const q = search.trim().toLowerCase();
+  return q === "" ? [...images] : images.filter((i) => `${i.repository}:${i.tag} ${i.short_id}`.toLowerCase().includes(q));
+}
+
+/**
+ * DP-302: what the Images page shows. A failed read shows its error, never "No images found": that is only for a
+ * read that answered no image.
+ */
+export function imagesListState(s: { loaded: boolean; error: string | null; shown: number; search: string }): "loading" | "error" | "no-match" | "empty" | "list" {
+  if (!s.loaded) return "loading";
+  if (s.error !== null) return "error";
+  if (s.shown > 0) return "list";
+  return s.search.trim() !== "" ? "no-match" : "empty";
+}

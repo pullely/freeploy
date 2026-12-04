@@ -55,7 +55,9 @@
 //   GET   /resources                      Resources: definedResources() with their project, environment and status
 //   POST  /resources/unmanaged            Resources::loadUnmanagedContainers: none on a server that is not functional, else 501
 //   GET   /images                         DockerImages
-//   POST  /images                         DockerImages::load: nothing on a server that is not functional, else 501
+//   POST  /images                         DockerImages::load: nothing on a server that is not functional, else the
+//                                         images and the disk usage over SSH (DP-302; 501 without SSH_SESSION)
+//   POST  /images/delete                  DockerImages::delete { reference } (update: writers) over SSH (DP-302)
 //
 // Coolify's policy: view = team member; update, viewSentinel, viewSecurity and transfer = team admin (transfer the
 // owner); manageProxy = team admin. Here deploy.resource.read and deploy.resource.write, as every server page; a denial
@@ -100,6 +102,7 @@ import { proxyDispatcherOf } from "../servers/connection-sql.js";
 import { closeServerTerminals } from "../terminal/tokens.js";
 import { serverRemoteOf } from "../servers/remote.js";
 import { getLogs } from "../runtime-logs/get-logs.js";
+import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -276,7 +279,8 @@ export async function handleServerPages(
     "transfer/migrate": { POST: { write: true, run: migrate } },
     resources: { GET: { write: false, run: resourcesPage } },
     "resources/unmanaged": { POST: { write: false, run: () => fromServer(SERVER_PAGE_MESSAGES.unmanagedUnavailable, { containers: [] }) } },
-    images: { GET: { write: false, run: imagesPage }, POST: { write: false, run: () => fromServer(SERVER_PAGE_MESSAGES.imagesUnavailable, { images: [], usage: null }) } },
+    images: { GET: { write: false, run: imagesPage }, POST: { write: false, run: () => dockerImages("load") } },
+    "images/delete": { POST: { write: true, run: () => dockerImages("delete") } },
   };
   const route = routes[path];
   if (!route) return notFound();
@@ -758,6 +762,32 @@ export async function handleServerPages(
           });
         }
         return { server: l.server, resources, canUpdate: canWrite };
+      }),
+    );
+  }
+
+  /**
+   * DP-302: DockerImages::load() and delete() over the SSH executor (servers/docker-images.ts). A server that is not
+   * functional has no images to read; without the SSH executor, 501; what fails on the server, handleError()'s toast.
+   */
+  async function dockerImages(action: "load" | "delete"): Promise<Response> {
+    const body = action === "delete" ? await readJson(request) : {};
+    return ok(
+      await page(async (l, tx) => {
+        if (!functional(l.f)) {
+          if (action === "load") return { images: [], usage: null };
+          throw new PageError(DOCKER_IMAGES_MESSAGES.unknown);
+        }
+        const remoteOf = serverRemoteOf(tx, orgId, env);
+        const remote = remoteOf ? await remoteOf(l.row.id) : null;
+        if (!remote) throw new PageError(SERVER_PAGE_MESSAGES.imagesUnavailable, 501);
+        const run = (commands: string[], throwError: boolean, timeout?: number) => remote.run(commands, throwError, timeout);
+        try {
+          if (action === "load") return await loadDockerImages(run);
+          return { message: await deleteDockerImage(run, typeof body.reference === "string" ? body.reference : "") };
+        } catch (e) {
+          throw new PageError(e instanceof Error ? e.message : String(e));
+        }
       }),
     );
   }

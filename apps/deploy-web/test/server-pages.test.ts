@@ -2,7 +2,26 @@
 // list of Server\Resources (its sorts, search and pages) and the status badges.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, plainMessage, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownResources, type ServerResourceRow } from "../src/lib/server-pages.ts";
+import { headline, imagesListState, plainMessage, validateButton, proxyCanBeStopped, proxyStatusNotification, proxyTransitioning, resourceStatusType, sentinelBadge, shownImages, shownResources, type DockerImageRow, type ServerResourceRow } from "../src/lib/server-pages.ts";
+
+// DP-302: the Images page over the SSH executor.
+const image = (repository: string, tag: string, over: Partial<DockerImageRow> = {}): DockerImageRow => ({ id: `sha256:${repository}`, short_id: repository.slice(0, 12), repository, tag, dangling: false, reference: `${repository}:${tag}`, size: "1MB", size_bytes: 1_000_000, created: "1 day ago", created_at: 0, containers: [], ...over });
+
+test("DockerImages::render(): the search matches repository:tag and the short ID, without case", () => {
+  const rows = [image("nginx", "alpine"), image("redis", "7", { short_id: "abc123def456" })];
+  assert.deepEqual(shownImages(rows, "").map((i) => i.repository), ["nginx", "redis"]);
+  assert.deepEqual(shownImages(rows, "NGINX:alp").map((i) => i.repository), ["nginx"]);
+  assert.deepEqual(shownImages(rows, " abc123 ").map((i) => i.repository), ["redis"]);
+});
+
+test("DP-302: a failed read shows its error, never No images found", () => {
+  assert.equal(imagesListState({ loaded: false, error: null, shown: 0, search: "" }), "loading");
+  assert.equal(imagesListState({ loaded: true, error: "SSH command failed with exit code: 1", shown: 0, search: "" }), "error");
+  assert.equal(imagesListState({ loaded: true, error: "x", shown: 0, search: "nginx" }), "error");
+  assert.equal(imagesListState({ loaded: true, error: null, shown: 0, search: "" }), "empty");
+  assert.equal(imagesListState({ loaded: true, error: null, shown: 0, search: "nginx" }), "no-match");
+  assert.equal(imagesListState({ loaded: true, error: null, shown: 2, search: "" }), "list");
+});
 
 test("Str::headline() of a resource type and of a status", () => {
   assert.equal(headline("application"), "Application");
