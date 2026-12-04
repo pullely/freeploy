@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-300
+  title: "A scheduled task's Executions follow Execute now"
+spec:
+  goal: >-
+    The scheduled task dialog's Executions show the run Execute now started without a page reload. The dialog listed
+    the executions it was opened with and never read them again. It now reads the task again right after Execute now
+    and polls while an execution is running (and, since the row is inserted a moment after the click, until the new
+    execution has finished, for at most two minutes), like Coolify's wire:poll on executions; polling stops when
+    nothing is running and on unmount.
+  affects:
+    - apps/deploy-web/src/pages/ApplicationScheduledTasks.tsx
+    - apps/deploy-web/src/lib/scheduled-task-executions.ts
+    - apps/deploy-web/test/scheduled-task-executions.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck, lint and test pass for apps/deploy-web"
+    - "on prod, Execute now in a scheduled task's dialog shows the run under Executions, Running then Success, without a reload"
+  gates: []
