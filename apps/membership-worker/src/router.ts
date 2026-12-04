@@ -18,6 +18,7 @@ import { handleCreateServicePrincipalBinding, handleListServicePrincipalBindings
 import { handlePlatformAdmin, PLATFORM_SUBSCRIBERS_PATH, PLATFORM_USERS_PATH } from "./handlers/platform-admin.js";
 import { handleNotificationRecipients, NOTIFICATION_RECIPIENTS_PATH } from "./handlers/notification-recipients.js";
 import { handleTeamBuildSettings, TEAM_BUILD_SETTINGS_PATH } from "./handlers/team-build-settings.js";
+import { handleTwoFactorGate, TWO_FACTOR_GATE_PATH } from "./handlers/two-factor-gate.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 import { generateRequestId } from "./ids.js";
 
@@ -95,6 +96,12 @@ export async function route(request: Request, env: Env): Promise<Response> {
     // (ApplicationDeploymentJob::selectBuildServer()). Service-binding only.
     if (url.pathname === TEAM_BUILD_SETTINGS_PATH) {
       return handleTeamBuildSettings(request, env, requestId);
+    }
+
+    // Internal (DP-265): RequireTeamTwoFactor's test for api-edge's gate on a session's org-scoped requests.
+    // Service-binding only.
+    if (url.pathname === TWO_FACTOR_GATE_PATH) {
+      return handleTwoFactorGate(request, env, requestId);
     }
 
     // Internal billing-parent resolution (MO4): billing-worker resolves a child

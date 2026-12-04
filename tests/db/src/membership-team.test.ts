@@ -24,6 +24,7 @@ import {
   addTeamMember,
   setTeamMemberAccess,
   findMemberAccess,
+  findTwoFactorGate,
 } from "@saas/db/membership";
 import type { TransactionalSqlExecutor } from "@saas/db/hyperdrive";
 import { executor, migrationSql } from "./deploy-schema.js";
@@ -165,6 +166,16 @@ describe("membership team queries", () => {
     await setTeamMemberRole(ex, { orgId: ORG, subjectId: subject(USER_B), subjectType: "user", role: "builder", assignmentId: "00000000-0000-4000-8000-0000000000c4", now: NOW });
     expect((await findMemberAccess(ex, ORG, subject(USER_B))).access).toBeNull();
     await setTeamMemberAccess(ex, ORG, MEMBER_B, grants, NOW);
+  });
+
+  test("DP-265: RequireTeamTwoFactor's facts — the team's flag, the membership, the user's confirmed two-factor", async () => {
+    await db.query("UPDATE membership.organizations SET is_two_factor_required = true WHERE id = $1", [ORG]);
+    expect(await findTwoFactorGate(ex, ORG, subject(USER_A))).toEqual({ required: true, member: true, confirmed: true });
+    expect(await findTwoFactorGate(ex, ORG, subject(USER_B))).toEqual({ required: true, member: true, confirmed: false });
+    expect(await findTwoFactorGate(ex, ORG, "usr_" + "f".repeat(32))).toEqual({ required: true, member: false, confirmed: false });
+    expect(await findTwoFactorGate(ex, "00000000-0000-4000-8000-0000000000ff", subject(USER_B))).toBeNull();
+    await db.query("UPDATE membership.organizations SET is_two_factor_required = false WHERE id = $1", [ORG]);
+    expect((await findTwoFactorGate(ex, ORG, subject(USER_B)))?.required).toBe(false);
   });
 
   test("a removed member loses their roles, and comes back through an invitation on the same row", async () => {

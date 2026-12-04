@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-265
+  title: "Two-factor enforcement in the API: RequireTeamTwoFactor at the request"
+spec:
+  goal: >-
+    WAITING W8's second decision: when a team requires two-factor authentication (DP-214's is_two_factor_required),
+    refuse at the request, as Coolify 91b7e3e's RequireTeamTwoFactor does, every org-scoped request of a sign-in session
+    from a member without confirmed two-factor authentication, with Coolify's 403 "Your team requires two-factor
+    authentication. Configure it to continue." — in api-edge, decided by membership-worker — while the setup, the
+    sign-out, the profile and the org list stay reachable and tokens follow Coolify's rule (its api group is not gated).
+  affects:
+    - apps/api-edge/src/two-factor-gate.ts
+    - apps/api-edge/src/index.ts
+    - apps/membership-worker/src/handlers/two-factor-gate.ts
+    - apps/membership-worker/src/router.ts
+    - packages/db/src/membership/two-factor-gate.ts
+    - packages/db/src/membership/index.ts
+    - tests/api-edge/src/two-factor-gate.test.ts
+    - tests/membership-worker/src/two-factor-gate.test.ts
+    - tests/db/src/membership-team.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - specs/epics/freeploy-coolify-parity/risks-and-open-questions.md
+    - WAITING.md
+    - tasks/**
+  doneWhen:
+    - "tests/api-edge shows a blocked member's org-scoped requests refused with Coolify's 403 before any worker, /v1/auth/*, the org list and tokens never gated, and a failing membership-worker refusing with 503"
+    - "tests/membership-worker and tests/db hold the gate's answer and its query; the query also ran on the local Postgres"
+    - "pnpm typecheck, lint and test pass for packages/db, apps/api-edge and apps/membership-worker and their tests; tools/parity/inventory.ts --check reports no drift"
+    - "after the merge deploys stage, a member without two-factor authentication of a team that requires it gets the 403 from a deploy route with its session, while /v1/auth/session and its API token on /api/v1 still answer"
+  gates: []

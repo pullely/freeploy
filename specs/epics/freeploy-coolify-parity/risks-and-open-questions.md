@@ -186,3 +186,15 @@ check per resource in the handlers. Mitigation: tests/db holds the policies
 on PGlite, the same checks ran on the local Postgres, and
 tests/deploy-core-worker drives a limited member through the console and
 /api/v1.
+
+## DP-P — Two-factor gate at the edge (RISK, accepted; WAITING W8 resolved by DP-265)
+
+Every org-scoped request of a sign-in session now costs api-edge one
+service-binding call to membership-worker and one indexed query (the team's
+flag, the membership and identity's confirmed two-factor), as Coolify's
+middleware reads the flag on every request. The gate fails closed: when
+membership-worker cannot answer, the request is refused with 503 rather
+than let through, so a membership outage now also stops requests that do
+not otherwise need membership. Tokens (`/api/v1`, API keys) are not gated,
+following Coolify's `api` middleware group; a team that wants its tokens
+stopped too has to revoke them.
