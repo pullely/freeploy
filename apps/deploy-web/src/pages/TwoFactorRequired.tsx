@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import { TwoFactorRequiredMarkup } from "./generated/TwoFactorRequiredMarkup";
 import { useMe } from "../layout/Layout";
 import { clearSession, postJson, summarize } from "../lib/api";
+import { navigate } from "../lib/nav";
 import { notify } from "../lib/toast";
 
 export function TwoFactorRequiredPage() {
@@ -19,11 +20,11 @@ export function TwoFactorRequiredPage() {
       } catch {
         /* storage blocked */
       }
-      window.location.assign("/user/confirm-password");
+      navigate("/user/confirm-password");
       return;
     }
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign("/profile");
+    navigate("/profile");
   }
   async function onLogout(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -38,7 +39,7 @@ export function TwoFactorRequiredPage() {
       onConfigure={onConfigure}
       onLogout={onLogout}
       switchTeams={teams.map((t) => (
-        <form key={t.slug} action="/two-factor-required/switch-team" method="POST" onSubmit={(e) => (e.preventDefault(), window.location.assign("/"))}>
+        <form key={t.slug} action="/two-factor-required/switch-team" method="POST" onSubmit={(e) => (e.preventDefault(), navigate("/"))}>
           <input type="hidden" name="_token" defaultValue="" autoComplete="off" />
           <input type="hidden" name="team_id" defaultValue={t.slug} />
           <button className="button w-full justify-center" type="submit">

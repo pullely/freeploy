@@ -14,6 +14,7 @@
 // "Deploy anyway" (Show::deployAnyway()).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Layout } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -161,7 +162,7 @@ function ApplicationDeploymentContent() {
     const r = await getJson<Show>(api);
     if (!r.data) {
       // mount(): a deployment that is not the application's goes back to the application's environment.
-      if (r.status === 404) window.location.replace(environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
+      if (r.status === 404) redirect(environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
       return;
     }
     setShow(r.data);
@@ -291,7 +292,7 @@ function ApplicationDeploymentContent() {
       return;
     }
     notify.success(r.data.message ?? "Deploy started.");
-    if (r.data.redirect) window.location.assign(r.data.redirect);
+    if (r.data.redirect) navigate(r.data.redirect);
   };
 
   const toggleFollow = () => {

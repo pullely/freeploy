@@ -8,6 +8,7 @@
 // checked again a minute later and with "Check again".
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Button, Callout, DangerCallout, Empty, FormInput, Listbox, ModalConfirmation, SettingsSection, StatusBadge, UnsavedBar } from "../components/Coolify";
@@ -181,7 +182,7 @@ function GithubRunnersContent() {
   const [saving, setSaving] = useState(false);
 
   const show = useCallback((p: Page, keepForm = false) => {
-    if (p.redirect) return window.location.replace(p.redirect);
+    if (p.redirect) return redirect(p.redirect);
     setPage(p);
     if (!keepForm) setForm(p.form);
     for (const t of p.toasts ?? []) toast(t.message, { type: t.type === "error" ? "danger" : t.type });
@@ -189,7 +190,7 @@ function GithubRunnersContent() {
   const load = useCallback(async () => {
     const r = await getJson<Page>(base);
     if (!r.data) {
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     show({ ...r.data, toasts: [] });

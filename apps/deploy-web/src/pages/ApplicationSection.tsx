@@ -10,6 +10,7 @@
 // domain conflict, an unknown port).
 import { useCallback, useEffect, useState } from "react";
 import { useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { edgeBase, getJson, sessionToken } from "../lib/api";
 import { environmentPath, environmentUuidFromPath, limit, projectUuidFromPath } from "./ProjectChrome";
 import { applicationsApi, applicationUuidFromPath, type ApplicationInfo } from "./ApplicationChrome";
@@ -119,11 +120,11 @@ export function useResourceSection<D extends ResourceSectionData>(kind: Resource
   const load = useCallback(async () => {
     const r = await getJson<D>(base);
     if (!r.data) {
-      if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+      if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
       return;
     }
     const frame = resourceFrame(r.data);
-    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return redirect("/projects");
     setData(r.data);
   }, [base, projectUuid, environmentUuid]);
   useEffect(() => {

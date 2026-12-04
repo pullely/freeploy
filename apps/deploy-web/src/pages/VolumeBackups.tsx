@@ -18,6 +18,7 @@
 // Retry queues VolumeBackupRecoveryJob; Download saves the archive the server streams, or opens its S3 copy's link.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -708,7 +709,7 @@ function ScheduleSections({ kind, uuid, data, setData, section, onSection, secti
       {section === "executions" ? (
         <ScheduleExecutions api={api} data={data} canUpdate={data.canUpdate} onPage={(p, n) => void reloadPage(p, n)} />
       ) : section === "danger" ? (
-        <ScheduleDanger api={api} data={data} onDeleted={() => window.location.assign(indexPath(kind))} />
+        <ScheduleDanger api={api} data={data} onDeleted={() => navigate(indexPath(kind))} />
       ) : (
         <ScheduleGeneral api={api} data={data} canUpdate={data.canUpdate} onChanged={(d) => setData({ ...d, canUpdate: data.canUpdate } as ScheduleData)} {...(sections.includes("executions") ? { onQueued: () => onSection("executions") } : {})} />
       )}
@@ -743,14 +744,14 @@ function ApplicationBackupsContent() {
                   </button>
                 }
               >
-                <CreateBackup kind="application" base={base} targets={data.targets} onSaved={(uuid) => window.location.assign(`${indexPath("application")}/${uuid}`)} />
+                <CreateBackup kind="application" base={base} targets={data.targets} onSaved={(uuid) => navigate(`${indexPath("application")}/${uuid}`)} />
               </ModalInput>
             ) : undefined
           }
         >
           <Counts backups={data.backups} />
         </SettingsSection>
-        <BackupTable kind="application" backups={data.backups} databaseBackups={[]} onOpen={(b) => window.location.assign(`${indexPath("application")}/${b.uuid}`)} />
+        <BackupTable kind="application" backups={data.backups} databaseBackups={[]} onOpen={(b) => navigate(`${indexPath("application")}/${b.uuid}`)} />
       </div>
     </ResourceWorkspace>
   );
@@ -766,7 +767,7 @@ function ApplicationBackupShowContent() {
   const section: Section = parts[at + 2] === "executions" ? "executions" : parts[at + 2] === "danger" ? "danger" : "general";
   const { me, data, setData } = useResourceSection<ScheduleData>("application", `backups/${encodeURIComponent(backupUuid)}`);
   if (!data) return null;
-  const go = (s: Section) => window.location.assign(`${indexPath("application")}/${encodeURIComponent(backupUuid)}${s === "general" ? "" : `/${s}`}`);
+  const go = (s: Section) => navigate(`${indexPath("application")}/${encodeURIComponent(backupUuid)}${s === "general" ? "" : `/${s}`}`);
   return (
     <ResourceWorkspace data={data} orgId={me.team?.id} active="Backups">
       <div className="min-w-0">
@@ -860,7 +861,7 @@ function ServiceStorageBackupsContent() {
                     </button>
                   }
                 >
-                  <CreateBackup kind="service" base={base} targets={data.targets} onSaved={() => window.location.assign(indexPath("service"))} />
+                  <CreateBackup kind="service" base={base} targets={data.targets} onSaved={() => navigate(indexPath("service"))} />
                 </ModalInput>
               </span>
             ) : undefined
@@ -900,14 +901,14 @@ function ServiceBackupRedirect({ database }: { database: boolean }) {
       if (database) {
         const stack = decodeURIComponent(parts[7] ?? "");
         const r = await getJson<{ redirect: string }>(`${api}/database-backups/${encodeURIComponent(stack)}`);
-        if (!r.data) return window.location.replace(environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
-        return window.location.replace(r.data.redirect === "configuration" ? service : r.data.redirect === "part" ? `${service}/${encodeURIComponent(stack)}` : `${service}/storage-backups`);
+        if (!r.data) return redirect(environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
+        return redirect(r.data.redirect === "configuration" ? service : r.data.redirect === "part" ? `${service}/${encodeURIComponent(stack)}` : `${service}/storage-backups`);
       }
       // Show::mount(): the service's schedule (firstOrFail()), then the index without it.
       const at = parts.lastIndexOf("storage-backups");
       const backup = decodeURIComponent(parts[at + 1] ?? "");
       const r = await getJson<IndexData>(`${api}/storage-backups`);
-      window.location.replace(r.data?.backups.some((b) => b.uuid === backup) ? `${service}/storage-backups` : environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
+      redirect(r.data?.backups.some((b) => b.uuid === backup) ? `${service}/storage-backups` : environmentPath(projectUuidFromPath(), environmentUuidFromPath()));
     })();
   }, [database, me.team?.id]);
   return null;

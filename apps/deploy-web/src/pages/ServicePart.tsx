@@ -7,6 +7,7 @@
 // rules of its save (Coolify edits them on the service's Domains page, which is not ported).
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { toast } from "../lib/toast";
 import { Button, FormInput, Listbox, ModalConfirmation, StatusBadge } from "../components/Coolify";
@@ -75,7 +76,7 @@ function ServicePartContent() {
     void (async () => {
       const r = await getJson<Page>(api);
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
       show(r.data, r.data.canUpdate);
@@ -127,7 +128,7 @@ function ServicePartContent() {
     const r = await sendJson<{ message: string }>("DELETE", api);
     if (!r.ok) return showError(r.error);
     showSaved(r.data);
-    window.location.assign(back);
+    navigate(back);
   }
 
   const listbox = (id: string, label: string, options: Array<[string, string]>, helper?: string, disabled = !canUpdate) => (

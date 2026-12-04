@@ -6,6 +6,7 @@
 // provider (it must work, and reach this very server) before it is stored.
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { ago } from "../lib/ago";
 import { notify } from "../lib/toast";
@@ -44,7 +45,7 @@ function ServerCloudTokenContent() {
   const load = useCallback(async () => {
     const r = await getJson<Page>(base);
     if (!r.data) {
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setPage(r.data);

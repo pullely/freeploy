@@ -11,6 +11,7 @@
 // so the confirmation does not say "and the database".
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -91,7 +92,7 @@ function TeamDangerZone() {
     const r = await postJson<{ deleted: string }>(base, {}, "DELETE");
     if (!r.ok) return notify.error(summarize(r.error.messages));
     // The next team is the one the layout resolves: the user's last one if it still exists, else their first.
-    window.location.assign("/team");
+    navigate("/team");
   }
 
   if (denied) return <Forbidden />;

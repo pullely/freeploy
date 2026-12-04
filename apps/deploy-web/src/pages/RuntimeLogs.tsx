@@ -11,6 +11,7 @@
 // Not Coolify's: the viewer renders the newest 5,000 matching lines instead of virtualizing all 50,000.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
 import { Callout, Empty, Listbox } from "../components/Coolify";
@@ -112,11 +113,11 @@ function useLogsPage(kind: ResourceKind) {
     q.set("service", query.get("service") ?? "");
     const r = await getJson<Data>(`${base}?${q.toString()}`);
     if (!r.data) {
-      if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+      if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
       return;
     }
     const frame = resourceFrame(r.data);
-    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return redirect("/projects");
     setData(r.data);
     // #[Url]: the chosen deployment and service in the address, without their defaults.
     const url = new URL(window.location.href);

@@ -28,6 +28,7 @@
 // on scan events (ListensToTeamChannel) are not ported: Freeploy runs no scan.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { getJson, postJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
@@ -898,11 +899,11 @@ function useSecurityPage(kind: ResourceKind) {
   const load = useCallback(async () => {
     const r = await getJson<SecurityData>(base + resourceQuery(findings, packages));
     if (!r.data) {
-      if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+      if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
       return;
     }
     const frame = resourceFrame(r.data);
-    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+    if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return redirect("/projects");
     setData(r.data);
   }, [base, findings, packages, projectUuid, environmentUuid]);
   useEffect(() => {
@@ -1389,7 +1390,7 @@ function SbomDownload({ kind }: { kind: ResourceKind }) {
       const r = await getJson<{ filename: string; contentType: string; content: string }>(path);
       if (!r.data) return setFailed(true);
       saveFile(r.data);
-      window.location.replace(`${route.resourcePath}/vulnerabilities`);
+      redirect(`${route.resourcePath}/vulnerabilities`);
     })();
   }, [kind, me.team?.id]);
   return failed ? <Empty title="Not found" description="This SBOM is not available." iconName="shield-alert" /> : null;
@@ -2315,7 +2316,7 @@ function ServerImageScanningContent() {
     const r = await getJson<ServerScanningData>(api + hostQuery(state));
     if (!r.data) {
       // mount(): a server of another team (or a page the caller may not open) is not found.
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setData(r.data);

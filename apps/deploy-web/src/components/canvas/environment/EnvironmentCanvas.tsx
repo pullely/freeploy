@@ -24,6 +24,7 @@
 // return and the dashboard's poll load the latest status).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { canvasApi, CanvasApiError } from "../../../lib/canvas-api";
+import { navigate } from "../../../lib/nav";
 import { panZoom, type PanZoom } from "../../../lib/canvas-pan-zoom";
 import {
   apart,
@@ -934,7 +935,7 @@ export function EnvironmentCanvas(props: {
     if (!own && last && e.timeStamp - last.at < DOUBLE_CLICK_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6) {
       e.preventDefault();
       e.stopPropagation();
-      window.location.assign(last.href);
+      navigate(last.href);
       lastOpen.current = null;
       return;
     }

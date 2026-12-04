@@ -14,6 +14,7 @@
 // the detected Compose file and env file pickers do not show.
 import { useState, type FormEvent, type ReactNode } from "react";
 import { postJson, summarize } from "../lib/api";
+import { navigate } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Button, Callout, FormInput, FormTextarea, Listbox } from "../components/Coolify";
@@ -68,7 +69,7 @@ export function DockerfileForm(props: Target) {
       if (!inline.dockerfile) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+    navigate(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
   }
 
   return (
@@ -299,7 +300,7 @@ export function PublicGitRepositoryForm(props: Target) {
       if (hidden.length || !Object.keys(inline).length) notify.error(summarize(hidden.length ? hidden : r.error.messages));
       return;
     }
-    window.location.assign(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+    navigate(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
   }
 
   return (

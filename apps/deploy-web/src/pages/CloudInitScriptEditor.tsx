@@ -9,6 +9,7 @@
 // for who may change it.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { FormInput, FormTextarea, ModalConfirmation, SettingsSection, UnsavedBar } from "../components/Coolify";
@@ -169,7 +170,7 @@ function uuidFromPath(pathname = window.location.pathname): string {
   return decodeURIComponent(pathname.split("/")[3] ?? "");
 }
 
-const toList = () => window.location.replace("/security/cloud-init-scripts");
+const toList = () => redirect("/security/cloud-init-scripts");
 
 function CloudInitScriptShowContent() {
   const { me } = useSignedIn();
@@ -196,7 +197,7 @@ function CloudInitScriptShowContent() {
               step2ButtonText="Delete script"
               onSubmit={async () => {
                 // redirectRoute($this, 'security.cloud-init-scripts')
-                if (await state.remove()) window.location.assign("/security/cloud-init-scripts");
+                if (await state.remove()) navigate("/security/cloud-init-scripts");
               }}
             />
           ) : undefined

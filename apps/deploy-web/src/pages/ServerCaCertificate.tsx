@@ -8,6 +8,7 @@
 // copy are the server's real paths (/data/coolify/…), not brand.
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { certificateStatus } from "../lib/certificate";
 import { notify } from "../lib/toast";
@@ -68,7 +69,7 @@ function ServerCaCertificateContent() {
     const r = await getJson<Page>(base);
     if (!r.data) {
       // mount(): a server of another team (or none) redirects to the server list.
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setPage(r.data);

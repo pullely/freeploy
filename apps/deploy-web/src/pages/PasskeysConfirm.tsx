@@ -3,11 +3,12 @@
 // /profile with status 'passkey-add', which opens the passkey form.
 import { useEffect } from "react";
 import { postJson, sessionToken } from "../lib/api";
+import { redirect } from "../lib/nav";
 
 export function PasskeysConfirmPage() {
   useEffect(() => {
     if (!sessionToken()) {
-      window.location.replace("/login");
+      redirect("/login");
       return;
     }
     void postJson("/v1/auth/passkeys/options", {}).then((r) => {
@@ -17,10 +18,10 @@ export function PasskeysConfirmPage() {
         } catch {
           /* storage blocked */
         }
-        window.location.replace("/user/confirm-password");
+        redirect("/user/confirm-password");
         return;
       }
-      window.location.replace("/profile?status=passkey-add");
+      redirect("/profile?status=passkey-add");
     });
   }, []);
   return null;

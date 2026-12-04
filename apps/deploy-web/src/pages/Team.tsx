@@ -13,6 +13,7 @@
 // DP10): a member's access scopes (Edit access, Scopes, "Access: …"), and the avatar in the team switcher.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, sessionToken, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -855,14 +856,14 @@ export function InvitationPage() {
   const signedIn = !!sessionToken();
   useEffect(() => {
     if (!signedIn) {
-      window.location.replace("/login");
+      redirect("/login");
       return;
     }
     void (async () => {
       // showInvitation(): a refusal's message is the page (abort(400, …)).
       const r = await postJson<InvitationShown>(api, undefined, "GET");
       if (r.ok) setShown(r.data);
-      else if (r.error.status === 401) window.location.replace("/login");
+      else if (r.error.status === 401) redirect("/login");
       else setFailure({ status: r.error.status, message: r.error.messages[0] ?? "" });
     })();
   }, [api, signedIn]);
@@ -878,7 +879,7 @@ export function InvitationPage() {
     }
     // refreshSession($invitation->team): the invited team becomes the current one, then redirect to team.index.
     await postJson("/v1/auth/profile", { lastOrgSlug: r.data.team.slug }, "PATCH");
-    window.location.assign("/team");
+    navigate("/team");
   }
 
   if (!signedIn) return null;

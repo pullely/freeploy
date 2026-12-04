@@ -9,6 +9,7 @@
 // other three say they are not available yet.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { composeUrl, detectPathStyleEndpoint, EMPTY_PARTS, splitUrl, type DomainUrlParts } from "../lib/domain-url";
 import { notify, toast } from "../lib/toast";
@@ -136,7 +137,7 @@ function NewStorageForm({ canCreate }: { canCreate: boolean }) {
     });
     setSaving(false);
     if (!r.ok) return setErrors(fieldErrors(r.error, "Failed to create storage."));
-    window.location.assign(`/storages/${r.data.uuid}`);
+    navigate(`/storages/${r.data.uuid}`);
   }
 
   return (
@@ -640,7 +641,7 @@ function StorageShowContent({ tab }: { tab: StorageTab }) {
       const r = await getJson<ShowData>(base);
       // Show::mount(): abort(404) where Coolify; here back to the list (as the other show pages do).
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/storages");
+        if (r.status === 404) redirect("/storages");
         return;
       }
       setData(r.data);
@@ -653,7 +654,7 @@ function StorageShowContent({ tab }: { tab: StorageTab }) {
   async function remove() {
     const r = await postJson<{ deleted: boolean }>(base, {}, "DELETE");
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign("/storages");
+    navigate("/storages");
   }
 
   return (

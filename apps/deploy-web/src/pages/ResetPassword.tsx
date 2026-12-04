@@ -5,6 +5,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ResetPasswordMarkup } from "./generated/ResetPasswordMarkup";
 import { ErrorList } from "../components/AuthAlert";
+import { navigate } from "../lib/nav";
 import { postJson } from "../lib/api";
 import { flashStatus } from "../lib/flash";
 
@@ -35,7 +36,7 @@ export function ResetPasswordPage() {
       return;
     }
     flashStatus(result.data.status);
-    window.location.assign("/login");
+    navigate("/login");
   }
   return <ResetPasswordMarkup alert={<ErrorList errors={errors} />} onSubmit={onSubmit} />;
 }

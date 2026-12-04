@@ -14,6 +14,7 @@
 // SSH executor (nothing is stored).
 import { useEffect, useState } from "react";
 import { servicePath } from "../lib/service-templates";
+import { navigate } from "../lib/nav";
 import { Layout } from "../layout/Layout";
 import { flashNotice, takeNotice } from "../lib/flash";
 import { toast } from "../lib/toast";
@@ -119,7 +120,7 @@ export function ResourceOperationsContent({ kind }: { kind: ResourceKind }) {
         : kind === "service"
           ? servicePath(r.data.projectUuid, r.data.environmentUuid, r.data.serviceUuid ?? "")
           : databasePath(r.data.projectUuid, r.data.environmentUuid, r.data.databaseUuid ?? "");
-    window.location.assign(`${page}/resource-operations`);
+    navigate(`${page}/resource-operations`);
   }
   const clone = () => run("clone", { destination_uuid: cloneDestination, environment_uuid: cloneEnvironment, cloneVolumeData });
   const cloneDisabled = busy || !cloneDestination || !cloneEnvironment;

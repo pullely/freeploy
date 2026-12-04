@@ -9,6 +9,7 @@
 // resource's favicon are not ported; "Canvas" leads to the environment canvas (DP-91).
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { Reicon } from "../components/Reicon";
 import { Empty } from "../components/Coolify";
@@ -271,7 +272,7 @@ function EnvironmentResourcesContent() {
     void (async () => {
       const [r, listed] = await Promise.all([getJson<EnvironmentShowData>(base), getJson<{ resources: ResourceItem[] }>(`${base}/resources`)]);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/projects");
+        if (r.status === 404) redirect("/projects");
         return;
       }
       setData(r.data);

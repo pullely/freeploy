@@ -7,6 +7,7 @@
 // default glyph.
 import { useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -51,7 +52,7 @@ export function AddEmpty({ base }: { base: string }) {
       if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(environmentPath(r.data.uuid, r.data.environmentUuid));
+    navigate(environmentPath(r.data.uuid, r.data.environmentUuid));
   }
 
   return (

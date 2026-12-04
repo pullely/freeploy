@@ -9,6 +9,7 @@
 // and server transfers are not ported.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify, toast } from "../lib/toast";
 import { takeNotice } from "../lib/flash";
@@ -69,7 +70,7 @@ function ServerShowContent() {
   const load = useCallback(async () => {
     const r = await getJson<{ server: ServerInfo; canUpdate: boolean }>(base);
     if (!r.data) {
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setServer(r.data.server);

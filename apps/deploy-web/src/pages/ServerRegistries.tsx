@@ -6,6 +6,7 @@
 // which needs the SSH executor: the card says so until it is deployed.
 import { useCallback, useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson } from "../lib/api";
 import { limit, serverUuidFromPath, ServerWorkspace, type ServerInfo } from "./ServerChrome";
 import { ServerRegistriesCard, type RegistriesCard, type RegistryProvider } from "./RegistriesChrome";
@@ -28,7 +29,7 @@ function ServerRegistriesContent() {
     const r = await getJson<Page>(base);
     if (!r.data) {
       // mount(): a server of another team (or none) redirects to the server list; so does a denial.
-      if (r.status === 404) window.location.replace("/servers");
+      if (r.status === 404) redirect("/servers");
       return;
     }
     setPage(r.data);

@@ -23,6 +23,7 @@
 // default. A canvas whose owner is not the org's goes back to its list, as the other pages do.
 import { useCallback, useState, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { Reicon } from "../components/Reicon";
 import { ModalInput } from "../components/Coolify";
 import { EnvironmentCanvas } from "../components/canvas/environment/EnvironmentCanvas";
@@ -89,7 +90,7 @@ function useGraph(title: (graph: CanvasGraph) => string) {
   return { graph, canEdit: !!graph?.can_edit, onLoad };
 }
 
-const goTo = (path: string) => () => window.location.replace(path);
+const goTo = (path: string) => () => redirect(path);
 
 // ── /projects/canvas ──────────────────────────────────────────────────
 
@@ -314,7 +315,7 @@ function SharedVariablesCanvasContent() {
       {canEdit ? (
         <DialogButton title="New Shared Variable" label="Add variable">
           {/* saveKey(): the canvas opens again with the new card. */}
-          <AddVariable base={variablesApi} onDone={() => window.location.assign(window.location.pathname)} />
+          <AddVariable base={variablesApi} onDone={() => navigate(window.location.pathname)} />
         </DialogButton>
       ) : null}
     </div>

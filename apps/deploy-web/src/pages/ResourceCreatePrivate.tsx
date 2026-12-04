@@ -9,6 +9,7 @@
 // and the Dockerfile is a path typed into a field.
 import { useEffect, useState, type FormEvent } from "react";
 import { getJson, postJson, summarize } from "../lib/api";
+import { navigate } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Callout, Empty, FormInput, Listbox, ModalInput } from "../components/Coolify";
@@ -250,7 +251,7 @@ export function GithubPrivateRepositoryForm(props: Target) {
       setSaving(false);
       return setErrors(shown(r.error));
     }
-    window.location.assign(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+    navigate(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
   }
 
   if (apps === null) return null;
@@ -430,7 +431,7 @@ export function DeployKeyRepositoryForm(props: Target) {
       setSaving(false);
       return setErrors(shown(r.error));
     }
-    window.location.assign(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+    navigate(applicationPath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
   }
 
   if (keys === null) return null;

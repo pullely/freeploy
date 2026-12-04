@@ -7,6 +7,7 @@
 // destination has no such page: Coolify redirects to its General page.
 import { useEffect, useState } from "react";
 import { Layout } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { Reicon } from "../components/Reicon";
 import { Empty, SettingsSection } from "../components/Coolify";
 import { DestinationWorkspace, useDestination, type DestinationInfo } from "./DestinationChrome";
@@ -51,7 +52,7 @@ function DestinationResourcesContent() {
   useEffect(() => {
     if (!data) return;
     // Resources::mount(): not a StandaloneDocker → redirect()->route('destination.show').
-    if (swarm) window.location.replace(`/destination/${data.destination.uuid}`);
+    if (swarm) redirect(`/destination/${data.destination.uuid}`);
     else document.title = `${data.destination.name} Resources | Freeploy`;
   }, [data, swarm]);
 

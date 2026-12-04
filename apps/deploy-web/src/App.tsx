@@ -1,180 +1,190 @@
-import { pageFor, backupScheduleRedirect, scheduledTaskRedirect, backupLinkRedirect, securitySectionRedirect } from "./routes";
-import { LoginPage } from "./pages/Login";
-import { RegisterPage } from "./pages/Register";
-import { OAuthCallbackPage, OAuthRedirectPage } from "./pages/OAuthLogin";
-import { ForgotPasswordPage } from "./pages/ForgotPassword";
-import { ResetPasswordPage } from "./pages/ResetPassword";
-import { ConfirmPasswordPage } from "./pages/ConfirmPassword";
-import { NotPortedPage } from "./pages/NotPorted";
-import { PasskeysConfirmPage } from "./pages/PasskeysConfirm";
-import { VerifyEmailPage, EmailVerifyLinkPage } from "./pages/VerifyEmail";
-import { TwoFactorChallengePage } from "./pages/TwoFactorChallenge";
-import { lazy, Suspense, useEffect } from "react";
+import { pageFor, backupScheduleRedirect, scheduledTaskRedirect, backupLinkRedirect, securitySectionRedirect, type PageKey } from "./routes";
+import { Fragment, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { lazyPage, preloadElement } from "./lib/lazy-page";
+import { LocationContext, redirect, router } from "./lib/nav";
+import { createPortal } from "react-dom";
+import { interceptClick, spaTarget, type Loc, type Navigation } from "./lib/router";
+import { beginPage, pageLoading, prefetchPageData, subscribePageLoading, watchEdgeWrites } from "./lib/page-data";
+import { ShellHost } from "./layout/ShellHost";
 
-// Signed-in pages carry Coolify's whole layout; guest pages do not load it.
-const TwoFactorRequiredPage = lazy(() => import("./pages/TwoFactorRequired").then((m) => ({ default: m.TwoFactorRequiredPage })));
-const ProfilePage = lazy(() => import("./pages/Profile").then((m) => ({ default: m.ProfilePage })));
-const AppearancePage = lazy(() => import("./pages/Appearance").then((m) => ({ default: m.AppearancePage })));
-const ProjectsPage = lazy(() => import("./pages/Projects").then((m) => ({ default: m.ProjectsPage })));
-const ProjectShowPage = lazy(() => import("./pages/ProjectShow").then((m) => ({ default: m.ProjectShowPage })));
-const ProjectEditPage = lazy(() => import("./pages/ProjectEdit").then((m) => ({ default: m.ProjectEditPage })));
-const EnvironmentResourcesPage = lazy(() => import("./pages/EnvironmentResources").then((m) => ({ default: m.EnvironmentResourcesPage })));
-const EnvironmentCanvasPage = lazy(() => import("./pages/EnvironmentCanvas").then((m) => ({ default: m.EnvironmentCanvasPage })));
-const DeployCanvasPage = lazy(() => import("./pages/DeployCanvas").then((m) => ({ default: m.DeployCanvasPage })));
+// DP-255: every page is its own chunk, loaded on first use and fetched ahead when a link to it is hovered; signed-in
+// pages carry Coolify's whole layout, guest pages do not load it.
+const LoginPage = lazyPage(() => import("./pages/Login").then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazyPage(() => import("./pages/Register").then((m) => ({ default: m.RegisterPage })));
+const OAuthRedirectPage = lazyPage(() => import("./pages/OAuthLogin").then((m) => ({ default: m.OAuthRedirectPage })));
+const OAuthCallbackPage = lazyPage(() => import("./pages/OAuthLogin").then((m) => ({ default: m.OAuthCallbackPage })));
+const ForgotPasswordPage = lazyPage(() => import("./pages/ForgotPassword").then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazyPage(() => import("./pages/ResetPassword").then((m) => ({ default: m.ResetPasswordPage })));
+const ConfirmPasswordPage = lazyPage(() => import("./pages/ConfirmPassword").then((m) => ({ default: m.ConfirmPasswordPage })));
+const NotPortedPage = lazyPage(() => import("./pages/NotPorted").then((m) => ({ default: m.NotPortedPage })));
+const PasskeysConfirmPage = lazyPage(() => import("./pages/PasskeysConfirm").then((m) => ({ default: m.PasskeysConfirmPage })));
+const VerifyEmailPage = lazyPage(() => import("./pages/VerifyEmail").then((m) => ({ default: m.VerifyEmailPage })));
+const EmailVerifyLinkPage = lazyPage(() => import("./pages/VerifyEmail").then((m) => ({ default: m.EmailVerifyLinkPage })));
+const TwoFactorChallengePage = lazyPage(() => import("./pages/TwoFactorChallenge").then((m) => ({ default: m.TwoFactorChallengePage })));
+const TwoFactorRequiredPage = lazyPage(() => import("./pages/TwoFactorRequired").then((m) => ({ default: m.TwoFactorRequiredPage })));
+const ProfilePage = lazyPage(() => import("./pages/Profile").then((m) => ({ default: m.ProfilePage })));
+const AppearancePage = lazyPage(() => import("./pages/Appearance").then((m) => ({ default: m.AppearancePage })));
+const ProjectsPage = lazyPage(() => import("./pages/Projects").then((m) => ({ default: m.ProjectsPage })));
+const ProjectShowPage = lazyPage(() => import("./pages/ProjectShow").then((m) => ({ default: m.ProjectShowPage })));
+const ProjectEditPage = lazyPage(() => import("./pages/ProjectEdit").then((m) => ({ default: m.ProjectEditPage })));
+const EnvironmentResourcesPage = lazyPage(() => import("./pages/EnvironmentResources").then((m) => ({ default: m.EnvironmentResourcesPage })));
+const EnvironmentCanvasPage = lazyPage(() => import("./pages/EnvironmentCanvas").then((m) => ({ default: m.EnvironmentCanvasPage })));
+const DeployCanvasPage = lazyPage(() => import("./pages/DeployCanvas").then((m) => ({ default: m.DeployCanvasPage })));
 // DP-98: the canvases that reuse the environment canvas's view.
-const ProjectsCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.ProjectsCanvasPage })));
-const ProjectCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.ProjectCanvasPage })));
-const ServersCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.ServersCanvasPage })));
-const ServerCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.ServerCanvasPage })));
-const DashboardCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.DashboardCanvasPage })));
-const SharedVariablesCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.SharedVariablesCanvasPage })));
-const TagsCanvasPage = lazy(() => import("./pages/CanvasViews").then((m) => ({ default: m.TagsCanvasPage })));
-const ResourceCreatePage = lazy(() => import("./pages/ResourceCreate").then((m) => ({ default: m.ResourceCreatePage })));
-const ServiceShowPage = lazy(() => import("./pages/ServiceShow").then((m) => ({ default: m.ServiceShowPage })));
-const ServicePartPage = lazy(() => import("./pages/ServicePart").then((m) => ({ default: m.ServicePartPage })));
-const ServiceEnvironmentVariablesPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceEnvironmentVariablesPage })));
-const ServiceStoragesPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceStoragesPage })));
-const ServiceTagsPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceTagsPage })));
-const ServiceDangerPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceDangerPage })));
-const ApplicationGeneralPage = lazy(() => import("./pages/ApplicationGeneral").then((m) => ({ default: m.ApplicationGeneralPage })));
-const ApplicationDomainsPage = lazy(() => import("./pages/ApplicationDomains").then((m) => ({ default: m.ApplicationDomainsPage })));
-const ApplicationAdvancedPage = lazy(() => import("./pages/ApplicationAdvanced").then((m) => ({ default: m.ApplicationAdvancedPage })));
-const ApplicationHealthcheckPage = lazy(() => import("./pages/ApplicationHealthcheck").then((m) => ({ default: m.ApplicationHealthcheckPage })));
-const ApplicationResourceLimitsPage = lazy(() => import("./pages/ApplicationResourceLimits").then((m) => ({ default: m.ApplicationResourceLimitsPage })));
-const ApplicationEnvironmentVariablesPage = lazy(() => import("./pages/ApplicationEnvironmentVariables").then((m) => ({ default: m.ApplicationEnvironmentVariablesPage })));
-const ApplicationDeploymentsPage = lazy(() => import("./pages/ApplicationDeployments").then((m) => ({ default: m.ApplicationDeploymentsPage })));
-const ApplicationDeploymentPage = lazy(() => import("./pages/ApplicationDeployment").then((m) => ({ default: m.ApplicationDeploymentPage })));
-const ApplicationStoragesPage = lazy(() => import("./pages/ApplicationStorages").then((m) => ({ default: m.ApplicationStoragesPage })));
-const ApplicationTagsPage = lazy(() => import("./pages/ApplicationTags").then((m) => ({ default: m.ApplicationTagsPage })));
-const ApplicationResourceOperationsPage = lazy(() => import("./pages/ApplicationResourceOperations").then((m) => ({ default: m.ApplicationResourceOperationsPage })));
-const DatabaseGeneralPage = lazy(() => import("./pages/DatabaseGeneral").then((m) => ({ default: m.DatabaseGeneralPage })));
-const DatabaseEnvironmentVariablesPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseEnvironmentVariablesPage })));
-const DatabaseStoragesPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseStoragesPage })));
-const DatabaseTagsPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseTagsPage })));
-const DatabaseResourceOperationsPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseResourceOperationsPage })));
-const DatabaseResourceLimitsPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseResourceLimitsPage })));
-const DatabaseWebhooksPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseWebhooksPage })));
-const DatabaseDangerPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseDangerPage })));
-const ApplicationDangerPage = lazy(() => import("./pages/ApplicationDanger").then((m) => ({ default: m.ApplicationDangerPage })));
-const ApplicationSourcePage = lazy(() => import("./pages/ApplicationSource").then((m) => ({ default: m.ApplicationSourcePage })));
-const ApplicationServersPage = lazy(() => import("./pages/ApplicationServers").then((m) => ({ default: m.ApplicationServersPage })));
-const ApplicationWebhooksPage = lazy(() => import("./pages/ApplicationWebhooks").then((m) => ({ default: m.ApplicationWebhooksPage })));
-const ApplicationScheduledTasksPage = lazy(() => import("./pages/ApplicationScheduledTasks").then((m) => ({ default: m.ApplicationScheduledTasksPage })));
-const ApplicationRollbackPage = lazy(() => import("./pages/ApplicationRollback").then((m) => ({ default: m.ApplicationRollbackPage })));
-const EnvironmentEditPage = lazy(() => import("./pages/EnvironmentEdit").then((m) => ({ default: m.EnvironmentEditPage })));
-const PrivateKeysPage = lazy(() => import("./pages/PrivateKeys").then((m) => ({ default: m.PrivateKeysPage })));
-const SourcesPage = lazy(() => import("./pages/Sources").then((m) => ({ default: m.SourcesPage })));
-const GithubSourcePage = lazy(() => import("./pages/SourceGithub").then((m) => ({ default: m.GithubSourcePage })));
-const GithubSetupCallbackPage = lazy(() => import("./pages/SourceGithub").then((m) => ({ default: m.GithubSetupCallbackPage })));
-const CloudTokensPage = lazy(() => import("./pages/CloudTokens").then((m) => ({ default: m.CloudTokensPage })));
-const CloudTokenShowPage = lazy(() => import("./pages/CloudTokenEditor").then((m) => ({ default: m.CloudTokenShowPage })));
-const IntegrationTokensPage = lazy(() => import("./pages/IntegrationTokens").then((m) => ({ default: m.IntegrationTokensPage })));
-const ApiTokensPage = lazy(() => import("./pages/ApiTokens").then((m) => ({ default: m.ApiTokensPage })));
-const CloudInitScriptsPage = lazy(() => import("./pages/CloudInitScripts").then((m) => ({ default: m.CloudInitScriptsPage })));
-const CloudInitScriptShowPage = lazy(() => import("./pages/CloudInitScriptEditor").then((m) => ({ default: m.CloudInitScriptShowPage })));
-const ServerCloudTokenPage = lazy(() => import("./pages/ServerCloudToken").then((m) => ({ default: m.ServerCloudTokenPage })));
-const ServerCaCertificatePage = lazy(() => import("./pages/ServerCaCertificate").then((m) => ({ default: m.ServerCaCertificatePage })));
-const ServersPage = lazy(() => import("./pages/Servers").then((m) => ({ default: m.ServersPage })));
-const ServerCreatePage = lazy(() => import("./pages/ServerCreate").then((m) => ({ default: m.ServerCreatePage })));
-const ServerShowPage = lazy(() => import("./pages/ServerShow").then((m) => ({ default: m.ServerShowPage })));
-const ServerPrivateKeyPage = lazy(() => import("./pages/ServerPrivateKey").then((m) => ({ default: m.ServerPrivateKeyPage })));
-const ServerAdvancedPage = lazy(() => import("./pages/ServerAdvanced").then((m) => ({ default: m.ServerAdvancedPage })));
-const ServerDockerCleanupPage = lazy(() => import("./pages/ServerDockerCleanup").then((m) => ({ default: m.ServerDockerCleanupPage })));
-const ServerLogDrainsPage = lazy(() => import("./pages/ServerLogDrains").then((m) => ({ default: m.ServerLogDrainsPage })));
-const ServerSwarmPage = lazy(() => import("./pages/ServerSwarm").then((m) => ({ default: m.ServerSwarmPage })));
-const ServerGithubRunnersPage = lazy(() => import("./pages/ServerGithubRunners").then((m) => ({ default: m.ServerGithubRunnersPage })));
-const ServerSentinelPage = lazy(() => import("./pages/ServerSentinel").then((m) => ({ default: m.ServerSentinelPage })));
-const ServerDestinationsPage = lazy(() => import("./pages/ServerDestinations").then((m) => ({ default: m.ServerDestinationsPage })));
-const ServerRegistriesPage = lazy(() => import("./pages/ServerRegistries").then((m) => ({ default: m.ServerRegistriesPage })));
+const ProjectsCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.ProjectsCanvasPage })));
+const ProjectCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.ProjectCanvasPage })));
+const ServersCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.ServersCanvasPage })));
+const ServerCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.ServerCanvasPage })));
+const DashboardCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.DashboardCanvasPage })));
+const SharedVariablesCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.SharedVariablesCanvasPage })));
+const TagsCanvasPage = lazyPage(() => import("./pages/CanvasViews").then((m) => ({ default: m.TagsCanvasPage })));
+const ResourceCreatePage = lazyPage(() => import("./pages/ResourceCreate").then((m) => ({ default: m.ResourceCreatePage })));
+const ServiceShowPage = lazyPage(() => import("./pages/ServiceShow").then((m) => ({ default: m.ServiceShowPage })));
+const ServicePartPage = lazyPage(() => import("./pages/ServicePart").then((m) => ({ default: m.ServicePartPage })));
+const ServiceEnvironmentVariablesPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceEnvironmentVariablesPage })));
+const ServiceStoragesPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceStoragesPage })));
+const ServiceTagsPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceTagsPage })));
+const ServiceDangerPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceDangerPage })));
+const ApplicationGeneralPage = lazyPage(() => import("./pages/ApplicationGeneral").then((m) => ({ default: m.ApplicationGeneralPage })));
+const ApplicationDomainsPage = lazyPage(() => import("./pages/ApplicationDomains").then((m) => ({ default: m.ApplicationDomainsPage })));
+const ApplicationAdvancedPage = lazyPage(() => import("./pages/ApplicationAdvanced").then((m) => ({ default: m.ApplicationAdvancedPage })));
+const ApplicationHealthcheckPage = lazyPage(() => import("./pages/ApplicationHealthcheck").then((m) => ({ default: m.ApplicationHealthcheckPage })));
+const ApplicationResourceLimitsPage = lazyPage(() => import("./pages/ApplicationResourceLimits").then((m) => ({ default: m.ApplicationResourceLimitsPage })));
+const ApplicationEnvironmentVariablesPage = lazyPage(() => import("./pages/ApplicationEnvironmentVariables").then((m) => ({ default: m.ApplicationEnvironmentVariablesPage })));
+const ApplicationDeploymentsPage = lazyPage(() => import("./pages/ApplicationDeployments").then((m) => ({ default: m.ApplicationDeploymentsPage })));
+const ApplicationDeploymentPage = lazyPage(() => import("./pages/ApplicationDeployment").then((m) => ({ default: m.ApplicationDeploymentPage })));
+const ApplicationStoragesPage = lazyPage(() => import("./pages/ApplicationStorages").then((m) => ({ default: m.ApplicationStoragesPage })));
+const ApplicationTagsPage = lazyPage(() => import("./pages/ApplicationTags").then((m) => ({ default: m.ApplicationTagsPage })));
+const ApplicationResourceOperationsPage = lazyPage(() => import("./pages/ApplicationResourceOperations").then((m) => ({ default: m.ApplicationResourceOperationsPage })));
+const DatabaseGeneralPage = lazyPage(() => import("./pages/DatabaseGeneral").then((m) => ({ default: m.DatabaseGeneralPage })));
+const DatabaseEnvironmentVariablesPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseEnvironmentVariablesPage })));
+const DatabaseStoragesPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseStoragesPage })));
+const DatabaseTagsPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseTagsPage })));
+const DatabaseResourceOperationsPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseResourceOperationsPage })));
+const DatabaseResourceLimitsPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseResourceLimitsPage })));
+const DatabaseWebhooksPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseWebhooksPage })));
+const DatabaseDangerPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseDangerPage })));
+const ApplicationDangerPage = lazyPage(() => import("./pages/ApplicationDanger").then((m) => ({ default: m.ApplicationDangerPage })));
+const ApplicationSourcePage = lazyPage(() => import("./pages/ApplicationSource").then((m) => ({ default: m.ApplicationSourcePage })));
+const ApplicationServersPage = lazyPage(() => import("./pages/ApplicationServers").then((m) => ({ default: m.ApplicationServersPage })));
+const ApplicationWebhooksPage = lazyPage(() => import("./pages/ApplicationWebhooks").then((m) => ({ default: m.ApplicationWebhooksPage })));
+const ApplicationScheduledTasksPage = lazyPage(() => import("./pages/ApplicationScheduledTasks").then((m) => ({ default: m.ApplicationScheduledTasksPage })));
+const ApplicationRollbackPage = lazyPage(() => import("./pages/ApplicationRollback").then((m) => ({ default: m.ApplicationRollbackPage })));
+const EnvironmentEditPage = lazyPage(() => import("./pages/EnvironmentEdit").then((m) => ({ default: m.EnvironmentEditPage })));
+const PrivateKeysPage = lazyPage(() => import("./pages/PrivateKeys").then((m) => ({ default: m.PrivateKeysPage })));
+const SourcesPage = lazyPage(() => import("./pages/Sources").then((m) => ({ default: m.SourcesPage })));
+const GithubSourcePage = lazyPage(() => import("./pages/SourceGithub").then((m) => ({ default: m.GithubSourcePage })));
+const GithubSetupCallbackPage = lazyPage(() => import("./pages/SourceGithub").then((m) => ({ default: m.GithubSetupCallbackPage })));
+const CloudTokensPage = lazyPage(() => import("./pages/CloudTokens").then((m) => ({ default: m.CloudTokensPage })));
+const CloudTokenShowPage = lazyPage(() => import("./pages/CloudTokenEditor").then((m) => ({ default: m.CloudTokenShowPage })));
+const IntegrationTokensPage = lazyPage(() => import("./pages/IntegrationTokens").then((m) => ({ default: m.IntegrationTokensPage })));
+const ApiTokensPage = lazyPage(() => import("./pages/ApiTokens").then((m) => ({ default: m.ApiTokensPage })));
+const CloudInitScriptsPage = lazyPage(() => import("./pages/CloudInitScripts").then((m) => ({ default: m.CloudInitScriptsPage })));
+const CloudInitScriptShowPage = lazyPage(() => import("./pages/CloudInitScriptEditor").then((m) => ({ default: m.CloudInitScriptShowPage })));
+const ServerCloudTokenPage = lazyPage(() => import("./pages/ServerCloudToken").then((m) => ({ default: m.ServerCloudTokenPage })));
+const ServerCaCertificatePage = lazyPage(() => import("./pages/ServerCaCertificate").then((m) => ({ default: m.ServerCaCertificatePage })));
+const ServersPage = lazyPage(() => import("./pages/Servers").then((m) => ({ default: m.ServersPage })));
+const ServerCreatePage = lazyPage(() => import("./pages/ServerCreate").then((m) => ({ default: m.ServerCreatePage })));
+const ServerShowPage = lazyPage(() => import("./pages/ServerShow").then((m) => ({ default: m.ServerShowPage })));
+const ServerPrivateKeyPage = lazyPage(() => import("./pages/ServerPrivateKey").then((m) => ({ default: m.ServerPrivateKeyPage })));
+const ServerAdvancedPage = lazyPage(() => import("./pages/ServerAdvanced").then((m) => ({ default: m.ServerAdvancedPage })));
+const ServerDockerCleanupPage = lazyPage(() => import("./pages/ServerDockerCleanup").then((m) => ({ default: m.ServerDockerCleanupPage })));
+const ServerLogDrainsPage = lazyPage(() => import("./pages/ServerLogDrains").then((m) => ({ default: m.ServerLogDrainsPage })));
+const ServerSwarmPage = lazyPage(() => import("./pages/ServerSwarm").then((m) => ({ default: m.ServerSwarmPage })));
+const ServerGithubRunnersPage = lazyPage(() => import("./pages/ServerGithubRunners").then((m) => ({ default: m.ServerGithubRunnersPage })));
+const ServerSentinelPage = lazyPage(() => import("./pages/ServerSentinel").then((m) => ({ default: m.ServerSentinelPage })));
+const ServerDestinationsPage = lazyPage(() => import("./pages/ServerDestinations").then((m) => ({ default: m.ServerDestinationsPage })));
+const ServerRegistriesPage = lazyPage(() => import("./pages/ServerRegistries").then((m) => ({ default: m.ServerRegistriesPage })));
 // DP-96
-const ServerProxyPage = lazy(() => import("./pages/ServerProxy").then((m) => ({ default: m.ServerProxyPage })));
-const ServerSecurityPage = lazy(() => import("./pages/ServerSecurity").then((m) => ({ default: m.ServerSecurityPage })));
-const ServerCloudflareTunnelPage = lazy(() => import("./pages/ServerCloudflareTunnel").then((m) => ({ default: m.ServerCloudflareTunnelPage })));
-const RuntimeLogsPage = lazy(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
-const ServerTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
-const ResourceTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
-const GlobalTerminalPage = lazy(() => import("./pages/Terminal").then((m) => ({ default: m.GlobalTerminalPage })));
-const ServerMetricsPage = lazy(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
-const ResourceMetricsPage = lazy(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
-const ServerSentinelLogsPage = lazy(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
-const ServerTransferPage = lazy(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
-const ServerResourcesPage = lazy(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
-const ServerImagesPage = lazy(() => import("./pages/ServerImages").then((m) => ({ default: m.ServerImagesPage })));
-const RegistriesPage = lazy(() => import("./pages/Registries").then((m) => ({ default: m.RegistriesPage })));
-const SharedVariablesPage = lazy(() => import("./pages/SharedVariables").then((m) => ({ default: m.SharedVariablesPage })));
-const DestinationsPage = lazy(() => import("./pages/Destinations").then((m) => ({ default: m.DestinationsPage })));
-const DestinationShowPage = lazy(() => import("./pages/DestinationShow").then((m) => ({ default: m.DestinationShowPage })));
-const DestinationResourcesPage = lazy(() => import("./pages/DestinationResources").then((m) => ({ default: m.DestinationResourcesPage })));
-const StoragesPage = lazy(() => import("./pages/Storages").then((m) => ({ default: m.StoragesPage })));
-const StorageShowPage = lazy(() => import("./pages/Storages").then((m) => ({ default: m.StorageShowPage })));
-const DatabaseBackupsPage = lazy(() => import("./pages/DatabaseBackups").then((m) => ({ default: m.DatabaseBackupsPage })));
-const ServerDeletePage = lazy(() => import("./pages/ServerDelete").then((m) => ({ default: m.ServerDeletePage })));
-const NotificationSettingsPage = lazy(() => import("./pages/NotificationSettings").then((m) => ({ default: m.NotificationSettingsPage })));
-const TeamGeneralPage = lazy(() => import("./pages/Team").then((m) => ({ default: m.TeamGeneralPage })));
-const TeamMembersPage = lazy(() => import("./pages/Team").then((m) => ({ default: m.TeamMembersPage })));
-const InvitationPage = lazy(() => import("./pages/Team").then((m) => ({ default: m.InvitationPage })));
-const TeamAuditLogPage = lazy(() => import("./pages/TeamAuditLog").then((m) => ({ default: m.TeamAuditLogPage })));
-const TeamDangerPage = lazy(() => import("./pages/TeamDanger").then((m) => ({ default: m.TeamDangerPage })));
-const BoardingPage = lazy(() => import("./pages/Boarding").then((m) => ({ default: m.BoardingPage })));
+const ServerProxyPage = lazyPage(() => import("./pages/ServerProxy").then((m) => ({ default: m.ServerProxyPage })));
+const ServerSecurityPage = lazyPage(() => import("./pages/ServerSecurity").then((m) => ({ default: m.ServerSecurityPage })));
+const ServerCloudflareTunnelPage = lazyPage(() => import("./pages/ServerCloudflareTunnel").then((m) => ({ default: m.ServerCloudflareTunnelPage })));
+const RuntimeLogsPage = lazyPage(() => import("./pages/RuntimeLogs").then((m) => ({ default: m.RuntimeLogsPage })));
+const ServerTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.ServerTerminalPage })));
+const ResourceTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.ResourceTerminalPage })));
+const GlobalTerminalPage = lazyPage(() => import("./pages/Terminal").then((m) => ({ default: m.GlobalTerminalPage })));
+const ServerMetricsPage = lazyPage(() => import("./pages/ServerMetrics").then((m) => ({ default: m.ServerMetricsPage })));
+const ResourceMetricsPage = lazyPage(() => import("./pages/ResourceMetrics").then((m) => ({ default: m.ResourceMetricsPage })));
+const ServerSentinelLogsPage = lazyPage(() => import("./pages/ServerSentinelLogs").then((m) => ({ default: m.ServerSentinelLogsPage })));
+const ServerTransferPage = lazyPage(() => import("./pages/ServerTransfer").then((m) => ({ default: m.ServerTransferPage })));
+const ServerResourcesPage = lazyPage(() => import("./pages/ServerResources").then((m) => ({ default: m.ServerResourcesPage })));
+const ServerImagesPage = lazyPage(() => import("./pages/ServerImages").then((m) => ({ default: m.ServerImagesPage })));
+const RegistriesPage = lazyPage(() => import("./pages/Registries").then((m) => ({ default: m.RegistriesPage })));
+const SharedVariablesPage = lazyPage(() => import("./pages/SharedVariables").then((m) => ({ default: m.SharedVariablesPage })));
+const DestinationsPage = lazyPage(() => import("./pages/Destinations").then((m) => ({ default: m.DestinationsPage })));
+const DestinationShowPage = lazyPage(() => import("./pages/DestinationShow").then((m) => ({ default: m.DestinationShowPage })));
+const DestinationResourcesPage = lazyPage(() => import("./pages/DestinationResources").then((m) => ({ default: m.DestinationResourcesPage })));
+const StoragesPage = lazyPage(() => import("./pages/Storages").then((m) => ({ default: m.StoragesPage })));
+const StorageShowPage = lazyPage(() => import("./pages/Storages").then((m) => ({ default: m.StorageShowPage })));
+const DatabaseBackupsPage = lazyPage(() => import("./pages/DatabaseBackups").then((m) => ({ default: m.DatabaseBackupsPage })));
+const ServerDeletePage = lazyPage(() => import("./pages/ServerDelete").then((m) => ({ default: m.ServerDeletePage })));
+const NotificationSettingsPage = lazyPage(() => import("./pages/NotificationSettings").then((m) => ({ default: m.NotificationSettingsPage })));
+const TeamGeneralPage = lazyPage(() => import("./pages/Team").then((m) => ({ default: m.TeamGeneralPage })));
+const TeamMembersPage = lazyPage(() => import("./pages/Team").then((m) => ({ default: m.TeamMembersPage })));
+const InvitationPage = lazyPage(() => import("./pages/Team").then((m) => ({ default: m.InvitationPage })));
+const TeamAuditLogPage = lazyPage(() => import("./pages/TeamAuditLog").then((m) => ({ default: m.TeamAuditLogPage })));
+const TeamDangerPage = lazyPage(() => import("./pages/TeamDanger").then((m) => ({ default: m.TeamDangerPage })));
+const BoardingPage = lazyPage(() => import("./pages/Boarding").then((m) => ({ default: m.BoardingPage })));
 // The subscription pages (DP-82).
-const SubscriptionPage = lazy(() => import("./pages/Subscription").then((m) => ({ default: m.SubscriptionPage })));
-const SubscriptionNewPage = lazy(() => import("./pages/Subscription").then((m) => ({ default: m.SubscriptionNewPage })));
+const SubscriptionPage = lazyPage(() => import("./pages/Subscription").then((m) => ({ default: m.SubscriptionPage })));
+const SubscriptionNewPage = lazyPage(() => import("./pages/Subscription").then((m) => ({ default: m.SubscriptionNewPage })));
 // The platform operator's pages (DP-79).
-const SettingsGeneralPage = lazy(() => import("./pages/PlatformSettings").then((m) => ({ default: m.SettingsGeneralPage })));
-const SettingsAdvancedPage = lazy(() => import("./pages/PlatformSettings").then((m) => ({ default: m.SettingsAdvancedPage })));
-const SettingsUpdatesPage = lazy(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsUpdatesPage })));
-const SettingsBackupPage = lazy(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsBackupPage })));
-const SettingsEmailPage = lazy(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsEmailPage })));
-const SettingsOauthPage = lazy(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsOauthPage })));
-const AdminPage = lazy(() => import("./pages/PlatformAdmin").then((m) => ({ default: m.AdminPage })));
-const TeamAdminViewPage = lazy(() => import("./pages/PlatformAdmin").then((m) => ({ default: m.TeamAdminViewPage })));
+const SettingsGeneralPage = lazyPage(() => import("./pages/PlatformSettings").then((m) => ({ default: m.SettingsGeneralPage })));
+const SettingsAdvancedPage = lazyPage(() => import("./pages/PlatformSettings").then((m) => ({ default: m.SettingsAdvancedPage })));
+const SettingsUpdatesPage = lazyPage(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsUpdatesPage })));
+const SettingsBackupPage = lazyPage(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsBackupPage })));
+const SettingsEmailPage = lazyPage(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsEmailPage })));
+const SettingsOauthPage = lazyPage(() => import("./pages/PlatformSettingsMore").then((m) => ({ default: m.SettingsOauthPage })));
+const AdminPage = lazyPage(() => import("./pages/PlatformAdmin").then((m) => ({ default: m.AdminPage })));
+const TeamAdminViewPage = lazyPage(() => import("./pages/PlatformAdmin").then((m) => ({ default: m.TeamAdminViewPage })));
 // DP-97: the remaining resource pages.
-const ServiceScheduledTasksPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceScheduledTasksPage })));
-const ServiceWebhooksPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceWebhooksPage })));
-const ServiceResourceOperationsPage = lazy(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceResourceOperationsPage })));
-const DatabaseHealthcheckPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseHealthcheckPage })));
-const TagsPage = lazy(() => import("./pages/Tags").then((m) => ({ default: m.TagsPage })));
-const DatabaseServersPage = lazy(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseServersPage })));
+const ServiceScheduledTasksPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceScheduledTasksPage })));
+const ServiceWebhooksPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceWebhooksPage })));
+const ServiceResourceOperationsPage = lazyPage(() => import("./pages/ServiceSharedPages").then((m) => ({ default: m.ServiceResourceOperationsPage })));
+const DatabaseHealthcheckPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseHealthcheckPage })));
+const TagsPage = lazyPage(() => import("./pages/Tags").then((m) => ({ default: m.TagsPage })));
+const DatabaseServersPage = lazyPage(() => import("./pages/DatabaseSharedPages").then((m) => ({ default: m.DatabaseServersPage })));
 // DP-99: the storage backups of an application and a service, and an application's preview deployments.
-const ApplicationBackupsPage = lazy(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ApplicationBackupsPage })));
-const ApplicationBackupShowPage = lazy(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ApplicationBackupShowPage })));
-const ServiceStorageBackupsPage = lazy(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceStorageBackupsPage })));
-const ServiceStorageBackupRedirectPage = lazy(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceStorageBackupRedirectPage })));
-const ServiceDatabaseBackupsRedirectPage = lazy(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceDatabaseBackupsRedirectPage })));
-const ApplicationPreviewsPage = lazy(() => import("./pages/ApplicationPreviews").then((m) => ({ default: m.ApplicationPreviewsPage })));
+const ApplicationBackupsPage = lazyPage(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ApplicationBackupsPage })));
+const ApplicationBackupShowPage = lazyPage(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ApplicationBackupShowPage })));
+const ServiceStorageBackupsPage = lazyPage(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceStorageBackupsPage })));
+const ServiceStorageBackupRedirectPage = lazyPage(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceStorageBackupRedirectPage })));
+const ServiceDatabaseBackupsRedirectPage = lazyPage(() => import("./pages/VolumeBackups").then((m) => ({ default: m.ServiceDatabaseBackupsRedirectPage })));
+const ApplicationPreviewsPage = lazyPage(() => import("./pages/ApplicationPreviews").then((m) => ({ default: m.ApplicationPreviewsPage })));
 // DP-100: the dashboard and an environment's Clone page.
-const DashboardPage = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.DashboardPage })));
-const EnvironmentClonePage = lazy(() => import("./pages/EnvironmentClone").then((m) => ({ default: m.EnvironmentClonePage })));
+const DashboardPage = lazyPage(() => import("./pages/Dashboard").then((m) => ({ default: m.DashboardPage })));
+const EnvironmentClonePage = lazyPage(() => import("./pages/EnvironmentClone").then((m) => ({ default: m.EnvironmentClonePage })));
 // DP-102: an application's Maintenance Mode and Swarm, a service's Domains and Maintenance Mode, and /select-team.
-const ApplicationMaintenancePage = lazy(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ApplicationMaintenancePage })));
-const ApplicationSwarmPage = lazy(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ApplicationSwarmPage })));
-const ServiceMaintenancePage = lazy(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ServiceMaintenancePage })));
-const ServiceDomainsPage = lazy(() => import("./pages/ServiceDomains").then((m) => ({ default: m.ServiceDomainsPage })));
-const SelectTeamPage = lazy(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.SelectTeamPage })));
+const ApplicationMaintenancePage = lazyPage(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ApplicationMaintenancePage })));
+const ApplicationSwarmPage = lazyPage(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ApplicationSwarmPage })));
+const ServiceMaintenancePage = lazyPage(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.ServiceMaintenancePage })));
+const ServiceDomainsPage = lazyPage(() => import("./pages/ServiceDomains").then((m) => ({ default: m.ServiceDomainsPage })));
+const SelectTeamPage = lazyPage(() => import("./pages/ConfigSubpages").then((m) => ({ default: m.SelectTeamPage })));
 // DP-103: a GitLab App's and a Gitea / Forgejo App's pages, and their OAuth redirects.
-const OauthSourcePage = lazy(() => import("./pages/SourceOauth").then((m) => ({ default: m.OauthSourcePage })));
-const OauthCallbackPage = lazy(() => import("./pages/SourceOauth").then((m) => ({ default: m.OauthCallbackPage })));
+const OauthSourcePage = lazyPage(() => import("./pages/SourceOauth").then((m) => ({ default: m.OauthSourcePage })));
+const OauthCallbackPage = lazyPage(() => import("./pages/SourceOauth").then((m) => ({ default: m.OauthCallbackPage })));
 // DP-114: a resource's Security page and its SBOM downloads, and the team's Security page.
-const ApplicationVulnerabilitiesPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.ApplicationVulnerabilitiesPage })));
-const ApplicationSbomPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.ApplicationSbomPage })));
-const ServiceVulnerabilitiesPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.ServiceVulnerabilitiesPage })));
-const ServiceSbomPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.ServiceSbomPage })));
-const DatabaseVulnerabilitiesPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.DatabaseVulnerabilitiesPage })));
-const DatabaseSbomPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.DatabaseSbomPage })));
-const FleetVulnerabilitiesPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.FleetVulnerabilitiesPage })));
-const InstanceImageScanningPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.InstanceImageScanningPage })));
-const TeamImageScanningPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.TeamImageScanningPage })));
-const ServerImageScanningPage = lazy(() => import("./pages/ImageScan").then((m) => ({ default: m.ServerImageScanningPage })));
-const ServerCreateCloudPage = lazy(() => import("./pages/ServerCreateCloud").then((m) => ({ default: m.ServerCreateCloudPage })));
+const ApplicationVulnerabilitiesPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.ApplicationVulnerabilitiesPage })));
+const ApplicationSbomPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.ApplicationSbomPage })));
+const ServiceVulnerabilitiesPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.ServiceVulnerabilitiesPage })));
+const ServiceSbomPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.ServiceSbomPage })));
+const DatabaseVulnerabilitiesPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.DatabaseVulnerabilitiesPage })));
+const DatabaseSbomPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.DatabaseSbomPage })));
+const FleetVulnerabilitiesPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.FleetVulnerabilitiesPage })));
+const InstanceImageScanningPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.InstanceImageScanningPage })));
+const TeamImageScanningPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.TeamImageScanningPage })));
+const ServerImageScanningPage = lazyPage(() => import("./pages/ImageScan").then((m) => ({ default: m.ServerImageScanningPage })));
+const ServerCreateCloudPage = lazyPage(() => import("./pages/ServerCreateCloud").then((m) => ({ default: m.ServerCreateCloudPage })));
 
 /** routes/web.php: security.private-key.show is redirect()->route('security.private-key.index'). */
 function RedirectTo({ path }: { path: string }) {
-  useEffect(() => window.location.replace(path), [path]);
+  useEffect(() => redirect(path), [path]);
   return null;
 }
 
-export function App() {
-  switch (pageFor(window.location.pathname)) {
+/** The page routes.ts names for a path (DP-255: a function of the location, not of window.location). */
+function routeElement(page: PageKey, pathname: string): ReactNode {
+  switch (page) {
     case "login":
       return <LoginPage />;
     // DP-122: sign in with GitHub or Google.
@@ -190,9 +200,7 @@ export function App() {
       return <ResetPasswordPage />;
     case "two-factor.required":
       return (
-        <Suspense fallback={null}>
           <TwoFactorRequiredPage />
-        </Suspense>
       );
     case "profile.passkeys.confirm":
       return <PasskeysConfirmPage />;
@@ -206,471 +214,317 @@ export function App() {
       return <TwoFactorChallengePage />;
     case "profile":
       return (
-        <Suspense fallback={null}>
           <ProfilePage />
-        </Suspense>
       );
     case "profile.appearance":
       return (
-        <Suspense fallback={null}>
           <AppearancePage />
-        </Suspense>
       );
     case "project.index":
       return (
-        <Suspense fallback={null}>
           <ProjectsPage />
-        </Suspense>
       );
     case "project.show":
       return (
-        <Suspense fallback={null}>
           <ProjectShowPage />
-        </Suspense>
       );
     case "project.edit":
       return (
-        <Suspense fallback={null}>
           <ProjectEditPage />
-        </Suspense>
       );
     case "project.resource.index":
       return (
-        <Suspense fallback={null}>
           <EnvironmentResourcesPage />
-        </Suspense>
       );
     case "project.environment.canvas":
       return (
-        <Suspense fallback={null}>
           <EnvironmentCanvasPage />
-        </Suspense>
       );
     case "deploy-canvas":
       return (
-        <Suspense fallback={null}>
           <DeployCanvasPage />
-        </Suspense>
       );
     case "project.canvas.index":
       return (
-        <Suspense fallback={null}>
           <ProjectsCanvasPage />
-        </Suspense>
       );
     case "project.canvas":
       return (
-        <Suspense fallback={null}>
           <ProjectCanvasPage />
-        </Suspense>
       );
     case "server.canvas.index":
       return (
-        <Suspense fallback={null}>
           <ServersCanvasPage />
-        </Suspense>
       );
     case "server.canvas":
       return (
-        <Suspense fallback={null}>
           <ServerCanvasPage />
-        </Suspense>
       );
     case "dashboard.canvas":
       return (
-        <Suspense fallback={null}>
           <DashboardCanvasPage />
-        </Suspense>
       );
     case "shared-variables.team.canvas":
     case "shared-variables.project.canvas":
     case "shared-variables.environment.canvas":
     case "shared-variables.server.canvas":
       return (
-        <Suspense fallback={null}>
           <SharedVariablesCanvasPage />
-        </Suspense>
       );
     case "tags.canvas":
       return (
-        <Suspense fallback={null}>
           <TagsCanvasPage />
-        </Suspense>
       );
     case "project.environment.edit":
       return (
-        <Suspense fallback={null}>
           <EnvironmentEditPage />
-        </Suspense>
       );
     case "project.resource.create":
       return (
-        <Suspense fallback={null}>
           <ResourceCreatePage />
-        </Suspense>
       );
     case "project.application.configuration":
       return (
-        <Suspense fallback={null}>
           <ApplicationGeneralPage />
-        </Suspense>
       );
     case "project.application.domains":
       return (
-        <Suspense fallback={null}>
           <ApplicationDomainsPage />
-        </Suspense>
       );
     case "project.application.advanced":
       return (
-        <Suspense fallback={null}>
           <ApplicationAdvancedPage />
-        </Suspense>
       );
     case "project.application.healthcheck":
       return (
-        <Suspense fallback={null}>
           <ApplicationHealthcheckPage />
-        </Suspense>
       );
     case "project.application.resource-limits":
       return (
-        <Suspense fallback={null}>
           <ApplicationResourceLimitsPage />
-        </Suspense>
       );
     case "project.application.environment-variables":
       return (
-        <Suspense fallback={null}>
           <ApplicationEnvironmentVariablesPage />
-        </Suspense>
       );
     case "project.application.persistent-storage":
       return (
-        <Suspense fallback={null}>
           <ApplicationStoragesPage />
-        </Suspense>
       );
     case "project.application.tags":
       return (
-        <Suspense fallback={null}>
           <ApplicationTagsPage />
-        </Suspense>
       );
     case "project.application.resource-operations":
       return (
-        <Suspense fallback={null}>
           <ApplicationResourceOperationsPage />
-        </Suspense>
       );
     case "project.application.danger":
       return (
-        <Suspense fallback={null}>
           <ApplicationDangerPage />
-        </Suspense>
       );
     case "project.application.source":
       return (
-        <Suspense fallback={null}>
           <ApplicationSourcePage />
-        </Suspense>
       );
     case "project.application.servers":
       return (
-        <Suspense fallback={null}>
           <ApplicationServersPage />
-        </Suspense>
       );
     case "project.application.webhooks":
       return (
-        <Suspense fallback={null}>
           <ApplicationWebhooksPage />
-        </Suspense>
       );
     case "project.application.scheduled-tasks":
       return (
-        <Suspense fallback={null}>
           <ApplicationScheduledTasksPage />
-        </Suspense>
       );
     case "project.application.rollback":
       return (
-        <Suspense fallback={null}>
           <ApplicationRollbackPage />
-        </Suspense>
       );
     case "project.database.configuration":
       return (
-        <Suspense fallback={null}>
           <DatabaseGeneralPage />
-        </Suspense>
       );
     case "project.database.environment-variables":
       return (
-        <Suspense fallback={null}>
           <DatabaseEnvironmentVariablesPage />
-        </Suspense>
       );
     case "project.database.persistent-storage":
       return (
-        <Suspense fallback={null}>
           <DatabaseStoragesPage />
-        </Suspense>
       );
     case "project.database.tags":
       return (
-        <Suspense fallback={null}>
           <DatabaseTagsPage />
-        </Suspense>
       );
     case "project.database.resource-operations":
       return (
-        <Suspense fallback={null}>
           <DatabaseResourceOperationsPage />
-        </Suspense>
       );
     case "project.database.resource-limits":
       return (
-        <Suspense fallback={null}>
           <DatabaseResourceLimitsPage />
-        </Suspense>
       );
     case "project.database.webhooks":
       return (
-        <Suspense fallback={null}>
           <DatabaseWebhooksPage />
-        </Suspense>
       );
     case "project.database.danger":
       return (
-        <Suspense fallback={null}>
           <DatabaseDangerPage />
-        </Suspense>
       );
     case "project.application.deployment.index":
       return (
-        <Suspense fallback={null}>
           <ApplicationDeploymentsPage />
-        </Suspense>
       );
     case "project.application.deployment.show":
       return (
-        <Suspense fallback={null}>
           <ApplicationDeploymentPage />
-        </Suspense>
       );
     case "project.service.configuration":
       return (
-        <Suspense fallback={null}>
           <ServiceShowPage />
-        </Suspense>
       );
     case "project.service.index":
       return (
-        <Suspense fallback={null}>
           <ServicePartPage />
-        </Suspense>
       );
     case "project.service.environment-variables":
       return (
-        <Suspense fallback={null}>
           <ServiceEnvironmentVariablesPage />
-        </Suspense>
       );
     case "project.service.storages":
       return (
-        <Suspense fallback={null}>
           <ServiceStoragesPage />
-        </Suspense>
       );
     case "project.service.tags":
       return (
-        <Suspense fallback={null}>
           <ServiceTagsPage />
-        </Suspense>
       );
     case "project.service.danger":
       return (
-        <Suspense fallback={null}>
           <ServiceDangerPage />
-        </Suspense>
       );
     case "source.all":
       return (
-        <Suspense fallback={null}>
           <SourcesPage />
-        </Suspense>
       );
     case "source.github.show":
       return (
-        <Suspense fallback={null}>
           <GithubSourcePage tab="general" />
-        </Suspense>
       );
     case "source.github.permissions":
       return (
-        <Suspense fallback={null}>
           <GithubSourcePage tab="permissions" />
-        </Suspense>
       );
     case "source.github.resources":
       return (
-        <Suspense fallback={null}>
           <GithubSourcePage tab="resources" />
-        </Suspense>
       );
     case "source.github.danger":
       return (
-        <Suspense fallback={null}>
           <GithubSourcePage tab="danger" />
-        </Suspense>
       );
     case "source.github.redirect":
       return (
-        <Suspense fallback={null}>
           <GithubSetupCallbackPage kind="redirect" />
-        </Suspense>
       );
     case "source.github.install":
       return (
-        <Suspense fallback={null}>
           <GithubSetupCallbackPage kind="install" />
-        </Suspense>
       );
     case "security.private-key.index":
       return (
-        <Suspense fallback={null}>
           <PrivateKeysPage />
-        </Suspense>
       );
     case "security.private-key.show":
       return <RedirectTo path="/security/private-key" />;
     case "security.cloud-tokens":
       return (
-        <Suspense fallback={null}>
           <CloudTokensPage />
-        </Suspense>
       );
     case "security.cloud-tokens.show":
       return (
-        <Suspense fallback={null}>
           <CloudTokenShowPage />
-        </Suspense>
       );
     case "security.integration-tokens":
       return (
-        <Suspense fallback={null}>
           <IntegrationTokensPage />
-        </Suspense>
       );
     case "security.api-tokens":
       return (
-        <Suspense fallback={null}>
           <ApiTokensPage />
-        </Suspense>
       );
     case "security.cloud-init-scripts":
       return (
-        <Suspense fallback={null}>
           <CloudInitScriptsPage />
-        </Suspense>
       );
     case "security.cloud-init-scripts.show":
       return (
-        <Suspense fallback={null}>
           <CloudInitScriptShowPage />
-        </Suspense>
       );
     case "server.cloud-provider-token":
       return (
-        <Suspense fallback={null}>
           <ServerCloudTokenPage />
-        </Suspense>
       );
     case "server.ca-certificate":
       return (
-        <Suspense fallback={null}>
           <ServerCaCertificatePage />
-        </Suspense>
       );
     case "server.index":
       return (
-        <Suspense fallback={null}>
           <ServersPage />
-        </Suspense>
       );
     case "server.create":
     case "server.create.manual":
       return (
-        <Suspense fallback={null}>
-          <ServerCreatePage manual={pageFor(window.location.pathname) === "server.create.manual"} />
-        </Suspense>
+          <ServerCreatePage manual={pageFor(pathname) === "server.create.manual"} />
       );
     case "server.show":
       return (
-        <Suspense fallback={null}>
           <ServerShowPage />
-        </Suspense>
       );
     case "server.private-key":
       return (
-        <Suspense fallback={null}>
           <ServerPrivateKeyPage />
-        </Suspense>
       );
     case "server.advanced":
       return (
-        <Suspense fallback={null}>
           <ServerAdvancedPage />
-        </Suspense>
       );
     case "server.docker-cleanup":
       return (
-        <Suspense fallback={null}>
           <ServerDockerCleanupPage />
-        </Suspense>
       );
     case "server.log-drains":
       return (
-        <Suspense fallback={null}>
           <ServerLogDrainsPage />
-        </Suspense>
       );
     case "server.swarm":
       return (
-        <Suspense fallback={null}>
           <ServerSwarmPage />
-        </Suspense>
       );
     case "server.github-runners":
       return (
-        <Suspense fallback={null}>
           <ServerGithubRunnersPage />
-        </Suspense>
       );
     case "server.sentinel":
       return (
-        <Suspense fallback={null}>
           <ServerSentinelPage />
-        </Suspense>
       );
     case "server.delete":
       return (
-        <Suspense fallback={null}>
           <ServerDeletePage />
-        </Suspense>
       );
     case "server.destinations":
       return (
-        <Suspense fallback={null}>
           <ServerDestinationsPage />
-        </Suspense>
       );
     case "server.registries":
       return (
-        <Suspense fallback={null}>
           <ServerRegistriesPage />
-        </Suspense>
       );
     // DP-96
     case "server.proxy":
@@ -679,47 +533,33 @@ export function App() {
     case "server.proxy.logs": {
       const proxyPages = { "server.proxy": "configuration", "server.proxy.dynamic-confs": "dynamic-confs", "server.proxy.certificates": "certificates", "server.proxy.logs": "logs" } as const;
       return (
-        <Suspense fallback={null}>
-          <ServerProxyPage page={proxyPages[pageFor(window.location.pathname) as keyof typeof proxyPages]} />
-        </Suspense>
+          <ServerProxyPage page={proxyPages[pageFor(pathname) as keyof typeof proxyPages]} />
       );
     }
     case "server.security":
     case "server.security.patches":
       return (
-        <Suspense fallback={null}>
-          <ServerSecurityPage page={pageFor(window.location.pathname) === "server.security.patches" ? "patches" : "overview"} />
-        </Suspense>
+          <ServerSecurityPage page={pageFor(pathname) === "server.security.patches" ? "patches" : "overview"} />
       );
     case "server.cloudflare-tunnel":
       return (
-        <Suspense fallback={null}>
           <ServerCloudflareTunnelPage />
-        </Suspense>
       );
     case "server.sentinel.logs":
       return (
-        <Suspense fallback={null}>
           <ServerSentinelLogsPage />
-        </Suspense>
       );
     case "server.transfer":
       return (
-        <Suspense fallback={null}>
           <ServerTransferPage />
-        </Suspense>
       );
     case "server.resources":
       return (
-        <Suspense fallback={null}>
           <ServerResourcesPage />
-        </Suspense>
       );
     case "server.docker-images":
       return (
-        <Suspense fallback={null}>
           <ServerImagesPage />
-        </Suspense>
       );
     case "shared-variables.index":
     case "shared-variables.team.index":
@@ -730,57 +570,41 @@ export function App() {
     case "shared-variables.server.index":
     case "shared-variables.server.show":
       return (
-        <Suspense fallback={null}>
-          <SharedVariablesPage page={pageFor(window.location.pathname)} />
-        </Suspense>
+          <SharedVariablesPage page={pageFor(pathname)} />
       );
     case "registries.index":
       return (
-        <Suspense fallback={null}>
           <RegistriesPage />
-        </Suspense>
       );
     case "destination.index":
       return (
-        <Suspense fallback={null}>
           <DestinationsPage />
-        </Suspense>
       );
     case "destination.show":
     case "destination.danger":
       return (
-        <Suspense fallback={null}>
-          <DestinationShowPage danger={pageFor(window.location.pathname) === "destination.danger"} />
-        </Suspense>
+          <DestinationShowPage danger={pageFor(pathname) === "destination.danger"} />
       );
     case "destination.resources":
       return (
-        <Suspense fallback={null}>
           <DestinationResourcesPage />
-        </Suspense>
       );
     case "storage.index":
       return (
-        <Suspense fallback={null}>
           <StoragesPage />
-        </Suspense>
       );
     case "storage.show":
     case "storage.resources":
     case "storage.danger":
       return (
-        <Suspense fallback={null}>
-          <StorageShowPage tab={({ "storage.show": "general", "storage.resources": "resources", "storage.danger": "danger" } as const)[pageFor(window.location.pathname) as "storage.show"]} />
-        </Suspense>
+          <StorageShowPage tab={({ "storage.show": "general", "storage.resources": "resources", "storage.danger": "danger" } as const)[pageFor(pathname) as "storage.show"]} />
       );
     case "project.database.backup.index":
       return (
-        <Suspense fallback={null}>
           <DatabaseBackupsPage />
-        </Suspense>
       );
     case "project.database.backup.show":
-      return <RedirectTo path={backupScheduleRedirect(window.location.pathname)} />;
+      return <RedirectTo path={backupScheduleRedirect(pathname)} />;
     case "notifications.email":
     case "notifications.discord":
     case "notifications.telegram":
@@ -788,413 +612,483 @@ export function App() {
     case "notifications.pushover":
     case "notifications.webhook":
       return (
-        <Suspense fallback={null}>
-          <NotificationSettingsPage channel={pageFor(window.location.pathname).slice("notifications.".length) as "email"} />
-        </Suspense>
+          <NotificationSettingsPage channel={pageFor(pathname).slice("notifications.".length) as "email"} />
       );
     case "team.index":
       return (
-        <Suspense fallback={null}>
           <TeamGeneralPage />
-        </Suspense>
       );
     case "team.member.index":
       return (
-        <Suspense fallback={null}>
           <TeamMembersPage />
-        </Suspense>
       );
     case "team.invitation.show":
       return (
-        <Suspense fallback={null}>
           <InvitationPage />
-        </Suspense>
       );
     case "team.audit-log":
       return (
-        <Suspense fallback={null}>
           <TeamAuditLogPage />
-        </Suspense>
       );
     case "team.danger-zone":
       return (
-        <Suspense fallback={null}>
           <TeamDangerPage />
-        </Suspense>
       );
     case "onboarding":
       return (
-        <Suspense fallback={null}>
           <BoardingPage />
-        </Suspense>
       );
     case "subscription.show":
       return (
-        <Suspense fallback={null}>
           <SubscriptionPage />
-        </Suspense>
       );
     case "subscription.index":
       return (
-        <Suspense fallback={null}>
           <SubscriptionNewPage />
-        </Suspense>
       );
     case "settings.index":
       return (
-        <Suspense fallback={null}>
           <SettingsGeneralPage />
-        </Suspense>
       );
     case "settings.advanced":
       return (
-        <Suspense fallback={null}>
           <SettingsAdvancedPage />
-        </Suspense>
       );
     // DP-101: the platform's Updates, Backup, Email and Authentication.
     case "settings.updates":
       return (
-        <Suspense fallback={null}>
           <SettingsUpdatesPage />
-        </Suspense>
       );
     case "settings.backup":
       return (
-        <Suspense fallback={null}>
           <SettingsBackupPage />
-        </Suspense>
       );
     case "settings.email":
       return (
-        <Suspense fallback={null}>
           <SettingsEmailPage />
-        </Suspense>
       );
     case "settings.oauth":
     case "settings.oauth.provider":
       return (
-        <Suspense fallback={null}>
-          <SettingsOauthPage provider={window.location.pathname.replace(/\/+$/, "").split("/")[3] ?? null} />
-        </Suspense>
+          <SettingsOauthPage provider={pathname.replace(/\/+$/, "").split("/")[3] ?? null} />
       );
     case "admin.index":
       return (
-        <Suspense fallback={null}>
           <AdminPage />
-        </Suspense>
       );
     case "team.admin-view":
       return (
-        <Suspense fallback={null}>
           <TeamAdminViewPage />
-        </Suspense>
       );
     // DP-97: the remaining resource pages.
     case "project.service.scheduled-tasks.show":
       return (
-        <Suspense fallback={null}>
           <ServiceScheduledTasksPage />
-        </Suspense>
       );
     case "project.service.scheduled-tasks":
     case "project.application.scheduled-tasks.task":
-      return <RedirectTo path={scheduledTaskRedirect(window.location.pathname)} />;
+      return <RedirectTo path={scheduledTaskRedirect(pathname)} />;
     case "project.service.webhooks":
       return (
-        <Suspense fallback={null}>
           <ServiceWebhooksPage />
-        </Suspense>
       );
     case "project.service.resource-operations":
       return (
-        <Suspense fallback={null}>
           <ServiceResourceOperationsPage />
-        </Suspense>
       );
     case "project.service.index.advanced":
       return (
-        <Suspense fallback={null}>
           <ServicePartPage />
-        </Suspense>
       );
     case "project.database.healthcheck":
       return (
-        <Suspense fallback={null}>
           <DatabaseHealthcheckPage />
-        </Suspense>
       );
     case "project.database.servers":
       return (
-        <Suspense fallback={null}>
           <DatabaseServersPage />
-        </Suspense>
       );
     case "tags.show":
       return (
-        <Suspense fallback={null}>
           <TagsPage />
-        </Suspense>
       );
     // DP-99: the storage backups and the preview deployments.
     case "project.application.backup.index":
       return (
-        <Suspense fallback={null}>
           <ApplicationBackupsPage />
-        </Suspense>
       );
     case "project.application.backup.show":
       return (
-        <Suspense fallback={null}>
           <ApplicationBackupShowPage />
-        </Suspense>
       );
     case "project.application.backup.redirect":
     case "project.service.import-backup.redirect":
-      return <RedirectTo path={backupLinkRedirect(window.location.pathname)} />;
+      return <RedirectTo path={backupLinkRedirect(pathname)} />;
     case "project.service.volume-backups.index":
       return (
-        <Suspense fallback={null}>
           <ServiceStorageBackupsPage />
-        </Suspense>
       );
     case "project.service.volume-backups.show":
       return (
-        <Suspense fallback={null}>
           <ServiceStorageBackupRedirectPage />
-        </Suspense>
       );
     case "project.service.database.backups":
       return (
-        <Suspense fallback={null}>
           <ServiceDatabaseBackupsRedirectPage />
-        </Suspense>
       );
     case "project.application.preview-deployments":
       return (
-        <Suspense fallback={null}>
           <ApplicationPreviewsPage />
-        </Suspense>
       );
     // DP-100: the dashboard (/dashboard is Coolify's catch-all, which sends a signed-in user home), and Clone.
     case "dashboard":
       return (
-        <Suspense fallback={null}>
           <DashboardPage />
-        </Suspense>
       );
     case "dashboard.fallback":
       return <RedirectTo path="/" />;
     case "project.clone-me":
       return (
-        <Suspense fallback={null}>
           <EnvironmentClonePage />
-        </Suspense>
       );
     // DP-102: the configuration sub-pages and /select-team.
     case "project.application.maintenance":
       return (
-        <Suspense fallback={null}>
           <ApplicationMaintenancePage />
-        </Suspense>
       );
     case "project.application.swarm":
       return (
-        <Suspense fallback={null}>
           <ApplicationSwarmPage />
-        </Suspense>
       );
     case "project.service.domains":
       return (
-        <Suspense fallback={null}>
           <ServiceDomainsPage />
-        </Suspense>
       );
     case "project.service.maintenance":
       return (
-        <Suspense fallback={null}>
           <ServiceMaintenancePage />
-        </Suspense>
       );
     case "team.select":
       return (
-        <Suspense fallback={null}>
           <SelectTeamPage />
-        </Suspense>
       );
     // DP-103: the GitLab and Gitea sources.
     case "source.gitlab.show":
       return (
-        <Suspense fallback={null}>
           <OauthSourcePage kind="gitlab" />
-        </Suspense>
       );
     case "source.gitea.show":
       return (
-        <Suspense fallback={null}>
           <OauthSourcePage kind="gitea" />
-        </Suspense>
       );
     case "source.gitlab.redirect":
       return (
-        <Suspense fallback={null}>
           <OauthCallbackPage kind="gitlab" />
-        </Suspense>
       );
     case "source.gitea.redirect":
       return (
-        <Suspense fallback={null}>
           <OauthCallbackPage kind="gitea" />
-        </Suspense>
       );
     // DP-172: the runtime Logs pages.
     case "project.application.logs":
       return (
-        <Suspense fallback={null}>
           <RuntimeLogsPage kind="application" />
-        </Suspense>
       );
     case "project.database.logs":
       return (
-        <Suspense fallback={null}>
           <RuntimeLogsPage kind="database" />
-        </Suspense>
       );
     case "project.service.logs":
       return (
-        <Suspense fallback={null}>
           <RuntimeLogsPage kind="service" />
-        </Suspense>
       );
     // DP-212: the Metrics pages.
     case "server.metrics":
       return (
-        <Suspense fallback={null}>
           <ServerMetricsPage />
-        </Suspense>
       );
     case "project.application.metrics":
       return (
-        <Suspense fallback={null}>
           <ResourceMetricsPage kind="application" />
-        </Suspense>
       );
     case "project.database.metrics":
       return (
-        <Suspense fallback={null}>
           <ResourceMetricsPage kind="database" />
-        </Suspense>
       );
     // DP-193: the Terminal pages.
     case "server.command":
       return (
-        <Suspense fallback={null}>
           <ServerTerminalPage />
-        </Suspense>
       );
     case "project.application.command":
       return (
-        <Suspense fallback={null}>
           <ResourceTerminalPage kind="application" />
-        </Suspense>
       );
     case "project.database.command":
       return (
-        <Suspense fallback={null}>
           <ResourceTerminalPage kind="database" />
-        </Suspense>
       );
     case "project.service.command":
       return (
-        <Suspense fallback={null}>
           <ResourceTerminalPage kind="service" />
-        </Suspense>
       );
     // DP-236: the global Terminal page.
     case "terminal":
       return (
-        <Suspense fallback={null}>
           <GlobalTerminalPage />
-        </Suspense>
       );
     // DP-114: the Security pages.
     case "project.application.vulnerabilities":
       return (
-        <Suspense fallback={null}>
           <ApplicationVulnerabilitiesPage />
-        </Suspense>
       );
     case "project.application.vulnerabilities.sbom":
       return (
-        <Suspense fallback={null}>
           <ApplicationSbomPage />
-        </Suspense>
       );
     case "project.service.vulnerabilities":
       return (
-        <Suspense fallback={null}>
           <ServiceVulnerabilitiesPage />
-        </Suspense>
       );
     case "project.service.vulnerabilities.sbom":
       return (
-        <Suspense fallback={null}>
           <ServiceSbomPage />
-        </Suspense>
       );
     case "project.database.vulnerabilities":
       return (
-        <Suspense fallback={null}>
           <DatabaseVulnerabilitiesPage />
-        </Suspense>
       );
     case "project.database.vulnerabilities.sbom":
       return (
-        <Suspense fallback={null}>
           <DatabaseSbomPage />
-        </Suspense>
       );
     case "vulnerabilities":
       return (
-        <Suspense fallback={null}>
           <FleetVulnerabilitiesPage />
-        </Suspense>
       );
     // DP-116: the image scanning settings.
     case "settings.image-scanning":
       return (
-        <Suspense fallback={null}>
           <InstanceImageScanningPage />
-        </Suspense>
       );
     case "team.image-scanning":
       return (
-        <Suspense fallback={null}>
           <TeamImageScanningPage />
-        </Suspense>
       );
     case "server.security.vulnerabilities":
       return (
-        <Suspense fallback={null}>
           <ServerImageScanningPage />
-        </Suspense>
       );
     case "server.security.image-scanning":
       // routes/web.php: redirect(route('server.security.vulnerabilities', …)).
-      return <RedirectTo path={window.location.pathname.replace(/\/security\/image-scanning\/?$/, "/security/vulnerabilities")} />;
+      return <RedirectTo path={pathname.replace(/\/security\/image-scanning\/?$/, "/security/vulnerabilities")} />;
     // DP-118
     case "server.create.type":
     case "server.create.token":
       return (
-        <Suspense fallback={null}>
           <ServerCreateCloudPage />
-        </Suspense>
       );
     case "server.security.terminal-access":
     case "server.security.host-key":
       // routes/web.php: redirect(route('server.security', …).'#'.$section).
-      return <RedirectTo path={securitySectionRedirect(window.location.pathname)} />;
+      return <RedirectTo path={securitySectionRedirect(pathname)} />;
     default:
       return <NotPortedPage />;
   }
+}
+
+// ---------------------------------------------------------------- DP-255: the single-page app
+
+/** What is on screen: its location, and a number that changes when the page does (the page's key). */
+interface View {
+  loc: Loc;
+  page: number;
+  nav: Navigation | null;
+}
+
+/** How long the current page stays while the next one's chunk and remembered data load (then it swaps anyway). */
+const PREPARE_MS = 800;
+/** How long a navigation keeps trying to restore a scroll position or reach a fragment while the page renders. */
+const SCROLL_SETTLE_MS = 1500;
+
+const scrollPositions = new Map<string, number>();
+
+/** Fetch ahead what a page needs: its chunk, and the data it loaded the last time it was opened. */
+function prepare(loc: Loc): Promise<unknown> {
+  return Promise.all([preloadElement(routeElement(pageFor(loc.pathname), loc.pathname)), prefetchPageData(loc.pathname + loc.search)]);
+}
+
+const intents = new Map<string, number>();
+function prefetchLink(href: string): void {
+  const to = spaTarget(href, window.location);
+  if (to === null) return;
+  const now = Date.now();
+  if (now - (intents.get(to) ?? 0) < 2000) return;
+  intents.set(to, now);
+  const u = new URL(to, window.location.href);
+  void prepare({ pathname: u.pathname, search: u.search, hash: u.hash }).catch(() => undefined);
+}
+
+function anchorOf(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest("a[href]") : null;
+}
+
+function settle(step: () => boolean): void {
+  const until = Date.now() + SCROLL_SETTLE_MS;
+  const tick = () => {
+    if (step() || Date.now() > until) return;
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function scrollTo(y: number): boolean {
+  window.scrollTo(0, y);
+  return Math.abs(window.scrollY - y) < 2;
+}
+
+function scrollToFragment(hash: string): boolean {
+  let id = hash.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    /* keep it as written */
+  }
+  const el = id ? document.getElementById(id) : null;
+  if (!el) return false;
+  el.scrollIntoView();
+  return true;
+}
+
+/** A slim bar at the top while the next page (or a page's first data) is on its way; nothing for a quick one. */
+function ProgressBar({ active }: { active: boolean }) {
+  const [shown, setShown] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (active) {
+      setDone(false);
+      const t = setTimeout(() => setShown(true), 120);
+      return () => clearTimeout(t);
+    }
+    if (!shown) return;
+    setDone(true);
+    const t = setTimeout(() => (setShown(false), setDone(false)), 250);
+    return () => clearTimeout(t);
+  }, [active, shown]);
+  return (
+    <div
+      role="progressbar"
+      aria-hidden={!shown}
+      aria-label="Loading page"
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        height: 2,
+        zIndex: 10001,
+        pointerEvents: "none",
+        background: "var(--color-coollabs, #6b16ed)",
+        width: !shown ? "0%" : done ? "100%" : "85%",
+        opacity: shown && !done ? 1 : 0,
+        transition: !shown ? "none" : done ? "width 150ms ease-out, opacity 250ms ease-in 100ms" : "width 6s cubic-bezier(0.1, 0.6, 0.2, 1)",
+      }}
+    />
+  );
+}
+
+/** While a page's chunk loads on a cold start: the bar, and nothing else (outside the page's place, which the shell watches). */
+function ColdStart() {
+  return createPortal(<ProgressBar active />, document.body);
+}
+
+export function App() {
+  const r = router();
+  const [view, setView] = useState<View>(() => ({ loc: r.current(), page: 0, nav: null }));
+  const [isPending, startTransition] = useTransition();
+  const [preparing, setPreparing] = useState(false);
+  const loading = useSyncExternalStore(subscribePageLoading, pageLoading);
+
+  useEffect(() => {
+    watchEdgeWrites();
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    let seq = 0;
+    const unsubscribe = r.subscribe((nav) => {
+      const id = ++seq;
+      if (!nav.remount) {
+        setView((v) => ({ ...v, loc: nav.loc, nav }));
+        return;
+      }
+      // The page on screen stays (and the bar shows) until the next one's chunk and remembered data are here.
+      setPreparing(true);
+      void Promise.race([prepare(nav.loc).catch(() => undefined), new Promise((ok) => setTimeout(ok, PREPARE_MS))]).then(() => {
+        if (id !== seq) return;
+        startTransition(() => setView((v) => ({ loc: nav.loc, page: v.page + 1, nav })));
+      });
+    });
+    // Coolify's wire:navigate: a same-origin link opens its page here; the browser follows the others.
+    const onClick = (e: MouseEvent) => {
+      const a = anchorOf(e.target);
+      if (!a) return;
+      const to = interceptClick(e, { href: a.getAttribute("href"), target: a.getAttribute("target") ?? "", download: a.hasAttribute("download"), rel: a.getAttribute("rel") ?? "", fullLoad: a.hasAttribute("data-full-load") }, window.location);
+      if (to === null) return;
+      e.preventDefault();
+      r.navigate(to);
+    };
+    const onIntent = (e: Event) => {
+      const href = anchorOf(e.target)?.getAttribute("href");
+      if (href) prefetchLink(href);
+    };
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        scrollPositions.set(r.entry(), window.scrollY);
+      });
+    };
+    document.addEventListener("click", onClick);
+    document.addEventListener("pointerover", onIntent, { passive: true });
+    document.addEventListener("focusin", onIntent);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      unsubscribe();
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("pointerover", onIntent);
+      document.removeEventListener("focusin", onIntent);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [r]);
+
+  // A new page: its first requests are its first load (the cache may answer them, and they are remembered).
+  useLayoutEffect(() => {
+    beginPage(view.loc.pathname + view.loc.search);
+    setPreparing(false);
+  }, [view.page]);
+
+  // Scroll and focus as a full load would: the top (or the fragment) for a new page, the old position on back/forward.
+  useLayoutEffect(() => {
+    const nav = view.nav;
+    if (!nav || nav.kind === "page") return;
+    if (nav.kind === "pop") {
+      if (!nav.remount) return; // a fragment: the browser scrolled
+      const y = scrollPositions.get(nav.entry) ?? 0;
+      settle(() => scrollTo(y));
+    } else if (nav.loc.hash) settle(() => scrollToFragment(nav.loc.hash));
+    else if (nav.remount) window.scrollTo(0, 0);
+    if (nav.remount) {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected || active.closest("a")) document.querySelector<HTMLElement>("[data-route-focus]")?.focus({ preventScroll: true });
+    }
+  }, [view.nav]);
+
+  return (
+    <LocationContext.Provider value={view.loc}>
+      <ProgressBar active={preparing || isPending || loading} />
+      <ShellHost>
+        <Suspense fallback={<ColdStart />}>
+          <Fragment key={view.page}>{routeElement(pageFor(view.loc.pathname), view.loc.pathname)}</Fragment>
+        </Suspense>
+      </ShellHost>
+    </LocationContext.Provider>
+  );
 }

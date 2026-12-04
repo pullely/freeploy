@@ -12,6 +12,7 @@
 // the installation (managed on GitHub), Test connection, the permissions it was granted, its resources, and Disconnect.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { edgeBase, getJson, postJson, summarize } from "../lib/api";
 import { githubManifest, setupStateOrg } from "../lib/github-manifest";
 import { notify, toast } from "../lib/toast";
@@ -406,7 +407,7 @@ function DeleteApp({ app, api, trigger }: { app: GithubAppPage; api: string; tri
       onSubmit={async () => {
         const r = await postJson<{ redirect: string }>(api, {}, "DELETE");
         if (!r.ok) return notify.error(summarize(r.error.messages));
-        window.location.assign(r.data.redirect);
+        navigate(r.data.redirect);
       }}
     />
   );
@@ -629,7 +630,7 @@ function PlatformDanger({ app }: { app: GithubAppPage }) {
                 onSubmit={async () => {
                   const r = await postJson<unknown>(platformConnectionApi(me.team?.id, connectionId), {}, "DELETE");
                   if (!r.ok) return notify.error(summarize(r.error.messages));
-                  window.location.assign("/sources");
+                  navigate("/sources");
                 }}
               />
             ) : (
@@ -657,7 +658,7 @@ function GithubSourceContent({ tab }: { tab: GithubSourceTab }) {
     const r = await getJson<GithubAppPage>(api);
     if (!r.data) {
       // ownedByCurrentTeam()->firstOrFail(): not this org's.
-      if (r.status === 404) window.location.replace("/sources");
+      if (r.status === 404) redirect("/sources");
       return;
     }
     setApp(r.data);
@@ -718,12 +719,12 @@ function SetupCallback({ kind }: { kind: "redirect" | "install" }) {
       if (!r.ok) {
         // An invalid state is Coolify's redirect to the Sources page; anything else an error page's message.
         if (r.error.status !== 404) flash("error", summarize(r.error.messages));
-        window.location.replace("/sources");
+        redirect("/sources");
         return;
       }
       if (r.data.error) flash("error", r.data.error);
       else if (r.data.success) flash("success", r.data.success);
-      window.location.replace(r.data.redirect);
+      redirect(r.data.redirect);
     })();
   }, [kind, me.team?.id]);
   return <Empty title={kind === "redirect" ? "Registering the GitHub App" : "Installing the GitHub App"} description="One moment…" iconName="sources" />;

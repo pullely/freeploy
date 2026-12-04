@@ -9,6 +9,7 @@
 // back to the environment.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -35,10 +36,10 @@ function EnvironmentEditContent() {
     void (async () => {
       const r = await getJson<EnvironmentShowData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/projects");
+        if (r.status === 404) redirect("/projects");
         return;
       }
-      if (!r.data.canUpdate) return window.location.replace(environmentPath(projectUuid, environmentUuid));
+      if (!r.data.canUpdate) return redirect(environmentPath(projectUuid, environmentUuid));
       const details = { name: r.data.environment.name, description: r.data.environment.description ?? "" };
       setData(r.data);
       setForm(details);
@@ -63,14 +64,14 @@ function EnvironmentEditContent() {
       if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(`${environmentPath(projectUuid, r.data.uuid)}/edit`);
+    navigate(`${environmentPath(projectUuid, r.data.uuid)}/edit`);
   }, [base, form, projectUuid]);
 
   /** DeleteEnvironment::delete(): then redirectRoute('project.show'). */
   async function remove() {
     const r = await postJson<{ deleted: boolean }>(base, {}, "DELETE");
     if (!r.ok) return notify.error(summarize(r.error.messages));
-    window.location.assign(projectPath(projectUuid));
+    navigate(projectPath(projectUuid));
   }
 
   if (!data || !form || !saved) return null;

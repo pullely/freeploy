@@ -25,6 +25,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { edgeBase, getJson, postJson, summarize } from "../lib/api";
 import { Callout, Empty, Listbox, SettingsSection } from "../components/Coolify";
 import { notify } from "../lib/toast";
@@ -534,7 +535,7 @@ function ServerTerminalContent() {
     void (async () => {
       const r = await getJson<ServerTerminalData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setData(r.data);
@@ -594,11 +595,11 @@ function ResourceTerminalContent({ kind }: { kind: ResourceKind }) {
     void (async () => {
       const r = await getJson<ResourceData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace(environmentPath(projectUuid, environmentUuid));
+        if (r.status === 404) redirect(environmentPath(projectUuid, environmentUuid));
         return;
       }
       const frame = resourceFrame(r.data);
-      if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return window.location.replace("/projects");
+      if (frame.project.uuid !== projectUuid || frame.environment.uuid !== environmentUuid) return redirect("/projects");
       setData(r.data);
       document.title = `${limit(frame.name, 10)} > Terminal | Freeploy`;
       if (r.data.autoConnect) setTarget(r.data.autoConnect);
@@ -774,7 +775,7 @@ function GlobalTerminalContent() {
     void (async () => {
       const r = await getJson<GlobalTerminalData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/");
+        if (r.status === 404) redirect("/");
         return;
       }
       setData(r.data);

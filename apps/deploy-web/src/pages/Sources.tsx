@@ -11,6 +11,7 @@
 // App (Coolify's manifest flow) stays as the alternative.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { showSourceFlash } from "../lib/source-flash";
@@ -119,7 +120,7 @@ export function GithubCreateForm({ defaultName, canCreate }: { defaultName: stri
       if (!Object.keys(inline).length) notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign(`/source/github/${r.data.uuid}?previews=${r.data.previews ? 1 : 0}&runners=0`);
+    navigate(`/source/github/${r.data.uuid}?previews=${r.data.previews ? 1 : 0}&runners=0`);
   }
 
   return (

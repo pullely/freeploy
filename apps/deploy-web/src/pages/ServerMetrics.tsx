@@ -9,6 +9,7 @@
 // until it changes, not at every refresh.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Button, Empty, FormInput, Listbox, SettingsSection, UnsavedBar } from "../components/Coolify";
@@ -52,7 +53,7 @@ function ServerMetricsContent() {
     async (minutes: number, initial = false) => {
       const r = await getJson<MetricsPage>(`${base}?interval=${minutes}`);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       const page = r.data;

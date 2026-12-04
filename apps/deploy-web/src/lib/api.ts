@@ -42,8 +42,22 @@ function authHeaders(): Record<string, string> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
-/** GET from the edge with the session; null data on 401 (signed out). */
-export async function getJson<T>(path: string): Promise<{ status: number; data: T | null }> {
+type GetAnswer = { status: number; data: unknown };
+let getThrough: ((path: string, load: () => Promise<GetAnswer>) => Promise<GetAnswer>) | null = null;
+
+/** DP-255: the console's request cache (lib/page-data.ts) sees every GET a page makes through getJson. */
+export function routeGets(through: (path: string, load: () => Promise<GetAnswer>) => Promise<GetAnswer>): void {
+  getThrough = through;
+}
+
+/** GET from the edge with the session; null data on 401 (signed out). A page's first load may be answered from the cache. */
+export function getJson<T>(path: string): Promise<{ status: number; data: T | null }> {
+  if (!getThrough) return fetchJson<T>(path);
+  return getThrough(path, () => fetchJson<unknown>(path)) as Promise<{ status: number; data: T | null }>;
+}
+
+/** GET from the edge with the session, never from the cache. */
+export async function fetchJson<T>(path: string): Promise<{ status: number; data: T | null }> {
   try {
     const res = await fetch(edgeBase() + path, { headers: authHeaders() });
     const json = (await res.json().catch(() => null)) as { data?: T } | null;

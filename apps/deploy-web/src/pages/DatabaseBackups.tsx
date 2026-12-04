@@ -12,6 +12,7 @@
 // execution's Restore (the dialog with its file) and its Delete; DP-195 its Download.
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { downloadFromEdge, getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -572,12 +573,12 @@ function DatabaseBackupsContent() {
     void (async () => {
       const r = await getJson<DatabaseShowData>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/projects");
+        if (r.status === 404) redirect("/projects");
         return;
       }
       const here = databasePath(r.data.database.project.uuid, r.data.database.environment.uuid, r.data.database.uuid);
       // Backup\Index::mount(): a database without a backup solution goes to its configuration.
-      if (!r.data.database.backups) return window.location.replace(here);
+      if (!r.data.database.backups) return redirect(here);
       setShow(r.data);
       document.title = `${r.data.database.name.slice(0, 10)} > Backups | Freeploy`;
       await load();

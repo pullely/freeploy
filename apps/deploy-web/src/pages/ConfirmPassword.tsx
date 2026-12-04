@@ -4,12 +4,13 @@
 import { useState, type FormEvent } from "react";
 import { ConfirmPasswordMarkup } from "./generated/ConfirmPasswordMarkup";
 import { ErrorList } from "../components/AuthAlert";
+import { navigate, redirect } from "../lib/nav";
 import { postJson, sessionToken } from "../lib/api";
 
 export function ConfirmPasswordPage() {
   const [errors, setErrors] = useState<string[]>([]);
   if (!sessionToken()) {
-    window.location.replace("/login");
+    redirect("/login");
     return null;
   }
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -26,7 +27,7 @@ export function ConfirmPasswordPage() {
     } catch {
       /* storage blocked */
     }
-    window.location.assign(intended);
+    navigate(intended);
   }
   return <ConfirmPasswordMarkup alert={<ErrorList errors={errors} />} onSubmit={onSubmit} />;
 }

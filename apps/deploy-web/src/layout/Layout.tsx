@@ -6,23 +6,26 @@
 // rendered page) with the signed-in user, their team, the current page and the
 // stored appearance bound in. A visitor without a session goes to /login, as
 // Laravel's auth middleware sends them.
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+//
+// DP-255: the layout (Shell) is mounted once by ShellHost and stays while pages change, as Coolify's wire:navigate
+// keeps it; a page's <Layout> registers its title there and renders its content into the shell's <main>.
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { LayoutMarkup } from "./generated/LayoutMarkup";
-import { clearSession, edgeBase, getJson, postJson, sessionToken } from "../lib/api";
+import { clearSession, getJson, postJson, sessionToken } from "../lib/api";
 import { appearance, type PageWidth } from "../theme";
 import { useDisclosures } from "./disclosures";
 import { activeSubmenu, childActive, mainMenuActive, sidebarMenu, type NavSwap } from "./sidebar";
 import { Toasts } from "./Toasts";
 import { platformSlots } from "./PlatformMenu";
 import { showMonthlyReminder } from "../lib/reminder";
+import { redirect, useLocation } from "../lib/nav";
+import { meStore } from "../lib/session";
+import { onEdgeWrite } from "../lib/page-data";
+import type { Me } from "../lib/me-store";
+import { ShellHostContext, type ShellProps } from "./ShellHost";
 
-export interface Me {
-  user: { id: string; email: string; displayName: string | null; lastOrgSlug?: string | null };
-  /** The current org; `id` is its public id (org_…), the path segment of /v1/organizations/{id}/…. */
-  team: { id: string; name: string; slug: string } | null;
-  /** The profile picture, when the user has one. */
-  avatarUrl: string | null;
-}
+export type { Me } from "../lib/me-store";
 
 /** layouts/app.blade.php with $fullBleed (the canvases): the shell is a full-height column and main fills it. */
 const SHELL = "app-shell dark:text-inherit text-black";
@@ -38,41 +41,33 @@ export function useSignedIn(): { me: Me; setMe: (me: Me) => void } {
   return ctx;
 }
 
-/** The session's user and their current team (the org they last worked in, else their first). */
+const setMe = (me: Me) => meStore.set(me);
+
+/**
+ * The session's user and their current team (the org they last worked in, else their first), from the console's one
+ * copy (lib/session.ts): fetched once, kept for the tab and revalidated in the background. A visitor without a
+ * session goes to /login; an unverified account (Coolify Cloud's DecideWhatToDoWithUser) to /verify; a member of a
+ * team that requires 2FA without it (DP-214, RequireTeamTwoFactor) to /two-factor-required.
+ */
 export function useMe(): [Me | null, (me: Me) => void] {
-  const [me, setMe] = useState<Me | null>(null);
+  const state = useSyncExternalStore(meStore.subscribe, meStore.get);
+  const { pathname } = useLocation();
   useEffect(() => {
-    if (!sessionToken()) {
-      window.location.replace("/login");
-      return;
-    }
-    void (async () => {
-      const session = await getJson<{ user: Me["user"]; emailVerified?: boolean; verificationRequired?: boolean; avatarPath?: string | null; twoFactorConfirmed?: boolean }>("/v1/auth/session");
-      if (!session.data) {
-        if (session.status === 401) {
-          clearSession();
-          window.location.replace("/login");
-        }
-        return;
-      }
-      // Coolify Cloud (DecideWhatToDoWithUser): an unverified account only reaches /verify.
-      if (session.data.verificationRequired && session.data.emailVerified === false) {
-        window.location.replace("/verify");
-        return;
-      }
-      const orgs = await getJson<{ organizations: Array<{ id: string; name: string; slug: string; isTwoFactorRequired?: boolean }> }>("/v1/organizations");
-      const list = orgs.data?.organizations ?? [];
-      const found = list.find((o) => o.slug === session.data!.user.lastOrgSlug) ?? list[0] ?? null;
-      // DP-214: RequireTeamTwoFactor — a member without confirmed 2FA goes to /two-factor-required while the team requires it.
-      if (found?.isTwoFactorRequired && session.data.twoFactorConfirmed === false && !twoFactorSetupPath(window.location.pathname)) {
-        window.location.replace("/two-factor-required");
-        return;
-      }
-      const team = found ? { id: found.id, name: found.name, slug: found.slug } : null;
-      setMe({ user: session.data.user, team, avatarUrl: session.data.avatarPath ? edgeBase() + session.data.avatarPath : null });
-    })();
+    if (!sessionToken()) return redirect("/login");
+    meStore.ensure();
   }, []);
-  return [me, setMe];
+  const twoFactorBlocked = state.twoFactorBlocked && !twoFactorSetupPath(pathname);
+  // A restored (or revalidating) copy only holds the page back; the redirects wait for the edge's answer.
+  useEffect(() => {
+    if (state.status === "signed-out") {
+      clearSession();
+      meStore.clear();
+      redirect("/login");
+    } else if (!state.validated) return;
+    else if (state.verificationBlocked) redirect("/verify");
+    else if (twoFactorBlocked) redirect("/two-factor-required");
+  }, [state.status, state.validated, state.verificationBlocked, twoFactorBlocked]);
+  return [state.verificationBlocked || twoFactorBlocked ? null : state.me, setMe];
 }
 
 /** allowedPathsForTwoFactorSetup(): the pages a member configures 2FA (or leaves) on, and the profile it is set up on. */
@@ -110,36 +105,71 @@ export interface LayoutProps {
   children: ReactNode;
 }
 
+let nextLayoutId = 0;
+
+/**
+ * A signed-in page: its title and options go to the shell (which stays mounted across pages), its content into the
+ * shell's <main>. The content waits for the user, and starts over when the team changes.
+ */
 export function Layout(props: LayoutProps) {
-  const [me, setMe] = useMe();
+  const host = useContext(ShellHostContext);
+  if (!host) throw new Error("<Layout> outside <ShellHost>");
+  const [me] = useMe();
+  const id = useRef(0);
+  if (!id.current) id.current = ++nextLayoutId;
+  const { title, href, documentTitle, searchTitle, navHref, fullBleed } = props;
+  const { register, unregister } = host;
+  useLayoutEffect(() => {
+    register(id.current, { title, href, documentTitle, searchTitle, navHref, fullBleed }, Shell);
+  }, [register, title, href, documentTitle, searchTitle, navHref, fullBleed]);
+  useLayoutEffect(() => {
+    const mine = id.current;
+    return () => unregister(mine);
+  }, [unregister]);
+  useEffect(() => {
+    document.title = `${documentTitle ?? title} | Freeploy`;
+  }, [title, documentTitle]);
+  if (!me || !host.mainEl) return null;
+  return (
+    <MeContext.Provider value={{ me, setMe }}>
+      {createPortal(<Fragment key={me.team?.id ?? ""}>{props.children}</Fragment>, host.mainEl)}
+      {props.portal && host.portalEl ? createPortal(props.portal, host.portalEl) : null}
+    </MeContext.Provider>
+  );
+}
+
+/** A few grey bars in the content while the next page has not rendered yet. */
+function ContentSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex animate-pulse flex-col gap-4 pt-2">
+      <div className="h-7 w-48 rounded-md bg-neutral-200 dark:bg-white/[0.06]" />
+      <div className="h-4 w-80 max-w-full rounded bg-neutral-200 dark:bg-white/[0.05]" />
+      <div className="h-32 w-full rounded-lg bg-neutral-200/70 dark:bg-white/[0.04]" />
+    </div>
+  );
+}
+
+/**
+ * Coolify's layout around every signed-in page: the sidebar, the top bar, the team switcher, the reminders and the
+ * toasts. Mounted once and kept while pages change; the page's content is portalled into the element `mainRef` gets.
+ */
+function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
+  const me = useSyncExternalStore(meStore.subscribe, () => meStore.get().chromeMe);
+  const operator = useSyncExternalStore(meStore.subscribe, () => meStore.get().operator);
+  const { pathname: path } = useLocation();
   const [pageWidth, setPageWidth] = useState<PageWidth>(() => appearance.pageWidth());
   const [reminderHidden, setReminderHidden] = useState(() => reminderDismissed());
   useDisclosures();
-  // The sidebar (desktop) and the mobile drawer each keep their own open submenu, as each
-  // navbar has its own Alpine state; both start on the submenu that holds this page.
-  const path = window.location.pathname;
-  // isInstanceAdmin(): whether the user is a platform operator (DP-79). Anyone else gets a 404 here and
-  // keeps the sidebar of the reference; an operator's also has Settings, Admin and Team → Admin View.
-  const [operator, setOperator] = useState(false);
-  const active = activeSubmenu(path, operator);
-  const [desktopNav, setDesktopNav] = useState<{ submenu: string; navSwap: NavSwap }>({ submenu: active, navSwap: "" });
-  const [mobileNav, setMobileNav] = useState<{ submenu: string; navSwap: NavSwap }>({ submenu: active, navSwap: "" });
+  // The sidebar (desktop) and the mobile drawer each keep their own open submenu, as each navbar has its own Alpine
+  // state; both start on the submenu that holds this page, and go back to it when another page opens. An operator's
+  // sidebar also has Settings, Admin and Team → Admin View (isInstanceAdmin(), DP-79).
+  const current = activeSubmenu(path, operator);
+  const [desktopNav, setDesktopNav] = useState<{ submenu: string; navSwap: NavSwap }>({ submenu: current, navSwap: "" });
+  const [mobileNav, setMobileNav] = useState<{ submenu: string; navSwap: NavSwap }>({ submenu: current, navSwap: "" });
   useEffect(() => {
-    if (!sessionToken()) return;
-    void getJson<{ operator: boolean }>("/v1/platform/operator").then((r) => {
-      if (r.data?.operator !== true) return;
-      setOperator(true);
-      // The sidebar starts on the submenu that holds this page, which may be one only an operator has.
-      const opened = activeSubmenu(window.location.pathname, true);
-      if (opened) {
-        setDesktopNav({ submenu: opened, navSwap: "" });
-        setMobileNav({ submenu: opened, navSwap: "" });
-      }
-    });
-  }, []);
-  useEffect(() => {
-    document.title = `${props.documentTitle ?? props.title} | Freeploy`;
-  }, [props.title, props.documentTitle]);
+    setDesktopNav({ submenu: current, navSwap: "" });
+    setMobileNav({ submenu: current, navSwap: "" });
+  }, [current]);
   useEffect(() => {
     const onWidth = (e: Event) => setPageWidth((e as CustomEvent<PageWidth>).detail);
     window.addEventListener("page-width-changed", onWidth);
@@ -151,7 +181,11 @@ export function Layout(props: LayoutProps) {
   const teamId = me?.team?.id ?? null;
   useEffect(() => {
     if (!teamId) return;
-    void getJson<{ anyEnabled: boolean }>(`/v1/organizations/${teamId}/deploy/notifications`).then((r) => setNotificationsOn(r.data ? r.data.anyEnabled : false));
+    const read = () => void getJson<{ anyEnabled: boolean }>(`/v1/organizations/${teamId}/deploy/notifications`).then((r) => setNotificationsOn(r.data ? r.data.anyEnabled : false));
+    read();
+    return onEdgeWrite((p) => {
+      if (p.includes("/notifications")) read();
+    });
   }, [teamId]);
   if (!me) return null;
 
@@ -161,6 +195,8 @@ export function Layout(props: LayoutProps) {
     e.preventDefault();
     await postJson("/v1/auth/logout", {});
     clearSession();
+    meStore.clear();
+    // A full load: nothing of the session stays in memory.
     window.location.assign("/login");
   }
   function dismissReminder() {
@@ -171,21 +207,21 @@ export function Layout(props: LayoutProps) {
     }
     setReminderHidden(true);
   }
-  const here = props.navHref ?? (window.location.pathname.replace(/\/$/, "") || "/");
+  const here = slot.navHref ?? (path.replace(/\/$/, "") || "/");
   const nav = (href: string): { className: string; "aria-current"?: "page" } =>
     href === here || childActive(path, href, operator) || mainMenuActive(path, href) ? { className: "menu-item menu-item-active", "aria-current": "page" } : { className: "menu-item" };
+  const width = slot.fullBleed ? "relative h-full" : pageWidth === "centered" ? "w-full mx-auto max-w-[1400px]" : "w-full max-w-none";
   return (
-    <MeContext.Provider value={{ me, setMe }}>
     <LayoutMarkup
-      pageTitle={props.title}
-      pageHref={props.href}
-      searchTitle={props.searchTitle ?? "Search (Press / or Ctrl+K)"}
+      pageTitle={slot.title}
+      pageHref={slot.href}
+      searchTitle={slot.searchTitle ?? "Search (Press / or Ctrl+K)"}
       nav={nav}
       {...(operator ? { platform: platformSlots(nav) } : {})}
-      desktopMenu={sidebarMenu(desktopNav, active, setDesktopNav)}
-      mobileMenu={sidebarMenu(mobileNav, active, setMobileNav)}
-      mainClass={props.fullBleed ? MAIN_FULL : pageWidth === "centered" ? MAIN : `${MAIN} app-main-wide`}
-      shellClass={props.fullBleed ? SHELL_CANVAS : SHELL}
+      desktopMenu={sidebarMenu(desktopNav, current, setDesktopNav)}
+      mobileMenu={sidebarMenu(mobileNav, current, setMobileNav)}
+      mainClass={slot.fullBleed ? MAIN_FULL : pageWidth === "centered" ? MAIN : `${MAIN} app-main-wide`}
+      shellClass={slot.fullBleed ? SHELL_CANVAS : SHELL}
       teamName={teamName}
       teamInitial={initial(teamName)}
       userName={userName}
@@ -196,11 +232,12 @@ export function Layout(props: LayoutProps) {
       // The reminder: no channel is on, and it was not dismissed this month.
       {...(reminderHidden || notificationsOn !== false ? { reminderStyle: { display: "none" as const } } : {})}
       onDismissReminder={dismissReminder}
-      portal={props.portal}
+      portal={<div ref={portalRef} style={{ display: "contents" }} />}
       toasts={<Toasts />}
     >
-      <div className={props.fullBleed ? "relative h-full" : pageWidth === "centered" ? "w-full mx-auto max-w-[1400px]" : "w-full max-w-none"}>{props.children}</div>
+      {/* The page's content is portalled in here; focus moves here after a navigation. */}
+      <div ref={mainRef} data-route-focus="" tabIndex={-1} className={width} style={{ outline: "none" }} />
+      {active ? null : <ContentSkeleton />}
     </LayoutMarkup>
-    </MeContext.Provider>
   );
 }

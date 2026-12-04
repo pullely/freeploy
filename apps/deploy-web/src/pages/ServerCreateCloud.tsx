@@ -14,6 +14,7 @@
 // Coolify's referral program, not Freeploy's.
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { flashNotice } from "../lib/flash";
 import { notify } from "../lib/toast";
@@ -125,7 +126,7 @@ function TokenPicker({ mount, orgBase }: { mount: Mount; orgBase: string }) {
             }
           >
             {/* handleTokenAdded() → nextStep(): the token's page. */}
-            <CloudTokenForm base={`${orgBase}/cloud-tokens`} provider={mount.provider} onAdded={(uuid) => window.location.assign(`/servers/new/${mount.type}/${encodeURIComponent(uuid)}`)} />
+            <CloudTokenForm base={`${orgBase}/cloud-tokens`} provider={mount.provider} onAdded={(uuid) => navigate(`/servers/new/${mount.type}/${encodeURIComponent(uuid)}`)} />
           </ModalInput>
         </Empty>
       ) : (
@@ -321,13 +322,13 @@ function useCommon(mount: Mount, orgBase: string, reloadKeys: (select: string) =
       setSubmitting(false);
       if (r.ok) {
         setErrors({});
-        if (typeof r.data?.redirect === "string") return window.location.assign(r.data.redirect);
+        if (typeof r.data?.redirect === "string") return navigate(r.data.redirect);
         return showToasts(r.data);
       }
       const uuid = r.error.details?.uuid;
       if (r.error.status === 501 && typeof uuid === "string") {
         flashNotice(r.error.messages[0] ?? "");
-        return window.location.assign(`/server/${encodeURIComponent(uuid)}`);
+        return navigate(`/server/${encodeURIComponent(uuid)}`);
       }
       const inline: Record<string, string> = {};
       const elsewhere: string[] = [];
@@ -837,7 +838,7 @@ function CloudContent({ type, tokenUuid }: { type: CloudType; tokenUuid: string 
     void (async () => {
       const r = await getJson<Mount>(url);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setMount(r.data);

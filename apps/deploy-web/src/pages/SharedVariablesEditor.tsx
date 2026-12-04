@@ -15,6 +15,7 @@
 // switch and the "Connect to resources" links open the scope's canvas (DP-98).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSignedIn } from "../layout/Layout";
+import { redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -555,7 +556,7 @@ export function SharedVariablesEditor({ scope }: { scope: EditorScope }) {
     const r = await getJson<EditorData>(base);
     // The environment belongs to the project its path names (Coolify looks it up within the project).
     if (!r.data || (expectedProject !== undefined && r.data.scope.project?.uuid !== expectedProject)) {
-      if (r.status !== 401) window.location.replace(INDEX[scope.type]);
+      if (r.status !== 401) redirect(INDEX[scope.type]);
       return;
     }
     setData(r.data);

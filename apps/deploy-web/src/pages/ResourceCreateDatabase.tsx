@@ -8,6 +8,7 @@
 // database and opens its configuration (Create::createResource()).
 import { useEffect, useRef, useState } from "react";
 import { postJson, summarize } from "../lib/api";
+import { redirect } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Loading } from "../components/Coolify";
@@ -155,7 +156,7 @@ export function CreatingDatabase(props: { orgId: string | undefined; type: Datab
         notify.error(message);
         return setFailed(message);
       }
-      window.location.replace(databasePath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+      redirect(databasePath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
     })();
   }, [orgId, type, projectUuid, environmentUuid, destination, serverUuid, databaseImage]);
   return (

@@ -11,6 +11,7 @@
 // so they travel in the query).
 import { useEffect, useState } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { DangerZone, ModalConfirmation, SettingsSection, type ConfirmationCheckbox, type ConfirmationOutcome } from "../components/Coolify";
@@ -42,7 +43,7 @@ function ServerDeleteContent() {
     void (async () => {
       const r = await getJson<{ server: ServerInfo; canUpdate: boolean }>(base);
       if (!r.data) {
-        if (r.status === 404) window.location.replace("/servers");
+        if (r.status === 404) redirect("/servers");
         return;
       }
       setServer(r.data.server);
@@ -64,7 +65,7 @@ function ServerDeleteContent() {
       notify.error(summarize(r.error.messages));
       return;
     }
-    window.location.assign("/servers");
+    navigate("/servers");
   }
 
   if (!server) return null;

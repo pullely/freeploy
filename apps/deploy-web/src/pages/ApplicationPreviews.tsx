@@ -10,6 +10,7 @@
 // application's per-service preview domains, and adding or editing a preview's domain by hand.
 import { useState, type FormEvent } from "react";
 import { Layout } from "../layout/Layout";
+import { navigate } from "../lib/nav";
 import { postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
@@ -99,7 +100,7 @@ function PreviewsContent() {
   /** deploy(): redirect()->route('project.application.deployment.show') of the queued deployment. */
   async function deploy(path: string, body: unknown) {
     const d = await send<{ redirect?: string }>(path, body);
-    if (d?.redirect) window.location.assign(d.redirect);
+    if (d?.redirect) navigate(d.redirect);
   }
 
   async function loadPrs() {
@@ -139,7 +140,7 @@ function PreviewsContent() {
     setManualTag("");
     // add_and_deploy(): the queued deployment's page.
     const redirect = (r.data as PreviewsData & { redirect?: string }).redirect;
-    if (redirect) return window.location.assign(redirect);
+    if (redirect) return navigate(redirect);
     refreshWith(r.data);
   }
 

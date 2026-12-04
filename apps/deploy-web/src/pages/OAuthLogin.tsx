@@ -5,6 +5,7 @@
 // hands back in the URL fragment and signs in (DP-122).
 import { useEffect } from "react";
 import { edgeBase, getJson, storeSession } from "../lib/api";
+import { redirect } from "../lib/nav";
 import { flashOAuthError } from "../lib/flash";
 import { oauthErrorMessage, parseCallbackFragment, startUrl, type OAuthLoginProvider } from "../lib/oauth-login";
 
@@ -22,7 +23,7 @@ export function OAuthRedirectPage() {
       const provider = res.data?.providers.find((p) => p.id === id);
       if (!provider) {
         flashOAuthError(oauthErrorMessage("provider_unavailable"));
-        window.location.replace("/login");
+        redirect("/login");
         return;
       }
       window.location.replace(startUrl(provider, window.location.origin, edgeBase()));
@@ -43,7 +44,7 @@ export function OAuthCallbackPage() {
       return;
     }
     flashOAuthError(oauthErrorMessage(result.error));
-    window.location.replace("/login");
+    redirect("/login");
   }, []);
   return null;
 }

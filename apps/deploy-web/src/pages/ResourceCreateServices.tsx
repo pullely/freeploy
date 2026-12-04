@@ -13,6 +13,7 @@
 // placeholder that chain ends on (svgs/default.webp).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getJson, postJson, summarize } from "../lib/api";
+import { navigate, redirect } from "../lib/nav";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
 import { Callout, Loading } from "../components/Coolify";
@@ -223,10 +224,10 @@ export function OneClickServiceCreate(props: { orgId: string | undefined; projec
       });
       if (!r.ok) {
         notify.error(summarize(r.error.messages));
-        window.location.replace(back);
+        redirect(back);
         return;
       }
-      window.location.assign(servicePath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
+      navigate(servicePath(r.data.projectUuid, r.data.environmentUuid, r.data.uuid));
     })();
   }, [orgId, projectUuid, environmentUuid, type, destination, serverUuid, back]);
 

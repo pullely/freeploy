@@ -10,6 +10,7 @@
 // "System wide" option and no endpoint chooser — the redirect URI is the console's own, the webhook URL api-edge's.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Layout, useSignedIn } from "../layout/Layout";
+import { navigate, redirect } from "../lib/nav";
 import { edgeBase, getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
 import { flashSource as flash, showSourceFlash } from "../lib/source-flash";
@@ -171,7 +172,7 @@ export function OauthCreateForm({ kind, defaultName, canCreate }: { kind: OauthS
     });
     setSaving(false);
     if (!r.ok) return fieldErrors(r, setErrors);
-    window.location.assign(`/source/${kind}/${r.data.uuid}`);
+    navigate(`/source/${kind}/${r.data.uuid}`);
   }
 
   return (
@@ -281,7 +282,7 @@ function DeleteSource({ app, api }: { app: OauthSourcePageData; api: string }) {
       onSubmit={async () => {
         const r = await postJson<{ redirect: string }>(api, {}, "DELETE");
         if (!r.ok) return notify.error(summarize(r.error.messages));
-        window.location.assign(r.data.redirect);
+        navigate(r.data.redirect);
       }}
     />
   );
@@ -564,7 +565,7 @@ function OauthSourceContent({ kind }: { kind: OauthSourceKind }) {
     const r = await getJson<OauthSourcePageData>(api);
     if (!r.data) {
       // ->firstOrFail(): not this org's.
-      if (r.status === 404) window.location.replace("/sources");
+      if (r.status === 404) redirect("/sources");
       return;
     }
     setApp(r.data);
@@ -602,11 +603,11 @@ function OauthCallback({ kind }: { kind: OauthSourceKind }) {
       const r = await postJson<{ redirect: string; error: string | null }>(`${sourcesApi(org)}/${kind}/redirect`, { code: query.get("code") ?? "", state: state ?? "" });
       if (!r.ok) {
         if (r.error.status !== 404) flash("error", summarize(r.error.messages));
-        window.location.replace("/sources");
+        redirect("/sources");
         return;
       }
       if (r.data.error) flash("error", r.data.error);
-      window.location.replace(r.data.redirect);
+      redirect(r.data.redirect);
     })();
   }, [kind, me.team?.id]);
   return <Empty title={`Connecting the ${COPY[kind].app}`} description="One moment…" iconName="sources" />;

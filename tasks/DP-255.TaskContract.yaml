@@ -1,0 +1,40 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DP-255
+  title: "The console as a single-page app: the layout stays, pages swap, data is cached and prefetched"
+spec:
+  goal: >-
+    Every click in deploy-web was a full browser load (HTML, bundle, layout, session and team, then the page's data,
+    on a blank page). Coolify navigates with Livewire's wire:navigate: the layout stays and only the page changes.
+    The console now routes over the History API with routes.ts's pageFor() as the one table of pages; same-origin
+    links open in place (modifier keys, targets, downloads, the API, sign-in redirects, sign-out and other origins
+    still load); the signed-in layout is mounted once and pages render into its main; the previous page stays with a
+    slim progress bar until the next one's chunk and remembered data are ready; the user, team and operator flag are
+    fetched once and kept for the tab; a page's first GETs may be answered from a small cache (prefetched on hover or
+    focus, shared while in flight, dropped on any write and on a team change); every page is its own chunk.
+  affects:
+    - apps/deploy-web/src/App.tsx
+    - apps/deploy-web/src/layout/Layout.tsx
+    - apps/deploy-web/src/layout/ShellHost.tsx
+    - apps/deploy-web/src/lib/router.ts
+    - apps/deploy-web/src/lib/nav.ts
+    - apps/deploy-web/src/lib/lazy-page.ts
+    - apps/deploy-web/src/lib/request-cache.ts
+    - apps/deploy-web/src/lib/page-data.ts
+    - apps/deploy-web/src/lib/me-store.ts
+    - apps/deploy-web/src/lib/session.ts
+    - apps/deploy-web/src/lib/api.ts
+    - apps/deploy-web/src/pages/**
+    - apps/deploy-web/src/components/canvas/environment/EnvironmentCanvas.tsx
+    - apps/deploy-web/test/spa-navigation.test.ts
+    - specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md
+    - tasks/**
+  doneWhen:
+    - "a same-origin link is opened by the router and the browser keeps modifier-key clicks, targets, downloads, data-full-load, the API, /auth, /logout, files and other origins; a fragment of the page on screen is the browser's (spa-navigation.test.ts)"
+    - "the router keys its history entries, keeps the key through a page's replaceState, remounts a page for another path or query (and the same URL again), and leaves a page's own entries on one path to the page, as onboarding's steps (spa-navigation.test.ts)"
+    - "the request cache shares a request in flight, serves a fresh entry once per page load, forgets everything on a write (a request from before the write is not kept), keeps no error, and bounds its size (spa-navigation.test.ts)"
+    - "the user is fetched once per tab and restored at once on a reload, another session's copy is ignored, a team switch holds the page back until the new team is known, and a signed-out session drops the copy (spa-navigation.test.ts)"
+    - "the signed-in layout stays mounted across pages, guest pages and full-page errors take the screen, deep links, refresh, back and forward, the 404 page and RedirectTo work (a Playwright smoke run against vite preview and a fake edge)"
+    - "the first load's JavaScript drops from 482.55 kB (139.89 kB gzip) to under 300 kB; pnpm typecheck, lint, test and vite build pass for apps/deploy-web; tools/parity/inventory.ts --check reports no drift"
+  gates: []
