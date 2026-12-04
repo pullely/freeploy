@@ -225,7 +225,9 @@ describe("the proxy pages", () => {
         expect(r.status).toBe(200);
         expect(r.body.data).toEqual({
           proxyType: "TRAEFIK",
-          certificates: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), resolver: "letsencrypt", main_domain: "app.example.com", sans: ["www.example.com"], store: "default", expires_at: "2027-03-01 12:00:00" }],
+          certificates: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), resolver: "letsencrypt", main_domain: "app.example.com", sans: ["www.example.com"], store: "default", expires_at: "2027-03-01 12:00:00", in_use: false }],
+          backups: [],
+          restartRequired: false,
         });
         expect(JSON.stringify(r.body)).not.toContain(KEY_MARKER);
         expect(JSON.stringify(r.body)).not.toContain(btoa(KEY_MARKER));
@@ -237,7 +239,7 @@ describe("the proxy pages", () => {
       await fixture.inCase(async (db) => {
         await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
         await makeFunctional(db);
-        expect((await withSsh(db, () => ({})).call("POST", "proxy/certificates")).body.data).toEqual({ proxyType: "TRAEFIK", certificates: [] });
+        expect((await withSsh(db, () => ({})).call("POST", "proxy/certificates")).body.data).toEqual({ proxyType: "TRAEFIK", certificates: [], backups: [], restartRequired: false });
         const failed = await withSsh(db, () => ({ exit: 1 })).call("POST", "proxy/certificates");
         expect([failed.status, failed.body.error?.message]).toEqual([422, "SSH command failed with exit code: 1"]);
         const invalid = await withSsh(db, () => ({ out: btoa("{not json") })).call("POST", "proxy/certificates");
@@ -258,8 +260,123 @@ describe("the proxy pages", () => {
         expect(r.body.data).toEqual({
           proxyType: "CADDY",
           certificates: [{ id: expect.any(String), resolver: "acme-v02.api.letsencrypt.org-directory", main_domain: "shop.example.com", sans: [], store: null, expires_at: "2026-12-31 12:00:00" }],
+          backups: [],
+          restartRequired: false,
         });
         expect(c.scripts.some((s) => s.includes("-name '\\''*.crt'\\''") && !s.includes(".key"))).toBe(true);
+      });
+    });
+
+    describe("DP-331: in use, deleting certificates and the acme.json backups", () => {
+      const BACKUP = "acme.json.backup-20261201T120000Z-0a1b2c3d";
+      /** A writer over a fake SSH_SESSION: /exec answered by `answer`, /upload recorded. */
+      function writer(db: TransactionalSqlExecutor, answer: (script: string) => { out?: string; exit?: number }, extra: Partial<Env> = {}) {
+        const scripts: string[] = [];
+        const uploads: Array<{ path: string; contents: string }> = [];
+        const ssh = {
+          idFromName: (n: string) => n,
+          get: () => ({
+            fetch: async (req: Request) => {
+              const body = (await req.json()) as { commands?: string[]; path?: string; contentBase64?: string };
+              if (new URL(req.url).pathname.endsWith("/upload")) {
+                uploads.push({ path: body.path!, contents: new TextDecoder().decode(Uint8Array.from(atob(body.contentBase64!), (ch) => ch.charCodeAt(0))) });
+                return Response.json({ exit: 0 });
+              }
+              const script = body.commands!.join("\n");
+              scripts.push(script);
+              const a = answer(script);
+              const events = [...(a.out ?? "").split("\n").filter((l) => l !== "").map((line) => ({ t: "out", line })), { t: "exit", code: a.exit ?? 0 }];
+              return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+            },
+          }),
+        } as unknown as NonNullable<Env["SSH_SESSION"]>;
+        return { ...client(db, {}, { SSH_SESSION: ssh, ...extra }), scripts, uploads };
+      }
+      const acmeOf = (...domains: Array<[string, string[]]>) =>
+        JSON.stringify({ letsencrypt: { Account: { Email: "a@example.com" }, Certificates: domains.map(([main, sans]) => ({ domain: { main, sans }, certificate: "", key: "k", Store: "default" })) } });
+      const reply = (acme: string, routing = "") => (s: string) =>
+        s.includes("acme.json.backup-*") ? { out: `${BACKUP} 2048` } : s.includes("/acme.json") && s.includes("base64") ? { out: btoa(acme) } : s.includes("traefik.enable") ? { out: routing } : {};
+
+      it("flags the certificates no route and no resource uses, and lists the backups for writers", async () => {
+        await fixture.inCase(async (db) => {
+          await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running","certificates_restart_required":true}'::json`);
+          await makeFunctional(db);
+          const acme = acmeOf(["app.example.com", []], ["old.example.com", []], ["*.example.org", []]);
+          const c = writer(db, reply(acme, '{"traefik.http.routers.x.rule":"Host(`app.example.com`) || Host(`api.example.org`)"}'));
+          const r = await c.call("POST", "proxy/certificates");
+          expect((r.body.data!.certificates as Array<{ main_domain: string; in_use: boolean }>).map((x) => [x.main_domain, x.in_use])).toEqual([
+            ["app.example.com", true],
+            ["old.example.com", false],
+            ["*.example.org", true],
+          ]);
+          expect(r.body.data).toMatchObject({ backups: [{ name: BACKUP, created_at: "2026-12-01 12:00:00 UTC", size: 2048 }], restartRequired: true });
+          // A routing read that fails leaves in_use unknown.
+          const failing = writer(db, (s) => (s.includes("traefik.enable") ? { exit: 1 } : reply(acme)(s)));
+          await expect((failing.call("POST", "proxy/certificates").then((x) => (x.body.data!.certificates as Array<{ in_use: unknown }>).map((y) => y.in_use)))).resolves.toEqual([null, null, null]);
+        });
+      });
+
+      it("deletes a certificate in one write: the new acme.json uploaded, the old one backed up, a restart asked, its line written", async () => {
+        await fixture.inCase(async (db) => {
+          await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
+          await makeFunctional(db);
+          const acme = acmeOf(["app.example.com", []], ["old.example.com", ["www.old.example.com"]]);
+          const c = writer(db, reply(acme));
+          const listed = (await c.call("POST", "proxy/certificates")).body.data!.certificates as Array<{ id: string; main_domain: string }>;
+          const old = listed.find((x) => x.main_domain === "old.example.com")!;
+          expect((await c.call("POST", "proxy/certificates/delete", { id: "nope" })).body.error?.message).toBe("The selected certificate could not be found.");
+          expect(c.uploads).toEqual([]);
+          const r = await c.call("POST", "proxy/certificates/delete", { id: old.id });
+          expect(r.body.data).toEqual({ message: "TLS certificate deleted. Restart Traefik to remove it from the running proxy.", level: "success" });
+          expect(c.uploads).toHaveLength(1);
+          expect(c.uploads[0]!.path).toMatch(/^\/tmp\/coolify-acme-[0-9a-f]{16}\.json$/);
+          const written = JSON.parse(c.uploads[0]!.contents) as { letsencrypt: { Certificates: Array<{ domain: { main: string } }> } };
+          expect(written.letsencrypt.Certificates.map((x) => x.domain.main)).toEqual(["app.example.com"]);
+          const save = c.scripts.at(-1)!;
+          expect(save).toContain("acme.json.backup-");
+          expect(save).toContain("mv -- ");
+          expect(save).toContain("tail -n +11");
+          expect(((await server(db, "proxy")) as Record<string, unknown>).certificates_restart_required).toBe(true);
+          expect(c.lines).toEqual([{ event: "ui.proxy.certificate_deleted", context: { server_uuid: SERVER1, server_name: expect.any(String), domain: "old.example.com", resolver: "letsencrypt" } }]);
+        });
+      });
+
+      it("deletes the unused certificates, or says there are none", async () => {
+        await fixture.inCase(async (db) => {
+          await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
+          await makeFunctional(db);
+          const used = writer(db, reply(acmeOf(["app.example.com", []]), "Host(`app.example.com`)"));
+          expect((await used.call("POST", "proxy/certificates/delete-unused")).body.data).toEqual({ message: "No unused TLS certificates found.", level: "info" });
+          const c = writer(db, reply(acmeOf(["app.example.com", []], ["a.unused.example", []], ["b.unused.example", []]), "Host(`app.example.com`)"));
+          expect((await c.call("POST", "proxy/certificates/delete-unused")).body.data).toMatchObject({ message: "2 unused TLS certificates deleted. Restart Traefik to remove them from the running proxy." });
+          expect(c.lines.map((l) => l.context.domain)).toEqual(["a.unused.example", "b.unused.example"]);
+        });
+      });
+
+      it("restores a backup (and restarts the proxy when asked) and deletes one; an unknown name is refused", async () => {
+        await fixture.inCase(async (db) => {
+          await setServer(db, `proxy = '{"type":"TRAEFIK","status":"running"}'::json`);
+          await makeFunctional(db);
+          const created: Array<{ id: string; params: Record<string, unknown> }> = [];
+          const workflow = { create: async (o: { id: string; params: Record<string, unknown> }) => void created.push(o) } as unknown as NonNullable<Env["SERVER_INSTALL_WORKFLOW"]>;
+          const c = writer(db, reply(acmeOf()), { SERVER_INSTALL_WORKFLOW: workflow });
+          for (const name of ["../etc/passwd", "acme.json.backup-20261201T120000Z-ffffffff"]) {
+            expect((await c.call("POST", "proxy/certificates/backups/restore", { name })).body.error?.message).toBe("The selected acme.json backup could not be found.");
+          }
+          const restored = await c.call("POST", "proxy/certificates/backups/restore", { name: BACKUP, restartProxy: false });
+          expect(restored.body.data).toEqual({ message: "acme.json restored. Restart the proxy to load the restored certificates.", level: "success" });
+          expect(c.scripts.at(-1)).toContain(`/data/coolify/proxy/${BACKUP}`);
+          expect(((await server(db, "proxy")) as Record<string, unknown>).certificates_restart_required).toBe(true);
+          const restarting = await c.call("POST", "proxy/certificates/backups/restore", { name: BACKUP, restartProxy: true });
+          expect(restarting.body.data).toMatchObject({ message: "acme.json restored. The proxy is restarting to load the restored certificates." });
+          expect(created.map((x) => x.params)).toEqual([expect.objectContaining({ kind: "proxy", action: "restart" })]);
+          const deleted = await c.call("POST", "proxy/certificates/backups/delete", { name: BACKUP });
+          expect(deleted.body.data).toEqual({ message: "acme.json backup deleted.", level: "success" });
+          expect(c.scripts.at(-1)).toContain(`rm -f -- `);
+          expect(c.lines.map((l) => l.event)).toEqual(["ui.proxy.acme_backup_restored", "ui.proxy.acme_backup_restored", "ui.proxy.restarted", "ui.proxy.acme_backup_deleted"]);
+          await setServer(db, `proxy = '{"type":"CADDY","status":"running"}'::json`);
+          expect((await c.call("POST", "proxy/certificates/delete", { id: "x" })).body.error?.message).toBe("TLS certificates can only be managed for Traefik proxies.");
+        });
       });
     });
   });

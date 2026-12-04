@@ -152,6 +152,50 @@ export function shownImages(images: readonly DockerImageRow[], search: string): 
   return q === "" ? [...images] : images.filter((i) => `${i.repository}:${i.tag} ${i.short_id}`.toLowerCase().includes(q));
 }
 
+/** DP-331: DockerImages::sortColumns(): each column's sort key. */
+const IMAGE_SORT_COLUMNS: Readonly<Record<string, (i: DockerImageRow) => string | number>> = {
+  repository: (i) => `${i.repository}:${i.tag}`,
+  tag: (i) => i.tag,
+  id: (i) => i.short_id,
+  created: (i) => i.created_at ?? 0,
+  size: (i) => i.size_bytes ?? 0,
+  used: (i) => i.containers.join(", "),
+};
+
+/** PHP 8's `<=>` of two scalars: numbers (and numeric strings, compared together) numerically, other strings bytewise. */
+function phpCompare(a: string | number, b: string | number): number {
+  const numeric = (v: string | number) => typeof v === "number" || /^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/.test(v);
+  if (numeric(a) && numeric(b)) return Math.sign(Number(a) - Number(b));
+  const x = String(a);
+  const y = String(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/**
+ * DP-331: DockerImages::setSort() and render()'s sort: `{column}_{asc|desc}` sorts by the column, then the reference
+ * (Collection::sortBy() of [value, reference], the whole order reversed for desc); an unknown sort keeps
+ * `docker image ls`'s order.
+ */
+export function sortedImages(images: readonly DockerImageRow[], sort: string): DockerImageRow[] {
+  const at = sort.lastIndexOf("_");
+  const column = IMAGE_SORT_COLUMNS[at > 0 ? sort.slice(0, at) : ""];
+  const direction = at > 0 ? sort.slice(at + 1) : "";
+  if (!column || (direction !== "asc" && direction !== "desc")) return [...images];
+  const sign = direction === "desc" ? -1 : 1;
+  return images
+    .map((image, i) => ({ image, i }))
+    .sort((a, b) => sign * (phpCompare(column(a.image), column(b.image)) || phpCompare(a.image.reference, b.image.reference)) || a.i - b.i)
+    .map((x) => x.image);
+}
+
+/** DP-331: render()'s LengthAwarePaginator: the page size clamped to 1–100 and the page to the pages there are. */
+export function pageOf<T>(rows: readonly T[], page: number, perPage: number) {
+  const size = Math.max(1, Math.min(100, perPage));
+  const lastPage = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.max(1, Math.min(page, lastPage));
+  return { total: rows.length, page: current, lastPage, rows: rows.slice((current - 1) * size, current * size), from: rows.length ? (current - 1) * size + 1 : 0, to: Math.min(current * size, rows.length) };
+}
+
 /**
  * DP-302: what the Images page shows. A failed read shows its error, never "No images found": that is only for a
  * read that answered no image.
@@ -171,6 +215,23 @@ export interface ProxyCertificateRow {
   sans: string[];
   store: string | null;
   expires_at: string | null;
+  /** DP-331: false when no route and no resource on the server uses a domain of it; null when it could not be checked. */
+  in_use?: boolean | null;
+}
+
+/** DP-331: an acme.json backup (ListTraefikAcmeBackups). */
+export interface AcmeBackupRow {
+  name: string;
+  created_at: string;
+  size: number;
+}
+
+/** DP-331: collect($traefikCertificates)->where('in_use', false): the certificates Delete unused removes. */
+export const unusedCertificates = (rows: readonly ProxyCertificateRow[]): ProxyCertificateRow[] => rows.filter((c) => c.in_use === false);
+
+/** DP-331: the Delete Unused TLS Certificates confirmation's actions. */
+export function deleteUnusedActions(unused: readonly ProxyCertificateRow[]): string[] {
+  return ["Save the current acme.json as a backup that you can restore below.", `Delete ${unused.length} certificates that no route and no resource on this server uses: ${unused.map((c) => c.main_domain).join(", ")}.`];
 }
 
 /** DP-303: the proxies whose certificates the TLS Certificates page reads (Coolify: Traefik; Freeploy adds Caddy). */
