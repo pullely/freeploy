@@ -22,7 +22,8 @@
 //   POST  /proxy/certificates             Proxy/Certificates::loadTraefikCertificates — DP-303: Traefik's acme.json (or
 //                                         Caddy's certificate store) over SSH, without the keys; none from a server
 //                                         that is not functional; 501 without SSH_SESSION
-//   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional, else
+//   POST  /proxy/logs                     GetLogs for coolify-proxy: nothing on a server that is not functional (nor for a
+//                                         member who may not update it), else
 //                                         over the SSH executor (DP-228; 501 without it)
 //   POST  /proxy/check                    Navbar::checkProxyStatus — CheckProxy over SSH (DP-129; 501 without SSH_SESSION)
 //   POST  /proxy/start                    Navbar::checkProxy, then startProxy — CheckProxy, StartProxy(force), the start's
@@ -106,6 +107,7 @@ import { serverRemoteOf } from "../servers/remote.js";
 import { getLogs } from "../runtime-logs/get-logs.js";
 import { deleteDockerImage, DOCKER_IMAGES_MESSAGES, loadDockerImages } from "../servers/docker-images.js";
 import { proxyCertificates } from "../servers/proxy-certificates.js";
+import { DOCKER_LOGS_LOCAL_TIMEOUT } from "../servers/container-logs.js";
 
 export const SERVER_PAGES = ["proxy", "security", "cloudflare-tunnel", "transfer", "resources", "images"] as const;
 
@@ -120,6 +122,8 @@ export const SERVER_PAGE_MESSAGES = {
   certificatesUnavailable: needsExecutor("Reading the TLS certificates on the server"),
   proxyLogsUnavailable: needsExecutor("Reading the proxy logs on the server"),
   sentinelLogsUnavailable: needsExecutor("Reading the Sentinel logs on the server"),
+  /** DP-304: the SSH batch that reads a container's logs failed. */
+  logsFailed: (error: string) => `Could not read the logs from the server: ${error}`,
   /** /api/v1's reset_host_key (DP-88). */
   hostKeyUnavailable: needsExecutor("Checking the server's connection with the new host key"),
   patchCheckUnavailable: needsExecutor("Checking the server for package updates"),
@@ -254,7 +258,7 @@ export async function handleServerPages(
     "proxy/dynamic/save": { POST: { write: true, run: () => dynamicConfigurations("save", true) } },
     "proxy/dynamic/delete": { POST: { write: true, run: () => dynamicConfigurations("delete", true) } },
     "proxy/certificates": { POST: { write: false, run: certificates } },
-    "proxy/logs": { POST: { write: false, run: () => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable, "coolify-proxy") } },
+    "proxy/logs": { POST: { write: false, run: (canWrite) => logs(SERVER_PAGE_MESSAGES.proxyLogsUnavailable, "coolify-proxy", canWrite) } },
     "proxy/check": { POST: { write: true, run: () => proxyAction("check") } },
     "proxy/start": { POST: { write: true, run: () => proxyAction("start") } },
     "proxy/restart": { POST: { write: true, run: () => proxyAction("restart") } },
@@ -277,7 +281,7 @@ export async function handleServerPages(
     "cloudflare-tunnel/manual": { POST: { write: true, run: enableTunnel } },
     "cloudflare-tunnel/disable": { POST: { write: true, run: disableTunnel } },
     "cloudflare-tunnel/update": { POST: { write: true, run: () => onServer(SERVER_PAGE_MESSAGES.cloudflaredUpdateUnavailable) } },
-    "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: () => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable, "coolify-sentinel") } },
+    "sentinel/logs": { GET: { write: true, run: sentinelLogsPage }, POST: { write: true, run: (canWrite) => logs(SERVER_PAGE_MESSAGES.sentinelLogsUnavailable, "coolify-sentinel", canWrite) } },
     transfer: { GET: { write: true, run: transferPage } },
     "transfer/migrate": { POST: { write: true, run: migrate } },
     resources: { GET: { write: false, run: resourcesPage } },
@@ -312,17 +316,27 @@ export async function handleServerPages(
 
   /**
    * GetLogs::getLogs() of one container of the server (coolify-proxy, coolify-sentinel): a server that is not functional
-   * has no logs to read (canReadSingleContainer() is false); DP-228: a functional one's are `docker logs -n 100 -t` over
-   * the SSH executor (runtime-logs/get-logs.ts), 501 without it.
+   * has no logs to read, nor has a member who may not update the server (canReadSingleContainer() is false); DP-228: a
+   * functional one's are `docker logs -n 100 -t` over the SSH executor (runtime-logs/get-logs.ts), 501 without it.
+   * DP-304: the command is sent as executeLogCommand() sends it, without the sudo rewrite (which made the bounded
+   * `(...) 2>&1 | head` command of a non-root SSH user a syntax error), with DOCKER_LOGS_LOCAL_TIMEOUT; a failed SSH
+   * batch is the error toast, where every failure used to read as no logs.
    */
-  async function logs(text: string, container: string): Promise<Response> {
+  async function logs(text: string, container: string, canRead: boolean): Promise<Response> {
     const read = await page(async (l, tx): Promise<{ logs: string } | "unavailable"> => {
-      if (!functional(l.f)) return { logs: "" };
+      if (!functional(l.f) || !canRead) return { logs: "" };
       const remoteOf = serverRemoteOf(tx, orgId, env);
       const remote = remoteOf ? await remoteOf(l.row.id) : null;
       if (!remote) return "unavailable";
       const server = { uuid: l.row.uuid, name: l.row.name, functional: true, swarm: setting(l.f, "is_swarm_manager") === true || setting(l.f, "is_swarm_worker") === true };
-      const run = async (_s: unknown, command: string) => (await remote.run([command], false)) ?? "";
+      const run = async (_s: unknown, command: string): Promise<string> => {
+        try {
+          // no_sudo: the bounded command's exit code is head's, so only a failed SSH batch throws.
+          return (await remote.run([command], true, DOCKER_LOGS_LOCAL_TIMEOUT, true)) ?? "";
+        } catch (e) {
+          throw new PageError(SERVER_PAGE_MESSAGES.logsFailed(e instanceof Error ? e.message : String(e)));
+        }
+      };
       return { logs: await getLogs(run, { server: server.uuid, container, sources: [], lines: 100, showTimeStamps: true }, [server]) };
     });
     if (read === null) return notFound();

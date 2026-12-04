@@ -21,6 +21,10 @@
 // - instant_scp() is the executor's /upload of the same bytes to the same temporary path, then the same mv and chmod.
 // - The error and maintenance pages' footer reads "Served by Freeploy" (servers/proxy-pages.ts).
 // - get_traefik_versions() is upstream.json's at 91b7e3e (Freeploy keeps no versions.json from Coolify's CDN).
+// - DP-304: loadDynamicConfigurations() lists only the files the server's proxy reads: Traefik's file provider reads
+//   *.yaml, *.yml and *.toml, Caddy the Caddyfile and the *.caddy files it imports. Coolify lists the whole folder, so
+//   a Traefik server showed the Caddyfile StartProxy writes for every proxy type (and a Caddy server the Traefik files
+//   left from an earlier proxy).
 import { PhpArray, type PhpKey, type PhpValue } from "../compose/php.js";
 import { dumpYaml } from "../compose/yaml.js";
 import { base64Encode, escapeshellarg, intval, isNumericString, phpTrim } from "../deployments/php.js";
@@ -691,18 +695,30 @@ function phpSort(names: string[]): string[] {
 }
 
 /**
+ * DP-304: whether the proxy reads the dynamic folder's file: Traefik's file provider *.yaml, *.yml and *.toml; Caddy
+ * (caddy-docker-proxy) the Caddyfile and the *.caddy files it imports. Another type's proxy: every file.
+ */
+export function readByProxy(type: string | null | undefined, file: string): boolean {
+  if (type === "TRAEFIK") return /\.(ya?ml|toml)$/i.test(file);
+  if (type === "CADDY") return file === "Caddyfile" || /\.caddy$/i.test(file);
+  return true;
+}
+
+/**
  * DynamicConfigurations::loadDynamicConfigurations(): the files (dots as "|", Livewire's keys) with their contents, or
  * the names only for a member who may not update the server; a warning for what is too large to show.
  */
 export async function loadDynamicConfigurations(deps: ProxyDeps, canUpdate: boolean): Promise<{ contents: Array<[string, string | null]>; warning: string | null }> {
   const s = await loadServer(deps);
   const path = proxyPath(s);
+  const type = proxyType(s);
   const listed = (await proxyRemote(deps, [`mkdir -p ${path}/dynamic && ls -1 ${path}/dynamic | head -n ${MAX_CONFIGURATION_FILES + 1}`])) ?? "";
   const files = phpSort(
     listed
       .split("\n")
       .filter((f) => f !== "" && f !== "0")
-      .map((f) => phpTrim(f)),
+      .map((f) => phpTrim(f))
+      .filter((f) => readByProxy(type, f)),
   );
   const key = (file: string) => file.replaceAll(".", "|");
   if (!canUpdate) return { contents: files.slice(0, MAX_CONFIGURATION_FILES).map((f) => [key(f), null]), warning: null };

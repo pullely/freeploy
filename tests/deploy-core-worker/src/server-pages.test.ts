@@ -260,13 +260,15 @@ describe("the proxy pages", () => {
     });
   });
 
-  it("GetLogs: no logs from a server that is not functional; reading a functional one's needs the executor", async () => {
+  it("GetLogs: no logs from a server that is not functional (nor for a member); reading a functional one's needs the executor", async () => {
     await fixture.inCase(async (db) => {
-      const c = client(db, { write: false });
+      const c = client(db);
       expect(await c.call("POST", "proxy/logs")).toEqual({ status: 200, body: expect.objectContaining({ data: { logs: "" } }) });
       await makeFunctional(db);
       const r = await c.call("POST", "proxy/logs");
       expect([r.status, r.body.error?.message]).toEqual([501, UNAVAILABLE("Reading the proxy logs on the server")]);
+      // canReadLogs(): container output can hold secrets, so only who may update the server reads it.
+      expect((await client(db, { write: false }).call("POST", "proxy/logs")).body.data).toEqual({ logs: "" });
     });
   });
 });
@@ -583,6 +585,34 @@ describe("DP-228: the Sentinel's and the proxy's logs over the SSH executor", ()
       expect(batches.some((b) => b.includes("docker logs -n 100 -t coolify-sentinel") && b.includes("head -c"))).toBe(true);
       expect((await c.call("POST", "proxy/logs")).status).toBe(200);
       expect(batches.some((b) => b.includes("docker logs -n 100 -t coolify-proxy"))).toBe(true);
+    });
+  });
+
+  it("DP-304: reads the logs of a non-root SSH user's server as the raw batch, and answers a failed batch with its error", async () => {
+    await fixture.inCase(async (db) => {
+      const batches: string[] = [];
+      let failure: string | null = null;
+      const ssh = {
+        idFromName: (n: string) => n,
+        get: () => ({
+          fetch: async (req: Request) => {
+            const commands = ((await req.json()) as { commands: string[] }).commands;
+            batches.push(commands.join("\n"));
+            const events = failure ? [{ t: "error", code: 255, message: failure }] : [{ t: "out", line: "2026-12-04T09:00:00.000000000Z ERR level=error msg=\"acme: error\"" }, { t: "exit", code: 0 }];
+            return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+          },
+        }),
+      } as unknown as NonNullable<Env["SSH_SESSION"]>;
+      const c = client(db, {}, { SSH_SESSION: ssh });
+      await makeFunctional(db);
+      await setServer(db, "\"user\" = 'deploy'");
+      const r = await c.call("POST", "proxy/logs");
+      expect(r.body.data).toEqual({ logs: '2026-12-04T09:00:00.000000000Z ERR level=error msg="acme: error"' });
+      // GetLogs::executeLogCommand() sends the bounded command as it is: no sudo in front of "(".
+      expect(batches.at(-1)).toBe("(timeout -k 5s 30s docker logs -n 100 -t coolify-proxy) 2>&1 | head -c 5242881");
+      failure = "dial tcp 203.0.113.11:22: connect: connection refused";
+      const failed = await c.call("POST", "proxy/logs");
+      expect([failed.status, failed.body.error?.message]).toEqual([422, SERVER_PAGE_MESSAGES.logsFailed(failure)]);
     });
   });
 });
