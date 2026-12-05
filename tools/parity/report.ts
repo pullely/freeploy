@@ -102,5 +102,24 @@ if (existsSync(behDir)) {
   }
   L.push("");
 }
+const mcp = read(opt("mcp", "specs/epics/freeploy-mcp-server/inventory/mcp-tools.json"));
+if (mcp) {
+  // freeploy-mcp-server: the inventory of Coolify's /mcp (generated from app/Mcp), each row's status as its task left it.
+  const tools = mcp.tools as Array<{ kind: string; status: string }>;
+  const count = (k: keyof (typeof tools)[number], v: string) => tools.filter((t) => t[k] === v).length;
+  const statuses = ["planned", "ported", "verified"];
+  L.push("## MCP server (/mcp)");
+  L.push("");
+  L.push(`Coolify's \`/mcp\` (\`${mcp.source}\`): ${tools.length} tools, ${mcp.prompts.length} prompts, ${mcp.resources.length} resources. The \`tools/list\`, \`prompts/list\` and \`resources/list\` goldens are checked by \`tests/api-edge/src/mcp-goldens.test.ts\`.`);
+  L.push("");
+  L.push(`| Kind | Tools | ${statuses.map((s) => s[0]!.toUpperCase() + s.slice(1)).join(" | ")} |`);
+  L.push(`|---|---:|${statuses.map(() => "---:").join("|")}|`);
+  for (const kind of [...new Set(tools.map((t) => t.kind))]) {
+    const of = tools.filter((t) => t.kind === kind);
+    L.push(`| ${kind} | ${of.length} | ${statuses.map((s) => of.filter((t) => t.status === s).length).join(" | ")} |`);
+  }
+  L.push(`| **All** | ${tools.length} | ${statuses.map((s) => count("status", s)).join(" | ")} |`);
+  L.push("");
+}
 writeFileSync(join(parity, "HARNESS.md"), L.join("\n"));
 console.log("wrote HARNESS.md");

@@ -5,6 +5,10 @@ Cloudflare Worker for the API edge Runtime
 Part of the freeploy runtime: a Cloudflare Worker deployed per
 environment (`stage`, `prod`; `dev` is verify-only). Public entry point: `https://freeploy-api-edge-{stage,prod}.nexo-7be.workers.dev`
 
+It also serves Coolify's MCP server at `POST /mcp` (freeploy-mcp-server): 83 tools, 2 prompts and 2 resources, for
+API tokens, when the instance's and the token's team's MCP switches are on (`ai/context/operations.md`, "Using the MCP
+endpoint").
+
 ## Depends on
 
 - **billing-worker** — Cloudflare Worker for the Billing API surface (private, service-binding only)

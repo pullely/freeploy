@@ -137,6 +137,38 @@ land and verify rather than just place files; `--status` previews without
 writing. Every phase is idempotent — re-running a completed one is a no-op
 that re-verifies.
 
+## Using the MCP endpoint
+
+Freeploy serves Coolify's MCP server (freeploy-mcp-server): the same 83 tools, 2 prompts and 2 resources as
+Coolify@91b7e3e's `/mcp`, over stateless Streamable HTTP (JSON-RPC over `POST`), at the edge:
+
+| env | endpoint |
+|---|---|
+| stage | `https://freeploy-api-edge-stage.nexo-7be.workers.dev/mcp` |
+| prod | `https://freeploy-api-edge-prod.nexo-7be.workers.dev/mcp` |
+
+The console shows it under Settings → Advanced → API and MCP, with a copy button.
+
+1. **The instance switch.** The MCP server is off until the platform operator turns it on: Settings → Advanced, or
+   `POST /api/v1/mcp/enable` with a root token. While it is off, `/mcp` answers 404.
+2. **The team switch.** Each team's switch is on by default (Team page → "MCP server"). A disabled team's tokens get 403.
+3. **A token.** Keys & Tokens → API Tokens. The token's abilities are the tools' abilities: `read` lists and reads,
+   `write` changes, `deploy` runs `deploy`, `control` and `cancel_deployment`, and `root` covers everything.
+   `read:sensitive` shows secret values. MCP works with the REST API off (`API_ENABLED=false`), and `API_ALLOWED_IPS`
+   applies to it.
+4. **A client.** Any MCP client that speaks Streamable HTTP with a bearer header:
+
+   ```bash
+   claude mcp add --transport http freeploy https://freeploy-api-edge-prod.nexo-7be.workers.dev/mcp --header "Authorization: Bearer <token>"
+   ```
+
+Each tool call writes `mcp.tool.called` to the audit log. Deploys and controls also write `mcp.deploy`,
+`mcp.deployment.cancelled` and `mcp.control`. The audit log's **MCP** source filter shows them, and deployments
+started through MCP carry the "MCP" source label.
+
+What the tools cannot do yet is what `/api/v1` cannot do: anything that needs the SSH executor or a deployment
+workflow answers the tool's error, the same message as the REST route's 501.
+
 ## Setting the domain later
 
 **Set (DP-120): `freeploy.io`.** The zone is in the Cloudflare account and
