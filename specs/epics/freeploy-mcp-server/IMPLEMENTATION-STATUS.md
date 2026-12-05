@@ -9,7 +9,7 @@ the code departed from `design.md`.
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (#266). Still to do: the stage check of MC2's exit criteria | #255–#266 |
 | MC3 — lifecycle and write tools | All 83 tools of CoolifyServer::TOOLS are served, and the `tools/list` goldens match each for every token shape. mc3-resources (#267), mc3-config (#268), mc3-infrastructure (#269), mc3-lifecycle part 1 (#270) and part 2, `control` (#271). Still to do: the stage check of MC3's exit criteria (a deploy and a control through `/mcp` on stage) | #267–#271 |
-| MC4 — console, docs, certification | In progress: mc4-console (this PR). Still to do: mc4-docs-certification | |
+| MC4 — console, docs, certification | mc4-console (#272) and mc4-docs-certification's docs and parity row (this PR) merged. Still to do: the prod certification (a token connects, deploys a fixture and finds its `mcp.tool.called` line), after which every inventory row reads `verified`, and the epic's Orunbase records | #272 |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
 `app/Mcp` at `91b7e3e`: 83 tools (46 native, 36 REST action, 1 REST bridge;
@@ -606,4 +606,18 @@ server is enabled.", shown when the REST API is off. api-edge answers the token 
 - `tests/deploy-core-worker/src/platform.test.ts`: the read answers the switch; `instantSave()` saves it.
 - `tests/db/src/platform-admin.test.ts`: row 0's default (off) and the operator's write.
 - `tests/api-edge/src/api-key-routes.test.ts`: the token list's `apiEnabled` follows `API_ENABLED`.
+
+### mc4-docs-certification (docs and the parity row)
+
+- `apps/api-edge/docs`: the overview names `POST /mcp`; the architecture describes its middleware order and the three
+  ways a tool runs (REST action, native, `coolify_help`); the runbook gains the unauthenticated check (401 = on,
+  404 = the instance switch is off) and the MCP failures (404, the team's 403, −32003, a tool's missing-executor error).
+- `ai/context/operations.md`: "Using the MCP endpoint": the endpoints, the two switches, token abilities, a client
+  example, the audit lines, and the tools' limits.
+- `tools/parity/report.ts`: HARNESS.md gains "MCP server (/mcp)": the inventory's tools by kind and status, with the
+  goldens test that checks the list methods.
+
+**Not done here: certification.** The doneWhen's prod smoke (a token connects, deploys a fixture and finds its
+`mcp.tool.called` line under the audit log's MCP source) needs prod access and a fixture server, which this session
+does not have. Until it runs, the inventory stays `ported`: a row moves to `verified` only on that evidence.
 
