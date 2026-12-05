@@ -1,7 +1,8 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ManageProject,CreateApplication,ManageApplication,ManagePreview,
-// CreateDatabase,ManageDatabase,CreateService,ManageService}.php (Apache-2.0), modified.
+// CreateDatabase,ManageDatabase,CreateService,ManageService,ManageEnv,ManageSharedEnv,ManageStorage,ManageScheduledTask,
+// ManageBackup,ManageTags,ManageDns,ManageSecretManager}.php (Apache-2.0), modified.
 //
-// freeploy-mcp-server MC3: the RestActionTools that change the team's resources. Each is its class's declarations —
+// freeploy-mcp-server MC3: the RestActionTools that change the team's resources and their configuration. Each is its class's declarations —
 // name, title, description, annotations, actions(), pathParams(), dataDescription() — as Coolify's own classes give
 // them (dumped from the classes, and checked against fixtures/mcp/goldens.json); api-edge runs them through the REST
 // bridge (apps/api-edge/src/mcp/tools/rest-action.ts), which is RestActionTool::handle().
@@ -167,4 +168,154 @@ export const MANAGE_SERVICE: McpToolDefinition = {
 };
 
 export const RESOURCE_WRITE_TOOLS: readonly McpToolDefinition[] = [MANAGE_PROJECT, CREATE_APPLICATION, MANAGE_APPLICATION, MANAGE_PREVIEW, CREATE_DATABASE, MANAGE_DATABASE, CREATE_SERVICE, MANAGE_SERVICE];
+
+export const MANAGE_ENV: McpToolDefinition = {
+  name: "manage_env",
+  title: "Manage Env",
+  description: "Create, update, bulk update, or delete environment variables of an application, database, or service of the authenticated team. Requires write ability. Values are only returned when the token also has read:sensitive. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", paths: { application: "applications/{uuid}/envs", database: "databases/{uuid}/envs", service: "services/{uuid}/envs" }, ability: "write", description: "create a variable (data: key, value, is_literal, is_multiline, is_shown_once, comment; applications also is_preview, is_runtime, is_buildtime)" },
+      update: { method: "PATCH", paths: { application: "applications/{uuid}/envs", database: "databases/{uuid}/envs", service: "services/{uuid}/envs" }, ability: "write", description: "update the variable with this key (data: key, value and the create flags)" },
+      bulk_update: { method: "PATCH", paths: { application: "applications/{uuid}/envs/bulk", database: "databases/{uuid}/envs/bulk", service: "services/{uuid}/envs/bulk" }, ability: "write", description: "create or update several variables (data: {\"data\": [{key, value, ...}]})" },
+      delete: { method: "DELETE", paths: { application: "applications/{uuid}/envs/{env_uuid}", database: "databases/{uuid}/envs/{env_uuid}", service: "services/{uuid}/envs/{env_uuid}" }, ability: "delete", confirm: true, description: "delete a variable by UUID" },
+    },
+    pathParams: { uuid: "Application, database, or service UUID.", env_uuid: "Environment variable UUID (delete). See list_env_keys." },
+    dataDescription: "Request body, same fields as the REST API: key, value, is_literal, is_multiline, is_shown_once, comment; applications also is_preview, is_runtime, is_buildtime. bulk_update: {\"data\": [ ...variables ]}.",
+  },
+};
+
+export const MANAGE_SHARED_ENV: McpToolDefinition = {
+  name: "manage_shared_env",
+  title: "Manage Shared Env",
+  description: "Create, update, or delete shared environment variables of the authenticated team, or of one of its projects, environments, or servers. Requires write ability. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", paths: { team: "team/envs", project: "projects/{uuid}/envs", environment: "projects/{uuid}/environments/{environment_name_or_uuid}/envs", server: "servers/{uuid}/envs" }, ability: "write", description: "create a shared variable (data: key, value, is_literal, is_multiline, is_shown_once, comment); returns its id" },
+      update: { method: "PATCH", paths: { team: "team/envs/{env_id}", project: "projects/{uuid}/envs/{env_id}", environment: "projects/{uuid}/environments/{environment_name_or_uuid}/envs/{env_id}", server: "servers/{uuid}/envs/{env_id}" }, ability: "write", description: "update a shared variable (data: key, value, is_literal, is_multiline, is_shown_once, comment)" },
+      delete: { method: "DELETE", paths: { team: "team/envs/{env_id}", project: "projects/{uuid}/envs/{env_id}", environment: "projects/{uuid}/environments/{environment_name_or_uuid}/envs/{env_id}", server: "servers/{uuid}/envs/{env_id}" }, ability: "delete", confirm: true, description: "delete a shared variable" },
+    },
+    pathParams: { uuid: "Project UUID (resource project or environment) or server UUID (resource server). Not used for team.", environment_name_or_uuid: "Environment name or UUID (resource environment).", env_id: "Shared variable id (update, delete)." },
+    dataDescription: "Request body, same fields as the REST API: key, value, is_literal, is_multiline, is_shown_once, comment.",
+  },
+};
+
+export const MANAGE_STORAGE: McpToolDefinition = {
+  name: "manage_storage",
+  title: "Manage Storage",
+  description: "Create, update, or delete a persistent volume or file storage of an application, database, or service of the authenticated team, and set, remove, or run its volume backup schedule. Requires write ability; run_backup also requires deploy, and so do file content, mounts outside the resource directory, and stop_during_backup. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", paths: { application: "applications/{uuid}/storages", database: "databases/{uuid}/storages", service: "services/{uuid}/storages" }, ability: "write", description: "create a storage (data: type persistent|file, name, mount_path, content, is_directory, is_host_file, fs_path; services also resource_uuid; file content and an fs_path outside the resource directory need deploy ability)" },
+      update: { method: "PATCH", paths: { application: "applications/{uuid}/storages", database: "databases/{uuid}/storages", service: "services/{uuid}/storages" }, ability: "write", description: "update a storage (data: uuid of the storage, type, name, mount_path, content, is_preview_suffix_enabled; a content change needs deploy ability; the content is saved right away and written to the server in the background, so a failed write does not change the response)" },
+      delete: { method: "DELETE", paths: { application: "applications/{uuid}/storages/{storage_uuid}", database: "databases/{uuid}/storages/{storage_uuid}", service: "services/{uuid}/storages/{storage_uuid}" }, ability: "delete", confirm: true, description: "delete a storage" },
+      set_backup: { method: "PUT", paths: { application: "applications/{uuid}/storages/{storage_uuid}/backups", database: "databases/{uuid}/storages/{storage_uuid}/backups", service: "services/{uuid}/storages/{storage_uuid}/backups" }, ability: "write", description: "create or replace the volume backup schedule (data: frequency, enabled, save_s3, s3_storage_uuid(s), stop_during_backup, retention fields ...; stop_during_backup needs deploy ability)" },
+      remove_backup: { method: "DELETE", paths: { application: "applications/{uuid}/storages/{storage_uuid}/backups", database: "databases/{uuid}/storages/{storage_uuid}/backups", service: "services/{uuid}/storages/{storage_uuid}/backups" }, ability: "delete", confirm: true, description: "delete the volume backup schedule and its local and S3 archives" },
+      run_backup: { method: "POST", paths: { application: "applications/{uuid}/storages/{storage_uuid}/backups/run", database: "databases/{uuid}/storages/{storage_uuid}/backups/run", service: "services/{uuid}/storages/{storage_uuid}/backups/run" }, ability: "deploy", confirm: true, description: "run the volume backup now (can stop the resource when stop_during_backup is set)" },
+    },
+    pathParams: { uuid: "Application, database, or service UUID.", storage_uuid: "Storage UUID (delete and backup actions)." },
+    dataDescription: "Request body, same fields as the REST API. Storage: type, name, mount_path, content, is_directory, is_host_file, fs_path, resource_uuid (service), uuid (update). Backup: frequency, enabled, save_s3, disable_local_backup, stop_during_backup, s3_storage_uuid, s3_storage_uuids, retention_amount_locally, retention_days_locally, retention_max_storage_locally, retention_amount_s3, retention_days_s3, retention_max_storage_s3, timeout, missing_backup_notification_days.",
+  },
+};
+
+export const MANAGE_SCHEDULED_TASK: McpToolDefinition = {
+  name: "manage_scheduled_task",
+  title: "Manage Scheduled Task",
+  description: "Create, update, delete, or run now a scheduled task of an application or service of the authenticated team. Requires write ability; run now and an enabled task also require deploy. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", paths: { application: "applications/{uuid}/scheduled-tasks", service: "services/{uuid}/scheduled-tasks" }, ability: "write", description: "create a scheduled task (data: name, command, frequency, container, timeout, use_shell, enabled; an enabled task needs deploy ability)" },
+      update: { method: "PATCH", paths: { application: "applications/{uuid}/scheduled-tasks/{task_uuid}", service: "services/{uuid}/scheduled-tasks/{task_uuid}" }, ability: "write", description: "update a scheduled task (data: any of name, command, frequency, container, timeout, use_shell, enabled; an enabled task needs deploy ability)" },
+      delete: { method: "DELETE", paths: { application: "applications/{uuid}/scheduled-tasks/{task_uuid}", service: "services/{uuid}/scheduled-tasks/{task_uuid}" }, ability: "delete", confirm: true, description: "delete a scheduled task" },
+      execute: { method: "POST", paths: { application: "applications/{uuid}/scheduled-tasks/{task_uuid}/execute", service: "services/{uuid}/scheduled-tasks/{task_uuid}/execute" }, ability: "deploy", confirm: true, description: "run the task command now" },
+    },
+    pathParams: { uuid: "Application or service UUID.", task_uuid: "Scheduled task UUID (not needed for create)." },
+    dataDescription: "Request body, same fields as the REST API: name, command, frequency (cron or every_minute, hourly, daily, weekly, monthly, yearly), container, timeout (seconds), use_shell (false runs the command without sh -c, for containers without a shell), enabled.",
+  },
+};
+
+export const MANAGE_BACKUP: McpToolDefinition = {
+  name: "manage_backup",
+  title: "Manage Backup",
+  description: "Create, update, or delete a backup schedule of a database of the authenticated team, or delete one backup execution. Set data.backup_now=true on create or update to run a backup now (requires deploy ability). Requires write ability. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", path: "databases/{uuid}/backups", ability: "write", description: "create a backup schedule (data: frequency, enabled, save_s3, s3_storage_uuid(s), retention fields, backup_now ...; backup_now needs deploy ability)" },
+      update: { method: "PATCH", path: "databases/{uuid}/backups/{scheduled_backup_uuid}", ability: "write", description: "update a backup schedule; data.backup_now=true runs a backup now and needs deploy ability" },
+      delete: { method: "DELETE", path: "databases/{uuid}/backups/{scheduled_backup_uuid}", ability: "delete", confirm: true, description: "delete a backup schedule and all its backup files (data.delete_s3=true also deletes S3 copies)" },
+      delete_execution: { method: "DELETE", path: "databases/{uuid}/backups/{scheduled_backup_uuid}/executions/{execution_uuid}", ability: "delete", confirm: true, description: "delete one backup execution and its file (data.delete_s3=true also deletes the S3 copy)" },
+    },
+    pathParams: { uuid: "Database UUID.", scheduled_backup_uuid: "Backup schedule UUID (not needed for create).", execution_uuid: "Backup execution UUID (delete_execution only)." },
+    dataDescription: "Request body, same fields as the REST API: frequency, enabled, save_s3, dump_all, backup_now, s3_storage_uuid, s3_storage_uuids, databases_to_backup, database_backup_retention_amount_locally, database_backup_retention_days_locally, database_backup_retention_max_storage_locally, database_backup_retention_amount_s3, database_backup_retention_days_s3, database_backup_retention_max_storage_s3, timeout, missing_backup_notification_days; delete_s3 for deletes.",
+  },
+};
+
+export const MANAGE_TAGS: McpToolDefinition = {
+  name: "manage_tags",
+  title: "Manage Tags",
+  description: "Create, rename, or delete a tag of the authenticated team, or attach tags to and detach a tag from an application, database, or service. Requires write ability. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", path: "tags", ability: "write", description: "create a team tag (data: name)" },
+      update: { method: "PATCH", path: "tags/{tag_uuid}", ability: "write", description: "rename a team tag (data: name)" },
+      delete: { method: "DELETE", path: "tags/{tag_uuid}", ability: "delete", confirm: true, description: "delete a team tag and detach it from all resources" },
+      attach: { method: "POST", paths: { application: "applications/{uuid}/tags", database: "databases/{uuid}/tags", service: "services/{uuid}/tags" }, ability: "write", description: "attach tags by name, missing team tags are created (data: tag_name or tag_names)" },
+      detach: { method: "DELETE", paths: { application: "applications/{uuid}/tags/{tag_uuid}", database: "databases/{uuid}/tags/{tag_uuid}", service: "services/{uuid}/tags/{tag_uuid}" }, ability: "delete", description: "detach a tag from the resource" },
+    },
+    pathParams: { uuid: "Application, database, or service UUID (attach and detach).", tag_uuid: "Tag UUID (update, delete, detach)." },
+    dataDescription: "Request body, same fields as the REST API: name (create, update), tag_name or tag_names (attach).",
+  },
+};
+
+export const MANAGE_DNS: McpToolDefinition = {
+  name: "manage_dns",
+  title: "Manage Dns",
+  description: "Show, create, replace, or release Cloudflare DNS records for the domains of an application or a service. Records point only to the public addresses of the resource server, and only zones of the team are used. Requires read ability for status, write ability for create/replace, delete ability for release. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      status: { method: "GET", paths: { application: "applications/{uuid}/dns", service: "services/{uuid}/dns" }, ability: "read", description: "DNS providers, managed records, and the default record address for each domain of the resource" },
+      create: { method: "POST", paths: { application: "applications/{uuid}/dns", service: "services/{uuid}/dns" }, ability: "write", description: "create the DNS record for a domain (data: hostname, integration_token_uuid when several providers match, address). A conflict returns the record_id and current value: ask the user before replace" },
+      replace: { method: "POST", paths: { application: "applications/{uuid}/dns/replace", service: "services/{uuid}/dns/replace" }, ability: "write", confirm: true, description: "overwrite the conflicting record (data: hostname, record_id, current, integration_token_uuid, address)" },
+      release: { method: "DELETE", paths: { application: "applications/{uuid}/dns/{hostname}", service: "services/{uuid}/dns/{hostname}" }, ability: "delete", confirm: true, description: "release the record of a hostname the resource no longer uses; Coolify deletes it at Cloudflare only when it created it and nothing else uses it (data: delete_record=false keeps it)" },
+    },
+    pathParams: { uuid: "Application or service UUID.", hostname: "Hostname of the record (release)." },
+    dataDescription: "Request body, same fields as the REST API: hostname, integration_token_uuid, address (create); plus record_id, current (replace); delete_record (release).",
+  },
+};
+
+export const MANAGE_SECRET_MANAGER: McpToolDefinition = {
+  name: "manage_secret_manager",
+  title: "Manage Secret Manager",
+  description: "Show, set, or remove the secret manager source (Doppler, Infisical, Vault) of an application, service, or database, list the key names of its secrets, and add {{vault.KEY}} reference variables. Secret values are never returned. Requires read ability for get, write ability for changes and keys. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", paths: { application: "applications/{uuid}/secret-manager", service: "services/{uuid}/secret-manager", database: "databases/{uuid}/secret-manager" }, ability: "read", description: "the source and the secret manager tokens of the team that can be linked" },
+      set: { method: "PATCH", paths: { application: "applications/{uuid}/secret-manager", service: "services/{uuid}/secret-manager", database: "databases/{uuid}/secret-manager" }, ability: "write", description: "link a token or change the settings (data: integration_token_uuid, settings)" },
+      remove: { method: "DELETE", paths: { application: "applications/{uuid}/secret-manager", service: "services/{uuid}/secret-manager", database: "databases/{uuid}/secret-manager" }, ability: "delete", confirm: true, description: "remove the source; existing {{vault.*}} variables then fail the next deployment" },
+      keys: { method: "GET", paths: { application: "applications/{uuid}/secret-manager/keys", service: "services/{uuid}/secret-manager/keys", database: "databases/{uuid}/secret-manager/keys" }, ability: "write", description: "key names of the remote secrets" },
+      add_reference: { method: "POST", paths: { application: "applications/{uuid}/secret-manager/references", service: "services/{uuid}/secret-manager/references", database: "databases/{uuid}/secret-manager/references" }, ability: "write", description: "add a {{vault.KEY}} variable for one remote key (data: key)" },
+      import: { method: "POST", paths: { application: "applications/{uuid}/secret-manager/import", service: "services/{uuid}/secret-manager/import", database: "databases/{uuid}/secret-manager/import" }, ability: "write", description: "add a {{vault.KEY}} variable for every remote key that has no variable yet" },
+    },
+    pathParams: { uuid: "Application, service, or database UUID." },
+    dataDescription: "Request body, same fields as the REST API: integration_token_uuid, settings (set); key (add_reference). Settings: Doppler service account project, config; Infisical project_id, environment, secret_path; Vault mount, path.",
+  },
+};
+
+export const CONFIG_WRITE_TOOLS: readonly McpToolDefinition[] = [MANAGE_ENV, MANAGE_SHARED_ENV, MANAGE_STORAGE, MANAGE_SCHEDULED_TASK, MANAGE_BACKUP, MANAGE_TAGS, MANAGE_DNS, MANAGE_SECRET_MANAGER];
 
