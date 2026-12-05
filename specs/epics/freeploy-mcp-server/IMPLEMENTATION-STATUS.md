@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects merged (#255); mc2-orientation (this PR) | #255 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255) and mc2-orientation (#256) merged; mc2-servers (this PR) | #255, #256 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -121,3 +121,27 @@ The following tools are ported, and their inventory rows are `ported`: `get_infr
 - `tests/deploy-core-worker/src/mcp-read-orientation.test.ts` (PGlite, 11 cases): McpEndpointTest's "get_infrastructure_overview returns counts"; McpReadToolsTest's overview, search, unhealthy (team scope, sample, both full-mode pagination cases) and shared-server deployment cases; McpImproveTest's sample case; the overview resource's rows.
 - `tests/identity-worker/src/mcp-team-tools.test.ts` (6 cases): McpReadToolsTest's "get_current_team and list_team_members are team scoped", plus ordering, paging and the handler's refusals.
 - `tests/api-edge/src/mcp.test.ts`: worker routing, the overview counts as the edge answers them, and McpReadToolsTest's two resource cases (list; read with batched counts), plus the denied and unknown-resource errors.
+
+### mc2-servers
+The following tools are ported, and their inventory rows are `ported`: `list_servers`, `get_server`, `get_server_domains`, `get_server_resources`, `list_destinations`, `get_destination`, `get_server_metrics`. They run in deploy-core (`apps/deploy-core-worker/src/mcp/tools/servers.ts`).
+
+**Reused ports:**
+- `get_server`'s data is the server's `toArray()` with its loaded settings: the REST API's `nestedServer()` with no hidden column made visible, then `scrubSensitive()`, then the settings' `is_reachable`, `is_usable` and `connection_timeout`.
+- `get_server_resources` is `definedResources()` and the status accessors of `api-v1/servers.ts`.
+- `get_server_metrics` reads Sentinel through the Metrics page's SSH batch (`readSentinelBatch()`, split out of `readFleetServer()`), and parses it with `summaryOf()` and `seriesRows()`.
+
+**Queries:**
+- A server is the org's and not deleted (`SoftDeletes`). A destination is one whose server is the org's and not deleted (`whereHas('server')`).
+- `get_server_domains` matches applications to the server's standalone and swarm destinations by type and id, so a swarm id equal to another server's standalone id is not confused.
+- `list_destinations` lists standalone destinations, then swarm ones, each in id order. `list_servers` orders by name, then id.
+
+**Departures:**
+- `get_server_metrics` asks Sentinel in one SSH batch, where Coolify's client makes one request per endpoint. The answers are the same. A Sentinel answer that is missing or an error is an empty series, as Coolify's `safely()` gives. Reading the batch can store a new Sentinel token, as `ensureValidSentinelToken()` does in Coolify.
+- `minutes` is validated as `FILTER_VALIDATE_INT` (`filterValidateInt`).
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-servers.test.ts` (PGlite, 16 cases) covers:
+  - McpReadToolsTest's server, domain and destination cases: team scope, IPv6 hosts, polymorphic destinations, and the reachable filter;
+  - McpEndpointTest's `get_server` scrubbing;
+  - McpServerToolsTest's four `get_server_metrics` cases, with the SSH remote stubbed as Coolify stubs its client.
+- `tests/api-edge/src/mcp.test.ts`: `get_server` through the edge.
