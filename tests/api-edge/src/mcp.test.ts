@@ -640,10 +640,15 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_application_previews: "List pull-request preview deployments for an application owned by the authenticated team.",
       list_deployments: "List deployments for the authenticated team.",
       get_deployment: "Get deployment details by deployment UUID for the authenticated team.",
+      list_databases: "List standalone databases owned by the authenticated team.",
+      get_database: "Get full details for a standalone database by UUID.",
+      list_database_backups: "List backup schedules for a standalone database owned by the authenticated team.",
+      list_backup_executions: "List backup executions for a scheduled database backup owned by the authenticated team.",
       list_resource_tags: "List tags attached to an application, database, or service owned by the authenticated team.",
       list_tags: "List tags owned by the authenticated team.",
       get_application_preview: "Get a pull request preview deployment of an application of the authenticated team, or its container logs.",
       list_rollback_images: "List the Docker images on the server that an application of the authenticated team can be rolled back to.",
+      get_database_import: "Get the status of a backup import into a standalone database or a service database of the authenticated team.",
     });
     expect(data.change_tools).toEqual([]);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
@@ -664,6 +669,33 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     expect(none.read_tools).toEqual([]);
     const empty = await body(await callTool(h, "read", "coolify_help", { search: "  " }));
     expect(empty.result).toMatchObject({ isError: true, content: [{ type: "text", text: "search must be a non-empty string when provided." }] });
+  });
+});
+
+describe("RestActionTool: get_database_import (McpDataToolsTest)", () => {
+  const IMPORTS: RestFake = (_m, path) =>
+    path === "databases/db-mine/imports/7"
+      ? { body: { status: "finished", output: null } }
+      : path.startsWith("services/")
+        ? { status: 404, body: { message: "Database not found." } }
+        : { status: 404, body: { message: "Import not found." } };
+
+  it("get_database_import returns an own import and hides imports of other teams", async () => {
+    const h = harness({ rest: IMPORTS });
+    const ok = await toolJson(await callTool(h, "read", "get_database_import", { action: "get", resource: "database", uuid: "db-mine", activity_id: "7" }));
+    expect(ok.data).toEqual({ status: "finished", output: null });
+    const foreign = await body(await callTool(h, "read", "get_database_import", { action: "get", resource: "database", uuid: "db-theirs", activity_id: "8" }));
+    expect(foreign.result.isError).toBe(true);
+    expect(h.restCalls).toEqual(["GET databases/db-mine/imports/7", "GET databases/db-theirs/imports/8"]);
+  });
+
+  it("get_database_import rejects a service database of another team, and an unknown resource", async () => {
+    const h = harness({ rest: IMPORTS });
+    const r = await body(await callTool(h, "read", "get_database_import", { action: "get", resource: "service_database", uuid: "svc-mine", database_uuid: "sdb-theirs", activity_id: "1" }));
+    expect(r.result).toMatchObject({ isError: true, content: [{ type: "text", text: "Database not found." }] });
+    expect(h.restCalls).toEqual(["GET services/svc-mine/databases/sdb-theirs/imports/1"]);
+    const unknown = await body(await callTool(h, "read", "get_database_import", { action: "get", resource: "volume", uuid: "x", activity_id: "1" }));
+    expect(unknown.result.content[0].text).toBe("resource must be one of: database, service_database.");
   });
 });
 

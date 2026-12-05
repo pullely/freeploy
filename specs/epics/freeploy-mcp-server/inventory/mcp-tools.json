@@ -345,7 +345,7 @@
       ],
       "description": "List standalone databases owned by the authenticated team. Filters: project_uuid, environment_uuid, server_uuid, status, name.",
       "lines": 273,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -359,7 +359,7 @@
       ],
       "description": "Get full details for a standalone database by UUID. Detects type across postgresql, mysql, mariadb, mongodb, redis, keydb, dragonfly, clickhouse, sqlite. Custom configuration (database config file, docker run options) needs read:sensitive.",
       "lines": 63,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -373,7 +373,7 @@
       ],
       "description": "List backup schedules for a standalone database owned by the authenticated team.",
       "lines": 76,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -387,7 +387,7 @@
       ],
       "description": "List backup executions for a scheduled database backup owned by the authenticated team. Execution messages require read:sensitive and are best-effort redacted.",
       "lines": 116,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -917,7 +917,7 @@
       ],
       "description": "Get the status of a backup import into a standalone database or a service database of the authenticated team. Requires read ability; the import output is only shown with read:sensitive. Same validation and permissions as the REST API.",
       "lines": 32,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },

@@ -64,7 +64,7 @@ import { effectiveServerRole } from "../servers/service.js";
 import { stripTags, tagName } from "../applications/tags.js";
 import { deleteOptions } from "../applications/danger.js";
 import { newPublicId } from "../helpers/names.js";
-import { nestedServer, requestBoolean as inputBoolean } from "./applications.js";
+import { functional, nestedServer, requestBoolean as inputBoolean } from "./applications.js";
 import { canRunResourceJobs, dispatchResourceJob, type ResourceJobParams } from "../deployments/resource-jobs.js";
 import { dispatchBackupJob } from "../databases/backup-job.js";
 import { RESERVATION_MESSAGES, RESERVATION_TTL_SECONDS } from "../databases/operation-reservation.js";
@@ -316,6 +316,30 @@ async function databaseSerialization(tx: SqlExecutor, c: ApiV1Context, found: Fo
   extras.push(["destination", await destinationModel(rowsOf(tx), c, row)]);
   const visible = sensitive ? shape.hidden.filter((k) => k !== "legacy_password_quoting") : [];
   return serializeApiResponse(toModel(row.filter(([k]) => k !== "id"), shape, { visible, extra: extras }), sensitive);
+}
+
+/** A database model's CONFIGURATION_ATTRIBUTES: its configuration file and the docker run options. */
+export const databaseConfigurationAttributes = (engine: DatabaseEngine): string[] => [...CONFIGURATION[engine], "custom_docker_run_options"];
+
+/**
+ * GetDatabase (MCP): toArray() after setRelations([]) and makeHidden() of every relation — the columns in Coolify's
+ * order but $hidden (`visible` of them made visible; the passwords, init scripts and connection URLs stay hidden), the
+ * status accessor, then the appended database_type and server_status (its destination server is functional).
+ */
+export async function databaseToArray(tx: SqlExecutor, found: FoundDatabase, visible: readonly string[]): Promise<PhpObject> {
+  const { engine, row } = found;
+  const rows = rowsOf(tx);
+  const shape = databaseShape(engine);
+  const table = rowValue(row, "destination_type") === SWARM_DOCKER ? "swarm_dockers" : "standalone_dockers";
+  const destination = (await rows(table, "t.id = $1", [rowValue(row, "destination_id")]))[0];
+  const server = destination ? ((await rows("servers", "t.deleted_at IS NULL AND t.id = $1", [rowValue(destination, "server_id")]))[0] ?? null) : null;
+  const settings = server ? (await rows("server_settings", "t.server_id = $1", [rowValue(server, "id")]))[0] : undefined;
+  const extra: Array<[string, PhpValue]> = [
+    ["status", databaseStatus(rowValue(row, "status") as string | null)],
+    ["database_type", DATABASE_ENGINE_SPECS[engine].databaseType],
+    ["server_status", functional(server, settings)],
+  ];
+  return toModel(inCoolifyOrder(row, DATABASE_TABLES[engine].table as CoolifyTable), shape, { visible, extra });
 }
 
 /** Project::whereTeamId()->get() and $project->databases(): per project, engine by engine. */

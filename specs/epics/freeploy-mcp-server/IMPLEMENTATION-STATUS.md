@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications part A (#258) merged; mc2-applications part B (this PR) | #255, #256, #257, #258 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (this PR) | #255–#259 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -203,3 +203,28 @@ The following are ported, and their inventory rows are `ported`:
   - the prompts list (as serialized) and both prompts' text;
   - the template list and read;
   - the `include_log_summary` denial.
+
+### mc2-databases-services (part A: databases)
+The following tools are ported, and their inventory rows are `ported`: `list_databases`, `get_database`, `list_database_backups`, `list_backup_executions` and `get_database_import`. Part B ports the service tools, `list_service_templates` and `get_logs`.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/databases.ts`):
+- `list_databases` is ListDatabases' union over the nine engine tables, in Coolify's steps:
+  - the team's projects (one with `project_uuid`), then their environments (one with `environment_uuid`, which must be in those projects);
+  - with `server_uuid`, the server's standalone and swarm destination ids, kept apart by type;
+  - name and status `LOWER(…) LIKE` (unescaped, as in Coolify);
+  - ordered by name, then uuid. Each row's status is the raw column and its type is `standalone-{engine}`.
+- `get_database` is the model's `toArray()` (`databaseToArray()` in `api-v1/databases.ts`): the columns in Coolify's order but `$hidden`, the status accessor, then `database_type` and `server_status`. The passwords, init scripts and connection URLs stay hidden. The `CONFIGURATION_ATTRIBUTES` (the engine's configuration file and `custom_docker_run_options`) are visible to a token that can read sensitive data. The result is scrubbed.
+- `list_database_backups` lists the database's schedules, newest first, with the primary S3 storage's uuid and every selected storage's uuid, primary first (`selectedBackupStorages()`, the port of `selectedS3Storages()`).
+- `list_backup_executions` lists a schedule's runs, ordered by `created_at` then id, both newest first.
+  - `size` is cast to an integer.
+  - The messages are included and redacted only for a token with `root` or `read:sensitive`. This checks the token's own abilities, as Coolify does here, not the role.
+
+**RestActionTool:** `get_database_import` has one `get` action with two `paths`, `database` and `service_database`, which call Freeploy's import status routes.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-databases.test.ts` (PGlite, 11 cases) covers McpReadToolsTest's database cases:
+  - filters, team scope, destination type, query-layer pagination;
+  - `get_database` with and without `read:sensitive`;
+  - S3 destinations primary first;
+  - execution messages.
+- `tests/api-edge/src/mcp.test.ts` covers McpDataToolsTest's two `get_database_import` cases.
