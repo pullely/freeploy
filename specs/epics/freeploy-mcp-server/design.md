@@ -241,7 +241,54 @@ its own REST audit line as in Coolify.
 - The inventory's `status` moves `planned → in_progress → ported → verified`
   in the PRs that touch each row.
 
-## 7. Out of scope
+## 7. Coolify's documentation is the specification of behaviour
+
+Coolify documents the server at <https://coolify.io/docs/mcp/how-mcp-works>,
+<https://coolify.io/docs/mcp/security> and
+`https://coolify.io/docs/mcp/capabilities/*` (overview, teams, servers,
+projects, applications, databases, services, deployments, logs, environment
+and storage, integrations, image scanning, automation, prompts and resources,
+pagination). Where the docs and the code at `91b7e3e` agree, both are the
+contract; where they differ, the code at `91b7e3e` wins and the difference is
+noted in `IMPLEMENTATION-STATUS.md`. Facts the port is checked against:
+
+- Connection: enable **Settings > Advanced > API and MCP > MCP server**, keep
+  MCP on for the token's team, create a team API token, configure the client
+  with the endpoint and `Authorization: Bearer <id>|<token>`.
+- A disabled instance returns `404`, a disabled team `403`. **Allowed IPs**
+  applies to `/mcp`. The **MCP server** switch is independent of REST **API
+  access**. A team requiring two-factor authentication does not block MCP
+  tokens.
+- Abilities: `read` (`list_*`, `get_*`, read actions of `manage_*`),
+  `read:sensitive` (logs, env values, command bodies, audit actor emails and
+  IPs, `get_deployment include_log_summary`), `deploy` (`deploy`, `control`,
+  `cancel_deployment`, `rollback_application`, actions that run workloads),
+  `write` (`create_*`/`manage_*` that create or change), `delete` (deletes and
+  detaches; `write` does not include `delete`). Some actions need two (a
+  registry login needs `write` and `deploy`).
+- Hidden tools: the deployment and lifecycle tools, `get_logs`, and every
+  `create_*`/`manage_*` action the token cannot use are hidden; most read
+  tools are listed to a token without `read` and answer `Missing required
+  permissions: read`. A token limited to some projects, environments or
+  resources gets no team-level tool.
+- Pagination: `page` (default 1), `per_page` (default 50, max 100),
+  `_pagination.next {tool, args}` repeating the first call's filters;
+  `list_unhealthy_resources` defaults to 20; `search_resources` takes `limit`
+  (default 25, max 50); ten list tools return everything without pages.
+- `get_logs`: a running container on a reachable server, 100 lines by default,
+  up to 500, a structured failure reason with suggested next tools.
+  `get_deployment` log summaries: `log_lines` default 40, max 100.
+- Scheduled tasks: `use_shell` defaults to `true` (`sh -c`).
+- `deploy`: `uuid` or `tag` (a tag needs `confirm=true`), `force`,
+  `pull_request_id` 0..2147483647, `cancel_previous` `none|queued|building`;
+  "A deployment that started to replace containers always finishes. Manual,
+  restart, and rollback deployments are never cancelled."
+
+Freeploy's console links to Coolify's own documentation wherever Coolify's
+does (as it already does for tunnels, S3 and registries), so the MCP pages are
+linked, not rewritten.
+
+## 8. Out of scope
 
 - **OAuth 2.1 / dynamic client registration** (claude.ai's remote
   connectors need it). Coolify at `91b7e3e` has none: laravel/mcp's
