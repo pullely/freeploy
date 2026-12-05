@@ -12,7 +12,7 @@ import { getJson, postJson } from "../lib/api";
 import { ago } from "../lib/ago";
 import { notify } from "../lib/toast";
 import { Reicon } from "../components/Reicon";
-import { Checkbox, CopyButton, Empty, FormInput, Helper, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
+import { Callout, Checkbox, CopyButton, Empty, FormInput, Helper, Listbox, ModalConfirmation, ModalInput, SettingsSection, StatusBadge } from "../components/Coolify";
 import { SecurityLayout } from "./SecurityLayout";
 
 interface ApiToken {
@@ -33,6 +33,8 @@ interface TokensPage {
   canUseDeletePermissions: boolean;
   canUseTeamScope: boolean;
   expirationOptions: Array<{ value: string; label: string }>;
+  /** freeploy-mcp-server MC4: instanceSettings()->is_api_enabled, the edge's API_ENABLED (api-edge org-facade.ts). */
+  apiEnabled?: boolean;
 }
 
 /** The permission checkboxes, in the partial's order. */
@@ -214,6 +216,13 @@ function ApiTokensContent() {
     <div>
       <SecurityLayout>
         <div className="application-settings-form flex flex-col gap-6">
+          {page.apiEnabled === false ? (
+            // <x-api-disabled-callout>: in a hosted Freeploy no customer is an instance admin, and the API switch is
+            // the deployment's configuration, so it always says to ask one.
+            <Callout type="warning" title="API access is turned off">
+              REST API requests are rejected. Tokens still authenticate the MCP endpoint when the MCP server is enabled. Ask an instance admin to enable API access.
+            </Callout>
+          ) : null}
           <SettingsSection
             title="Issued tokens"
             flush

@@ -173,4 +173,19 @@ describe("api-edge api-key routes", () => {
       expect(json.error.code).toBe("unsupported");
     });
   });
+
+  describe("the API tokens list says whether the REST API is on (freeploy-mcp-server MC4)", () => {
+    const list = async (env: Record<string, unknown>) => {
+      const { fetcher: identityFetcher } = createSessionFetcher("usr_abc123");
+      const { fetcher: membershipFetcher } = createFakeFetcher();
+      const request = new Request("https://api.example.com/v1/organizations/org_abc/api-tokens", { method: "GET", headers: { authorization: "Bearer sps_ses_abc.secret" } });
+      const res = await handleOrgRoute(request, { IDENTITY_WORKER: identityFetcher, MEMBERSHIP_WORKER: membershipFetcher, ENVIRONMENT: "test", ...env }, "req_test", "/v1/organizations/org_abc/api-tokens");
+      return (await res.json()) as { data: { apiEnabled?: boolean } };
+    };
+
+    it("apiEnabled is the edge's API_ENABLED: on unless it is \"false\"", async () => {
+      expect((await list({})).data.apiEnabled).toBe(true);
+      expect((await list({ API_ENABLED: "false" })).data.apiEnabled).toBe(false);
+    });
+  });
 });

@@ -30,6 +30,7 @@ describe("platform settings: row 0 of deploy.instance_settings", () => {
       is_passkey_enabled: true,
       is_dns_validation_enabled: true,
       is_sponsorship_popup_enabled: false,
+      is_mcp_server_enabled: false,
     });
     const owner = await db.query<{ id: number; org_id: string }>("SELECT id, org_id FROM deploy.instance_settings");
     expect(owner.rows).toEqual([{ id: 0, org_id: PLATFORM_SETTINGS_ORG_ID }]);
@@ -37,9 +38,9 @@ describe("platform settings: row 0 of deploy.instance_settings", () => {
 
   test("the operator writes the ported columns and nothing else", async () => {
     const row = await asPlatformAdmin(executor(db), (tx) =>
-      updatePlatformSettings(tx, { instance_name: "Freeploy stage", is_registration_enabled: false, is_sponsorship_popup_enabled: true }),
+      updatePlatformSettings(tx, { instance_name: "Freeploy stage", is_registration_enabled: false, is_sponsorship_popup_enabled: true, is_mcp_server_enabled: true }),
     );
-    expect(row).toMatchObject({ instance_name: "Freeploy stage", is_registration_enabled: false, is_sponsorship_popup_enabled: true, is_passkey_enabled: true });
+    expect(row).toMatchObject({ instance_name: "Freeploy stage", is_registration_enabled: false, is_sponsorship_popup_enabled: true, is_mcp_server_enabled: true, is_passkey_enabled: true });
   });
 
   test("an org — any org — sees nothing of it and changes nothing", async () => {

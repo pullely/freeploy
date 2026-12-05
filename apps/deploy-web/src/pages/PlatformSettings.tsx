@@ -6,15 +6,17 @@
 // submenu of the sidebar (which only an operator has):
 //   /settings           General (Settings\Index): the instance's Name
 //   /settings/advanced  Advanced (Settings\Advanced): registration, destructive action confirmation,
-//                       passkeys, DNS validation, sponsorship reminders
+//                       passkeys, the MCP server and its endpoint (freeploy-mcp-server MC4), DNS validation,
+//                       sponsorship reminders. "API access" and "Allowed IPs" are the edge's API_ENABLED and
+//                       API_ALLOWED_IPS, the deployment's configuration.
 // Only the settings a hosted, multi-tenant Freeploy has are shown; the others are the edge's or the
 // deployment's configuration, or have no meaning for a hosted service (IMPLEMENTATION-STATUS.md, Notes on
 // DP12). Anyone else gets the API's 404 and this page Coolify's 404 page: a customer cannot tell it exists.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Layout } from "../layout/Layout";
-import { getJson, postJson, summarize } from "../lib/api";
+import { edgeBase, getJson, postJson, summarize } from "../lib/api";
 import { notify } from "../lib/toast";
-import { FormInput, Listbox, SettingsSection, SettingsSubsection, UnsavedBar } from "../components/Coolify";
+import { Callout, CopyButton, FormInput, Listbox, SettingsSection, SettingsSubsection, UnsavedBar } from "../components/Coolify";
 import { PlatformNotFound } from "./PlatformAdmin";
 import { SETTINGS_PAGES } from "../lib/instance-settings";
 
@@ -25,6 +27,8 @@ export interface PlatformSettings {
   is_passkey_enabled: boolean;
   is_dns_validation_enabled: boolean;
   is_sponsorship_popup_enabled: boolean;
+  /** freeploy-mcp-server MC4: "API and MCP"'s MCP server. */
+  is_mcp_server_enabled: boolean;
 }
 
 export const PLATFORM_SETTINGS_API = "/v1/platform/settings";
@@ -131,7 +135,10 @@ export function SettingsGeneralPage() {
 
 // ── /settings/advanced ──────────────────────────────────────────────────
 
-type Flag = "is_registration_enabled" | "disable_two_step_confirmation" | "is_passkey_enabled" | "is_dns_validation_enabled" | "is_sponsorship_popup_enabled";
+/** url('/mcp'): the edge serves /mcp (freeploy-mcp-server), on the console's API host. */
+export const mcpEndpoint = (): string => `${edgeBase()}/mcp`;
+
+type Flag = "is_registration_enabled" | "disable_two_step_confirmation" | "is_passkey_enabled" | "is_dns_validation_enabled" | "is_sponsorship_popup_enabled" | "is_mcp_server_enabled";
 
 const ENABLED = [
   { value: "true", label: "Enabled" },
@@ -151,6 +158,7 @@ function SettingsAdvanced() {
         is_passkey_enabled: next.is_passkey_enabled,
         is_dns_validation_enabled: next.is_dns_validation_enabled,
         is_sponsorship_popup_enabled: next.is_sponsorship_popup_enabled,
+        is_mcp_server_enabled: next.is_mcp_server_enabled,
       });
     },
     [settings, save],
@@ -197,6 +205,32 @@ function SettingsAdvanced() {
               disabled={!canUpdate}
             />
           </div>
+          <SettingsSubsection id="api-section" title="API and MCP">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Listbox
+                id="is_mcp_server_enabled"
+                label="MCP server"
+                helper="Expose the authenticated Streamable HTTP endpoint at /mcp. MCP can read and change resources while API access is disabled. Disable this to remove MCP access."
+                options={ENABLED}
+                value={flag("is_mcp_server_enabled")}
+                onChange={(v) => instantSave("is_mcp_server_enabled", v)}
+                disabled={!canUpdate}
+              />
+            </div>
+            {settings.is_mcp_server_enabled ? (
+              <Callout type="info" title="MCP endpoint" className="mt-4">
+                <div className="flex items-center gap-1">
+                  <code>{mcpEndpoint()}</code>
+                  <CopyButton value={mcpEndpoint()} label="Copy MCP endpoint" />
+                </div>
+                Authenticate with a bearer token from{" "}
+                <a href="/security/api-tokens" className="font-medium underline">
+                  Keys &amp; Tokens → API Tokens
+                </a>
+                .
+              </Callout>
+            ) : null}
+          </SettingsSubsection>
         </SettingsSection>
 
         <SettingsSection id="network-section" title="Network" helper="Domain validation and the internal targets that outbound requests may reach.">

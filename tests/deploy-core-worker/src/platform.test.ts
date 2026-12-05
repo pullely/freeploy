@@ -27,6 +27,7 @@ class MemorySettings implements PlatformSettingsStore {
     is_passkey_enabled: true,
     is_dns_validation_enabled: true,
     is_sponsorship_popup_enabled: false,
+    is_mcp_server_enabled: false,
     updated_at: null,
   };
   async read() {
@@ -143,6 +144,7 @@ describe("the platform operator", () => {
         is_passkey_enabled: true,
         is_dns_validation_enabled: true,
         is_sponsorship_popup_enabled: false,
+        is_mcp_server_enabled: false,
       },
       canUpdate: true,
     });
@@ -163,11 +165,11 @@ describe("the platform operator", () => {
     const r = await t.call(op, "PATCH", "/settings", {
       section: "advanced",
       action: "instantSave",
-      values: { is_registration_enabled: false, disable_two_step_confirmation: "1", is_passkey_enabled: 0, is_dns_validation_enabled: true, is_sponsorship_popup_enabled: true, instance_name: "ignored" },
+      values: { is_registration_enabled: false, disable_two_step_confirmation: "1", is_passkey_enabled: 0, is_dns_validation_enabled: true, is_sponsorship_popup_enabled: true, is_mcp_server_enabled: true, instance_name: "ignored" },
     });
     expect(r.status).toBe(200);
     expect(r.body.data?.message).toBe("Settings updated!");
-    expect(t.store.row).toMatchObject({ is_registration_enabled: false, disable_two_step_confirmation: true, is_passkey_enabled: false, is_sponsorship_popup_enabled: true, instance_name: null });
+    expect(t.store.row).toMatchObject({ is_registration_enabled: false, disable_two_step_confirmation: true, is_passkey_enabled: false, is_sponsorship_popup_enabled: true, is_mcp_server_enabled: true, instance_name: null });
   });
 
   test("the rules and Laravel's messages; nothing is saved on an error", async () => {

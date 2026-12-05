@@ -175,10 +175,13 @@ export async function handleOrgRoute(
 
     try {
       const downstream = await timings.measure("edge_downstream", () => targetWorker.fetch(target.toString(), init));
-      const res = new Response(downstream.body, {
-        status: downstream.status,
-        headers: downstream.headers,
-      });
+      const res =
+        request.method === "GET" && ORG_API_TOKENS_COLLECTION_RE.test(pathname) && downstream.ok
+          ? await withApiEnabled(downstream, env)
+          : new Response(downstream.body, {
+              status: downstream.status,
+              headers: downstream.headers,
+            });
       endTotal();
       return withEdgeTimings(res, requestId, "edge.org", timings);
     } catch {
@@ -190,4 +193,16 @@ export async function handleOrgRoute(
       );
     }
   });
+}
+
+/**
+ * freeploy-mcp-server MC4: the API tokens page's <x-api-disabled-callout> reads instanceSettings()->is_api_enabled,
+ * which in Freeploy is the edge's API_ENABLED (api-v1/index.ts, ApiAllowed). The list answers it as apiEnabled.
+ */
+async function withApiEnabled(downstream: Response, env: Env): Promise<Response> {
+  const body = (await downstream.json().catch(() => null)) as { data?: Record<string, unknown> } | null;
+  const headers = new Headers(downstream.headers);
+  headers.delete("content-length");
+  if (!body || typeof body.data !== "object" || body.data === null) return new Response(JSON.stringify(body), { status: downstream.status, headers });
+  return new Response(JSON.stringify({ ...body, data: { ...body.data, apiEnabled: env.API_ENABLED !== "false" } }), { status: downstream.status, headers });
 }

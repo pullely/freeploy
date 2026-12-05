@@ -31,6 +31,8 @@ export interface PlatformSettingsRow extends SqlRow {
   is_dns_validation_enabled: boolean;
   /** Settings\Advanced: Sponsorship reminders. */
   is_sponsorship_popup_enabled: boolean;
+  /** Settings\Advanced: MCP server (freeploy-mcp-server MC4; DP-107's switch, which /api/v1/mcp/enable sets too). */
+  is_mcp_server_enabled: boolean;
   updated_at: string | Date | null;
 }
 
@@ -43,6 +45,7 @@ const COLUMNS = [
   "is_passkey_enabled",
   "is_dns_validation_enabled",
   "is_sponsorship_popup_enabled",
+  "is_mcp_server_enabled",
 ] as const;
 
 /** The column names of the ported settings, in the order the pages show them. */
