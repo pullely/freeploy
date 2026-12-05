@@ -8,7 +8,7 @@ the code departed from `design.md`.
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
-| MC3 — lifecycle and write tools | In progress: mc3-resources (this PR) | |
+| MC3 — lifecycle and write tools | In progress: mc3-resources done; mc3-config (this PR) | |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
@@ -432,3 +432,20 @@ Each route's behaviour is the REST API's own, which `/api/v1`'s goldens cover. N
 - McpEndpointTest's "hidden tools cannot be called", which was a todo.
 - `mcp-goldens.test.ts` now compares these eight tools too.
 
+### mc3-config (the configuration write tools)
+The following tools are ported, and their inventory rows are `ported`: `manage_env`, `manage_shared_env`, `manage_storage`, `manage_scheduled_task`, `manage_backup`, `manage_tags`, `manage_dns` and `manage_secret_manager`.
+
+**Definitions** (`write-tools.ts`, `CONFIG_WRITE_TOOLS`). They were generated from Coolify's classes the same way as mc3-resources (`fixtures/mcp/rest-tools.php`). Most actions take a `resource` (application, database, service; for shared variables team, project, environment or server) that picks the REST path. api-edge serves them through the unchanged REST bridge.
+
+**What a read token is shown.** `manage_dns` (`status`) and `manage_secret_manager` (`get`) each have an action with the `read` ability. So, as in Coolify, a read token is shown both of them, and `coolify_help` counts them as its change tools. The `tools/list: read` golden has both. Two older expectations in `mcp.test.ts` were written before these were served, and now say so.
+
+**Tests** (`tests/api-edge/src/mcp.test.ts`), McpOperationsToolsTest's cases at the bridge:
+- `manage_scheduled_task`:
+  - create, update, execute and delete for an application and a service;
+  - `confirm` for delete and execute;
+  - read-only tokens, tokens without `deploy`, and member tokens.
+- `manage_backup`: `confirm` for delete and delete_execution.
+- `manage_storage`: `confirm` for delete, remove_backup and run_backup.
+- `manage_tags`: create, rename, attach to each resource, detach and delete with `confirm`.
+
+Team isolation is the REST API's, which the `/api/v1` goldens cover.

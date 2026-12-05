@@ -1085,7 +1085,7 @@
       ],
       "description": "Create, update, bulk update, or delete environment variables of an application, database, or service of the authenticated team. Requires write ability. Values are only returned when the token also has read:sensitive. Same validation and permissions as the REST API.",
       "lines": 54,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1136,7 +1136,7 @@
       ],
       "description": "Create, update, or delete shared environment variables of the authenticated team, or of one of its projects, environments, or servers. Requires write ability. Same validation and permissions as the REST API.",
       "lines": 53,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1440,7 +1440,7 @@
       ],
       "description": "Create, update, delete, or run now a scheduled task of an application or service of the authenticated team. Requires write ability; run now and an enabled task also require deploy. Same validation and permissions as the REST API.",
       "lines": 50,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1484,7 +1484,7 @@
       ],
       "description": "Create, update, or delete a backup schedule of a database of the authenticated team, or delete one backup execution. Set data.backup_now=true on create or update to run a backup now (requires deploy ability). Requires write ability. Same validation and permissions as the REST API.",
       "lines": 39,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1543,7 +1543,7 @@
       ],
       "description": "Create, update, or delete a persistent volume or file storage of an application, database, or service of the authenticated team, and set, remove, or run its volume backup schedule. Requires write ability; run_backup also requires deploy, and so do file content, mounts outside the resource directory, and stop_during_backup. Same validation and permissions as the REST API.",
       "lines": 52,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1602,7 +1602,7 @@
       ],
       "description": "Create, rename, or delete a tag of the authenticated team, or attach tags to and detach a tag from an application, database, or service. Requires write ability. Same validation and permissions as the REST API.",
       "lines": 47,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1658,7 +1658,7 @@
       ],
       "description": "Show, create, replace, or release Cloudflare DNS records for the domains of an application or a service. Records point only to the public addresses of the resource server, and only zones of the team are used. Requires read ability for status, write ability for create/replace, delete ability for release. Same validation and permissions as the REST API.",
       "lines": 50,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },
@@ -1715,7 +1715,7 @@
       ],
       "description": "Show, set, or remove the secret manager source (Doppler, Infisical, Vault) of an application, service, or database, list the key names of its secrets, and add {{vault.KEY}} reference variables. Secret values are never returned. Requires read ability for get, write ability for changes and keys. Same validation and permissions as the REST API.",
       "lines": 51,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-config"
     },

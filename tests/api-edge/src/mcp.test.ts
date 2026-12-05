@@ -204,9 +204,11 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
       ]),
     );
     for (const hidden of ["control", "deploy", "cancel_deployment", "get_logs"]) expect(names).not.toContain(hidden);
-    // A read token sees every read tool but the read:sensitive ones and the GitHub API tools (no GitHub App here).
+    // A read token sees every read tool but the read:sensitive ones and the GitHub API tools (no GitHub App here), and
+    // the grouped write tools that have an action it can use: manage_dns's status, manage_secret_manager's get.
     const sensitive = ["get_logs", "get_env_values"];
-    const expected = MCP_TOOLS.filter((t) => [...NATIVE_READ_TOOLS, ...REST_READ_TOOLS].some((d) => d.name === t) && !sensitive.includes(t) && t !== "list_github_repositories" && t !== "list_github_branches");
+    const grouped = ["manage_dns", "manage_secret_manager"];
+    const expected = MCP_TOOLS.filter((t) => ([...NATIVE_READ_TOOLS, ...REST_READ_TOOLS].some((d) => d.name === t) && !sensitive.includes(t) && t !== "list_github_repositories" && t !== "list_github_branches") || grouped.includes(t));
     expect(names).toEqual(["coolify_help", ...expected].sort((x, y) => MCP_TOOLS.indexOf(x) - MCP_TOOLS.indexOf(y)));
   });
   it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
@@ -695,7 +697,8 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_audit_events: "List audit events of the authenticated team, newest first.",
       get_vulnerabilities: "Read image vulnerability scan results of the authenticated team: the security status of every resource, or the status, scanned images, and v...",
     });
-    expect(data.change_tools).toEqual([]);
+    // A read token's change tools: the grouped ones it can use an action of.
+    expect(Object.keys(data.change_tools)).toEqual(["manage_dns", "manage_secret_manager"]);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
     expect(data.workflow).toHaveLength(5);
   });
@@ -920,6 +923,87 @@ describe("the resource write tools (McpWriteToolsTest, McpApplicationToolsTest)"
     for (const t of ["manage_project", "create_application", "manage_application", "manage_preview", "create_database", "manage_database", "create_service", "manage_service"]) expect(names).toContain(t);
     const help = (await toolJson(await callTool(h, "write", "coolify_help"))).data;
     expect(Object.keys(help.change_tools)).toEqual(expect.arrayContaining(["manage_project", "create_application"]));
+  });
+});
+
+describe("the configuration write tools (McpOperationsToolsTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, write: { abilities: ["read", "write"] }, all: { abilities: ["read", "write", "deploy", "delete"] }, member: { abilities: ["read", "write"] } };
+  const REST: RestFake = (method) => (method === "POST" ? { status: 201, body: { uuid: "new" } } : { body: { message: "ok" } });
+  const text = (b: Record<string, any>) => (b.result?.content?.[0]?.text ?? b.error?.message) as string; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it.each(["application", "service"])("manage_scheduled_task creates, updates, executes and deletes the tasks of a %s", async (resource) => {
+    const h = harness({ tokens, rest: REST });
+    const base = { resource, uuid: "r1" };
+    for (const args of [
+      { action: "create", data: { name: "cleanup", command: "echo hi", frequency: "daily" } },
+      { action: "update", task_uuid: "t1", data: { frequency: "hourly" } },
+      { action: "execute", task_uuid: "t1", confirm: true },
+      { action: "delete", task_uuid: "t1", confirm: true },
+    ]) expect((await body(await callTool(h, "all", "manage_scheduled_task", { ...base, ...args }))).result.isError).toBe(false);
+    expect(h.restCalls).toEqual([`POST ${resource}s/r1/scheduled-tasks`, `PATCH ${resource}s/r1/scheduled-tasks/t1`, `POST ${resource}s/r1/scheduled-tasks/t1/execute`, `DELETE ${resource}s/r1/scheduled-tasks/t1`]);
+  });
+
+  it("manage_scheduled_task needs confirm for delete and execute, and rejects read-only and member tokens", async () => {
+    const h = harness({ tokens, rest: REST });
+    for (const action of ["delete", "execute"]) {
+      const r = await body(await callTool(h, "all", "manage_scheduled_task", { action, resource: "application", uuid: "r1", task_uuid: "t1" }));
+      expect(r.result.isError).toBe(true);
+      expect(text(r)).toContain("confirm=true");
+    }
+    expect(text(await body(await callTool(h, "read", "manage_scheduled_task", { action: "execute", resource: "application", uuid: "r1", task_uuid: "t1", confirm: true })))).toContain("Tool [manage_scheduled_task] not found");
+    const noDeploy = await body(await callTool(h, "write", "manage_scheduled_task", { action: "execute", resource: "application", uuid: "r1", task_uuid: "t1", confirm: true }));
+    expect(noDeploy.result.isError).toBe(true);
+    expect(text(noDeploy)).toContain("deploy");
+    expect(h.restCalls).toEqual([]);
+    const m = harness({ tokens, rest: () => ({ status: 403, body: { message: "You are not allowed to perform this action." } }) });
+    const member = await body(await callTool(m, "member", "manage_scheduled_task", { action: "create", resource: "application", uuid: "r1", data: { name: "x" } }));
+    expect(member.result.isError).toBe(true);
+    expect(text(member)).toBe("You are not allowed to perform this action.");
+  });
+
+  it("manage_backup needs confirm for delete and delete_execution, and is not found for a read-only token", async () => {
+    const h = harness({ tokens, rest: REST });
+    for (const action of ["delete", "delete_execution"]) {
+      const r = await body(await callTool(h, "all", "manage_backup", { action, uuid: "d1", scheduled_backup_uuid: "b1", execution_uuid: "e1" }));
+      expect(r.result.isError).toBe(true);
+      expect(text(r)).toContain("confirm=true");
+    }
+    expect(text(await body(await callTool(h, "read", "manage_backup", { action: "create", uuid: "d1", data: { frequency: "daily" } })))).toContain("Tool [manage_backup] not found");
+    expect(h.restCalls).toEqual([]);
+    await callTool(h, "all", "manage_backup", { action: "delete_execution", uuid: "d1", scheduled_backup_uuid: "b1", execution_uuid: "e1", confirm: true });
+    expect(h.restCalls).toEqual(["DELETE databases/d1/backups/b1/executions/e1"]);
+  });
+
+  it("manage_storage needs confirm for delete, remove_backup and run_backup", async () => {
+    const h = harness({ tokens, rest: REST });
+    const args = { resource: "application", uuid: "a1", storage_uuid: "s1" };
+    for (const action of ["delete", "remove_backup", "run_backup"]) {
+      const r = await body(await callTool(h, "all", "manage_storage", { ...args, action }));
+      expect(r.result.isError).toBe(true);
+      expect(text(r)).toContain("confirm=true");
+    }
+    expect(h.restCalls).toEqual([]);
+    await callTool(h, "all", "manage_storage", { ...args, action: "run_backup", confirm: true });
+    await callTool(h, "all", "manage_storage", { ...args, resource: "database", action: "set_backup", data: { frequency: "daily" } });
+    expect(h.restCalls).toEqual(["POST applications/a1/storages/s1/backups/run", "PUT databases/a1/storages/s1/backups"]);
+  });
+
+  it("manage_tags creates, renames, attaches, detaches and deletes tags; delete needs confirm", async () => {
+    const h = harness({ tokens, rest: REST });
+    await callTool(h, "all", "manage_tags", { action: "create", data: { name: "Web" } });
+    await callTool(h, "all", "manage_tags", { action: "update", tag_uuid: "t1", data: { name: "frontend" } });
+    for (const resource of ["application", "database", "service"]) await callTool(h, "all", "manage_tags", { action: "attach", resource, uuid: "r1", data: { tag_name: "frontend" } });
+    await callTool(h, "all", "manage_tags", { action: "detach", resource: "application", uuid: "r1", tag_uuid: "t1" });
+    const unconfirmed = await body(await callTool(h, "all", "manage_tags", { action: "delete", tag_uuid: "t1" }));
+    expect(text(unconfirmed)).toContain("confirm=true");
+    await callTool(h, "all", "manage_tags", { action: "delete", tag_uuid: "t1", confirm: true });
+    expect(h.restCalls).toEqual(["POST tags", "PATCH tags/t1", "POST applications/r1/tags", "POST databases/r1/tags", "POST services/r1/tags", "DELETE applications/r1/tags/t1", "DELETE tags/t1"]);
+  });
+
+  it("lists the configuration write tools to a write token", async () => {
+    const h = harness({ tokens });
+    const names = ((await body(await listTools(h, "write"))).result.tools as Array<{ name: string }>).map((t) => t.name);
+    for (const t of ["manage_env", "manage_shared_env", "manage_storage", "manage_scheduled_task", "manage_backup", "manage_tags", "manage_dns", "manage_secret_manager"]) expect(names).toContain(t);
   });
 });
 
