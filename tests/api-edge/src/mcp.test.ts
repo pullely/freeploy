@@ -211,7 +211,12 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
   });
   it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
   it.todo("MCP grouped tools only list the actions the token can use: manage_proxy (MC3)");
-  it.todo("MCP hidden tools cannot be called: manage_project (MC3)");
+  it("MCP hidden tools cannot be called: manage_project", async () => {
+    const h = harness({ rest: () => ({ body: {} }) });
+    const r = await body(await callTool(h, "read", "manage_project", { action: "delete", uuid: "p1", confirm: true }));
+    expect(r.error.message).toBe("Tool [manage_project] not found.");
+    expect(h.restCalls).toEqual([]);
+  });
 
   it("MCP tools declare read-only and destructive annotations", async () => {
     const h = harness({ tokens: { root: { abilities: ["root"] } } });
@@ -831,6 +836,90 @@ describe("the GitHub tools' registration (ListGithubRepositories/ListGithubBranc
     const on = harness({ githubAppExists: true, native: () => ({ ok: true, data: { branches: [] } }) });
     expect((await toolJson(await callTool(on, "read", "list_github_branches", { github_app_uuid: "a", owner: "o", repo: "r" }))).data).toEqual({ branches: [] });
     expect(on.nativeCalls.map((c) => c.path)).toEqual([expect.stringMatching(/\/tools\/list_github_branches$/)]);
+  });
+});
+
+describe("the resource write tools (McpWriteToolsTest, McpApplicationToolsTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, write: { abilities: ["read", "write"] }, delete: { abilities: ["read", "write", "delete"] }, member: { abilities: ["read", "write"] } };
+  const REST: RestFake = (method, path) => {
+    if (method === "POST" && path === "projects") return { status: 201, body: { uuid: "p-new" } };
+    if (method === "DELETE" && path === "projects/p1") return { body: { message: "Project deleted." } };
+    if (method === "PATCH" && path === "applications/a1") return { body: { uuid: "a1" } };
+    if (method === "DELETE" && path === "applications/a1") return { body: { message: "Application deletion request queued." } };
+    return { status: 404, body: { message: "Not found." } };
+  };
+  const text = (b: Record<string, any>) => (b.result?.content?.[0]?.text ?? b.error?.message) as string; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it("manage_project creates through the REST API, and is not found for a read-only token", async () => {
+    const h = harness({ tokens, rest: REST });
+    expect((await toolJson(await callTool(h, "write", "manage_project", { action: "create", data: { name: "Mine" } }))).data).toEqual({ uuid: "p-new" });
+    expect(text(await body(await callTool(h, "read", "manage_project", { action: "create", data: { name: "Nope" } })))).toContain("Tool [manage_project] not found");
+    expect(h.restCalls).toEqual(["POST projects"]);
+  });
+
+  it("manage_project rejects a member token with the REST API's refusal", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 403, body: { message: "You are not allowed to perform this action." } }) });
+    const r = await body(await callTool(h, "member", "manage_project", { action: "create", data: { name: "Nope" } }));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toBe("You are not allowed to perform this action.");
+  });
+
+  it("manage_project delete needs confirm=true and the delete ability", async () => {
+    const h = harness({ tokens, rest: REST });
+    const unconfirmed = await body(await callTool(h, "delete", "manage_project", { action: "delete", uuid: "p1" }));
+    expect(unconfirmed.result.isError).toBe(true);
+    expect(text(unconfirmed)).toContain("confirm=true");
+    const noAbility = await body(await callTool(h, "write", "manage_project", { action: "delete", uuid: "p1", confirm: true }));
+    expect(noAbility.result.isError).toBe(true);
+    expect(text(noAbility)).toContain("delete");
+    expect(h.restCalls).toEqual([]);
+    const deleted = await body(await callTool(h, "delete", "manage_project", { action: "delete", uuid: "p1", confirm: true }));
+    expect(deleted.result.isError).toBe(false);
+    expect(h.restCalls).toEqual(["DELETE projects/p1"]);
+  });
+
+  it("manage_project returns REST validation errors", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 422, body: { message: "Validation failed.", errors: { name: ["The name field is required."] } } }) });
+    const r = await body(await callTool(h, "write", "manage_project", { action: "create", data: { name: "" } }));
+    expect(text(r)).toBe('Validation failed. {"name":["The name field is required."]}');
+  });
+
+  it.each(["../enable", "a/b", "..", "%2e%2e", "x?y=1"])("write tools reject path parameters that try to reach other routes (%s)", async (uuid) => {
+    const h = harness({ tokens, rest: REST });
+    const r = await body(await callTool(h, "write", "manage_project", { action: "update", uuid, data: { name: "x" } }));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain("invalid characters");
+    expect(h.restCalls).toEqual([]);
+  });
+
+  it("write tools reject an unknown action", async () => {
+    const h = harness({ tokens, rest: REST });
+    expect(text(await body(await callTool(h, "write", "manage_project", { action: "drop_everything" })))).toContain("action must be one of");
+  });
+
+  it("manage_application accepts scalar and null unused path parameters, and rejects non-scalar ones before updating", async () => {
+    const h = harness({ tokens, rest: REST });
+    const ok = await body(await callTool(h, "write", "manage_application", { action: "update", uuid: "a1", destination_uuid: null, data: { name: "x" } }));
+    expect(ok.result.isError).toBe(false);
+    const bad = await body(await callTool(h, "write", "manage_application", { action: "update", uuid: "a1", destination_uuid: ["x"], data: { name: "x" } }));
+    expect(text(bad)).toBe("destination_uuid must be a string.");
+    expect(h.restCalls).toEqual(["PATCH applications/a1"]);
+  });
+
+  it("manage_application deletes only with confirm=true and a delete token", async () => {
+    const h = harness({ tokens, rest: REST });
+    expect(text(await body(await callTool(h, "delete", "manage_application", { action: "delete", uuid: "a1" })))).toContain("confirm=true");
+    expect((await body(await callTool(h, "write", "manage_application", { action: "delete", uuid: "a1", confirm: true }))).result.isError).toBe(true);
+    expect((await body(await callTool(h, "delete", "manage_application", { action: "delete", uuid: "a1", confirm: true }))).result.isError).toBe(false);
+    expect(h.restCalls).toEqual(["DELETE applications/a1"]);
+  });
+
+  it("lists the resource write tools to a write token, and coolify_help counts them as change tools", async () => {
+    const h = harness({ tokens });
+    const names = ((await body(await listTools(h, "write"))).result.tools as Array<{ name: string }>).map((t) => t.name);
+    for (const t of ["manage_project", "create_application", "manage_application", "manage_preview", "create_database", "manage_database", "create_service", "manage_service"]) expect(names).toContain(t);
+    const help = (await toolJson(await callTool(h, "write", "coolify_help"))).data;
+    expect(Object.keys(help.change_tools)).toEqual(expect.arrayContaining(["manage_project", "create_application"]));
   });
 });
 
