@@ -4,8 +4,9 @@
 // (POST /v1/internal/mcp/{org}/tools/{tool}), then respond() — whose `_actions` keep only the tools this token sees —
 // and mcpSuccess()/mcpError()'s audit line here.
 import { fromWire, mcpToolInternalPath, respond, type McpToolDefinition, type NativeToolRequest, type NativeToolResult, type ToolResponse } from "@saas/contracts/coolify-mcp";
-import { ensureAbility, filterBool, mcpError, mcpSuccess, type ToolCall } from "../tool-context.js";
+import { auditTool, ensureAbility, filterBool, mcpError, mcpSuccess, type ToolCall } from "../tool-context.js";
 import type { EdgeTool } from "../registry.js";
+import { MCP_TOOL_AUDIT_EVENTS, type McpToolAuditEvent } from "../../api-v1/audit.js";
 
 /** The tool's run failed in deploy-core: laravel/mcp answers its generic error (protocol.ts). */
 export class NativeToolUnavailable extends Error {}
@@ -46,9 +47,16 @@ export function nativeTool(def: McpToolDefinition): EdgeTool {
         const flagDenied = await ensureAbility(call, flag[1], def.name);
         if (flagDenied) return flagDenied;
       }
-      const result = await runNative(def.name, def.worker, args, call);
-      if (!result.ok) return mcpError(call, def.name, result.error, result.context ?? {});
-      return mcpSuccess(call, def.name, respond(result.data, result.actions ?? [], result.pagination ?? null, call.visible()), result.context ?? {});
+      return answerNative(def.name, await runNative(def.name, def.worker, args, call), call);
     },
   };
+}
+
+/** mcpError(), or the tool's own auditLog() line and then mcpSuccess() with respond()'s envelope. */
+export async function answerNative(tool: string, result: NativeToolResult, call: ToolCall): Promise<ToolResponse> {
+  if (!result.ok) return mcpError(call, tool, result.error, result.context ?? {});
+  // Only the lines a tool's handle() writes (deploy-core answers them; any other is not written).
+  const audit = result.audit;
+  if (audit && (MCP_TOOL_AUDIT_EVENTS as readonly string[]).includes(audit.event)) await auditTool(call, audit.event as McpToolAuditEvent, audit.context);
+  return mcpSuccess(call, tool, respond(result.data, result.actions ?? [], result.pagination ?? null, call.visible()), result.context ?? {});
 }

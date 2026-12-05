@@ -19,5 +19,13 @@ export interface NativeToolRequest {
 
 /** mcpSuccess($request, $this->respond($data, $actions, $pagination), $context) or mcpError($request, $message, $context). */
 export type NativeToolResult =
-  | { ok: true; data: unknown; actions?: McpAction[]; pagination?: McpPagination | null; context?: Record<string, unknown> }
+  | {
+      ok: true;
+      data: unknown;
+      actions?: McpAction[];
+      pagination?: McpPagination | null;
+      context?: Record<string, unknown>;
+      /** auditLog($event, $context) that handle() writes before mcpSuccess() (Deploy's mcp.deploy, …); api-edge writes it. */
+      audit?: { event: string; context: Record<string, unknown> };
+    }
   | { ok: false; error: string; context?: Record<string, unknown> };

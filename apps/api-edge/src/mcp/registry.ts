@@ -10,6 +10,8 @@ import {
   RESOURCE_WRITE_TOOLS,
   CONFIG_WRITE_TOOLS,
   INFRASTRUCTURE_WRITE_TOOLS,
+  LIFECYCLE_NATIVE_TOOLS,
+  LIFECYCLE_REST_TOOLS,
   availableActions,
   eligible,
   helpSummary,
@@ -24,6 +26,7 @@ import type { ToolCall } from "./tool-context.js";
 import { coolifyHelpTool } from "./tools/coolify-help.js";
 import { nativeTool } from "./tools/native.js";
 import { restActionTool } from "./tools/rest-action.js";
+import { deployTool } from "./tools/lifecycle.js";
 
 export interface EdgeTool {
   def: McpToolDefinition;
@@ -34,7 +37,9 @@ export interface EdgeTool {
 export function edgeTools(): Record<string, EdgeTool> {
   const tools: Record<string, EdgeTool> = { [coolifyHelpTool.def.name]: coolifyHelpTool };
   for (const def of NATIVE_READ_TOOLS) tools[def.name] = nativeTool(def);
-  for (const def of [...REST_READ_TOOLS, ...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS, ...INFRASTRUCTURE_WRITE_TOOLS]) tools[def.name] = restActionTool(def);
+  for (const def of [...REST_READ_TOOLS, ...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS, ...INFRASTRUCTURE_WRITE_TOOLS, ...LIFECYCLE_REST_TOOLS]) tools[def.name] = restActionTool(def);
+  // Deploy's handle() checks its arguments and runs a deploy by tag at the edge; the other lifecycle tools are native.
+  for (const def of LIFECYCLE_NATIVE_TOOLS) tools[def.name] = def.name === "deploy" ? deployTool(def) : nativeTool(def);
   return tools;
 }
 

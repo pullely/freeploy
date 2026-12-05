@@ -152,7 +152,17 @@ describe("POST /v1/internal/api-v1-audit/{org}: api-edge's token denials", () =>
 
   it("handleEdgeAuditLine() refuses other methods; the events are the middleware's denials", async () => {
     expect((await handleEdgeAuditLine(new Request("https://x/", { method: "GET" }), async () => true, actor)).status).toBe(405);
-    expect(EDGE_AUDIT_EVENTS).toEqual(["api.auth.ability_denied", "api.auth.token_exceeds_access", "api.auth.scope_denied", "mcp.auth.ability_denied", "mcp.auth.token_exceeds_access", "mcp.auth.scope_denied", "mcp.tool.called"]);
+    expect(EDGE_AUDIT_EVENTS).toEqual(["api.auth.ability_denied", "api.auth.token_exceeds_access", "api.auth.scope_denied", "mcp.auth.ability_denied", "mcp.auth.token_exceeds_access", "mcp.auth.scope_denied", "mcp.tool.called", "mcp.deploy", "mcp.deployment.cancelled", "mcp.control"]);
+  });
+
+  it("writes the MCP tools' own lines (mcp.deploy, …) at info, as auditLog()'s default level", async () => {
+    const levels: string[] = [];
+    const sink = async (_a: unknown, _e: string, _c: unknown, level: string) => (levels.push(level), true);
+    for (const event of ["mcp.deploy", "mcp.deployment.cancelled", "mcp.control", "mcp.auth.ability_denied"]) {
+      const res = await handleEdgeAuditLine(new Request("https://x/", { method: "POST", body: JSON.stringify({ event, context: { tag: "prod" } }) }), sink as never, actor);
+      expect(res.status).toBe(204);
+    }
+    expect(levels).toEqual(["info", "info", "info", "warning"]);
   });
 });
 

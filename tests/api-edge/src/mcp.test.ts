@@ -1085,6 +1085,115 @@ describe("the infrastructure write tools (McpServerToolsTest)", () => {
   });
 });
 
+describe("the lifecycle tools (McpOperationsToolsTest, McpDeployQueueTest, McpDeployPullRequestIdRangeTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, write: { abilities: ["read", "write"] }, deploy: { abilities: ["read", "deploy"] }, member: { abilities: ["read", "deploy"] } };
+  const text = (b: Record<string, any>) => (b.result?.content?.[0]?.text ?? b.error?.message) as string; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const QUEUED: NativeFake = (tool, b) =>
+    tool === "deploy"
+      ? {
+          ok: true,
+          data: { ok: true, message: "Deployment request queued.", application_uuid: b.args.uuid, deployment_uuid: "dep-1", force: false, pull_request_id: 0, next_tools: [{ tool: "get_deployment", args: { uuid: "dep-1", include_log_summary: true }, hint: "Poll status / failure summary" }] },
+          context: { resource_uuid: b.args.uuid, deployment_uuid: "dep-1" },
+          audit: { event: "mcp.deploy", context: { application_uuid: b.args.uuid, deployment_uuid: "dep-1", force_rebuild: false, pull_request_id: 0 } },
+        }
+      : { ok: true, data: { ok: true, message: "Deployment cancelled successfully.", deployment_uuid: b.args.uuid, status: "cancelled-by-user" }, context: { resource_uuid: b.args.uuid }, audit: { event: "mcp.deployment.cancelled", context: { deployment_uuid: b.args.uuid } } };
+  const TAGGED: RestFake = (method, path) =>
+    method === "POST" && path === "deploy" ? { body: { message: ["Application web deployment queued."], details: [{ message: "Application web deployment queued.", resource_uuid: "app-own", deployment_uuid: "dep-2" }] } } : { status: 404, body: { message: "No resources found." } };
+
+  it("deploy by tag deploys through the REST API's deploy route and writes mcp.deploy", async () => {
+    const h = harness({ tokens, rest: TAGGED });
+    const r = await body(await callTool(h, "deploy", "deploy", { tag: "prod", confirm: true }));
+    expect(r.result.isError).toBe(false);
+    expect(text(r)).toContain("app-own");
+    expect(JSON.parse(text(r)).data).toEqual({ ok: true, tag: "prod", force: false, messages: ["Application web deployment queued."], deployments: [{ message: "Application web deployment queued.", resource_uuid: "app-own", deployment_uuid: "dep-2" }] });
+    expect(h.restCalls).toEqual(["POST deploy"]);
+    expect(h.nativeCalls).toEqual([]);
+    expect(h.audit.map((a) => [a.event, a.context])).toEqual([
+      ["mcp.deploy", { tag: "prod", force_rebuild: false }],
+      ["mcp.tool.called", { tool: "deploy", outcome: "success", tag: "prod", status: 200 }],
+    ]);
+  });
+
+  it("deploy by a tag that only another team has deploys nothing", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 404, body: { message: "No resources found." } }) });
+    const r = await body(await callTool(h, "deploy", "deploy", { tag: "theirs", confirm: true }));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toBe("No resources found.");
+  });
+
+  it.each([
+    [{ tag: "prod" }, "confirm=true"],
+    [{ tag: "prod", uuid: "app-own", confirm: true }, "exactly one"],
+    [{}, "exactly one"],
+    [{ tag: "prod", pull_request_id: 3, confirm: true }, "pull_request_id"],
+    [{ uuid: "app-own", cancel_previous: "everything" }, "cancel_previous must be one of: none, queued, building."],
+    [{ tag: 5, confirm: true }, "tag must be a string."],
+    [{ uuid: 5 }, "uuid argument is required."],
+  ])("deploy refuses %j before anything runs", async (args, message) => {
+    const h = harness({ tokens, rest: TAGGED, native: QUEUED });
+    const r = await body(await callTool(h, "deploy", "deploy", args));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain(message);
+    expect(h.restCalls).toEqual([]);
+    expect(h.nativeCalls).toEqual([]);
+  });
+
+  it("deploy rejects read-only and member tokens", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 403, body: { message: "You are not allowed to deploy." } }) });
+    expect(text(await body(await callTool(h, "write", "deploy", { tag: "prod", confirm: true })))).toBe("Tool [deploy] not found.");
+    const member = await body(await callTool(h, "member", "deploy", { tag: "prod", confirm: true }));
+    expect(member.result.isError).toBe(true);
+    expect(text(member)).toBe("You are not allowed to deploy.");
+  });
+
+  it("deploy by uuid runs in deploy-core and writes mcp.deploy before the tool line", async () => {
+    const h = harness({ tokens, native: QUEUED });
+    const r = await body(await callTool(h, "deploy", "deploy", { uuid: "app-own", force: true }));
+    expect(r.result.isError).toBe(false);
+    expect(JSON.parse(text(r)).data.deployment_uuid).toBe("dep-1");
+    expect(h.nativeCalls.map((c) => [c.path, (c.body as { args: unknown }).args])).toEqual([["/v1/internal/mcp/" + ORG + "/tools/deploy", { uuid: "app-own", force: true }]]);
+    expect(h.audit.map((a) => a.event)).toEqual(["mcp.deploy", "mcp.tool.called"]);
+  });
+
+  it("deploy passes deploy-core's refusals through (McpDeployPullRequestIdRangeTest)", async () => {
+    const h = harness({ tokens, native: () => ({ ok: false, error: "pull_request_id must be between 0 and 2147483647.", context: { resource_uuid: "app-own" } }) });
+    const r = await body(await callTool(h, "deploy", "deploy", { uuid: "app-own", pull_request_id: 3000000000 }));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain("pull_request_id must be between 0 and 2147483647");
+    expect(h.audit.map((a) => a.event)).toEqual(["mcp.tool.called"]);
+  });
+
+  it("does not write an audit line deploy-core names that is not a tool's own", async () => {
+    const h = harness({ tokens, native: () => ({ ok: true, data: { ok: true }, audit: { event: "api.auth.ability_denied", context: {} } }) });
+    await callTool(h, "deploy", "cancel_deployment", { uuid: "dep-1" });
+    expect(h.audit.map((a) => a.event)).toEqual(["mcp.tool.called"]);
+  });
+
+  it("cancel_deployment runs in deploy-core and writes mcp.deployment.cancelled", async () => {
+    const h = harness({ tokens, native: QUEUED });
+    const r = await body(await callTool(h, "deploy", "cancel_deployment", { uuid: "dep-1" }));
+    expect(JSON.parse(text(r)).data).toEqual({ ok: true, message: "Deployment cancelled successfully.", deployment_uuid: "dep-1", status: "cancelled-by-user" });
+    expect(h.audit.map((a) => a.event)).toEqual(["mcp.deployment.cancelled", "mcp.tool.called"]);
+    expect(text(await body(await callTool(h, "write", "cancel_deployment", { uuid: "dep-1" })))).toBe("Tool [cancel_deployment] not found.");
+  });
+
+  it("rollback_application queues the REST API's rollback, with confirm", async () => {
+    const h = harness({ tokens, rest: () => ({ body: { message: "Rollback queued.", deployment_uuid: "dep-3" } }) });
+    expect(text(await body(await callTool(h, "deploy", "rollback_application", { action: "rollback", uuid: "app-own", data: { commit: "abc" } })))).toContain("confirm=true");
+    await callTool(h, "deploy", "rollback_application", { action: "rollback", uuid: "app-own", confirm: true, data: { commit: "abc" } });
+    expect(h.restCalls).toEqual(["POST applications/app-own/rollback"]);
+  });
+
+  it("lists deploy, cancel_deployment and rollback_application only to a token that can deploy", async () => {
+    const h = harness({ tokens });
+    const names = async (t: string) => ((await body(await listTools(h, t))).result.tools as Array<{ name: string }>).map((x) => x.name);
+    for (const t of ["deploy", "cancel_deployment", "rollback_application"]) {
+      expect(await names("deploy")).toContain(t);
+      expect(await names("write")).not.toContain(t);
+    }
+  });
+});
+
 describe("get_logs (McpReadToolsTest, McpEndpointTest)", () => {
   const tokens = { read: { abilities: ["read"] }, sensitive: { abilities: ["read", "read:sensitive"], canReadSensitive: true }, root: { abilities: ["root"], canReadSensitive: true } };
   const NOT_RUNNING = { ok: true, data: { ok: false, reason: "not_running", next_tools: [{ tool: "list_unhealthy_resources", args: { __php_object__: true }, hint: "See all unhealthy resources" }] }, context: { resource_uuid: "app-1", outcome: "unavailable" } };
