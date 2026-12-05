@@ -254,6 +254,34 @@ export const LIST_APPLICATION_PREVIEWS: McpToolDefinition = {
   }),
 };
 
+export const LIST_DEPLOYMENTS: McpToolDefinition = {
+  name: "list_deployments",
+  title: "List Deployments",
+  description:
+    "List deployments for the authenticated team. Without application_uuid, returns in_progress/queued deployments. With application_uuid, returns that app's deployment history (paginated). Build logs are never included.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    application_uuid: s.string().description("Optional application UUID for deployment history."),
+    status: s.string().description("Optional status filter when not using application_uuid: in_progress, queued, finished, failed, or all."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_DEPLOYMENT: McpToolDefinition = {
+  name: "get_deployment",
+  title: "Get Deployment",
+  description:
+    "Get deployment details by deployment UUID for the authenticated team. Optional include_log_summary requires read:sensitive and returns a capped, best-effort-redacted tail of build output (default off). Full logs and configuration snapshots are never returned; residual secrets in free-form log text may remain.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Deployment UUID.").required(),
+    include_log_summary: s.boolean().description("If true, include a capped redacted tail of deploy output; requires read:sensitive (default false)."),
+    log_lines: s.integer().description("Log summary lines when include_log_summary is true (default 40, max 100)."),
+  }),
+};
+
 export const GET_APPLICATION_PREVIEW: McpToolDefinition = {
   name: "get_application_preview",
   title: "Get Application Preview",
@@ -309,6 +337,8 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_APPLICATIONS,
   GET_APPLICATION,
   LIST_APPLICATION_PREVIEWS,
+  LIST_DEPLOYMENTS,
+  GET_DEPLOYMENT,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */
@@ -331,6 +361,15 @@ export const COOLIFY_OVERVIEW_RESOURCE: McpResourceDefinition = {
   description: "Team infrastructure overview JSON for the authenticated Coolify token.",
   mimeType: "application/json",
   uri: "coolify://overview",
+};
+
+/** ApplicationResource: an application's summary as pretty-printed JSON (coolify://application/{uuid}). */
+export const COOLIFY_APPLICATION_RESOURCE: McpResourceDefinition = {
+  name: "coolify-application",
+  title: "Application Resource",
+  description: "Application summary JSON for a team-owned application UUID (coolify://application/{uuid}).",
+  mimeType: "application/json",
+  uriTemplate: "coolify://application/{uuid}",
 };
 
 /** Resource::toArray() */

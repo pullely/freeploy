@@ -34,13 +34,13 @@
     {
       "prompt": "troubleshoot_application",
       "class": "App\\Mcp\\Prompts\\TroubleshootApplication",
-      "status": "planned",
+      "status": "ported",
       "task": "mc2-applications"
     },
     {
       "prompt": "explain_failed_deploy",
       "class": "App\\Mcp\\Prompts\\ExplainFailedDeploy",
-      "status": "planned",
+      "status": "ported",
       "task": "mc2-applications"
     }
   ],
@@ -56,7 +56,7 @@
       "resource": "coolify-application",
       "uri": "coolify://application/{uuid}",
       "class": "App\\Mcp\\Resources\\ApplicationResource",
-      "status": "planned",
+      "status": "ported",
       "task": "mc2-applications"
     }
   ],
@@ -485,7 +485,7 @@
       ],
       "description": "List deployments for the authenticated team. Without application_uuid, returns in_progress/queued deployments. With application_uuid, returns that app's deployment history (paginated). Build logs are never included.",
       "lines": 140,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -500,7 +500,7 @@
       ],
       "description": "Get deployment details by deployment UUID for the authenticated team. Optional include_log_summary requires read:sensitive and returns a capped, best-effort-redacted tail of build output (default off). Full logs and configuration snapshots are never returned; residual secrets in free-form log text may remain.",
       "lines": 186,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -516,7 +516,7 @@
       "lines": 367,
       "status": "planned",
       "milestone": "MC2",
-      "task": "mc2-applications"
+      "task": "mc2-databases-services"
     },
     {
       "tool": "list_env_keys",

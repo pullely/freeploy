@@ -62,8 +62,8 @@ The 50 rows whose `milestone` is `MC2` in the inventory, by area, one task each:
 1. **mc2-orientation**: `get_infrastructure_overview`, `search_resources`, `list_unhealthy_resources`, `get_current_team`, `list_team_members`; the `coolify-overview` resource.
 2. **mc2-servers**: `list_servers`, `get_server`, `get_server_domains`, `get_server_resources`, `get_server_metrics`, `list_destinations`, `get_destination`.
 3. **mc2-projects**: `list_projects`, `get_project`, `get_environment`, `list_resources`, `list_tags`, `list_resource_tags`.
-4. **mc2-applications**: `list_applications`, `get_application`, `list_application_previews`, `get_application_preview`, `list_rollback_images`, `list_deployments`, `get_deployment`, `get_logs`; the `coolify-application` resource; both prompts.
-5. **mc2-databases-services**: `list_databases`, `get_database`, `list_database_backups`, `list_backup_executions`, `get_database_import`, `list_services`, `get_service`, `list_service_applications`, `get_service_application`, `list_service_databases`, `get_service_database`, `list_service_templates`.
+4. **mc2-applications**: `list_applications`, `get_application`, `list_application_previews`, `get_application_preview`, `list_rollback_images`, `list_deployments`, `get_deployment`; the `coolify-application` resource; both prompts. (`get_logs` moved to mc2-databases-services: it resolves databases and services too.)
+5. **mc2-databases-services**: `list_databases`, `get_database`, `list_database_backups`, `list_backup_executions`, `get_database_import`, `list_services`, `get_service`, `list_service_applications`, `get_service_application`, `list_service_databases`, `get_service_database`, `list_service_templates`, `get_logs`.
 6. **mc2-config**: `list_env_keys`, `list_shared_env_keys`, `get_env_values`, `list_storages`, `list_scheduled_tasks`, `list_scheduled_task_executions`, `list_github_apps`, `list_github_repositories`, `list_github_branches`, `list_audit_events`, `get_vulnerabilities`.
 
 - Coolify sources: the `App\Mcp\Tools\*` classes above, `app/Mcp/{Prompts,Resources}/*`, `app/Mcp/Concerns/{McpStatusFilters,ResolvesResource}.php`.

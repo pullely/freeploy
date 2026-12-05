@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256) and mc2-servers (#257) merged; mc2-applications part A (this PR) | #255, #256, #257 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications part A (#258) merged; mc2-applications part B (this PR) | #255, #256, #257, #258 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -147,7 +147,7 @@ The following tools are ported, and their inventory rows are `ported`: `list_ser
 - `tests/api-edge/src/mcp.test.ts`: `get_server` through the edge.
 
 ### mc2-applications (part A)
-The following tools are ported, and their inventory rows are `ported`: `list_applications`, `get_application`, `list_application_previews`, `get_application_preview`, `list_rollback_images`. Part B ports `list_deployments`, `get_deployment`, `get_logs`, the two prompts and the application resource.
+The following tools are ported, and their inventory rows are `ported`: `list_applications`, `get_application`, `list_application_previews`, `get_application_preview`, `list_rollback_images`. Part B ports `list_deployments`, `get_deployment`, the two prompts and the application resource. `get_logs` reads databases and services too, so it moves to mc2-databases-services.
 
 **Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/applications.ts`):
 - `list_applications` validates and applies Coolify's six filters. The tag filter goes through `taggables`. The server filter matches standalone and swarm destinations by type and id. Status and name use `LOWER(…) LIKE '%…%'`; as in Coolify, `%` and `_` in the value are not escaped. The list is ordered by name, then id. Each row's status is the status accessor (with additional servers).
@@ -167,3 +167,39 @@ The following tools are ported, and their inventory rows are `ported`: `list_app
   - `list_application_previews`'s team scope;
   - tag and name filters and validation.
 - `tests/api-edge/src/mcp.test.ts` covers McpApplicationToolsTest's `get_application_preview` and `list_rollback_images` cases (team scope, the `read:sensitive` gate for logs), plus `RestActionTool`'s validation and REST error message.
+
+### mc2-applications (part B)
+The following are ported, and their inventory rows are `ported`:
+- the tools `list_deployments` and `get_deployment`;
+- the prompts `troubleshoot_application` and `explain_failed_deploy`;
+- the resource `coolify-application` (`coolify://application/{uuid}`).
+
+`get_logs` moves to mc2-databases-services, because it resolves databases, services and their parts as well as applications.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/deployments.ts`):
+- `list_deployments` has two modes.
+  - With `application_uuid`, it lists that application's history, newest `created_at` first.
+  - Without it, it lists the deployments of the team's applications that are not deleted, newest id first. They are `in_progress` and `queued` by default, one status when given, or every status for `all`.
+  - `application_deployment_queues.application_id` is a varchar, so it is matched against the application's id as text, as Coolify does.
+- `get_deployment` finds the deployment, then its application, including a deleted one (`withTrashed()`). The application must belong to the team.
+  - `include_log_summary` is `buildLogSummary()`: the last `log_lines` (1–100, `(int)` cast) visible entries, `[err] ` before stderr, redacted with `SensitiveDataRedactor`, and capped to the last 8000 bytes. Plain-text logs are split on line breaks.
+  - The `read:sensitive` check for `include_log_summary` runs at the edge after the `read` check and before deploy-core is asked, so it is audited as a denial (`ABILITY_FLAGS` in `tools/native.ts`).
+- `application_resource` is `ApplicationResource`'s summary (with the status accessor). The edge pretty-prints it as `json_encode(JSON_PRETTY_PRINT)`.
+
+**Edge:**
+- `mcp/prompts.ts` lists the prompts as `Prompt::toArray()` does and answers `prompts/get` as GetPrompt does: the description and one user text message. The prompt text is generated from Coolify's source (`contracts/coolify-mcp/prompts.ts`).
+- `mcp/resources.ts` adds the template resource. `matchUriTemplate()` ports laravel/mcp's `UriTemplate::match()`: one path segment for each variable.
+
+**Departure:**
+- `truncateText()` keeps the last 8000 bytes, as `substr()` does. Where that cuts a multi-byte character, the broken bytes are decoded as U+FFFD. PHP would hand invalid UTF-8 to `json_encode()`.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-deployments.test.ts` (PGlite, 11 cases) covers McpReadToolsTest's cases:
+  - deployments are team scoped and their logs scrubbed, including on a shared server;
+  - the three `include_log_summary` cases;
+  - deployments of a deleted application;
+  - status and history filtering, `buildLogSummary()`'s edges, and the resource's document.
+- `tests/api-edge/src/mcp.test.ts` covers:
+  - the prompts list (as serialized) and both prompts' text;
+  - the template list and read;
+  - the `include_log_summary` denial.

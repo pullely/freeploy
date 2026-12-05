@@ -4,7 +4,7 @@
 // (POST /v1/internal/mcp/{org}/tools/{tool}), then respond() — whose `_actions` keep only the tools this token sees —
 // and mcpSuccess()/mcpError()'s audit line here.
 import { mcpToolInternalPath, respond, type McpToolDefinition, type NativeToolRequest, type NativeToolResult, type ToolResponse } from "@saas/contracts/coolify-mcp";
-import { ensureAbility, mcpError, mcpSuccess, type ToolCall } from "../tool-context.js";
+import { ensureAbility, filterBool, mcpError, mcpSuccess, type ToolCall } from "../tool-context.js";
 import type { EdgeTool } from "../registry.js";
 
 /** The tool's run failed in deploy-core: laravel/mcp answers its generic error (protocol.ts). */
@@ -27,12 +27,25 @@ export async function runNative(tool: string, where: McpToolDefinition["worker"]
   return (await res.json()) as NativeToolResult;
 }
 
+/**
+ * An argument that, when FILTER_VALIDATE_BOOLEAN-true, needs one more ability: checked right after the tool's own, before
+ * any query (GetDeployment: include_log_summary needs read:sensitive).
+ */
+const ABILITY_FLAGS: Record<string, readonly [argument: string, ability: string]> = {
+  get_deployment: ["include_log_summary", "read:sensitive"],
+};
+
 export function nativeTool(def: McpToolDefinition): EdgeTool {
   return {
     def,
     async handle(args: Record<string, unknown>, call: ToolCall): Promise<ToolResponse> {
       const denied = await ensureAbility(call, def.ability ?? "read", def.name);
       if (denied) return denied;
+      const flag = ABILITY_FLAGS[def.name];
+      if (flag && filterBool(args[flag[0]])) {
+        const flagDenied = await ensureAbility(call, flag[1], def.name);
+        if (flagDenied) return flagDenied;
+      }
       const result = await runNative(def.name, def.worker, args, call);
       if (!result.ok) return mcpError(call, def.name, result.error, result.context ?? {});
       return mcpSuccess(call, def.name, respond(result.data, result.actions ?? [], result.pagination ?? null, call.visible()), result.context ?? {});

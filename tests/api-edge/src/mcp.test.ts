@@ -517,12 +517,77 @@ describe("laravel/mcp v1.2.0's HTTP transport, as CoolifyServer serves it", () =
     expect(events[0]).toBe('data: {"jsonrpc":"2.0","method":"notifications\\/subscriptions\\/acknowledged","params":{"_meta":{"io.modelcontextprotocol\\/subscriptionId":7},"notifications":{}}}');
   });
 
-  it("lists no prompts yet (MC2 ports them)", async () => {
+  it("lists CoolifyServer's prompts as Prompt::toArray() serializes them, and refuses an unknown one", async () => {
     const h = harness();
-    expect((await body(await h.post({ jsonrpc: "2.0", id: 1, method: "prompts/list" }, "read"))).result.prompts).toEqual([]);
-    expect((await body(await h.post({ jsonrpc: "2.0", id: 1, method: "resources/list" }, "read"))).result.resources.map((r: { uri: string }) => r.uri)).toEqual(["coolify://overview"]);
+    const prompts = (await body(await h.post({ jsonrpc: "2.0", id: 1, method: "prompts/list" }, "read"))).result.prompts;
+    expect(JSON.stringify(prompts)).toBe(
+      JSON.stringify([
+        {
+          name: "troubleshoot_application",
+          title: "Troubleshoot Application",
+          description: "DB-first guided workflow to diagnose an application. Live logs are optional and only when the container is running.",
+          arguments: [{ name: "uuid", description: "Application UUID to troubleshoot.", required: true }],
+        },
+        {
+          name: "explain_failed_deploy",
+          title: "Explain Failed Deploy",
+          description: "Guided workflow to explain a failed Coolify deployment using list/get deployment tools and optional log summary.",
+          arguments: [
+            { name: "deployment_uuid", description: "Optional deployment UUID. Prefer this when known.", required: false },
+            { name: "application_uuid", description: "Optional application UUID when deployment UUID is unknown.", required: false },
+          ],
+        },
+      ]),
+    );
     const get = await h.post({ jsonrpc: "2.0", id: 1, method: "prompts/get", params: { name: "x" } }, "read");
     expect((await body(get)).error).toEqual({ code: -32602, message: "Prompt [x] not found." });
+  });
+});
+
+describe("CoolifyServer's prompts (McpReadToolsTest, coollabsio/coolify@91b7e3e)", () => {
+  const getPrompt = async (name: string, args: Record<string, unknown> = {}) =>
+    (await body(await harness().post({ jsonrpc: "2.0", id: 1, method: "prompts/get", params: { name, arguments: args } }, "read"))).result as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it("MCP lists prompts for troubleshooting workflows", async () => {
+    const names = (await body(await harness().post({ jsonrpc: "2.0", id: 1, method: "prompts/list", params: {} }, "read"))).result.prompts.map((p: { name: string }) => p.name);
+    expect(names).toEqual(expect.arrayContaining(["troubleshoot_application", "explain_failed_deploy"]));
+  });
+
+  it("troubleshoot_application answers its workflow for the uuid, as one user message", async () => {
+    const r = await getPrompt("troubleshoot_application", { uuid: "app-1" });
+    expect(r.description).toBe("DB-first guided workflow to diagnose an application. Live logs are optional and only when the container is running.");
+    expect(r.messages).toHaveLength(1);
+    expect(r.messages[0].role).toBe("user");
+    expect(r.messages[0].content.type).toBe("text");
+    const text: string = r.messages[0].content.text;
+    expect(text.startsWith("You are troubleshooting a Coolify application (UUID: `app-1`) for the authenticated team.\n\nUse Coolify MCP tools")).toBe(true);
+    expect(text).toContain("1. `get_application` uuid=`app-1` — name, status, fqdn, git, build pack.");
+    expect(text).toContain("8. `get_logs` resource=application uuid=`app-1` lines=100–200.");
+    expect(text.endsWith("## Summary format\n- Current status and whether server is reachable\n- Last successful vs last failed deploy (or none)\n- Evidence from deploy log_summary if any\n- Missing env key names if any\n- Recommended next operator actions (or control/deploy if already authorized)\n\nNever request secrets, private keys, or unbounded build logs.")).toBe(true);
+    expect((await getPrompt("troubleshoot_application")).messages[0].content.text).toContain("uuid=`{application_uuid}`");
+  });
+
+  it("explain_failed_deploy numbers its steps for a deployment, an application or neither", async () => {
+    const text = async (args: Record<string, unknown>) => (await getPrompt("explain_failed_deploy", args)).messages[0].content.text as string;
+    expect(await text({ deployment_uuid: "dep-1", application_uuid: "app-1" })).toBe(
+      [
+        "You are explaining a failed Coolify deployment for the authenticated team.",
+        "",
+        "1. Call `get_deployment` with uuid=`dep-1` and include_log_summary=true, log_lines=60.",
+        "2. Note status, commit, finished_at, and log_summary text (already redacted/truncated).",
+        "3. If application_uuid is present on the result, call `get_application` for context (branch, build pack, fqdn).",
+        "4. Optionally `list_deployments` with that application_uuid to compare with the previous successful deploy.",
+        "5. Explain the failure in plain language: root cause hypothesis, evidence from log_summary, and safe next steps for the human operator.",
+        "6. Never request or display secret env values, private keys, or full unbounded build logs.",
+      ].join("\n"),
+    );
+    const byApp = await text({ application_uuid: "app-1", deployment_uuid: "" });
+    expect(byApp).toContain("1. Call `list_deployments` with application_uuid=`app-1` and review the most recent failed/cancelled items.");
+    expect(byApp).toContain("3. Call `get_application` with uuid=`app-1` for build/git context.");
+    expect(byApp.split("\n")).toHaveLength(8);
+    const none = await text({ application_uuid: 5 });
+    expect(none).toContain("1. Call `list_deployments` (no application filter)");
+    expect(none.split("\n")).toHaveLength(6);
   });
 });
 
@@ -573,6 +638,8 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_applications: "List applications owned by the authenticated team.",
       get_application: "Get full details for a single application by UUID.",
       list_application_previews: "List pull-request preview deployments for an application owned by the authenticated team.",
+      list_deployments: "List deployments for the authenticated team.",
+      get_deployment: "Get deployment details by deployment UUID for the authenticated team.",
       list_resource_tags: "List tags attached to an application, database, or service owned by the authenticated team.",
       list_tags: "List tags owned by the authenticated team.",
       get_application_preview: "Get a pull request preview deployment of an application of the authenticated team, or its container logs.",
@@ -587,7 +654,7 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     const h = harness();
     const data = (await toolJson(await callTool(h, "read", "coolify_help", { topic: "debug_failed_deploy" }))).data;
     expect(data.topic).toBe("debug_failed_deploy");
-    expect(data.steps[0]).toEqual({ tool: "list_deployments", note: "application_uuid=... for the history.", available: false });
+    expect(data.steps[0]).toEqual({ tool: "list_deployments", note: "application_uuid=... for the history.", available: true });
     expect(data.notes).toEqual(["Steps with available=false need more token abilities.", "Ask the user before every action that needs confirm=true."]);
   });
 
@@ -597,6 +664,23 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     expect(none.read_tools).toEqual([]);
     const empty = await body(await callTool(h, "read", "coolify_help", { search: "  " }));
     expect(empty.result).toMatchObject({ isError: true, content: [{ type: "text", text: "search must be a non-empty string when provided." }] });
+  });
+});
+
+describe("get_deployment's log summary gate (McpReadToolsTest)", () => {
+  it("get_deployment include_log_summary requires sensitive read ability, before deploy-core is asked", async () => {
+    const h = harness({
+      tokens: { read: { abilities: ["read"] }, sensitive: { abilities: ["read", "read:sensitive"], canReadSensitive: true } },
+      native: (tool) => (tool === "get_deployment" ? { ok: true, data: { deployment_uuid: "d1", log_summary: { available: true, lines: 1, truncated: false, text: "done" } }, context: { resource_uuid: "d1" } } : { ok: false, error: "no" }),
+    });
+    const denied = await body(await callTool(h, "read", "get_deployment", { uuid: "d1", include_log_summary: true }));
+    expect(denied.result).toMatchObject({ isError: true, content: [{ type: "text", text: "Missing required permissions: read:sensitive" }] });
+    expect(h.nativeCalls).toHaveLength(0);
+    expect(h.audit.at(-1)).toEqual({ org: ORG, event: "mcp.tool.called", context: { tool: "get_deployment", outcome: "denied", reason: "missing_ability", required_ability: "read:sensitive" } });
+    // "false" is not a request for the summary.
+    expect((await body(await callTool(h, "read", "get_deployment", { uuid: "d1", include_log_summary: "false" }))).result.isError).toBeFalsy();
+    const allowed = await toolJson(await callTool(h, "sensitive", "get_deployment", { uuid: "d1", include_log_summary: "yes" }));
+    expect(allowed.data.log_summary.text).toBe("done");
   });
 });
 
@@ -665,11 +749,39 @@ describe("CoolifyServer's resources (McpReadToolsTest, coollabsio/coolify@91b7e3
   const rpc = (h: ReturnType<typeof harness>, token: string, method: string, params: Record<string, unknown>) => h.post({ jsonrpc: "2.0", id: 1, method, params }, token);
   const OVERVIEW = { coolify_version: "4.7.6", servers: [], projects: [{ uuid: "p1", name: "Prod/€", counts: { applications: 1, services: 1, databases: 1 } }], counts: { servers: 0, projects: 1 } };
 
-  it("MCP resources list includes overview", async () => {
+  it("MCP resources list includes overview and application template", async () => {
     const b = await body(await rpc(harness(), "read", "resources/list", {}));
     expect(b.result.resources).toEqual([
       { name: "coolify-overview", title: "Infrastructure Overview Resource", description: "Team infrastructure overview JSON for the authenticated Coolify token.", mimeType: "application/json", uri: "coolify://overview" },
     ]);
+    const t = await body(await rpc(harness(), "read", "resources/templates/list", {}));
+    expect(JSON.stringify(t.result.resourceTemplates)).toBe(
+      JSON.stringify([
+        {
+          name: "coolify-application",
+          title: "Application Resource",
+          description: "Application summary JSON for a team-owned application UUID (coolify://application/{uuid}).",
+          mimeType: "application/json",
+          uriTemplate: "coolify://application/{uuid}",
+        },
+      ]),
+    );
+  });
+
+  it("the application resource reads the team's application by the uri's uuid, pretty-printed", async () => {
+    const SUMMARY = { uuid: "app-1", name: "Web", status: "running:healthy", fqdn: "https://web.example.com", git_repository: null, git_branch: "main", build_pack: "nixpacks", project_uuid: "p1", project_name: "Prod", environment_uuid: "e1", environment_name: "production" };
+    const h = harness({ native: (tool, b) => (tool === "application_resource" ? (b.args.uuid === "app-1" ? { ok: true, data: SUMMARY } : { ok: false, error: `Application [${String(b.args.uuid)}] not found.` }) : { ok: false, error: "no" }) });
+    const ok = await body(await rpc(h, "read", "resources/read", { uri: "coolify://application/app-1" }));
+    expect(ok.result.contents).toEqual([{ text: expect.any(String), uri: "coolify://application/app-1", mimeType: "application/json" }]);
+    expect(JSON.parse(ok.result.contents[0].text)).toEqual(SUMMARY);
+    expect(ok.result.contents[0].text).toContain('\n    "fqdn": "https:\\/\\/web.example.com",');
+    expect(h.nativeCalls.map((c) => [c.path, c.body])).toEqual([[`/v1/internal/mcp/${ORG}/tools/application_resource`, { args: { uuid: "app-1" }, can_read_sensitive: false, abilities: ["read"] }]]);
+
+    const missing = await body(await rpc(h, "read", "resources/read", { uri: "coolify://application/nope" }));
+    expect(missing.error).toEqual({ code: -32603, message: "Application [nope] not found." });
+    // One path segment: coolify://application/a/b is no resource.
+    const nested = await body(await rpc(h, "read", "resources/read", { uri: "coolify://application/a/b" }));
+    expect(nested.error).toEqual({ code: -32602, message: "Resource [coolify://application/a/b] not found." });
   });
 
   it("MCP overview resource returns batched project resource counts, pretty-printed as PHP does", async () => {
