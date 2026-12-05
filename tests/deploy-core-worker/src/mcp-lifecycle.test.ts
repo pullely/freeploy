@@ -147,3 +147,114 @@ describe("cancel_deployment (CancelDeployment::handle())", () => {
     });
   });
 });
+
+describe("control (Control::handle(), McpDeployQueueTest)", () => {
+  const PG = "b1paritypostgres00000001";
+  const SERVICE = "f1parityservice000000001";
+  const OTHER_SERVICE = "f2otherservice0000000002";
+  const paramsOf = (created: Array<{ id: string; params: unknown }>) => created.map((c) => c.params as Record<string, unknown>);
+
+  it("starts an application as an MCP deployment, restarts it as a restart-only one, and stops it with StopApplication", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, created } = envOf(true);
+      const start = await run(db, env, "control", { resource: "application", action: "start", uuid: GIT });
+      if (!start.ok) throw new Error(start.error);
+      const [row] = await deployments(db, GIT);
+      expect(row).toMatchObject({ is_mcp: true, force_rebuild: false, status: "in_progress" });
+      expect(start.data).toEqual({
+        ok: true,
+        resource: "application",
+        uuid: GIT,
+        action: "start",
+        message: "Deployment request queued.",
+        deployment_uuid: row!.deployment_uuid,
+        next_tools: [{ tool: "get_deployment", args: { uuid: row!.deployment_uuid }, hint: "Poll deployment status" }],
+      });
+      expect(start.context).toEqual({ resource_uuid: GIT, action: "start" });
+      expect(start.audit).toEqual({ event: "mcp.control", context: { resource: "application", action: "start", resource_uuid: GIT } });
+
+      // The same commit in progress would be skipped (queue_application_deployment()), as Coolify skips it.
+      expect(await run(db, env, "control", { resource: "application", action: "restart", uuid: GIT })).toMatchObject({ ok: true, data: { message: "Deployment already queued for this commit.", deployment_uuid: row!.deployment_uuid } });
+      await rows(db, "UPDATE deploy.application_deployment_queues SET status = 'finished' WHERE deployment_uuid = $1", [row!.deployment_uuid]);
+      const restart = await run(db, env, "control", { resource: "application", action: "restart", uuid: GIT });
+      if (!restart.ok) throw new Error(restart.error);
+      expect((restart.data as Record<string, unknown>).message).toBe("Restart request queued.");
+      expect((await rows(db, "SELECT restart_only, status FROM deploy.application_deployment_queues WHERE deployment_uuid = $1", [(restart.data as Record<string, unknown>).deployment_uuid]))[0]).toEqual({ restart_only: true, status: "in_progress" });
+
+      const stop = await run(db, env, "control", { resource: "application", action: "stop", uuid: GIT, confirm: true });
+      if (!stop.ok) throw new Error(stop.error);
+      expect((stop.data as Record<string, unknown>).message).toBe("Application stopping request queued.");
+      expect(paramsOf(created).slice(-1)[0]).toMatchObject({ orgId: ORG, job: "stop", applicationId: await appId(db), dockerCleanup: true });
+    });
+  });
+
+  it("queues behind a deployment of the same application that is in progress", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, "INSERT INTO deploy.application_deployment_queues (org_id, application_id, deployment_uuid, status, server_id, \"commit\") VALUES ($1, $2, 'running-deployment', 'in_progress', 1, 'abc1234')", [ORG, await appId(db)]);
+      const r = await run(db, envOf(true).env, "control", { resource: "application", action: "start", uuid: GIT });
+      expect(r.ok).toBe(true);
+      expect((await deployments(db, GIT)).map((d) => d.status)).toEqual(["in_progress", "queued"]);
+    });
+  });
+
+  it("starts, restarts and stops a database through the deployment Workflow, under its operation reservation", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, created } = envOf(true);
+      const start = await run(db, env, "control", { resource: "database", action: "start", uuid: PG });
+      expect(start.ok && (start.data as Record<string, unknown>).message).toBe("Database starting request queued.");
+      expect(paramsOf(created)[0]).toMatchObject({ orgId: ORG, resource: "database", job: "start", uuid: PG, dockerCleanup: true, reservation: expect.any(String) });
+      // The start holds the reservation: a restart now is refused.
+      expect(await run(db, env, "control", { resource: "database", action: "restart", uuid: PG })).toEqual({ ok: false, error: "Another start, restart or import of this database is already in progress.", context: { resource_uuid: PG } });
+      const stop = await run(db, env, "control", { resource: "database", action: "stop", uuid: PG, confirm: true });
+      expect(stop.ok && (stop.data as Record<string, unknown>).message).toBe("Database stopping request queued.");
+      expect(paramsOf(created).map((p) => p.job)).toEqual(["start", "stop"]);
+    });
+  });
+
+  it("answers a running database's and service's start without queueing anything", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      await rows(db, "UPDATE deploy.standalone_postgresqls SET status = 'running:healthy' WHERE uuid = $1", [PG]);
+      for (const table of ["service_applications", "service_databases"]) await rows(db, `UPDATE deploy.${table} SET status = 'running:healthy' WHERE service_id = (SELECT id FROM deploy.services WHERE uuid = $1)`, [SERVICE]);
+      const { env, created } = envOf(true);
+      expect(await run(db, env, "control", { resource: "database", action: "start", uuid: PG })).toMatchObject({ ok: true, data: { message: "Database is already running." } });
+      expect(await run(db, env, "control", { resource: "service", action: "start", uuid: SERVICE })).toMatchObject({ ok: true, data: { message: "Service is already running." } });
+      expect(created).toEqual([]);
+    });
+  });
+
+  it("starts, restarts and stops a service, and does not find another org's", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env, created } = envOf(true);
+      const messages: unknown[] = [];
+      for (const action of ["start", "restart", "stop"]) {
+        const r = await run(db, env, "control", { resource: "service", action, uuid: SERVICE, confirm: true });
+        messages.push(r.ok ? (r.data as Record<string, unknown>).message : r.error);
+      }
+      expect(messages).toEqual(["Service starting request queued.", "Service restart request queued.", "Service stopping request queued."]);
+      expect(paramsOf(created).map((p) => [p.resource, p.job, p.uuid, p.pullLatestImages, p.dockerCleanup])).toEqual([
+        ["service", "start", SERVICE, false, true],
+        ["service", "restart", SERVICE, false, true],
+        ["service", "stop", SERVICE, false, true],
+      ]);
+      expect(await run(db, env, "control", { resource: "service", action: "restart", uuid: OTHER_SERVICE })).toEqual({ ok: false, error: `Service [${OTHER_SERVICE}] not found.`, context: { resource_uuid: OTHER_SERVICE } });
+      expect(await run(db, env, "control", { resource: "database", action: "restart", uuid: "nope" })).toEqual({ ok: false, error: "Database [nope] not found.", context: { resource_uuid: "nope" } });
+    });
+  });
+
+  it("answers what Freeploy's engine cannot do without the SSH executor and the Workflow, before anything is queued", async () => {
+    await fixture.inCase(async (db) => {
+      await validatedServer(db);
+      const { env } = envOf(false);
+      expect(await run(db, env, "control", { resource: "application", action: "stop", uuid: GIT, confirm: true })).toEqual({ ok: false, error: APPLICATION_SERVICE_MESSAGES.stopUnavailable, context: { resource_uuid: GIT } });
+      expect(await run(db, env, "control", { resource: "application", action: "restart", uuid: GIT })).toEqual({ ok: false, error: APPLICATION_SERVICE_MESSAGES.restartUnavailable, context: { resource_uuid: GIT } });
+      const db1 = await run(db, env, "control", { resource: "database", action: "start", uuid: PG });
+      expect(db1.ok).toBe(false);
+      expect(await deployments(db, GIT)).toEqual([]);
+    });
+  });
+});

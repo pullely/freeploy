@@ -26,7 +26,7 @@ import type { ToolCall } from "./tool-context.js";
 import { coolifyHelpTool } from "./tools/coolify-help.js";
 import { nativeTool } from "./tools/native.js";
 import { restActionTool } from "./tools/rest-action.js";
-import { deployTool } from "./tools/lifecycle.js";
+import { controlTool, deployTool } from "./tools/lifecycle.js";
 
 export interface EdgeTool {
   def: McpToolDefinition;
@@ -38,8 +38,9 @@ export function edgeTools(): Record<string, EdgeTool> {
   const tools: Record<string, EdgeTool> = { [coolifyHelpTool.def.name]: coolifyHelpTool };
   for (const def of NATIVE_READ_TOOLS) tools[def.name] = nativeTool(def);
   for (const def of [...REST_READ_TOOLS, ...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS, ...INFRASTRUCTURE_WRITE_TOOLS, ...LIFECYCLE_REST_TOOLS]) tools[def.name] = restActionTool(def);
-  // Deploy's handle() checks its arguments and runs a deploy by tag at the edge; the other lifecycle tools are native.
-  for (const def of LIFECYCLE_NATIVE_TOOLS) tools[def.name] = def.name === "deploy" ? deployTool(def) : nativeTool(def);
+  // Deploy's and Control's handle() check their arguments and run a deploy by tag and a service part's control at the
+  // edge; cancel_deployment is a plain native tool.
+  for (const def of LIFECYCLE_NATIVE_TOOLS) tools[def.name] = def.name === "deploy" ? deployTool(def) : def.name === "control" ? controlTool(def) : nativeTool(def);
   return tools;
 }
 

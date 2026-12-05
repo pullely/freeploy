@@ -673,7 +673,7 @@
       ],
       "description": "Start, stop, or restart an application, database, service, or a single service application or service database (service_uuid + uuid) owned by the authenticated team. Requires deploy ability. Stop requires confirm=true.",
       "lines": 263,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-lifecycle"
     },

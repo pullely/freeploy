@@ -2,9 +2,8 @@
 // and the resources. fixtures/mcp/goldens.json is what coollabsio/coolify@91b7e3e's own /mcp answered to the list
 // methods (fixtures/mcp/emit.php, through its HTTP kernel on PostgreSQL), for tokens of each ability and with and
 // without a GitHub App. Each of Freeploy's answers is compared with it: the tools Freeploy serves (api-edge's
-// edgeTools()) are the golden's tools of those names, in its order, each entry key for key and value for value; a
-// tool a later milestone ports is left out of the golden until it is served. The prompts and resources are compared
-// whole.
+// edgeTools()) are the golden's tools of those names, in its order, each entry key for key and value for value — since
+// MC3, every tool of the golden. The prompts and resources are compared whole.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { handleMcp } from "@api-edge/mcp/index";
@@ -79,9 +78,10 @@ describe("the list methods against Coolify's goldens (fixtures/mcp)", () => {
     });
   }
 
-  it("serves every MC2 tool a read token is shown, and leaves out only what later milestones port", () => {
-    const [read] = resultsOf(GOLDENS.find((g) => g.name === "tools/list: root, with a GitHub App")!);
-    const names = (read!.tools as Array<{ name: string }>).map((t) => t.name);
-    for (const name of served) expect(names).toContain(name);
+  it("serves exactly the tools Coolify lists to a root token with a GitHub App: all of CoolifyServer::TOOLS (MC3)", () => {
+    const [root] = resultsOf(GOLDENS.find((g) => g.name === "tools/list: root, with a GitHub App")!);
+    const names = (root!.tools as Array<{ name: string }>).map((t) => t.name);
+    expect([...served].sort()).toEqual([...names].sort());
+    expect(names).toHaveLength(83);
   });
 });

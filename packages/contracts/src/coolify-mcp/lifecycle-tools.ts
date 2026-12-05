@@ -87,6 +87,6 @@ export const ROLLBACK_APPLICATION: McpToolDefinition = {
 };
 
 
-/** The lifecycle tools served so far: control follows (mc3-lifecycle, part 2). */
-export const LIFECYCLE_NATIVE_TOOLS: readonly McpToolDefinition[] = [DEPLOY, CANCEL_DEPLOYMENT];
+/** The lifecycle tools, in CoolifyServer::TOOLS' order. */
+export const LIFECYCLE_NATIVE_TOOLS: readonly McpToolDefinition[] = [CONTROL, DEPLOY, CANCEL_DEPLOYMENT];
 export const LIFECYCLE_REST_TOOLS: readonly McpToolDefinition[] = [ROLLBACK_APPLICATION];

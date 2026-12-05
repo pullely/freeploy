@@ -217,7 +217,16 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     const expected = MCP_TOOLS.filter((t) => ([...NATIVE_READ_TOOLS, ...REST_READ_TOOLS].some((d) => d.name === t) && !sensitive.includes(t) && t !== "list_github_repositories" && t !== "list_github_branches") || grouped.includes(t));
     expect(names).toEqual(["coolify_help", ...expected].sort((x, y) => MCP_TOOLS.indexOf(x) - MCP_TOOLS.indexOf(y)));
   });
-  it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
+  it("MCP tools/list shows write tools only to tokens with the ability", async () => {
+    const h = harness({ tokens: { read: { abilities: ["read"] }, deploy: { abilities: ["read", "deploy"] }, root: { abilities: ["root"], canReadSensitive: true } } });
+    const names = async (t: string) => ((await body(await listTools(h, t))).result.tools as Array<{ name: string }>).map((x) => x.name);
+    const [read, deploy, root] = [await names("read"), await names("deploy"), await names("root")];
+    for (const t of ["control", "manage_project", "create_application", "get_logs", "get_env_values"]) expect(read).not.toContain(t);
+    for (const t of ["control", "deploy", "rollback_application"]) expect(deploy).toContain(t);
+    for (const t of ["manage_project", "get_logs"]) expect(deploy).not.toContain(t);
+    for (const t of ["control", "manage_project", "get_logs", "get_env_values"]) expect(root).toContain(t);
+    expect(read.length).toBeLessThan(root.length);
+  });
   it("MCP grouped tools only list the actions the token can use", async () => {
     const h = harness({ tokens: { read: { abilities: ["read"] }, root: { abilities: ["root"] } } });
     const proxy = async (token: string) => ((await body(await listTools(h, token))).result.tools as Array<{ name: string; inputSchema: { properties: { action: { enum: string[] } } } }>).find((t) => t.name === "manage_proxy")!;
@@ -1085,7 +1094,7 @@ describe("the infrastructure write tools (McpServerToolsTest)", () => {
   });
 });
 
-describe("the lifecycle tools (McpOperationsToolsTest, McpDeployQueueTest, McpDeployPullRequestIdRangeTest)", () => {
+describe("the lifecycle tools (McpOperationsToolsTest, McpDeployQueueTest, McpDeployPullRequestIdRangeTest, McpEndpointTest)", () => {
   const tokens = { read: { abilities: ["read"] }, write: { abilities: ["read", "write"] }, deploy: { abilities: ["read", "deploy"] }, member: { abilities: ["read", "deploy"] } };
   const text = (b: Record<string, any>) => (b.result?.content?.[0]?.text ?? b.error?.message) as string; // eslint-disable-line @typescript-eslint/no-explicit-any
   const QUEUED: NativeFake = (tool, b) =>
@@ -1184,10 +1193,79 @@ describe("the lifecycle tools (McpOperationsToolsTest, McpDeployQueueTest, McpDe
     expect(h.restCalls).toEqual(["POST applications/app-own/rollback"]);
   });
 
-  it("lists deploy, cancel_deployment and rollback_application only to a token that can deploy", async () => {
+  const CHILD: RestFake = (method, path) => {
+    const m = /^services\/svc-own\/(applications|databases)\/(part-own)\/(start|restart|stop)$/.exec(path);
+    if (method === "POST" && m) return { body: { message: m[3] === "start" ? "Service application deploy request queued." : `Service ${m[1] === "applications" ? "application" : "database"} ${m[3]} request queued.` } };
+    return { status: 404, body: { message: "Service application not found." } };
+  };
+
+  it("control starts, restarts, and stops a service application and service database through their REST routes", async () => {
+    const h = harness({ tokens, rest: CHILD });
+    const start = await body(await callTool(h, "deploy", "control", { resource: "service_application", action: "start", service_uuid: "svc-own", uuid: "part-own" }));
+    expect(start.result.isError).toBe(false);
+    expect(text(start)).toContain("deploy request queued");
+    expect(JSON.parse(text(start)).data).toEqual({ ok: true, resource: "service_application", uuid: "part-own", service_uuid: "svc-own", action: "start", message: "Service application deploy request queued." });
+    expect(text(await body(await callTool(h, "deploy", "control", { resource: "service_database", action: "restart", service_uuid: "svc-own", uuid: "part-own" })))).toContain("restart request queued");
+    expect((await body(await callTool(h, "deploy", "control", { resource: "service_application", action: "stop", service_uuid: "svc-own", uuid: "part-own", confirm: true }))).result.isError).toBe(false);
+    expect(h.restCalls).toEqual(["POST services/svc-own/applications/part-own/start", "POST services/svc-own/databases/part-own/restart", "POST services/svc-own/applications/part-own/stop"]);
+    expect(h.nativeCalls).toEqual([]);
+    expect(h.audit.filter((a) => a.event === "mcp.control").map((a) => a.context)).toEqual([
+      { resource: "service_application", action: "start", resource_uuid: "part-own", service_uuid: "svc-own" },
+      { resource: "service_database", action: "restart", resource_uuid: "part-own", service_uuid: "svc-own" },
+      { resource: "service_application", action: "stop", resource_uuid: "part-own", service_uuid: "svc-own" },
+    ]);
+  });
+
+  it.each([
+    ["service_application", "svc-own"],
+    ["service_application", "svc-theirs"],
+    ["service_database", "svc-own"],
+    ["service_database", "svc-theirs"],
+  ])("control rejects a %s of another team (under %s)", async (resource, service) => {
+    const h = harness({ tokens, rest: CHILD });
+    const r = await body(await callTool(h, "deploy", "control", { resource, action: "restart", service_uuid: service, uuid: "part-theirs" }));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain("not found");
+  });
+
+  it.each([
+    [{ resource: "service_application", action: "stop", service_uuid: "svc-own", uuid: "part-own" }, "confirm=true"],
+    [{ resource: "service_database", action: "start", uuid: "part-own" }, "service_uuid argument is required for service_database."],
+    [{ resource: "server", action: "start", uuid: "x" }, "resource must be application, database, service, service_application, or service_database."],
+    [{ resource: "application", action: "pause", uuid: "x" }, "action must be start, stop, or restart."],
+    [{ resource: "application", action: "start" }, "uuid argument is required."],
+    [{ resource: "application", action: "stop", uuid: "app-own" }, "stop requires confirm=true."],
+  ])("control refuses %j before anything runs", async (args, message) => {
+    const h = harness({ tokens, rest: CHILD, native: QUEUED });
+    const r = await body(await callTool(h, "deploy", "control", args));
+    expect(r.result.isError).toBe(true);
+    expect(text(r)).toContain(message);
+    expect(h.restCalls).toEqual([]);
+    expect(h.nativeCalls).toEqual([]);
+  });
+
+  it("control rejects read-only and member tokens", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 403, body: { message: "This action is unauthorized." } }) });
+    const args = { resource: "service_application", action: "restart", service_uuid: "svc-own", uuid: "part-own" };
+    expect(text(await body(await callTool(h, "write", "control", args)))).toBe("Tool [control] not found.");
+    expect((await body(await callTool(h, "member", "control", args))).result.isError).toBe(true);
+  });
+
+  it("control of an application, a database or a service runs in deploy-core and writes mcp.control", async () => {
+    const h = harness({
+      tokens,
+      native: (tool, b) => ({ ok: true, data: { ok: true, resource: b.args.resource, uuid: b.args.uuid, action: b.args.action, message: "Database restart request queued." }, context: { resource_uuid: b.args.uuid, action: b.args.action }, audit: { event: "mcp.control", context: { resource: b.args.resource, action: b.args.action, resource_uuid: b.args.uuid } } }),
+    });
+    const r = await body(await callTool(h, "deploy", "control", { resource: "database", action: "restart", uuid: "db-own" }));
+    expect(JSON.parse(text(r)).data.message).toBe("Database restart request queued.");
+    expect(h.nativeCalls.map((c) => c.path)).toEqual(["/v1/internal/mcp/" + ORG + "/tools/control"]);
+    expect(h.audit.map((a) => a.event)).toEqual(["mcp.control", "mcp.tool.called"]);
+  });
+
+  it("lists control, deploy, cancel_deployment and rollback_application only to a token that can deploy", async () => {
     const h = harness({ tokens });
     const names = async (t: string) => ((await body(await listTools(h, t))).result.tools as Array<{ name: string }>).map((x) => x.name);
-    for (const t of ["deploy", "cancel_deployment", "rollback_application"]) {
+    for (const t of ["control", "deploy", "cancel_deployment", "rollback_application"]) {
       expect(await names("deploy")).toContain(t);
       expect(await names("write")).not.toContain(t);
     }

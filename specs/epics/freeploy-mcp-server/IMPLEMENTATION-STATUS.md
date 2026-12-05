@@ -7,8 +7,8 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
-| MC3 — lifecycle and write tools | In progress: mc3-resources, mc3-config and mc3-infrastructure done; mc3-lifecycle part 1 (this PR); `control` next | |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (#266). Still to do: the stage check of MC2's exit criteria | #255–#266 |
+| MC3 — lifecycle and write tools | All 83 tools of CoolifyServer::TOOLS are served, and the `tools/list` goldens match each for every token shape. mc3-resources (#267), mc3-config (#268), mc3-infrastructure (#269), mc3-lifecycle part 1 (#270) and part 2, `control` (this PR). Still to do: the stage check of MC3's exit criteria (a deploy and a control through `/mcp` on stage) | #267–#270 |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
@@ -521,3 +521,49 @@ The following tools are ported, and their inventory rows are `ported`: `deploy`,
   - The audit lines, and only the tools' own.
   - `cancel_deployment`, `rollback_application`, and the listing.
 - The goldens now compare `deploy`, `cancel_deployment` and `rollback_application` for every token shape.
+
+### mc3-lifecycle, part 2 (control): MC3 complete
+`control` is ported, and its inventory row is `ported`. Every row of `inventory/mcp-tools.json` (83 tools) is now `ported`.
+
+**At the edge** (`controlTool()`), `Control::handle()`'s checks, in order:
+- the deploy ability;
+- `resource`;
+- `action`;
+- `uuid`;
+- `confirm=true` for a stop.
+
+A service's application or database (`service_application`, `service_database`) needs `service_uuid`. It runs the REST route `POST services/{service_uuid}/{applications|databases}/{uuid}/{action}` through the bridge, as Coolify's `controlServiceChild()` does, so the REST API's scoping and policies apply. It writes `mcp.control` with `service_uuid`.
+
+**In deploy-core** (`control` in `mcp/tools/lifecycle.ts`), an application, a database or a service:
+- **Application:**
+  - **stop:** `StopApplication::dispatch($application, false, true)`, DP-134's application stop job.
+  - **start and restart:** `queue_application_deployment()` with `is_mcp`. A restart is `restart_only`. The deployment is started after the commit.
+  - **Queue outcomes:** a skipped deploy (a commit already in progress) and a full queue are data, as in Coolify.
+- **Database:**
+  - **stop:** `StopDatabase::dispatch()`.
+  - **start:** a running database answers "Database is already running." Otherwise `StartDatabase::reserveOperation()` (DP-196's reservation), so another start, restart or import answers its "in progress" error, then a start or restart job.
+  - **If a job cannot be queued,** its reservation is given back.
+- **Service:**
+  - **start:** a running service answers "Service is already running."
+  - **stop, restart and start:** the matching jobs. Restart is `RestartService::dispatch($service, false)`.
+- **When a job is dispatched:** each is handed to the deployment Workflow after the commit (`afterCommit()`), as `/api/v1` hands its jobs.
+- **Audit:** `mcp.control` is written before `mcp.tool.called`.
+
+**Where Freeploy differs:**
+- `StartDatabase::prerequisiteError()` is told by the start job when it runs, not before it is queued. This is as `/api/v1`'s start already does.
+- Without the SSH executor and the deployment Workflow, each action answers `/api/v1`'s 501 message as the tool's error.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-lifecycle.test.ts`, on real Postgres:
+  - an application's start (`is_mcp`), restart (`restart_only`, and skipped while the same commit is in progress) and stop job;
+  - McpDeployQueueTest's "control start queues behind a deployment in progress";
+  - a database's start, restart refused under the reservation, and stop;
+  - already running databases and services;
+  - a service's three jobs, and another org's service not found;
+  - the engine's refusals.
+- `tests/api-edge/src/mcp.test.ts`:
+  - McpOperationsToolsTest's service-part cases: start, restart and stop through the REST routes; another team's part under its own or a foreign service; `confirm` and `service_uuid`; read-only and member tokens;
+  - the argument checks;
+  - `mcp.control`;
+  - McpEndpointTest's "tools/list shows write tools only to tokens with the ability", the last todo.
+- `mcp-goldens.test.ts`: the served tools are now exactly the 83 tools Coolify lists to a root token with a GitHub App.
