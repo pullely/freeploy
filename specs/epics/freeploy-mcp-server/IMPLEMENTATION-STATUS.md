@@ -8,7 +8,7 @@ the code departed from `design.md`.
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
-| MC3 — lifecycle and write tools | In progress: mc3-resources done; mc3-config (this PR) | |
+| MC3 — lifecycle and write tools | In progress: mc3-resources and mc3-config done; mc3-infrastructure (this PR); mc3-lifecycle next | |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
@@ -449,3 +449,25 @@ The following tools are ported, and their inventory rows are `ported`: `manage_e
 - `manage_tags`: create, rename, attach to each resource, detach and delete with `confirm`.
 
 Team isolation is the REST API's, which the `/api/v1` goldens cover.
+
+### mc3-infrastructure (the infrastructure write tools)
+The following tools are ported, and their inventory rows are `ported`: `manage_server`, `manage_proxy`, `manage_cloudflare_tunnel`, `docker_cleanup`, `manage_destination`, `manage_registry`, `manage_private_key`, `manage_s3_storage`, `manage_git_source`, `manage_integration_tokens`, `cloud_provider`, `manage_notifications` and `manage_image_scanning`.
+
+**Definitions** (`write-tools.ts`, `INFRASTRUCTURE_WRITE_TOOLS`). They were generated the same way as the earlier groups. Their annotations are the classes' own:
+- `cloud_provider` adds `#[IsOpenWorld]`;
+- `manage_notifications` adds `#[IsIdempotent]`;
+- `manage_image_scanning` declares only `#[IsReadOnly(false)]`.
+
+Every REST action tool of CoolifyServer::TOOLS is now served except `rollback_application`, which mc3-lifecycle ports. Each served tool's `tools/list` entry matches the goldens for every token shape.
+
+**One of Coolify's own tests does not hold at 91b7e3e.** McpEndpointTest's "MCP tools declare read-only and destructive annotations" expects `destructiveHint` on every `manage_*` tool. `ManageImageScanning` has none, and Coolify's own `tools/list` answer, the golden, has none either. The port answers as Coolify's server does, and the test excepts that one tool, with a note saying why.
+
+**Tests** (`tests/api-edge/src/mcp.test.ts`):
+- McpEndpointTest's "grouped tools only list the actions the token can use", which was a todo: `manage_proxy`'s `action` enum is `get` for a read token and all four actions for root.
+- McpServerToolsTest's cases at the bridge:
+  - `docker_cleanup`: get, update, executions and run; `run` needs `confirm` and `deploy`; a read token may only read.
+  - `manage_server`: create, update, validate, and delete with `confirm` and the delete ability.
+  - `cloud_provider`: catalogs and provisioning routed by `resource`, and the REST API's `Missing required permissions: deploy` for Hostinger passed through.
+  - `manage_notifications`: channels by `resource`.
+  - The annotations, for a root token.
+- Earlier expectations about what a read token is shown now derive from the definitions: every grouped write tool with a `read` action. The paging test's past-the-end cursor moved to offset 500, because a read token now sees more than 50 tools.

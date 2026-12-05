@@ -1759,7 +1759,7 @@
       ],
       "description": "Add, update, delete, or validate a server of the authenticated team. Requires write ability, and delete ability for delete; changing proxy_type, deleting with force or delete_from_provider, and validating with install also need deploy. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -1805,7 +1805,7 @@
       ],
       "description": "Read or change the proxy of a server of the authenticated team: settings, configuration file, restart. Requires read ability for get, write ability for update (changing proxy_type also needs deploy), deploy ability for set_configuration and restart. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -1851,7 +1851,7 @@
       ],
       "description": "Read the Cloudflare Tunnel settings of a server of the authenticated team, or mark the tunnel as enabled or disabled. These actions do not install or remove cloudflared on the server. Requires read ability for get, write ability for changes. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -1895,7 +1895,7 @@
       ],
       "description": "Read or change the Docker cleanup settings of a server of the authenticated team, list recent cleanup runs, or start a cleanup now. Requires read ability for get/executions, write ability for update (turning on delete_unused_volumes also needs deploy), deploy ability for run. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -1932,7 +1932,7 @@
       ],
       "description": "Create a Docker network destination on a server of the authenticated team, rename one, or delete one without resources. Requires write ability. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -1976,7 +1976,7 @@
       ],
       "description": "List, add, check, or remove Docker registry logins on a server of the authenticated team. Passwords are never returned. Requires read:sensitive ability for list, deploy ability for create and check, delete ability for delete. Same validation and permissions as the REST API.",
       "lines": 38,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2027,7 +2027,7 @@
       ],
       "description": "List, get, add, update, or delete SSH private keys of the authenticated team. The key material is never returned. Requires read ability for list/get, write ability for changes. Same validation and permissions as the REST API.",
       "lines": 38,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2085,7 +2085,7 @@
       ],
       "description": "List, get, add, update, delete, or test backup storages of the authenticated team: S3, SFTP, FTPS, or WebDAV (type, default s3; it cannot change after create). The secret key or password is never returned. Requires read ability for list/get, write ability for changes. Same validation and permissions as the REST API.",
       "lines": 39,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2142,7 +2142,7 @@
       ],
       "description": "List, add, update, or delete GitHub apps (resource=github) and GitLab apps (resource=gitlab) of the authenticated team. Gitea apps (resource=gitea) can only be listed; add and connect them in the UI. Secrets and keys are never returned. Requires read ability for list, write ability for changes. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2207,7 +2207,7 @@
       ],
       "description": "List, get, add, update, or delete integration tokens (Cloudflare DNS/Tunnel, Doppler, Infisical, Vault) of the authenticated team, list the DNS zones of its Cloudflare tokens, or read the zones of a Cloudflare token again. The token secret is never returned. Requires admin or owner, read ability for list/get/zones, write ability for changes. Same validation and permissions as the REST API.",
       "lines": 40,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2280,7 +2280,7 @@
       ],
       "description": "Manage cloud provider API tokens of the authenticated team (Hetzner, DigitalOcean, Vultr, Hostinger), read provider catalogs, and provision new paid servers. Provider tokens are never returned. Requires read ability for list_tokens/get_token/catalog, write ability for the rest (provision_server with a cloud-init or post-install script or extra SSH keys also needs deploy). Same validation and permissions as the REST API.",
       "lines": 72,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2309,7 +2309,7 @@
       ],
       "description": "Read or change the notification settings of the authenticated team per channel (resource: email, discord, slack, telegram, pushover, webhook). Webhook URLs, tokens, and passwords are never returned. Requires read ability for get, write ability for update. Same validation and permissions as the REST API.",
       "lines": 44,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     },
@@ -2411,7 +2411,7 @@
       ],
       "description": "Read or change image vulnerability scanning of a server of the authenticated team, or the team default for new servers. Requires read ability for get_server, write ability for update_server and update_team. Needs a team admin or owner. Turn scanning of one application on or off with manage_application update (is_image_scan_enabled). Read the results with get_vulnerabilities. Same validation and permissions as the REST API.",
       "lines": 34,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-infrastructure"
     }

@@ -8,7 +8,13 @@
 import { handleMcp, isMcpRoute } from "@api-edge/mcp/index";
 import { memoryLimiterStore } from "@api-edge/api-v1/limiters";
 import type { Env } from "@api-edge/env";
-import { MCP_SERVER_INSTRUCTIONS, MCP_TOOLS, NATIVE_READ_TOOLS, RECIPES, REST_READ_TOOLS } from "@saas/contracts/coolify-mcp";
+import { CONFIG_WRITE_TOOLS, INFRASTRUCTURE_WRITE_TOOLS, MCP_SERVER_INSTRUCTIONS, MCP_TOOLS, NATIVE_READ_TOOLS, RECIPES, RESOURCE_WRITE_TOOLS, REST_READ_TOOLS } from "@saas/contracts/coolify-mcp";
+
+/** The grouped write tools a read token is shown, in CoolifyServer::TOOLS' order: those with an action of the read ability. */
+const READ_USABLE_WRITE_TOOLS = [...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS, ...INFRASTRUCTURE_WRITE_TOOLS]
+  .filter((d) => d.kind === "rest_action" && Object.values(d.rest!.actions).some((a) => a.ability === "read"))
+  .map((d) => d.name)
+  .sort((x, y) => MCP_TOOLS.indexOf(x) - MCP_TOOLS.indexOf(y));
 
 const ORG = "org_" + "0".repeat(31) + "1";
 const USER = "usr_" + "0".repeat(31) + "7";
@@ -205,14 +211,19 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     );
     for (const hidden of ["control", "deploy", "cancel_deployment", "get_logs"]) expect(names).not.toContain(hidden);
     // A read token sees every read tool but the read:sensitive ones and the GitHub API tools (no GitHub App here), and
-    // the grouped write tools that have an action it can use: manage_dns's status, manage_secret_manager's get.
+    // the grouped write tools that have an action it can use (manage_dns's status, manage_proxy's get, …).
     const sensitive = ["get_logs", "get_env_values"];
-    const grouped = ["manage_dns", "manage_secret_manager"];
+    const grouped = READ_USABLE_WRITE_TOOLS;
     const expected = MCP_TOOLS.filter((t) => ([...NATIVE_READ_TOOLS, ...REST_READ_TOOLS].some((d) => d.name === t) && !sensitive.includes(t) && t !== "list_github_repositories" && t !== "list_github_branches") || grouped.includes(t));
     expect(names).toEqual(["coolify_help", ...expected].sort((x, y) => MCP_TOOLS.indexOf(x) - MCP_TOOLS.indexOf(y)));
   });
   it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
-  it.todo("MCP grouped tools only list the actions the token can use: manage_proxy (MC3)");
+  it("MCP grouped tools only list the actions the token can use", async () => {
+    const h = harness({ tokens: { read: { abilities: ["read"] }, root: { abilities: ["root"] } } });
+    const proxy = async (token: string) => ((await body(await listTools(h, token))).result.tools as Array<{ name: string; inputSchema: { properties: { action: { enum: string[] } } } }>).find((t) => t.name === "manage_proxy")!;
+    expect((await proxy("read")).inputSchema.properties.action.enum).toEqual(["get"]);
+    expect((await proxy("root")).inputSchema.properties.action.enum).toEqual(["get", "update", "set_configuration", "restart"]);
+  });
   it("MCP hidden tools cannot be called: manage_project", async () => {
     const h = harness({ rest: () => ({ body: {} }) });
     const r = await body(await callTool(h, "read", "manage_project", { action: "delete", uuid: "p1", confirm: true }));
@@ -228,7 +239,9 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     for (const tool of tools) {
       const isWrite = writePrefixes.some((p) => tool.name.startsWith(p));
       expect(tool.annotations.readOnlyHint).toBe(!isWrite);
-      if (isWrite) expect(tool.annotations.destructiveHint).toBe(true);
+      // Not at 91b7e3e for manage_image_scanning: ManageImageScanning declares only #[IsReadOnly(false)], and Coolify's
+      // own tools/list (fixtures/mcp/goldens.json) has no destructiveHint for it. Freeploy answers as Coolify does.
+      if (isWrite && tool.name !== "manage_image_scanning") expect(tool.annotations.destructiveHint).toBe(true);
     }
   });
 
@@ -536,7 +549,7 @@ describe("laravel/mcp v1.2.0's HTTP transport, as CoolifyServer serves it", () =
     expect((await body(bad)).error.message).toBe("The cursor field must be a string. The per page field must be an integer.");
     const zero = await h.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { per_page: 0 } }, "read");
     expect((await body(zero)).error.message).toBe("The per page field must be at least 1.");
-    const past = await h.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { cursor: btoa(JSON.stringify({ offset: 50 })) } }, "read");
+    const past = await h.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { cursor: btoa(JSON.stringify({ offset: 500 })) } }, "read");
     expect((await body(past)).result.tools).toEqual([]);
   });
 
@@ -698,7 +711,7 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       get_vulnerabilities: "Read image vulnerability scan results of the authenticated team: the security status of every resource, or the status, scanned images, and v...",
     });
     // A read token's change tools: the grouped ones it can use an action of.
-    expect(Object.keys(data.change_tools)).toEqual(["manage_dns", "manage_secret_manager"]);
+    expect(Object.keys(data.change_tools)).toEqual(READ_USABLE_WRITE_TOOLS);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
     expect(data.workflow).toHaveLength(5);
   });
@@ -1004,6 +1017,71 @@ describe("the configuration write tools (McpOperationsToolsTest)", () => {
     const h = harness({ tokens });
     const names = ((await body(await listTools(h, "write"))).result.tools as Array<{ name: string }>).map((t) => t.name);
     for (const t of ["manage_env", "manage_shared_env", "manage_storage", "manage_scheduled_task", "manage_backup", "manage_tags", "manage_dns", "manage_secret_manager"]) expect(names).toContain(t);
+  });
+});
+
+describe("the infrastructure write tools (McpServerToolsTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, write: { abilities: ["read", "write"] }, deploy: { abilities: ["read", "write", "deploy"] }, all: { abilities: ["read", "write", "deploy", "delete"] } };
+  const REST: RestFake = (method) => (method === "POST" ? { status: 201, body: { uuid: "new" } } : { body: { ok: true } });
+  const text = (b: Record<string, any>) => (b.result?.content?.[0]?.text ?? b.error?.message) as string; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it("docker_cleanup reads, updates, lists and runs cleanup on a server", async () => {
+    const h = harness({ tokens, rest: REST });
+    for (const args of [{ action: "get" }, { action: "update", data: { docker_cleanup_threshold: 55 } }, { action: "executions" }, { action: "run", confirm: true }])
+      expect((await body(await callTool(h, "deploy", "docker_cleanup", { uuid: "s1", ...args }))).result.isError).toBe(false);
+    expect(h.restCalls).toEqual(["GET servers/s1/docker-cleanup", "PATCH servers/s1/docker-cleanup", "GET servers/s1/docker-cleanup/executions", "POST servers/s1/docker-cleanup/run"]);
+  });
+
+  it("docker_cleanup run needs confirm and the deploy ability; a read token may only read", async () => {
+    const h = harness({ tokens, rest: REST });
+    expect(text(await body(await callTool(h, "deploy", "docker_cleanup", { action: "run", uuid: "s1" })))).toContain("confirm=true");
+    const noDeploy = await body(await callTool(h, "write", "docker_cleanup", { action: "run", uuid: "s1", confirm: true }));
+    expect(noDeploy.result.isError).toBe(true);
+    expect(text(noDeploy)).toContain("deploy");
+    const readUpdate = await body(await callTool(h, "read", "docker_cleanup", { action: "update", uuid: "s1", data: {} }));
+    expect(readUpdate.result.isError).toBe(true);
+    expect(h.restCalls).toEqual([]);
+    expect((await body(await callTool(h, "read", "docker_cleanup", { action: "get", uuid: "s1" }))).result.isError).toBe(false);
+    expect(h.restCalls).toEqual(["GET servers/s1/docker-cleanup"]);
+  });
+
+  it("manage_server creates, updates, validates, and deletes only with confirm and the delete ability", async () => {
+    const h = harness({ tokens, rest: REST });
+    await callTool(h, "write", "manage_server", { action: "create", data: { name: "box", ip: "10.0.0.2", private_key_uuid: "k1" } });
+    await callTool(h, "write", "manage_server", { action: "update", uuid: "s1", data: { name: "box2" } });
+    await callTool(h, "write", "manage_server", { action: "validate", uuid: "s1" });
+    expect(text(await body(await callTool(h, "all", "manage_server", { action: "delete", uuid: "s1" })))).toContain("confirm=true");
+    expect((await body(await callTool(h, "write", "manage_server", { action: "delete", uuid: "s1", confirm: true }))).result.isError).toBe(true);
+    await callTool(h, "all", "manage_server", { action: "delete", uuid: "s1", confirm: true });
+    expect(h.restCalls).toEqual(["POST servers", "PATCH servers/s1", "POST servers/s1/validate", "DELETE servers/s1"]);
+  });
+
+  it("cloud_provider routes catalogs and provisioning by resource, and passes the REST API's deploy refusal through", async () => {
+    const h = harness({ tokens, rest: (method, path, search) => (path === "servers/hostinger" ? { status: 403, body: { message: "Missing required permissions: deploy" } } : REST(method, path, search)) });
+    await callTool(h, "write", "cloud_provider", { action: "list_tokens" });
+    await callTool(h, "write", "cloud_provider", { action: "catalog", resource: "hetzner_locations", data: { cloud_provider_token_uuid: "c1" } });
+    await callTool(h, "write", "cloud_provider", { action: "provision_server", resource: "hetzner", confirm: true, data: { name: "x" } });
+    const hostinger = await body(await callTool(h, "write", "cloud_provider", { action: "provision_server", resource: "hostinger", confirm: true, data: { post_install_script_id: 73 } }));
+    expect(hostinger.result.isError).toBe(true);
+    expect(text(hostinger)).toContain("Missing required permissions: deploy");
+    expect(h.restCalls).toEqual(["GET cloud-tokens", "GET hetzner/locations?cloud_provider_token_uuid=c1", "POST servers/hetzner", "POST servers/hostinger"]);
+  });
+
+  it("manage_notifications reads and updates a channel by resource", async () => {
+    const h = harness({ tokens, rest: REST });
+    await callTool(h, "write", "manage_notifications", { action: "get", resource: "discord" });
+    await callTool(h, "write", "manage_notifications", { action: "update", resource: "slack", data: { slack_enabled: true } });
+    expect(h.restCalls).toEqual(["GET notifications/discord", "PATCH notifications/slack"]);
+  });
+
+  it("lists the infrastructure tools to a root token with Coolify's annotations", async () => {
+    const h = harness({ tokens: { root: { abilities: ["root"] } } });
+    const tools = (await body(await listTools(h, "root"))).result.tools as Array<{ name: string; annotations: Record<string, unknown> }>;
+    const ann = (n: string) => tools.find((t) => t.name === n)!.annotations;
+    for (const d of INFRASTRUCTURE_WRITE_TOOLS) expect(tools.map((t) => t.name)).toContain(d.name);
+    expect(ann("cloud_provider")).toEqual({ title: "Cloud Provider", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+    expect(ann("manage_notifications")).toEqual({ title: "Manage Notifications", readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    expect(ann("manage_image_scanning")).toEqual({ title: "Manage Image Scanning", readOnlyHint: false });
   });
 });
 

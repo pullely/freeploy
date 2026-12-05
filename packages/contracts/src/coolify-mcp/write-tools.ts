@@ -1,8 +1,10 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ManageProject,CreateApplication,ManageApplication,ManagePreview,
 // CreateDatabase,ManageDatabase,CreateService,ManageService,ManageEnv,ManageSharedEnv,ManageStorage,ManageScheduledTask,
-// ManageBackup,ManageTags,ManageDns,ManageSecretManager}.php (Apache-2.0), modified.
+// ManageBackup,ManageTags,ManageDns,ManageSecretManager,ManageServer,ManageProxy,ManageCloudflareTunnel,DockerCleanup,
+// ManageDestination,ManageRegistry,ManagePrivateKey,ManageS3Storage,ManageGitSource,ManageIntegrationTokens,CloudProvider,
+// ManageNotifications,ManageImageScanning}.php (Apache-2.0), modified.
 //
-// freeploy-mcp-server MC3: the RestActionTools that change the team's resources and their configuration. Each is its class's declarations —
+// freeploy-mcp-server MC3: the RestActionTools that change the team's resources, their configuration and its infrastructure. Each is its class's declarations —
 // name, title, description, annotations, actions(), pathParams(), dataDescription() — as Coolify's own classes give
 // them (dumped from the classes, and checked against fixtures/mcp/goldens.json); api-edge runs them through the REST
 // bridge (apps/api-edge/src/mcp/tools/rest-action.ts), which is RestActionTool::handle().
@@ -10,6 +12,12 @@ import type { McpToolDefinition } from "./tools.js";
 
 /** #[IsReadOnly(false)] #[IsDestructive] */
 const DESTRUCTIVE = [["readOnlyHint", false], ["destructiveHint", true]] as const;
+/** #[IsReadOnly(false)] */
+const WRITE = [["readOnlyHint", false]] as const;
+/** #[IsReadOnly(false)] #[IsDestructive] #[IsIdempotent] */
+const DESTRUCTIVE_IDEMPOTENT = [["readOnlyHint", false], ["destructiveHint", true], ["idempotentHint", true]] as const;
+/** #[IsReadOnly(false)] #[IsDestructive] #[IsOpenWorld] */
+const DESTRUCTIVE_OPEN_WORLD = [["readOnlyHint", false], ["destructiveHint", true], ["openWorldHint", true]] as const;
 
 export const MANAGE_PROJECT: McpToolDefinition = {
   name: "manage_project",
@@ -318,4 +326,246 @@ export const MANAGE_SECRET_MANAGER: McpToolDefinition = {
 };
 
 export const CONFIG_WRITE_TOOLS: readonly McpToolDefinition[] = [MANAGE_ENV, MANAGE_SHARED_ENV, MANAGE_STORAGE, MANAGE_SCHEDULED_TASK, MANAGE_BACKUP, MANAGE_TAGS, MANAGE_DNS, MANAGE_SECRET_MANAGER];
+
+export const MANAGE_SERVER: McpToolDefinition = {
+  name: "manage_server",
+  title: "Manage Server",
+  description: "Add, update, delete, or validate a server of the authenticated team. Requires write ability, and delete ability for delete; changing proxy_type, deleting with force or delete_from_provider, and validating with install also need deploy. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", path: "servers", ability: "write", description: "add a server (data: ip, private_key_uuid, name, description, port, user, server_role, proxy_type, instant_validate)" },
+      update: { method: "PATCH", path: "servers/{uuid}", ability: "write", description: "update a server (data: name, description, ip, port, user, private_key_uuid, server_role, proxy_type, concurrent_builds, dynamic_timeout, deployment_queue_limit, connection_timeout, is_terminal_enabled, server_disk_usage_*, wildcard_domain, server_timezone, backup_compression_cpu_percentage; changing proxy_type needs deploy ability)" },
+      delete: { method: "DELETE", path: "servers/{uuid}", ability: "delete", confirm: true, description: "delete a server without resources (the Coolify host cannot be deleted)" },
+      validate: { method: "POST", path: "servers/{uuid}/validate", ability: "write", description: "start a server validation (data: install=true also installs Docker and needs deploy ability)" },
+    },
+    pathParams: { uuid: "Server UUID (not needed for create)." },
+    dataDescription: "Request body, same fields as the REST API: name, description, ip, port, user, private_key_uuid, server_role (deployment|build|both), proxy_type, instant_validate, install (validate only).",
+  },
+};
+
+export const MANAGE_PROXY: McpToolDefinition = {
+  name: "manage_proxy",
+  title: "Manage Proxy",
+  description: "Read or change the proxy of a server of the authenticated team: settings, configuration file, restart. Requires read ability for get, write ability for update (changing proxy_type also needs deploy), deploy ability for set_configuration and restart. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", path: "servers/{uuid}/proxy", ability: "read", description: "proxy type, status, and settings (the configuration file only with read:sensitive)" },
+      update: { method: "PATCH", path: "servers/{uuid}/proxy", ability: "write", confirm: true, description: "change proxy settings (data: proxy_type, redirect_enabled, redirect_url, generate_exact_labels, traefik_certificate_resolver; changing proxy_type needs deploy ability)" },
+      set_configuration: { method: "PUT", path: "servers/{uuid}/proxy/configuration", ability: "deploy", confirm: true, description: "replace the proxy configuration file (data: configuration, plain or base64)" },
+      restart: { method: "POST", path: "servers/{uuid}/proxy/restart", ability: "deploy", confirm: true, description: "restart the proxy; routed apps are briefly unreachable" },
+    },
+    pathParams: { uuid: "Server UUID." },
+    dataDescription: "Request body, same fields as the REST API: proxy_type, redirect_enabled, redirect_url, generate_exact_labels, traefik_certificate_resolver (update); configuration (set_configuration).",
+  },
+};
+
+export const MANAGE_CLOUDFLARE_TUNNEL: McpToolDefinition = {
+  name: "manage_cloudflare_tunnel",
+  title: "Manage Cloudflare Tunnel",
+  description: "Read the Cloudflare Tunnel settings of a server of the authenticated team, or mark the tunnel as enabled or disabled. These actions do not install or remove cloudflared on the server. Requires read ability for get, write ability for changes. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", path: "servers/{uuid}/cloudflare-tunnel", ability: "read", description: "tunnel settings and the server address" },
+      update: { method: "PATCH", path: "servers/{uuid}/cloudflare-tunnel", ability: "write", confirm: true, description: "change the stored setting (data: is_cloudflare_tunnel)" },
+      enable: { method: "POST", path: "servers/{uuid}/cloudflare-tunnel/enable", ability: "write", confirm: true, description: "mark the tunnel as enabled after cloudflared was set up by hand" },
+      disable: { method: "POST", path: "servers/{uuid}/cloudflare-tunnel/disable", ability: "write", confirm: true, description: "mark the tunnel as disabled and restore the previous server address when known" },
+    },
+    pathParams: { uuid: "Server UUID." },
+    dataDescription: "Request body for update: is_cloudflare_tunnel.",
+  },
+};
+
+export const DOCKER_CLEANUP: McpToolDefinition = {
+  name: "docker_cleanup",
+  title: "Docker Cleanup",
+  description: "Read or change the Docker cleanup settings of a server of the authenticated team, list recent cleanup runs, or start a cleanup now. Requires read ability for get/executions, write ability for update (turning on delete_unused_volumes also needs deploy), deploy ability for run. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", path: "servers/{uuid}/docker-cleanup", ability: "read", description: "cleanup settings" },
+      update: { method: "PATCH", path: "servers/{uuid}/docker-cleanup", ability: "write", description: "change cleanup settings (data: docker_cleanup_frequency, docker_cleanup_threshold, force_docker_cleanup, delete_unused_volumes, delete_unused_networks, disable_application_image_retention; turning on delete_unused_volumes needs deploy ability)" },
+      executions: { method: "GET", path: "servers/{uuid}/docker-cleanup/executions", ability: "read", description: "last 20 cleanup runs" },
+      run: { method: "POST", path: "servers/{uuid}/docker-cleanup/run", ability: "deploy", confirm: true, description: "start a cleanup now; removes unused images, and volumes/networks when enabled (data: delete_unused_volumes, delete_unused_networks)" },
+    },
+    pathParams: { uuid: "Server UUID." },
+    dataDescription: "Request body, same fields as the REST API: docker_cleanup_frequency, docker_cleanup_threshold, force_docker_cleanup, delete_unused_volumes, delete_unused_networks, disable_application_image_retention.",
+  },
+};
+
+export const MANAGE_DESTINATION: McpToolDefinition = {
+  name: "manage_destination",
+  title: "Manage Destination",
+  description: "Create a Docker network destination on a server of the authenticated team, rename one, or delete one without resources. Requires write ability. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      create: { method: "POST", path: "servers/{server_uuid}/destinations", ability: "write", description: "create a destination on a server (data: network, name, type standalone|swarm)" },
+      update: { method: "PATCH", path: "destinations/{uuid}", ability: "write", description: "rename a destination (data: name)" },
+      delete: { method: "DELETE", path: "destinations/{uuid}", ability: "delete", confirm: true, description: "delete a destination without resources and remove its Docker network" },
+    },
+    pathParams: { server_uuid: "Server UUID (create only).", uuid: "Destination UUID (update and delete)." },
+    dataDescription: "Request body, same fields as the REST API: network, name, type (create); name (update).",
+  },
+};
+
+export const MANAGE_REGISTRY: McpToolDefinition = {
+  name: "manage_registry",
+  title: "Manage Registry",
+  description: "List, add, check, or remove Docker registry logins on a server of the authenticated team. Passwords are never returned. Requires read:sensitive ability for list, deploy ability for create and check, delete ability for delete. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", path: "servers/{uuid}/registries", ability: "read:sensitive", description: "registry logins on the server (registry and username only)" },
+      create: { method: "POST", path: "servers/{uuid}/registries", ability: "deploy", description: "log in to a registry on the server (data: registry, username, password)" },
+      check: { method: "POST", path: "servers/{uuid}/registries/{registry}/check", ability: "deploy", description: "check that a registry login works" },
+      delete: { method: "DELETE", path: "servers/{uuid}/registries/{registry}", ability: "delete", confirm: true, description: "log out of a registry; private image pulls can fail afterwards" },
+    },
+    pathParams: { uuid: "Server UUID.", registry: "Registry host, for example ghcr.io (check and delete). Hosts with a port are not supported here." },
+    dataDescription: "Request body, same fields as the REST API: registry, username, password (create).",
+  },
+};
+
+export const MANAGE_PRIVATE_KEY: McpToolDefinition = {
+  name: "manage_private_key",
+  title: "Manage Private Key",
+  description: "List, get, add, update, or delete SSH private keys of the authenticated team. The key material is never returned. Requires read ability for list/get, write ability for changes. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", path: "security/keys", ability: "read", description: "private keys of the team (no key material)" },
+      get: { method: "GET", path: "security/keys/{uuid}", ability: "read", description: "one private key (no key material)" },
+      create: { method: "POST", path: "security/keys", ability: "write", description: "add a private key (data: private_key PEM or base64, name, description)" },
+      update: { method: "PATCH", path: "security/keys/{uuid}", ability: "write", description: "update a private key (data: name, description; private_key only to replace the key)" },
+      delete: { method: "DELETE", path: "security/keys/{uuid}", ability: "delete", confirm: true, description: "delete a private key that is not in use" },
+    },
+    pathParams: { uuid: "Private key UUID (get, update, delete)." },
+    dataDescription: "Request body, same fields as the REST API: private_key, name, description.",
+  },
+};
+
+export const MANAGE_S3_STORAGE: McpToolDefinition = {
+  name: "manage_s3_storage",
+  title: "Manage S3 Storage",
+  description: "List, get, add, update, delete, or test backup storages of the authenticated team: S3, SFTP, FTPS, or WebDAV (type, default s3; it cannot change after create). The secret key or password is never returned. Requires read ability for list/get, write ability for changes. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", path: "s3-storages", ability: "read", description: "backup storages of the team" },
+      get: { method: "GET", path: "s3-storages/{uuid}", ability: "read", description: "one backup storage (SFTP: private_key_uuid and the pinned sftp_host_key)" },
+      create: { method: "POST", path: "s3-storages", ability: "write", description: "add a storage (data: type s3 | sftp | ftps | webdav, name, endpoint, key, secret, description, is_usable; S3 only: bucket, region, use_path_style_endpoint; SFTP only: private_key_uuid instead of secret)" },
+      update: { method: "PATCH", path: "s3-storages/{uuid}", ability: "write", description: "update a storage (data: same fields as create except type, all optional; only the fields of the storage type)" },
+      delete: { method: "DELETE", path: "s3-storages/{uuid}", ability: "delete", confirm: true, description: "delete a storage" },
+      validate: { method: "POST", path: "s3-storages/{uuid}/validate", ability: "write", description: "test the connection and save the result (SFTP: the first success pins the host key)" },
+    },
+    pathParams: { uuid: "Storage UUID (not needed for list and create)." },
+    dataDescription: "Request body, same fields as the REST API: type (s3, sftp, ftps, webdav; create only, default s3), name, description, endpoint, key, secret, is_usable. S3 only: bucket, region, use_path_style_endpoint. SFTP only: private_key_uuid (a private key of the team, instead of the password). Endpoint: S3 URL; sftp://host:port/directory; ftps://host:port/directory; WebDAV https URL of the backup directory. key is the access key (S3) or the username; secret is the secret key (S3) or the password.",
+  },
+};
+
+export const MANAGE_GIT_SOURCE: McpToolDefinition = {
+  name: "manage_git_source",
+  title: "Manage Git Source",
+  description: "List, add, update, or delete GitHub apps (resource=github) and GitLab apps (resource=gitlab) of the authenticated team. Gitea apps (resource=gitea) can only be listed; add and connect them in the UI. Secrets and keys are never returned. Requires read ability for list, write ability for changes. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", paths: { github: "github-apps", gitlab: "gitlab-apps", gitea: "gitea-apps" }, ability: "read", description: "git apps of the team and system-wide apps" },
+      create: { method: "POST", paths: { github: "github-apps", gitlab: "gitlab-apps" }, ability: "write", description: "add a git app (github data: name, html_url, api_url, app_id, installation_id, client_id, client_secret, webhook_secret, private_key_uuid, organization, custom_user, custom_port; gitlab data: name, html_url, api_url, group_name, client_id, client_secret, webhook_token, redirect_uri, custom_user, custom_port)" },
+      update: { method: "PATCH", paths: { github: "github-apps/{source_id}", gitlab: "gitlab-apps/{source_id}" }, ability: "write", description: "update a git app of the team (data: same fields as create, all optional)" },
+      delete: { method: "DELETE", paths: { github: "github-apps/{source_id}", gitlab: "gitlab-apps/{source_id}" }, ability: "delete", confirm: true, description: "delete a git app of the team that no application uses" },
+    },
+    pathParams: { source_id: "Numeric id of the git app, from the list action (update and delete)." },
+    dataDescription: "Request body, same fields as the REST API for GitHub or GitLab apps.",
+  },
+};
+
+export const MANAGE_INTEGRATION_TOKENS: McpToolDefinition = {
+  name: "manage_integration_tokens",
+  title: "Manage Integration Tokens",
+  description: "List, get, add, update, or delete integration tokens (Cloudflare DNS/Tunnel, Doppler, Infisical, Vault) of the authenticated team, list the DNS zones of its Cloudflare tokens, or read the zones of a Cloudflare token again. The token secret is never returned. Requires admin or owner, read ability for list/get/zones, write ability for changes. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", path: "security/integration-tokens", ability: "read", description: "integration tokens of the team" },
+      get: { method: "GET", path: "security/integration-tokens/{uuid}", ability: "read", description: "one integration token" },
+      zones: { method: "GET", path: "dns/zones", ability: "read", description: "DNS zones that the Cloudflare tokens of the team can access" },
+      create: { method: "POST", path: "security/integration-tokens", ability: "write", description: "add a token after the provider accepts it (data: provider cloudflare|doppler|infisical|vault, name, token; Cloudflare: capabilities [dns, tunnel], automatic_dns, proxied_dns; secret managers: metadata)" },
+      update: { method: "PATCH", path: "security/integration-tokens/{uuid}", ability: "write", description: "rename, rotate the secret, or change settings; omitted fields keep their value (data: name, token, capabilities, automatic_dns, proxied_dns, metadata)" },
+      sync_zones: { method: "POST", path: "security/integration-tokens/{uuid}/sync-zones", ability: "write", description: "read the zones of a Cloudflare token again" },
+      delete: { method: "DELETE", path: "security/integration-tokens/{uuid}", ability: "delete", confirm: true, description: "delete a token that no resource uses and that manages no DNS records" },
+    },
+    pathParams: { uuid: "Integration token UUID (get, update, sync_zones, delete)." },
+    dataDescription: "Request body for create and update, same fields as the REST API: provider, name, token, capabilities, automatic_dns, proxied_dns, metadata.",
+  },
+};
+
+export const CLOUD_PROVIDER: McpToolDefinition = {
+  name: "cloud_provider",
+  title: "Cloud Provider",
+  description: "Manage cloud provider API tokens of the authenticated team (Hetzner, DigitalOcean, Vultr, Hostinger), read provider catalogs, and provision new paid servers. Provider tokens are never returned. Requires read ability for list_tokens/get_token/catalog, write ability for the rest (provision_server with a cloud-init or post-install script or extra SSH keys also needs deploy). Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE_OPEN_WORLD,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list_tokens: { method: "GET", path: "cloud-tokens", ability: "read", description: "cloud provider tokens of the team (no token values)" },
+      get_token: { method: "GET", path: "cloud-tokens/{uuid}", ability: "read", description: "one cloud provider token (no token value)" },
+      create_token: { method: "POST", path: "cloud-tokens", ability: "write", description: "add a provider token; it is checked with the provider first (data: provider hetzner|digitalocean|vultr|hostinger, token, name)" },
+      update_token: { method: "PATCH", path: "cloud-tokens/{uuid}", ability: "write", description: "rename a provider token (data: name)" },
+      delete_token: { method: "DELETE", path: "cloud-tokens/{uuid}", ability: "delete", confirm: true, description: "delete a provider token that no server uses" },
+      validate_token: { method: "POST", path: "cloud-tokens/{uuid}/validate", ability: "write", description: "check a stored provider token with the provider" },
+      catalog: { method: "GET", paths: { hetzner_locations: "hetzner/locations", hetzner_server_types: "hetzner/server-types", hetzner_images: "hetzner/images", hetzner_ssh_keys: "hetzner/ssh-keys", hetzner_firewalls: "hetzner/firewalls", hetzner_networks: "hetzner/networks", digitalocean_regions: "digitalocean/regions", digitalocean_sizes: "digitalocean/sizes", digitalocean_images: "digitalocean/images", digitalocean_ssh_keys: "digitalocean/ssh-keys", vultr_regions: "vultr/regions", vultr_plans: "vultr/plans", vultr_os: "vultr/os", vultr_ssh_keys: "vultr/ssh-keys", hostinger_data_centers: "hostinger/data-centers", hostinger_catalog: "hostinger/catalog", hostinger_templates: "hostinger/templates", hostinger_ssh_keys: "hostinger/ssh-keys", hostinger_post_install_scripts: "hostinger/post-install-scripts" }, ability: "read", description: "read a provider catalog; resource is <provider>_<catalog>, for example hetzner_locations (data: cloud_provider_token_uuid)" },
+      provision_server: { method: "POST", paths: { hetzner: "servers/hetzner", digitalocean: "servers/digitalocean", vultr: "servers/vultr", hostinger: "servers/hostinger" }, ability: "write", confirm: true, description: "create a new paid server at the provider and add it to Coolify; resource is the provider (data: cloud_provider_token_uuid, private_key_uuid, name, and the provider fields, for example location, server_type, image for hetzner; a cloud-init or post-install script or extra SSH keys need deploy ability)" },
+    },
+    pathParams: { uuid: "Cloud provider token UUID (get_token, update_token, delete_token, validate_token)." },
+    dataDescription: "Request body or catalog query, same fields as the REST API. Catalogs and provision_server need cloud_provider_token_uuid.",
+  },
+};
+
+export const MANAGE_NOTIFICATIONS: McpToolDefinition = {
+  name: "manage_notifications",
+  title: "Manage Notifications",
+  description: "Read or change the notification settings of the authenticated team per channel (resource: email, discord, slack, telegram, pushover, webhook). Webhook URLs, tokens, and passwords are never returned. Requires read ability for get, write ability for update. Same validation and permissions as the REST API.",
+  annotations: DESTRUCTIVE_IDEMPOTENT,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", paths: { email: "notifications/email", discord: "notifications/discord", slack: "notifications/slack", telegram: "notifications/telegram", pushover: "notifications/pushover", webhook: "notifications/webhook" }, ability: "read", description: "settings of one channel" },
+      update: { method: "PATCH", paths: { email: "notifications/email", discord: "notifications/discord", slack: "notifications/slack", telegram: "notifications/telegram", pushover: "notifications/pushover", webhook: "notifications/webhook" }, ability: "write", description: "change settings of one channel (data: fields of that channel, for example discord_enabled, discord_webhook_url, deployment_failure_discord_notifications)" },
+    },
+    pathParams: {},
+    dataDescription: "Request body, same fields as the REST API for the channel (for example smtp_*, resend_*, *_enabled, *_webhook_url, telegram_token, telegram_chat_id, pushover_user_key, pushover_api_token, and the per-event *_notifications flags).",
+  },
+};
+
+export const MANAGE_IMAGE_SCANNING: McpToolDefinition = {
+  name: "manage_image_scanning",
+  title: "Manage Image Scanning",
+  description: "Read or change image vulnerability scanning of a server of the authenticated team, or the team default for new servers. Requires read ability for get_server, write ability for update_server and update_team. Needs a team admin or owner. Turn scanning of one application on or off with manage_application update (is_image_scan_enabled). Read the results with get_vulnerabilities. Same validation and permissions as the REST API.",
+  annotations: WRITE,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get_server: { method: "GET", path: "servers/{uuid}/image-scanning", ability: "read", description: "whether the server scans, and the scanner state on the server" },
+      update_server: { method: "PATCH", path: "servers/{uuid}/image-scanning", ability: "write", description: "turn scanning of the server on or off (data: is_image_scan_enabled); turning it on gets the scanner on the server" },
+      update_team: { method: "PATCH", path: "team", ability: "write", description: "turn scanning on or off for servers added to the team from now on (data: scan_images_on_new_servers)" },
+    },
+    pathParams: { uuid: "Server UUID (get_server and update_server)." },
+    dataDescription: "Request body: is_image_scan_enabled (update_server), scan_images_on_new_servers (update_team).",
+  },
+};
+
+export const INFRASTRUCTURE_WRITE_TOOLS: readonly McpToolDefinition[] = [MANAGE_SERVER, MANAGE_PROXY, MANAGE_CLOUDFLARE_TUNNEL, DOCKER_CLEANUP, MANAGE_DESTINATION, MANAGE_REGISTRY, MANAGE_PRIVATE_KEY, MANAGE_S3_STORAGE, MANAGE_GIT_SOURCE, MANAGE_INTEGRATION_TOKENS, CLOUD_PROVIDER, MANAGE_NOTIFICATIONS, MANAGE_IMAGE_SCANNING];
 
