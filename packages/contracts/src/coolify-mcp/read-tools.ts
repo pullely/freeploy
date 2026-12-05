@@ -438,6 +438,74 @@ export const GET_LOGS: McpToolDefinition = {
   }),
 };
 
+export const LIST_ENV_KEYS: McpToolDefinition = {
+  name: "list_env_keys",
+  title: "List Env Keys",
+  description: "List environment variable key names (never values) for an application, database, or service owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    resource: s.string().description("application | database | service").required(),
+    uuid: s.string().description("Resource UUID.").required(),
+  }),
+};
+
+export const LIST_SHARED_ENV_KEYS: McpToolDefinition = {
+  name: "list_shared_env_keys",
+  title: "List Shared Env Keys",
+  description: "List shared environment variable key names (never values) for a project or environment owned by the authenticated team. Scope: project | environment.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    scope: s.string().description("project | environment").required(),
+    uuid: s.string().description("Project UUID, or environment UUID (or name with project_uuid).").required(),
+    project_uuid: s.string().description("Optional project UUID when resolving environment by name."),
+  }),
+};
+
+export const LIST_STORAGES: McpToolDefinition = {
+  name: "list_storages",
+  title: "List Storages",
+  description: "List persistent and file storage mounts for an application, database, or service owned by the authenticated team. File contents are never returned.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    resource: s.string().description("application | database | service").required(),
+    uuid: s.string().description("Resource UUID.").required(),
+  }),
+};
+
+export const GET_ENV_VALUES: McpToolDefinition = {
+  name: "get_env_values",
+  title: "Get Env Values",
+  description:
+    "List environment variables with their values for an application, database, or service, or the shared variables of the team, a project, an environment, or a server of the authenticated team. Requires read and read:sensitive abilities and an admin or owner role. Values marked is_shown_once are never returned. Same validation and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: {
+        method: "GET",
+        paths: {
+          application: "applications/{uuid}/envs",
+          database: "databases/{uuid}/envs",
+          service: "services/{uuid}/envs",
+          team: "team/envs",
+          project: "projects/{uuid}/envs",
+          environment: "projects/{uuid}/environments/{environment_name_or_uuid}/envs",
+          server: "servers/{uuid}/envs",
+        },
+        ability: "read:sensitive",
+        description: "variables with values",
+      },
+    },
+    pathParams: {
+      uuid: "Application, database, service, project, or server UUID. Not used for team.",
+      environment_name_or_uuid: "Environment name or UUID (resource environment).",
+    },
+  },
+};
+
 export const GET_DATABASE_IMPORT: McpToolDefinition = {
   name: "get_database_import",
   title: "Get Database Import",
@@ -492,7 +560,7 @@ export const LIST_ROLLBACK_IMAGES: McpToolDefinition = {
 };
 
 /** The REST action read tools ported so far: api-edge runs them through the REST bridge. */
-export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES, GET_DATABASE_IMPORT];
+export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES, GET_DATABASE_IMPORT, GET_ENV_VALUES];
 
 /** The native read tools ported so far. */
 export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
@@ -531,6 +599,9 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   GET_SERVICE_DATABASE,
   LIST_SERVICE_TEMPLATES,
   GET_LOGS,
+  LIST_ENV_KEYS,
+  LIST_SHARED_ENV_KEYS,
+  LIST_STORAGES,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */

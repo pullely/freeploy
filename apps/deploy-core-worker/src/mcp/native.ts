@@ -18,6 +18,7 @@ import { PROJECT_TOOLS } from "./tools/projects.js";
 import { SERVER_TOOLS } from "./tools/servers.js";
 import { SERVICE_TOOLS } from "./tools/services.js";
 import { LOG_TOOLS } from "./tools/logs.js";
+import { CONFIG_TOOLS } from "./tools/config.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 
@@ -49,7 +50,7 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document, and `application_resource`: coolify://application/{uuid}'s.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS, ...LOG_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS, ...LOG_TOOLS, ...CONFIG_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 

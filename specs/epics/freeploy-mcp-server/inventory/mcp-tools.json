@@ -528,7 +528,7 @@
       ],
       "description": "List environment variable key names (never values) for an application, database, or service owned by the authenticated team.",
       "lines": 89,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -542,7 +542,7 @@
       ],
       "description": "List shared environment variable key names (never values) for a project or environment owned by the authenticated team. Scope: project | environment.",
       "lines": 120,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -556,7 +556,7 @@
       ],
       "description": "List persistent and file storage mounts for an application, database, or service owned by the authenticated team. File contents are never returned.",
       "lines": 118,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -1164,7 +1164,7 @@
       ],
       "description": "List environment variables with their values for an application, database, or service, or the shared variables of the team, a project, an environment, or a server of the authenticated team. Requires read and read:sensitive abilities and an admin or owner role. Values marked is_shown_once are never returned. Same validation and permissions as the REST API.",
       "lines": 36,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },

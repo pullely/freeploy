@@ -627,6 +627,9 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       get_current_team: "Get the team associated with the authenticated API token.",
       list_team_members: "List members of the team associated with the authenticated API token.",
       list_servers: "List servers visible to the authenticated team token.",
+      list_env_keys: "List environment variable key names (never values) for an application, database, or service owned by the authenticated team.",
+      list_shared_env_keys: "List shared environment variable key names (never values) for a project or environment owned by the authenticated team.",
+      list_storages: "List persistent and file storage mounts for an application, database, or service owned by the authenticated team.",
       list_services: "List services (multi-container stacks) owned by the authenticated team.",
       get_service: "Get full details for a single service (multi-container stack) by UUID.",
       list_service_applications: "List application components of a service stack owned by the authenticated team.",
@@ -705,6 +708,36 @@ describe("RestActionTool: get_database_import (McpDataToolsTest)", () => {
     expect(h.restCalls).toEqual(["GET services/svc-mine/databases/sdb-theirs/imports/1"]);
     const unknown = await body(await callTool(h, "read", "get_database_import", { action: "get", resource: "volume", uuid: "x", activity_id: "1" }));
     expect(unknown.result.content[0].text).toBe("resource must be one of: database, service_database.");
+  });
+});
+
+describe("RestActionTool: get_env_values (McpDataToolsTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, sensitive: { abilities: ["read", "read:sensitive"], canReadSensitive: true } };
+  const ENVS: RestFake = (_m, path) =>
+    path === "databases/db-mine/envs"
+      ? { body: [{ key: "DB_VISIBLE", value: "visible-value" }] }
+      : path === "team/envs"
+        ? { body: [{ key: "TEAM_VISIBLE", value: "team-value" }] }
+        : { status: 404, body: { message: "Database not found." } };
+
+  it("returns values for a read:sensitive token, the team's without a uuid", async () => {
+    const h = harness({ tokens, rest: ENVS });
+    const database = await toolJson(await callTool(h, "sensitive", "get_env_values", { action: "list", resource: "database", uuid: "db-mine" }));
+    expect(database.data).toEqual([{ key: "DB_VISIBLE", value: "visible-value" }]);
+    const team = await toolJson(await callTool(h, "sensitive", "get_env_values", { action: "list", resource: "team" }));
+    expect(team.data).toEqual([{ key: "TEAM_VISIBLE", value: "team-value" }]);
+    const environment = await body(await callTool(h, "sensitive", "get_env_values", { action: "list", resource: "environment", uuid: "prj-1", environment_name_or_uuid: "production" }));
+    expect(environment.result.isError).toBe(true);
+    expect(h.restCalls).toEqual(["GET databases/db-mine/envs", "GET team/envs", "GET projects/prj-1/environments/production/envs"]);
+  });
+
+  it("is not listed, nor callable, without read:sensitive", async () => {
+    const h = harness({ tokens, rest: ENVS });
+    const names = ((await body(await listTools(h, "read"))).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(names).not.toContain("get_env_values");
+    const denied = await body(await callTool(h, "read", "get_env_values", { action: "list", resource: "database", uuid: "db-mine" }));
+    expect(JSON.stringify(denied)).not.toContain("visible-value");
+    expect(h.restCalls).toEqual([]);
   });
 });
 

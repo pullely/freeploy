@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (this PR), which completes mc2-databases-services | #255–#261 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (this PR) | #255–#262 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -306,3 +306,28 @@ The following tools are ported, and their inventory rows are `ported`: `list_ser
   - the `visible_tools` sent;
   - `{}` surviving the wire;
   - the `unavailable` audit outcome.
+
+### mc2-config (part A: variables and storages)
+The following tools are ported, and their inventory rows are `ported`: `list_env_keys`, `list_shared_env_keys`, `list_storages` and `get_env_values`. Part B ports the scheduled tasks, `list_audit_events` and `get_vulnerabilities`. Part C ports the GitHub tools.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/config.ts`). Each resolves its resource with `resolveTeamResource()`: a non-deleted application, a database (`findApiDatabase()`) or a service. Access grants confine the rows through `withOrg()`'s row-level security, as Coolify's `canAccess(Read)` does.
+- `list_env_keys`:
+  - lists `environment_variables` in id order, then an application's preview variables (an application's `environment_variables` are its non-preview ones);
+  - deduplicates by uuid;
+  - returns Coolify's key fields and their `??` defaults, never a value.
+- `list_shared_env_keys`:
+  - covers a project's `project` variables, or an environment's `environment` variables, ordered by key;
+  - resolves the environment by uuid within the team. Failing that, it tries the uuid or name under `project_uuid`;
+  - the answer carries the environment's uuid.
+- `list_storages`:
+  - an application's or a database's persistent storages, with `is_directory` null because the column does not exist, and its file storages, with `name` null and never the content;
+  - a service has neither of its own: it lists its applications' then its databases' persistent storages, each with its `owner`.
+
+**RestActionTool:** `get_env_values` has one `list` action (ability `read:sensitive`) with seven `paths`: `application`, `database`, `service`, `team` (no uuid), `project`, `environment` and `server`. Each calls Freeploy's `/envs` route, which applies the REST API's role check and the `is_shown_once` rule.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-config.test.ts` (PGlite, 6 cases) covers McpReadToolsTest's `list_env_keys` and `list_shared_env_keys` cases, plus:
+  - the database and service keys;
+  - the environment by name;
+  - the storages of an application and of a service's parts.
+- `tests/api-edge/src/mcp.test.ts` covers McpDataToolsTest's `get_env_values` cases at the bridge: the paths, the team without a uuid, and no registration or call without `read:sensitive`.
