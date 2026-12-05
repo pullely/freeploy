@@ -8,8 +8,8 @@ the code departed from `design.md`.
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (#266). Still to do: the stage check of MC2's exit criteria | #255–#266 |
-| MC3 — lifecycle and write tools | All 83 tools of CoolifyServer::TOOLS are served, and the `tools/list` goldens match each for every token shape. mc3-resources (#267), mc3-config (#268), mc3-infrastructure (#269), mc3-lifecycle part 1 (#270) and part 2, `control` (this PR). Still to do: the stage check of MC3's exit criteria (a deploy and a control through `/mcp` on stage) | #267–#270 |
-| MC4 — console, docs, certification | Planned | |
+| MC3 — lifecycle and write tools | All 83 tools of CoolifyServer::TOOLS are served, and the `tools/list` goldens match each for every token shape. mc3-resources (#267), mc3-config (#268), mc3-infrastructure (#269), mc3-lifecycle part 1 (#270) and part 2, `control` (#271). Still to do: the stage check of MC3's exit criteria (a deploy and a control through `/mcp` on stage) | #267–#271 |
+| MC4 — console, docs, certification | In progress: mc4-console (this PR). Still to do: mc4-docs-certification | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
 `app/Mcp` at `91b7e3e`: 83 tools (46 native, 36 REST action, 1 REST bridge;
@@ -567,3 +567,43 @@ A service's application or database (`service_application`, `service_database`) 
   - `mcp.control`;
   - McpEndpointTest's "tools/list shows write tools only to tokens with the ability", the last todo.
 - `mcp-goldens.test.ts`: the served tools are now exactly the 83 tools Coolify lists to a root token with a GitHub App.
+
+## MC4 — as built
+
+### mc4-console (the console's MCP settings)
+
+**Settings → Advanced** (`apps/deploy-web/src/pages/PlatformSettings.tsx`). The "Access and API" section gains
+Coolify's "API and MCP" subsection (`advanced.blade.php`):
+- the `is_mcp_server_enabled` listbox, "MCP server", with Coolify's helper and Enabled/Disabled options, saved by
+  `instantSave()` with the page's other switches;
+- while it is enabled, the info callout "MCP endpoint": the endpoint (`url('/mcp')`, which is the edge's host,
+  `edgeBase()` + `/mcp`), its copy button "Copy MCP endpoint", and the link to Keys & Tokens → API Tokens.
+
+deploy-core's `PATCH /v1/platform/settings` (`handlers/platform.ts`) takes `is_mcp_server_enabled` in the `advanced`
+section, Advanced's `boolean` rule, and the settings read answers it. It is row 0's column, the same switch DP-107's
+`/api/v1/mcp/{enable,disable}` sets and `mcp.enabled` reads (`packages/db/src/deploy/platform-settings.ts`).
+
+**API tokens** (`apps/deploy-web/src/pages/ApiTokens.tsx`). Coolify's `<x-api-disabled-callout>`, "API access is turned
+off", with the page's message "REST API requests are rejected. Tokens still authenticate the MCP endpoint when the MCP
+server is enabled.", shown when the REST API is off. api-edge answers the token list with `apiEnabled`, its
+`API_ENABLED` (`org-facade.ts`), since Freeploy's API switch is the edge's configuration, not a column.
+
+**The team page** already had the switch and Coolify's helper (DP-214, `Team.tsx`).
+
+### Departures
+
+- **"API access" and "Allowed IPs"** are not on the page: they are api-edge's `API_ENABLED` and `API_ALLOWED_IPS`, the
+  deployment's configuration (the same as DP12's other edge settings). So is the "API access is open to every source"
+  warning, which reads them.
+- **The API-disabled callout always says "Ask an instance admin to enable API access."** Coolify shows an instance
+  admin an "Enable API access" button to Settings → Advanced instead. In Freeploy no customer is an instance admin, and
+  the switch is not on that page.
+- **The global search entry.** Coolify's "Advanced Settings" navigation entry names "MCP server" in its description
+  and search text. Freeploy's global search has none of Coolify's instance-settings navigation entries (the settings
+  pages are searched by their own page search, `SettingsLayout`), so there is no entry to change.
+
+**Tests:**
+- `tests/deploy-core-worker/src/platform.test.ts`: the read answers the switch; `instantSave()` saves it.
+- `tests/db/src/platform-admin.test.ts`: row 0's default (off) and the operator's write.
+- `tests/api-edge/src/api-key-routes.test.ts`: the token list's `apiEnabled` follows `API_ENABLED`.
+

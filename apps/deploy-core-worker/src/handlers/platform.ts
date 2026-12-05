@@ -65,7 +65,7 @@ export const runAsPlatformAdmin: PlatformRunner = async (env, fn) => {
 /** The settings each page shows and saves (Settings\Index, Settings\Advanced), as the pages name them. */
 export const SECTIONS = {
   general: ["instance_name"],
-  advanced: ["is_registration_enabled", "disable_two_step_confirmation", "is_passkey_enabled", "is_dns_validation_enabled", "is_sponsorship_popup_enabled"],
+  advanced: ["is_registration_enabled", "disable_two_step_confirmation", "is_passkey_enabled", "is_dns_validation_enabled", "is_sponsorship_popup_enabled", "is_mcp_server_enabled"],
 } as const satisfies Record<string, readonly (keyof PlatformSettingsChanges)[]>;
 export type PlatformSection = keyof typeof SECTIONS;
 
@@ -82,7 +82,7 @@ function asBoolean(value: unknown): boolean | undefined {
 /**
  * The components' #[Validate] rules, with Laravel's messages:
  *   Index:    instance_name  nullable|string|max:255
- *   Advanced: the five flags boolean
+ *   Advanced: the six flags boolean
  */
 export function validatePlatformSettings(section: PlatformSection, values: Record<string, unknown>): { changes: PlatformSettingsChanges; errors: Record<string, string[]> } {
   const changes: PlatformSettingsChanges = {};
@@ -118,6 +118,7 @@ function view(row: PlatformSettingsRow) {
     is_passkey_enabled: row.is_passkey_enabled,
     is_dns_validation_enabled: row.is_dns_validation_enabled,
     is_sponsorship_popup_enabled: row.is_sponsorship_popup_enabled,
+    is_mcp_server_enabled: row.is_mcp_server_enabled,
   };
 }
 
