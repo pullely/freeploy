@@ -9,6 +9,7 @@ import {
   REST_READ_TOOLS,
   RESOURCE_WRITE_TOOLS,
   CONFIG_WRITE_TOOLS,
+  INFRASTRUCTURE_WRITE_TOOLS,
   availableActions,
   eligible,
   helpSummary,
@@ -33,7 +34,7 @@ export interface EdgeTool {
 export function edgeTools(): Record<string, EdgeTool> {
   const tools: Record<string, EdgeTool> = { [coolifyHelpTool.def.name]: coolifyHelpTool };
   for (const def of NATIVE_READ_TOOLS) tools[def.name] = nativeTool(def);
-  for (const def of [...REST_READ_TOOLS, ...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS]) tools[def.name] = restActionTool(def);
+  for (const def of [...REST_READ_TOOLS, ...RESOURCE_WRITE_TOOLS, ...CONFIG_WRITE_TOOLS, ...INFRASTRUCTURE_WRITE_TOOLS]) tools[def.name] = restActionTool(def);
   return tools;
 }
 
