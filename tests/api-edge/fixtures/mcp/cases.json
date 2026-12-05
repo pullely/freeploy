@@ -1,0 +1,25 @@
+{
+  "fixture": {
+    "team": { "id": 1, "name": "Parity Team" },
+    "user": { "id": 1, "name": "Owner", "email": "owner@example.com", "role": "owner" },
+    "tokens": [
+      { "key": "read", "id": 1, "secret": "mcpparityreadtoken00000000000000000000000", "abilities": ["read"] },
+      { "key": "sensitive", "id": 2, "secret": "mcpparitysensitivetoken0000000000000000000", "abilities": ["read", "read:sensitive"] },
+      { "key": "root", "id": 3, "secret": "mcpparityroottoken000000000000000000000000", "abilities": ["root"] },
+      { "key": "write", "id": 4, "secret": "mcpparitywritetoken00000000000000000000000", "abilities": ["read", "write"] },
+      { "key": "deploy", "id": 5, "secret": "mcpparitydeploytoken0000000000000000000000", "abilities": ["read", "deploy"] }
+    ]
+  },
+  "cases": [
+    { "name": "tools/list: read", "token": "read", "method": "tools/list" },
+    { "name": "tools/list: read, read:sensitive", "token": "sensitive", "method": "tools/list" },
+    { "name": "tools/list: root", "token": "root", "method": "tools/list" },
+    { "name": "tools/list: read, write", "token": "write", "method": "tools/list" },
+    { "name": "tools/list: read, deploy", "token": "deploy", "method": "tools/list" },
+    { "name": "tools/list: read, with a GitHub App", "token": "read", "githubApp": true, "method": "tools/list" },
+    { "name": "tools/list: root, with a GitHub App", "token": "root", "githubApp": true, "method": "tools/list" },
+    { "name": "prompts/list: read", "token": "read", "method": "prompts/list" },
+    { "name": "resources/list: read", "token": "read", "method": "resources/list" },
+    { "name": "resources/templates/list: read", "token": "read", "method": "resources/templates/list" }
+  ]
+}
