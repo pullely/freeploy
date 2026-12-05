@@ -254,7 +254,9 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     const b = await body(await callTool(h, "read", "list_projects", { per_page: 2 }));
     expect(b.result.isError).toBe(false);
     expect(JSON.parse(b.result.content[0].text)).toEqual({ data: [{ uuid: "p1", name: "Mine", description: null }], _pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 } });
-    expect(h.nativeCalls).toEqual([{ path: `/v1/internal/mcp/${ORG}/tools/list_projects`, headers: { actor: USER, type: "user" }, body: { args: { per_page: 2 }, can_read_sensitive: false, abilities: ["read"] } }]);
+    expect(h.nativeCalls).toEqual([{ path: `/v1/internal/mcp/${ORG}/tools/list_projects`, headers: { actor: USER, type: "user" }, body: { args: { per_page: 2 }, can_read_sensitive: false, abilities: ["read"], visible_tools: expect.arrayContaining(["list_projects", "coolify_help"]) } }]);
+    // onlyVisibleTools(): what the token sees goes with the call (a read token does not see get_logs).
+    expect((h.nativeCalls[0]!.body as { visible_tools: string[] }).visible_tools).not.toContain("get_logs");
     expect(h.audit.map((a) => [a.event, a.context])).toEqual([["mcp.tool.called", { tool: "list_projects", outcome: "success" }]]);
   });
 
@@ -706,6 +708,36 @@ describe("RestActionTool: get_database_import (McpDataToolsTest)", () => {
   });
 });
 
+describe("get_logs (McpReadToolsTest, McpEndpointTest)", () => {
+  const tokens = { read: { abilities: ["read"] }, sensitive: { abilities: ["read", "read:sensitive"], canReadSensitive: true }, root: { abilities: ["root"], canReadSensitive: true } };
+  const NOT_RUNNING = { ok: true, data: { ok: false, reason: "not_running", next_tools: [{ tool: "list_unhealthy_resources", args: { __php_object__: true }, hint: "See all unhealthy resources" }] }, context: { resource_uuid: "app-1", outcome: "unavailable" } };
+
+  it("is listed only for a token that can read sensitive data", async () => {
+    const h = harness({ tokens });
+    const names = async (token: string) => ((await body(await listTools(h, token))).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(await names("read")).not.toContain("get_logs");
+    expect(await names("sensitive")).toContain("get_logs");
+    expect(await names("root")).toContain("get_logs");
+  });
+
+  it("is not found for a read token, and asks deploy-core with the tools the token sees", async () => {
+    const h = harness({ tokens, native: (tool) => (tool === "get_logs" ? NOT_RUNNING : { ok: false, error: "no" }) });
+    const denied = await body(await callTool(h, "read", "get_logs", { resource: "application", uuid: "app-1" }));
+    expect(denied.error?.message ?? denied.result?.content?.[0]?.text).toBe("Tool [get_logs] not found.");
+    expect(h.nativeCalls).toHaveLength(0);
+
+    const r = await toolJson(await callTool(h, "sensitive", "get_logs", { resource: "application", uuid: "app-1" }));
+    // `new \stdClass` comes back as {}, not [].
+    expect(r.data).toEqual({ ok: false, reason: "not_running", next_tools: [{ tool: "list_unhealthy_resources", args: {}, hint: "See all unhealthy resources" }] });
+    const sent = h.nativeCalls[0]!.body as { visible_tools: string[]; abilities: string[] };
+    expect(sent.abilities).toEqual(["read", "read:sensitive"]);
+    expect(sent.visible_tools).toContain("get_logs");
+    expect(sent.visible_tools).not.toContain("control");
+    // mcpSuccess(…, ['outcome' => 'unavailable']): the context's outcome is the line's.
+    expect(h.audit.at(-1)).toEqual({ org: ORG, event: "mcp.tool.called", context: { tool: "get_logs", outcome: "unavailable", resource_uuid: "app-1" } });
+  });
+});
+
 describe("get_deployment's log summary gate (McpReadToolsTest)", () => {
   it("get_deployment include_log_summary requires sensitive read ability, before deploy-core is asked", async () => {
     const h = harness({
@@ -814,7 +846,7 @@ describe("CoolifyServer's resources (McpReadToolsTest, coollabsio/coolify@91b7e3
     expect(ok.result.contents).toEqual([{ text: expect.any(String), uri: "coolify://application/app-1", mimeType: "application/json" }]);
     expect(JSON.parse(ok.result.contents[0].text)).toEqual(SUMMARY);
     expect(ok.result.contents[0].text).toContain('\n    "fqdn": "https:\\/\\/web.example.com",');
-    expect(h.nativeCalls.map((c) => [c.path, c.body])).toEqual([[`/v1/internal/mcp/${ORG}/tools/application_resource`, { args: { uuid: "app-1" }, can_read_sensitive: false, abilities: ["read"] }]]);
+    expect(h.nativeCalls.map((c) => [c.path, c.body])).toEqual([[`/v1/internal/mcp/${ORG}/tools/application_resource`, { args: { uuid: "app-1" }, can_read_sensitive: false, abilities: ["read"], visible_tools: expect.arrayContaining(["get_application"]) }]]);
 
     const missing = await body(await rpc(h, "read", "resources/read", { uri: "coolify://application/nope" }));
     expect(missing.error).toEqual({ code: -32603, message: "Application [nope] not found." });

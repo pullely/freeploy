@@ -13,6 +13,8 @@ export interface NativeToolRequest {
   args: Record<string, unknown>;
   can_read_sensitive: boolean;
   abilities: string[];
+  /** onlyVisibleTools(): the names of the tools the token sees, for a tool whose data suggests others (get_logs' next_tools). */
+  visible_tools?: string[];
 }
 
 /** mcpSuccess($request, $this->respond($data, $actions, $pagination), $context) or mcpError($request, $message, $context). */

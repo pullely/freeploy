@@ -4,7 +4,7 @@
 // resolved the token and checked the tool's ability. The tool runs in one transaction confined to the org (withOrg:
 // ResolvesTeam's team scope) and answers what Coolify's handle() would hand to respond() and the audit line.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import type { NativeToolRequest, NativeToolResult } from "@saas/contracts/coolify-mcp";
+import { toWire, type NativeToolRequest, type NativeToolResult } from "@saas/contracts/coolify-mcp";
 import type { Env } from "../env.js";
 import type { SqlRunner } from "../api-v1/context.js";
 import { runSql } from "../api-v1/handler.js";
@@ -17,6 +17,7 @@ import { ORIENTATION_TOOLS } from "./tools/orientation.js";
 import { PROJECT_TOOLS } from "./tools/projects.js";
 import { SERVER_TOOLS } from "./tools/servers.js";
 import { SERVICE_TOOLS } from "./tools/services.js";
+import { LOG_TOOLS } from "./tools/logs.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 
@@ -29,6 +30,8 @@ export interface NativeToolContext {
   /** The org's public id (Coolify's team_id where an answer names it). */
   orgPublicId: string;
   env: Env;
+  /** onlyVisibleTools(): the tools the token sees, as api-edge sent them; null when it sent none. */
+  visibleTools: ReadonlySet<string> | null;
   /** The org's server settings over the tool's transaction: for a tool that asks a server's Sentinel (get_server_metrics). */
   serverSettings: (tx: SqlExecutor) => ServerSettingsContext;
   now: () => Date;
@@ -46,7 +49,7 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document, and `application_resource`: coolify://application/{uuid}'s.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS, ...LOG_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -67,11 +70,13 @@ export async function handleMcpTool(request: Request, env: Env, orgId: string, o
     orgId,
     orgPublicId,
     env,
+    visibleTools: Array.isArray(body.visible_tools) ? new Set(body.visible_tools.map(String)) : null,
     serverSettings: (tx) => (opts.serverSettings ?? serverSettingsContextOf)(tx, orgId, env),
     now: opts.now ?? (() => new Date()),
   };
   try {
-    return json(await runner(env, orgId, (tx) => run(tx, context, args)));
+    // toWire(): an empty PHP object (get_logs' `new \stdClass` args) stays {} once api-edge reads it back.
+    return json(toWire(await runner(env, orgId, (tx) => run(tx, context, args))));
   } catch (e) {
     console.error(JSON.stringify({ msg: "mcp native tool failed", tool, error: e instanceof Error ? e.message : String(e) }));
     return json({ message: "Something went wrong." }, 500);

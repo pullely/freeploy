@@ -6,7 +6,7 @@
 //
 // The read tools' definitions (freeploy-mcp-server MC2): name, description, annotations and schema() as Coolify's
 // classes declare them. Each runs in deploy-core-worker (kind native); api-edge serves the definition.
-import type { McpToolDefinition } from "./tools.js";
+import { tokenCan, type McpToolDefinition } from "./tools.js";
 import type { SchemaFactory } from "./schema.js";
 
 const READ_ONLY = [["readOnlyHint", true]] as const;
@@ -420,6 +420,24 @@ export const LIST_SERVICE_TEMPLATES: McpToolDefinition = {
   }),
 };
 
+export const GET_LOGS: McpToolDefinition = {
+  name: "get_logs",
+  title: "Get Logs",
+  description:
+    "Fetch recent container logs for an application, database, service, or service child. Requires read:sensitive ability. Output is best-effort redacted (not a guarantee). Multi-container services require resource=service_application|service_database. Requires a running container on a reachable server. On failure returns structured reason + next_tools (DB-only follow-ups). Default 100 lines, max 500.",
+  annotations: READ_ONLY,
+  kind: "native",
+  ability: "read:sensitive",
+  shouldRegister: (t) => tokenCan(t, "read:sensitive"),
+  schema: (s) => ({
+    resource: s.string().description("application | database | service | service_application | service_database").required(),
+    uuid: s.string().description("Resource UUID.").required(),
+    parent_uuid: s.string().description("Optional parent service UUID for service_application / service_database."),
+    lines: s.integer().description("Number of log lines (default 100, max 500)."),
+    show_timestamps: s.boolean().description("Include timestamps in log output."),
+  }),
+};
+
 export const GET_DATABASE_IMPORT: McpToolDefinition = {
   name: "get_database_import",
   title: "Get Database Import",
@@ -512,6 +530,7 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_SERVICE_DATABASES,
   GET_SERVICE_DATABASE,
   LIST_SERVICE_TEMPLATES,
+  GET_LOGS,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */

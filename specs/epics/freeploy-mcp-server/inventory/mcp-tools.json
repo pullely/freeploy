@@ -514,7 +514,7 @@
       ],
       "description": "Fetch recent container logs for an application, database, service, or service child. Requires read:sensitive ability. Output is best-effort redacted (not a guarantee). Multi-container services require resource=service_application|service_database. Requires a running container on a reachable server. On failure returns structured reason + next_tools (DB-only follow-ups). Default 100 lines, max 500.",
       "lines": 367,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
