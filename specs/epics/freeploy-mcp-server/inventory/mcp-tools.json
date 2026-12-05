@@ -764,7 +764,7 @@
       ],
       "description": "Create, update, or delete a project, or create, update, or delete an environment in a project of the authenticated team. Requires write ability. Same validation and permissions as the REST API.",
       "lines": 40,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -776,7 +776,7 @@
       "destructive": true,
       "description": "Create a standalone database (postgresql, mysql, mariadb, mongodb, redis, keydb, dragonfly, clickhouse, sqlite) in a project of the authenticated team. Requires write ability (instant_deploy also needs deploy). Connection URLs are not returned. Same validation and permissions as the REST API.",
       "lines": 39,
-      "status": "planned",
+      "status": "ported",
       "actions": [
         {
           "action": "postgresql",
@@ -894,7 +894,7 @@
       ],
       "description": "Update, delete, clone, move, or import a backup into a standalone database of the authenticated team. Requires write ability, and delete ability for delete; import also needs deploy, and so do instant_deploy, changing is_public, and clone_volumes. Same validation and permissions as the REST API.",
       "lines": 38,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -959,7 +959,7 @@
       ],
       "description": "Create a service in a project of the authenticated team, from a one-click template (see list_service_templates) or a base64 encoded Docker Compose file. Requires write ability (instant_deploy also needs deploy). Same validation and permissions as the REST API.",
       "lines": 34,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -1026,7 +1026,7 @@
       ],
       "description": "Update, delete, clone, or move a service of the authenticated team, update one of its applications or databases, or import a backup into a service database. Requires write ability, and delete ability for delete; import_database also needs deploy, and so do instant_deploy, changing is_public of a service database, and clone_volumes. Same validation and permissions as the REST API.",
       "lines": 42,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -1220,7 +1220,7 @@
       ],
       "description": "Create an application in a project of the authenticated team, from a public Git repository, a private repository (GitHub App, Gitea App, or deploy key), a Dockerfile, or a Docker image. Requires write ability (instant_deploy and manual webhook secrets also need deploy). Same validation and permissions as the REST API.",
       "lines": 40,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -1279,7 +1279,7 @@
       ],
       "description": "Update, delete, clone, or move an application of the authenticated team, or add or remove an additional server destination. Requires write ability, and delete ability for delete; instant_deploy, manual webhook secrets, and clone_volumes also need deploy. Same validation and permissions as the REST API.",
       "lines": 40,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },
@@ -1315,7 +1315,7 @@
       ],
       "description": "Create (and deploy), update the domains of, or delete a pull request preview deployment of an application of the authenticated team. create requires deploy ability to redeploy an existing preview, and also write ability to open a preview, change its pull request URL, git type, or docker tag, or choose a commit; update requires write, delete requires delete. Same validation and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC3",
       "task": "mc3-resources"
     },

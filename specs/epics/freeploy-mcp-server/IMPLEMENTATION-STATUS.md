@@ -8,7 +8,7 @@ the code departed from `design.md`.
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
-| MC3 — lifecycle and write tools | Planned | |
+| MC3 — lifecycle and write tools | In progress: mc3-resources (this PR) | |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
@@ -405,4 +405,30 @@ MC2's exit criterion "the `tools/list` goldens match for every MC2 tool, the pro
 - the prompts and resources answers are equal whole.
 
 Nothing in the port had to change.
+
+### mc3-resources (the resource write tools)
+The following tools are ported, and their inventory rows are `ported`: `manage_project`, `create_application`, `manage_application`, `manage_preview`, `create_database`, `manage_database`, `create_service` and `manage_service`.
+
+**Definitions** (`packages/contracts/src/coolify-mcp/write-tools.ts`, `RESOURCE_WRITE_TOOLS`). Each is a RestActionTool: its class's name, title, description, annotations (`#[IsReadOnly(false)] #[IsDestructive]`), `actions()`, `pathParams()` and `dataDescription()`. They were dumped from Coolify's own classes, with each protected method called through PHP, and generated into TypeScript. `fixtures/mcp/goldens.json` checks every entry for every token shape.
+
+**Execution.** api-edge serves them through the REST bridge, MC1's port of `RestActionTool::handle()`:
+- the ability check, before the action;
+- `confirm=true` for the actions that need it;
+- `resource` paths;
+- path parameters that must be scalars without path characters;
+- `data` as the body;
+- the REST API's errors as the tool's.
+
+Each route's behaviour is the REST API's own, which `/api/v1`'s goldens cover. Nothing in the bridge had to change.
+
+**Tests** (`tests/api-edge/src/mcp.test.ts`):
+- McpWriteToolsTest's cases at the bridge:
+  - read-only and member tokens;
+  - `confirm=true` and the delete ability;
+  - REST validation errors;
+  - path parameter injection (five values);
+  - an unknown action.
+- McpApplicationToolsTest's cases on unused path parameters, and on deleting only with `confirm` and a delete token.
+- McpEndpointTest's "hidden tools cannot be called", which was a todo.
+- `mcp-goldens.test.ts` now compares these eight tools too.
 
