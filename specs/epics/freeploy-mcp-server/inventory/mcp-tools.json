@@ -584,7 +584,7 @@
       ],
       "description": "List scheduled tasks for an application or service owned by the authenticated team. Task command bodies require read:sensitive; without it only metadata is returned.",
       "lines": 97,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -598,7 +598,7 @@
       ],
       "description": "List recent executions for a scheduled task on an application or service owned by the authenticated team. Execution messages require read:sensitive and are best-effort redacted.",
       "lines": 124,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -2330,7 +2330,7 @@
       ],
       "description": "List audit events of the authenticated team, newest first. Only team admins and owners. Actor emails, IPs, and metadata need read:sensitive. Requires read ability. Same validation and permissions as the REST API.",
       "lines": 30,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -2376,7 +2376,7 @@
       ],
       "description": "Read image vulnerability scan results of the authenticated team: the security status of every resource, or the status, scanned images, and vulnerabilities of one application, service, or database. Requires read ability. Same data and permissions as the REST API.",
       "lines": 37,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },

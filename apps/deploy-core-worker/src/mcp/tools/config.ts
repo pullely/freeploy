@@ -1,16 +1,21 @@
-// Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ListEnvKeys,ListSharedEnvKeys,ListStorages}.php and
+// Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ListEnvKeys,ListSharedEnvKeys,ListStorages,ListScheduledTasks,
+// ListScheduledTaskExecutions}.php and
 // app/Mcp/Concerns/ResolvesResource.php (resolveTeamResource) (Apache-2.0), modified.
 //
-// freeploy-mcp-server MC2 (mc2-config, part A): a resource's variable keys (never values), a project's or an
-// environment's shared variable keys, and a resource's storages (never file contents). The rows are the org's within
+// freeploy-mcp-server MC2 (mc2-config, parts A and B): a resource's variable keys (never values), a project's or an
+// environment's shared variable keys, a resource's storages (never file contents), and an application's or a service's
+// scheduled tasks and their executions (commands and messages only with read:sensitive). The rows are the org's within
 // withOrg(), where a member's access grants confine them as Coolify's canAccess(Read) does.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { APPLICATION_MORPH_CLASS, DATABASE_TABLES, SERVICE_MORPH_CLASS, type ApiRow } from "@saas/db/deploy";
-import { scrubSensitive, type NativeToolResult } from "@saas/contracts/coolify-mcp";
+import { paginationArgs, paginationMeta, scrubSensitive, type NativeToolResult } from "@saas/contracts/coolify-mcp";
 import { rowsOf } from "../../api-v1/context.js";
 import { rowValue } from "../../api-v1/models.js";
 import { findApiDatabase } from "../../api-v1/databases.js";
-import type { NativeTool } from "../native.js";
+import { redactSensitiveText } from "../../helpers/remote-process.js";
+import type { NativeTool, NativeToolContext } from "../native.js";
+import { phpInt } from "./deployments.js";
+import { utcDate } from "./servers.js";
 
 /** ResolvesResource::$primaryResourceTypes */
 const PRIMARY_RESOURCE_TYPES = ["application", "database", "service"] as const;
@@ -178,8 +183,99 @@ export const listStorages: NativeTool = async (tx, _c, args) => {
   return { ok: true, data: { resource: resource.type, uuid, persistent_storages: persistent, file_storages: files }, context: { resource_uuid: uuid } };
 };
 
+// ── list_scheduled_tasks, list_scheduled_task_executions ─────────────────────
+
+/** ResolvesResource::$scheduledTaskResourceTypes */
+const SCHEDULED_TASK_RESOURCE_TYPES = ["application", "service"] as const;
+
+/** The resource and uuid arguments of a scheduled task tool, resolved, or the error Coolify answers. */
+async function scheduledTaskResource(tx: SqlExecutor, args: Record<string, unknown>, requireTaskUuid = false): Promise<{ resource: PrimaryResource; uuid: string } | NativeToolResult> {
+  const { resource: type, uuid, task_uuid: taskUuid } = args;
+  if (typeof type !== "string" || !(SCHEDULED_TASK_RESOURCE_TYPES as readonly string[]).includes(type)) return fail("resource must be one of: application, service.");
+  if (typeof uuid !== "string" || uuid === "") return fail("uuid argument is required.");
+  if (requireTaskUuid && (typeof taskUuid !== "string" || taskUuid === "")) return fail("task_uuid argument is required.");
+  const resource = await resolveTeamResource(tx, type as PrimaryResourceType, uuid);
+  if (!resource) return fail(`${ucfirst(type)} [${uuid}] not found.`, { resource_uuid: uuid });
+  return { resource, uuid };
+}
+
+/** $token->can('root') || $token->can('read:sensitive'): the token's own abilities; lacking them never fails the tool. */
+const tokenReadsSensitive = (c: NativeToolContext) => c.abilities.includes("root") || c.abilities.includes("read:sensitive");
+
+const taskColumn = (resource: PrimaryResource) => (resource.type === "application" ? "application_id" : "service_id");
+
+/** ListScheduledTasks::handle() */
+export const listScheduledTasks: NativeTool = async (tx, c, args) => {
+  const found = await scheduledTaskResource(tx, args);
+  if ("ok" in found) return found;
+  const { resource, uuid } = found;
+  const includeCommand = tokenReadsSensitive(c);
+  const rows = (
+    await tx.execute<{ uuid: string; name: string; enabled: boolean; frequency: string; container: string | null; timeout: number | string; use_shell: boolean; command: string }>(
+      `SELECT uuid, name, enabled, frequency, container, timeout, use_shell, command FROM deploy.scheduled_tasks WHERE ${taskColumn(resource)} = $1 ORDER BY id`,
+      [resource.id],
+    )
+  ).rows;
+  const tasks = rows.map((t) => {
+    // casts: enabled boolean, timeout integer, use_shell boolean
+    const row: Record<string, unknown> = {
+      uuid: t.uuid,
+      name: t.name,
+      enabled: Boolean(t.enabled),
+      frequency: t.frequency,
+      container: t.container,
+      timeout: phpInt(t.timeout),
+      use_shell: Boolean(t.use_shell),
+      command_included: includeCommand,
+    };
+    if (includeCommand) row.command = t.command;
+    return scrubSensitive(row);
+  });
+  return { ok: true, data: { resource: resource.type, uuid, tasks, command_included: includeCommand }, context: { resource_uuid: uuid } };
+};
+
+/** ListScheduledTaskExecutions::handle() */
+export const listScheduledTaskExecutions: NativeTool = async (tx, c, args) => {
+  const found = await scheduledTaskResource(tx, args, true);
+  if ("ok" in found) return found;
+  const { resource, uuid } = found;
+  const taskUuid = args.task_uuid as string;
+  const task = (await tx.execute<{ id: string }>(`SELECT id FROM deploy.scheduled_tasks WHERE uuid = $1 AND ${taskColumn(resource)} = $2 ORDER BY id LIMIT 1`, [taskUuid, resource.id])).rows[0];
+  if (!task) return fail(`Scheduled task [${taskUuid}] not found.`, { resource_uuid: taskUuid });
+
+  // Free-form execution output can embed secrets; gate like get_logs / task commands.
+  const includeMessage = tokenReadsSensitive(c);
+  const page = paginationArgs(args);
+  const total = Number((await tx.execute<{ n: string }>("SELECT count(*) AS n FROM deploy.scheduled_task_executions WHERE scheduled_task_id = $1", [task.id])).rows[0]!.n);
+  const executions = (
+    await tx.execute<{ uuid: string | null; status: string | null; message: string | null; created_at: string | null; updated_at: string | null }>(
+      `SELECT uuid, status, message, created_at::text AS created_at, updated_at::text AS updated_at FROM deploy.scheduled_task_executions
+        WHERE scheduled_task_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
+      [task.id, page.per_page, page.offset],
+    )
+  ).rows.map((ex) => {
+    const row: Record<string, unknown> = {
+      uuid: ex.uuid ?? null,
+      status: ex.status ?? null,
+      message_included: includeMessage,
+      created_at: utcDate(ex.created_at),
+      updated_at: utcDate(ex.updated_at),
+    };
+    if (includeMessage) row.message = typeof ex.message === "string" ? redactSensitiveText(ex.message) : ex.message;
+    return scrubSensitive(row);
+  });
+  return {
+    ok: true,
+    data: { resource: resource.type, uuid, task_uuid: taskUuid, message_included: includeMessage, executions },
+    pagination: paginationMeta("list_scheduled_task_executions", page, total, { resource: resource.type, uuid, task_uuid: taskUuid }),
+    context: { resource_uuid: taskUuid },
+  };
+};
+
 export const CONFIG_TOOLS: Record<string, NativeTool> = {
   list_env_keys: listEnvKeys,
   list_shared_env_keys: listSharedEnvKeys,
   list_storages: listStorages,
+  list_scheduled_tasks: listScheduledTasks,
+  list_scheduled_task_executions: listScheduledTaskExecutions,
 };
