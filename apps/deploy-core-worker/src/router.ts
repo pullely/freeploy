@@ -6,6 +6,7 @@ import { errorResponse, notFound } from "./http.js";
 import { generateRequestId, parseOrgPublicId } from "./ids.js";
 import { passwordConfirmedRoute, passwordGate, type PasswordConfirmationDeps } from "./password-confirmation.js";
 import { withRequestAccess } from "./access-scope.js";
+import { MCP_ENABLED_INTERNAL_PATH, MCP_REST_BRIDGE_HEADER } from "./mcp/paths.js";
 import {
   API_V1_AUDIT_INTERNAL_RE,
   API_V1_INTERNAL_RE,
@@ -65,6 +66,7 @@ const handlers = {
   environmentClone: () => import("./handlers/environment-clone.js"),
   environmentDuplicates: () => import("./handlers/environment-duplicates.js"),
   terminal: () => import("./handlers/terminal.js"),
+  mcpEnabled: () => import("./mcp/enabled.js"),
 };
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
@@ -160,6 +162,15 @@ export interface AuditDeps {
 export const auditDeps: AuditDeps = { sink: hyperdriveAuditSink, rows: hyperdriveRowReader, fields: hyperdriveFieldReader, snapshots: hyperdriveSnapshotReader, states: hyperdriveStateReader };
 
 /**
+ * freeploy-mcp-server: auditLog()'s rename for a REST route an MCP tool runs (CallsRestApi's `mcp_rest_bridge` request
+ * attribute, which api-edge sends as MCP_REST_BRIDGE_HEADER over the service binding only): `api.*` lines are `mcp.*`.
+ */
+export function mcpBridgeSink(request: Request, sink: AuditSink): AuditSink {
+  if (request.headers.get(MCP_REST_BRIDGE_HEADER) !== "1") return sink;
+  return (actor, event, context, level) => sink(actor, event.startsWith("api.") ? `mcp.${event.slice(4)}` : event, context, level);
+}
+
+/**
  * DP-241: every request, with the audit line Coolify writes for its action once it succeeded (audit/request-audit.ts):
  * the console's /deploy/… (`ui.*`) and Coolify's /api/v1 (`api.*`). Requests with no listed action pass straight through.
  */
@@ -175,7 +186,7 @@ export async function route(request: Request, env: Env): Promise<Response> {
   const run = async () => {
     const response = await withRequestAccess(request, env, requestId, actor, orgId, () => dispatch(request, env));
     // DP-340: the lines the action wrote while it ran (its failure lines), before the request's own line.
-    if (actor && orgId) await writeRecordedLines(request, auditDeps.sink(env), { orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId });
+    if (actor && orgId) await writeRecordedLines(request, mcpBridgeSink(request, auditDeps.sink(env)), { orgId, subjectId: actor.subjectId, subjectType: actor.subjectType, requestId });
     return response;
   };
   if (request.method === "GET" && !apiV1) return run();
@@ -186,7 +197,7 @@ export async function route(request: Request, env: Env): Promise<Response> {
   // inside the request's access scope (run()).
   if (console_ && passwordConfirmedRoute(request.method, path)) passwordConfirmedRequests.set(request, passwordGate.deps(env, requestId));
   const audit = { routes: apiV1 ? API_AUDIT_ROUTES : UI_AUDIT_ROUTES, path, orgId, actor, requestId };
-  const sink = auditDeps.sink(env);
+  const sink = mcpBridgeSink(request, auditDeps.sink(env));
   const response = await withRequestAudit(request, audit, sink, auditDeps.rows(env, orgId), run, auditDeps.fields?.(env, orgId) ?? null, auditDeps.snapshots?.(env, orgId) ?? null, auditDeps.states?.(env, orgId) ?? null);
   // DP-252: Handler::render()'s api.auth.policy_denied for an /api/v1 request a policy refused.
   return apiV1 ? withPolicyDenialAudit(response, audit, sink) : response;
@@ -222,6 +233,9 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
 
     // DP-247: the Freeploy GitHub App's deliveries, relayed by api-edge once integrations-worker verified and routed them.
     if (url.pathname === PLATFORM_WEBHOOK_INTERNAL_PATH) return await (await handlers.platformWebhooks()).handlePlatformGithubWebhook(request, env, requestId);
+
+    // freeploy-mcp-server: api-edge's mcp.enabled (row 0's is_mcp_server_enabled).
+    if (url.pathname === MCP_ENABLED_INTERNAL_PATH && request.method === "GET") return await (await handlers.mcpEnabled()).handleMcpEnabled(env);
 
     // Sentinel's push (DP-178), from api-edge's public /api/v1/sentinel/push: no actor, the Sentinel token is the authentication.
     if (url.pathname === SENTINEL_PUSH_INTERNAL_PATH) return await (await handlers.sentinelPush()).handleSentinelPush(request, env);

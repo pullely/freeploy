@@ -19,6 +19,6 @@ spec:
     - tasks/**
   doneWhen:
     - "pnpm typecheck and lint pass for apps/api-edge and apps/identity-worker"
-    - "McpEndpointTest's switch, auth, IP allow-list and token-team cases pass as Vitest in tests/api-edge"
+    - "McpEndpointTest's switch, auth, IP allow-list and token-team cases pass as Jest cases in tests/api-edge"
     - "on stage, /mcp answers 404 with the instance switch off and 403 with the team switch off"
   gates: []

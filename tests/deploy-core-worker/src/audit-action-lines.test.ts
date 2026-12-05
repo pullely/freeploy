@@ -10,7 +10,9 @@ import { EDGE_AUDIT_EVENTS, auditRecorder, handleEdgeAuditLine, recordAuditLine,
 import { rebootServer, type PackageActionServer } from "@deploy-core-worker/servers/package-actions";
 import { PACKAGE_MESSAGES } from "@deploy-core-worker/servers/package-updates";
 import { submitPatchSettings, toggleAutomaticSecurityUpdates, type PatchSettingsDeps, type PatchSettingsServer } from "@deploy-core-worker/servers/patch-settings";
-import { auditDeps, route } from "@deploy-core-worker/router";
+import { auditDeps, mcpBridgeSink, route } from "@deploy-core-worker/router";
+import { handleMcpEnabled } from "@deploy-core-worker/mcp/enabled";
+import type { PlatformMoreRunner } from "@deploy-core-worker/handlers/platform-settings-more";
 import type { Env } from "@deploy-core-worker/env";
 
 const goldens = (JSON.parse(readFileSync(join(process.cwd(), "fixtures", "audit", "goldens.json"), "utf8")) as { cases: Array<{ event: string; context: AuditContext }> }).cases;
@@ -53,7 +55,7 @@ describe("rebootServer(): RebootServer::run()'s exception is a failure line", ()
   it("a server that is not functional fails inside run() (failed), a transferred one in ensureManagedHere() (no line)", async () => {
     expect(await rebootServer(tx, "o", {} as Env, server({ functional: false }))).toEqual({ kind: "toast", type: "error", message: PACKAGE_MESSAGES.notReady, failed: true });
     const away = await rebootServer(tx, "o", {} as Env, server({ transferredAway: true }));
-    expect(away).toEqual({ kind: "toast", type: "error", message: "This server is managed by another Coolify instance." });
+    expect(away).toEqual({ kind: "toast", type: "error", message: "This server is managed by another Freeploy instance." });
     // Without the SSH executor Freeploy answers 501 before anything runs: no line.
     expect(await rebootServer(tx, "o", {} as Env, server())).toEqual({ kind: "unavailable" });
   });
@@ -150,6 +152,46 @@ describe("POST /v1/internal/api-v1-audit/{org}: api-edge's token denials", () =>
 
   it("handleEdgeAuditLine() refuses other methods; the events are the middleware's denials", async () => {
     expect((await handleEdgeAuditLine(new Request("https://x/", { method: "GET" }), async () => true, actor)).status).toBe(405);
-    expect(EDGE_AUDIT_EVENTS).toEqual(["api.auth.ability_denied", "api.auth.token_exceeds_access", "api.auth.scope_denied"]);
+    expect(EDGE_AUDIT_EVENTS).toEqual(["api.auth.ability_denied", "api.auth.token_exceeds_access", "api.auth.scope_denied", "mcp.auth.ability_denied", "mcp.auth.token_exceeds_access", "mcp.auth.scope_denied", "mcp.tool.called"]);
+  });
+});
+
+describe("freeploy-mcp-server: /mcp's lines and switch", () => {
+  const ORG = "org_" + "0".repeat(31) + "a";
+  const post = (body: unknown) =>
+    new Request(`https://deploy-core.internal/v1/internal/api-v1-audit/${ORG}`, { method: "POST", headers: { "content-type": "application/json", "x-actor-subject-id": "usr_1", "x-actor-subject-type": "user" }, body: JSON.stringify(body) });
+
+  it("writes mcp.tool.called as info and the bridge's mcp.auth.* denials as warnings", async () => {
+    const out: Line[] = [];
+    const saved = { ...auditDeps };
+    auditDeps.sink = () => async (_a, event, context, level) => (out.push({ event, context, level: level ?? "info" }), true);
+    try {
+      const env = { ENVIRONMENT: "test" } as Env;
+      expect((await route(post({ event: "mcp.tool.called", context: { tool: "coolify_help", outcome: "success" } }), env)).status).toBe(204);
+      expect((await route(post({ event: "mcp.auth.ability_denied", context: { required_ability: "write" } }), env)).status).toBe(204);
+      expect(out.map((l) => [l.event, l.level])).toEqual([["mcp.tool.called", "info"], ["mcp.auth.ability_denied", "warning"]]);
+    } finally {
+      Object.assign(auditDeps, saved);
+    }
+  });
+
+  it("renames a REST bridge request's api.* lines to mcp.* (CallsRestApi's audit prefix), and only those", async () => {
+    const seen: string[] = [];
+    const sink = async (_a: AuditActor, event: string) => (seen.push(event), true);
+    const bridged = new Request("https://x/", { headers: { "x-mcp-rest-bridge": "1" } });
+    await mcpBridgeSink(bridged, sink)(actor, "api.application.deployed", {});
+    await mcpBridgeSink(bridged, sink)(actor, "ui.server.deleted", {});
+    await mcpBridgeSink(new Request("https://x/"), sink)(actor, "api.application.deployed", {});
+    expect(seen).toEqual(["mcp.application.deployed", "ui.server.deleted", "api.application.deployed"]);
+  });
+
+  it("answers the instance switch (InstanceSettings::is_mcp_server_enabled), 503 when it cannot be read", async () => {
+    const env = { ENVIRONMENT: "test" } as Env;
+    const runner = (value: boolean | null): PlatformMoreRunner => (async (_e: Env, fn: (s: never) => Promise<unknown>) => fn({ mcp: { load: async () => ({ is_mcp_server_enabled: value }) } } as never)) as PlatformMoreRunner;
+    expect(await (await handleMcpEnabled(env, runner(true))).json()).toEqual({ enabled: true });
+    expect(await (await handleMcpEnabled(env, runner(false))).json()).toEqual({ enabled: false });
+    const failing: PlatformMoreRunner = async () => { throw new Error("db down"); };
+    expect((await handleMcpEnabled(env, failing)).status).toBe(503);
+    expect((await handleMcpEnabled(env)).status).toBe(503);
   });
 });

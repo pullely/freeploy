@@ -152,6 +152,16 @@ export function createApiTokenStore(db: SqlExecutor) {
       const r = await db.execute<{ n: number }>("SELECT count(*)::int AS n FROM identity.users WHERE id = $1 AND status = 'active'", [userId]);
       return Number(r.rows[0]?.n ?? 0) > 0;
     },
+
+    /**
+     * freeploy-mcp-server: the token's team's is_mcp_server_enabled (Coolify's teams column, membership's organizations
+     * row, DP-840), which EnsureTeamMcpEnabled reads for /mcp. A missing row reads as off.
+     */
+    async teamMcpEnabled(orgId: string): Promise<boolean> {
+      const r = await db.execute<{ enabled: boolean | null }>("SELECT is_mcp_server_enabled AS enabled FROM membership.organizations WHERE id = $1", [orgId]);
+      const row = r.rows[0];
+      return row !== undefined && row.enabled !== false;
+    },
   };
 }
 

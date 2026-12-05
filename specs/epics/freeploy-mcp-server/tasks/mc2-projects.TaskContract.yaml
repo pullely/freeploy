@@ -14,7 +14,7 @@ spec:
     - specs/epics/freeploy-mcp-server/**
     - tasks/**
   doneWhen:
-    - "McpReadToolsTest cases for these tools pass as Vitest"
+    - "McpReadToolsTest cases for these tools pass as Jest cases"
     - "the tools/list goldens match the reference for these tools and every token shape"
     - "on stage, a read token calls each of these tools against the stage fixtures and gets the reference's shape"
   gates: []

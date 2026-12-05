@@ -95,7 +95,7 @@ covers `/mcp` as it covers every route.
 - **`ValidateOrigin`**: a browser `Origin` that is not the edge's own is refused.
 
 The port is checked by replaying McpEndpointTest's JSON-RPC exchanges
-(headers and bodies) against api-edge in Vitest, and by laravel/mcp's own
+(headers and bodies) against api-edge in Jest, and by laravel/mcp's own
 client against stage in the parity job (section 6).
 
 ## 2. Tools
@@ -110,8 +110,8 @@ limited to some projects, environments or resources
 tool's `shouldRegister()`: a plain tool needs its ability (`root` passes);
 a `RestActionTool` registers when **any** of its actions' abilities is held,
 and its `action` enum lists only those actions. A hidden tool called by name
-answers "Missing required permissions: <ability>", not "unknown tool"
-(McpEndpointTest "hidden tools cannot be called").
+is not registered for the call, so it answers JSON-RPC −32602
+"Tool [<name>] not found." (McpEndpointTest "hidden tools cannot be called").
 
 ### 2.2 Three kinds of tool, three homes
 
@@ -231,7 +231,7 @@ its own REST audit line as in Coolify.
   read:sensitive, root, a project-limited token) captured from the reference
   Coolify by the DP1 harness, compared byte for byte with Freeploy's (names,
   descriptions, `inputSchema`, annotations, order).
-- **Pest → Vitest**: each `tests/Feature/Mcp/*` case is ported in the task
+- **Pest → Jest**: each `tests/Feature/Mcp/*` case is ported in the task
   that ports its tool, in `tests/api-edge` (protocol, bridge, rest_action
   tools) or `tests/deploy-core-worker` (native tools), on the fixtures those
   suites already have.

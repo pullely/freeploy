@@ -24,6 +24,7 @@ import {
 } from "./integrations-facade";
 import { isSoloMode, isSoloSuppressed } from "./solo-mode";
 import { isApiV1Route, handleApiV1 } from "./api-v1/index";
+import { isMcpRoute, handleMcp } from "./mcp/index";
 import { isGitWebhookRoute, handleGitWebhookRoute } from "./git-webhooks-facade";
 import { isPlatformRoute, handlePlatformRoute } from "./platform-facade";
 import { isTerminalSocketRoute, handleTerminalSocketRoute } from "./terminal-socket-facade";
@@ -67,6 +68,9 @@ const edge = {
     } else if (isApiV1Route(url.pathname)) {
       // Coolify's API (DP-70): its own middleware, limiters and answers.
       response = await handleApiV1(request, env, requestId);
+    } else if (isMcpRoute(url.pathname)) {
+      // Coolify's MCP server (freeploy-mcp-server): its own middleware and JSON-RPC answers.
+      response = await handleMcp(request, env, requestId);
     } else if (isSoloMode(env) && isSoloSuppressed(url.pathname, request.method)) {
       // M0 / Solo profile: org/team/project and platform-plumbing surfaces are
       // hidden. Suppress at the edge before any facade dispatch — the route

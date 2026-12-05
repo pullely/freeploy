@@ -172,13 +172,14 @@ export type ResolvedApiToken =
   | { status: "invalid_token"; userId: string }
   /** DP-340: with the token's team and abilities, for EnsureTokenBelongsToCurrentTeamMember's `api.auth.token_exceeds_access`. */
   | { status: "exceeds_access"; tokenNumber: number; orgId: string; userId: string; abilities: string[] }
-  | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean };
+  /** mcpEnabled: the team's MCP switch, answered only when /mcp asks (freeploy-mcp-server, EnsureTeamMcpEnabled). */
+  | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean; mcpEnabled?: boolean };
 
 /**
  * auth:sanctum (the bearer token, its expiry, its user), then api.token.team (the user is still a member
  * of the token's team, and the token has no more access than the user) and api.sensitive.
  */
-export async function resolveApiToken(authorization: string | null, env: Env, requestId: string, deps?: ApiTokenDeps): Promise<ResolvedApiToken> {
+export async function resolveApiToken(authorization: string | null, env: Env, requestId: string, deps?: ApiTokenDeps, options?: { mcp?: boolean }): Promise<ResolvedApiToken> {
   const token = bearerToken(authorization);
   if (!token) return { status: "unauthenticated" };
   const { tokenNumber, secret } = splitToken(token);
@@ -201,7 +202,7 @@ export async function resolveApiToken(authorization: string | null, env: Env, re
   if (!role) return { status: "invalid_token", userId };
   const orgId = `org_${row.orgId.replace(/-/g, "")}`;
   if (!tokenWithinCreatorAccess(role, row.abilities)) return { status: "exceeds_access", tokenNumber: row.tokenNumber, orgId, userId, abilities: row.abilities };
-  return {
+  const resolved: ResolvedApiToken = {
     status: "ok",
     tokenNumber: row.tokenNumber,
     orgId,
@@ -209,6 +210,9 @@ export async function resolveApiToken(authorization: string | null, env: Env, re
     abilities: row.abilities,
     canReadSensitive: canReadSensitive(role, row.abilities),
   };
+  // freeploy-mcp-server: mcp.team.enabled runs after api.token.team, so only a token that passed it is asked about.
+  if (options?.mcp) resolved.mcpEnabled = await withStore((s) => s.teamMcpEnabled(row.orgId));
+  return resolved;
 }
 
 /** POST /v1/internal/api-tokens/resolve — only api-edge calls it, over the service binding. */
@@ -217,7 +221,8 @@ export async function handleResolveApiToken(request: Request, env: Env, requestI
   if (!deps?.withStore && !env.PLATFORM_DB) return errorResponse("internal_error", "Service unavailable", 503, requestId);
   if (!deps?.roleOf && !env.MEMBERSHIP_WORKER) return errorResponse("internal_error", "Service unavailable", 503, requestId);
   try {
-    return successResponse(await resolveApiToken(request.headers.get("authorization"), env, requestId, deps), requestId);
+    const mcp = new URL(request.url).searchParams.get("mcp") === "1";
+    return successResponse(await resolveApiToken(request.headers.get("authorization"), env, requestId, deps, { mcp }), requestId);
   } catch {
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }
