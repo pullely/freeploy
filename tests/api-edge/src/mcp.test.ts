@@ -29,11 +29,15 @@ type NativeFake = (tool: string, body: { args: Record<string, unknown>; can_read
 const ONE_PROJECT: NativeFake = (tool) =>
   tool === "list_projects" ? { ok: true, data: [{ uuid: "p1", name: "Mine", description: null }], pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 } } : { ok: false, error: `no fake for ${tool}` };
 
-function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Token>; env?: Partial<Env>; native?: NativeFake } = {}) {
+/** deploy-core's /api/v1 answer to a REST bridge sub-request (POST|GET /v1/internal/api-v1/{org}/{path}). */
+type RestFake = (method: string, path: string, search: string) => { status?: number; body: unknown };
+
+function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Token>; env?: Partial<Env>; native?: NativeFake; rest?: RestFake } = {}) {
   const tokens = opts.tokens ?? { read: { abilities: ["read"] } };
   const audit: Array<{ org: string; event: string; context: Record<string, unknown> }> = [];
   const resolveCalls: string[] = [];
   const nativeCalls: Array<{ worker?: string; path: string; headers: Record<string, string | null>; body: unknown }> = [];
+  const restCalls: string[] = [];
   const nativeAnswer = async (req: Request, url: URL, worker?: string): Promise<Response | null> => {
     const tool = url.pathname.match(/^\/v1\/internal\/mcp\/(org_[0-9a-f]{32})\/tools\/([a-z_]+)$/);
     if (!tool) return null;
@@ -71,6 +75,12 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
       if (url.pathname === "/v1/internal/mcp/enabled") return Response.json({ enabled: opts.instanceEnabled ?? true });
       const native = await nativeAnswer(req, url);
       if (native) return native;
+      const rest = url.pathname.match(/^\/v1\/internal\/api-v1\/org_[0-9a-f]{32}\/(.+)$/);
+      if (rest && opts.rest) {
+        restCalls.push(`${req.method} ${rest[1]}${url.search}`);
+        const a = opts.rest(req.method, rest[1]!, url.search);
+        return Response.json(a.body, { status: a.status ?? 200 });
+      }
       const m = url.pathname.match(/^\/v1\/internal\/api-v1-audit\/(.+)$/);
       if (m) {
         const b = (await req.json()) as { event: string; context: Record<string, unknown> };
@@ -87,7 +97,7 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
     if (token) h.set("authorization", `Bearer ${token}`);
     return handleMcp(new Request("https://api.freeploy.io/mcp", { method: "POST", headers: h, body: typeof payload === "string" ? payload : JSON.stringify(payload) }), env, "req_test", { limiter, now: () => 1767225600 });
   };
-  return { env, audit, resolveCalls, nativeCalls, post };
+  return { env, audit, resolveCalls, nativeCalls, restCalls, post };
 }
 
 const listTools = (h: ReturnType<typeof harness>, token: string) => h.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, token);
@@ -560,8 +570,13 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       get_project: "Get a project by UUID for the authenticated team, including environments and resource counts.",
       get_environment: "Get an environment by name or UUID within a team-owned project, with capped resource summaries and counts.",
       list_resources: "List all resources (applications, services, databases) owned by the authenticated team.",
+      list_applications: "List applications owned by the authenticated team.",
+      get_application: "Get full details for a single application by UUID.",
+      list_application_previews: "List pull-request preview deployments for an application owned by the authenticated team.",
       list_resource_tags: "List tags attached to an application, database, or service owned by the authenticated team.",
       list_tags: "List tags owned by the authenticated team.",
+      get_application_preview: "Get a pull request preview deployment of an application of the authenticated team, or its container logs.",
+      list_rollback_images: "List the Docker images on the server that an application of the authenticated team can be rolled back to.",
     });
     expect(data.change_tools).toEqual([]);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
@@ -582,6 +597,67 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     expect(none.read_tools).toEqual([]);
     const empty = await body(await callTool(h, "read", "coolify_help", { search: "  " }));
     expect(empty.result).toMatchObject({ isError: true, content: [{ type: "text", text: "search must be a non-empty string when provided." }] });
+  });
+});
+
+describe("RestActionTool: get_application_preview and list_rollback_images (McpApplicationToolsTest)", () => {
+  const PREVIEW: RestFake = (_m, path) =>
+    path === "applications/app-mine/previews/12"
+      ? { body: { uuid: "pre1", pull_request_id: 12, fqdn: "https://pr12.example.com" } }
+      : path === "applications/app-mine/rollback-images"
+        ? { body: { current_tag: "abc", images: [{ tag: "abc", created_at: "2026-05-01" }] } }
+        : { status: 404, body: { message: "Application not found." } };
+  const tokens = { read: { abilities: ["read"] }, sensitive: { abilities: ["read", "read:sensitive"], canReadSensitive: true } };
+
+  it("get_application_preview returns a preview of the token team only", async () => {
+    const h = harness({ tokens, rest: PREVIEW });
+    const mine = await body(await callTool(h, "read", "get_application_preview", { action: "get", uuid: "app-mine", pull_request_id: "12" }));
+    expect(mine.result.isError).toBeFalsy();
+    expect(JSON.parse(mine.result.content[0].text)).toEqual({ data: { uuid: "pre1", pull_request_id: 12, fqdn: "https://pr12.example.com" } });
+    const theirs = await body(await callTool(h, "read", "get_application_preview", { action: "get", uuid: "app-theirs", pull_request_id: "12" }));
+    expect(theirs.result).toMatchObject({ isError: true, content: [{ type: "text", text: "Application not found." }] });
+    expect(h.restCalls).toEqual(["GET applications/app-mine/previews/12", "GET applications/app-theirs/previews/12"]);
+  });
+
+  it("get_application_preview logs need read:sensitive", async () => {
+    const h = harness({ tokens, rest: PREVIEW });
+    const readOnly = await body(await callTool(h, "read", "get_application_preview", { action: "logs", uuid: "app-mine", pull_request_id: "12" }));
+    expect(readOnly.result.isError).toBe(true);
+    expect(readOnly.result.content[0].text).toContain("read:sensitive");
+    expect(h.restCalls).toEqual([]);
+    const foreign = await body(await callTool(h, "sensitive", "get_application_preview", { action: "logs", uuid: "app-theirs", pull_request_id: "12" }));
+    expect(foreign.result.isError).toBe(true);
+    expect(foreign.result.content[0].text).toContain("not found");
+    expect(h.restCalls).toEqual(["GET applications/app-theirs/previews/12/logs"]);
+  });
+
+  it("list_rollback_images lists images for the token team only", async () => {
+    const h = harness({ tokens, rest: PREVIEW });
+    const mine = await body(await callTool(h, "read", "list_rollback_images", { action: "list", uuid: "app-mine" }));
+    expect(mine.result.isError).toBeFalsy();
+    expect(mine.result.content[0].text).toContain("images");
+    const theirs = await body(await callTool(h, "read", "list_rollback_images", { action: "list", uuid: "app-theirs" }));
+    expect(theirs.result.isError).toBe(true);
+    expect(theirs.result.content[0].text).toContain("not found");
+  });
+
+  it("validates the action, data and path parameters before calling the REST API", async () => {
+    const h = harness({ tokens, rest: PREVIEW });
+    const text = async (args: Record<string, unknown>, token = "read") => (await body(await callTool(h, token, "get_application_preview", args))).result.content[0].text as string;
+    expect(await text({ action: "nope", uuid: "app-mine", pull_request_id: 12 })).toBe("action must be one of: get.");
+    expect(await text({ action: "nope", uuid: "app-mine", pull_request_id: 12 }, "sensitive")).toBe("action must be one of: get, logs.");
+    expect(await text({ action: "get", uuid: "app-mine", pull_request_id: 12, data: "x" })).toBe("data must be a JSON object.");
+    expect(await text({ action: "get", uuid: ["x"], pull_request_id: 12 })).toBe("uuid must be a string.");
+    expect(await text({ action: "get", uuid: "../x", pull_request_id: 12 })).toBe("uuid is missing or has invalid characters.");
+    expect(await text({ action: "get", pull_request_id: 12 })).toBe("uuid is missing or has invalid characters.");
+    expect(h.restCalls).toEqual([]);
+  });
+
+  it("answers a REST error with its validation errors", async () => {
+    const h = harness({ tokens, rest: () => ({ status: 422, body: { message: "Validation failed.", errors: { lines: ["The lines field must be an integer."] } } }) });
+    const r = await body(await callTool(h, "sensitive", "get_application_preview", { action: "logs", uuid: "app-mine", pull_request_id: 12, data: { lines: "x/y" } }));
+    expect(r.result).toMatchObject({ isError: true, content: [{ type: "text", text: 'Validation failed. {"lines":["The lines field must be an integer."]}' }] });
+    expect(h.restCalls).toEqual(["GET applications/app-mine/previews/12/logs?lines=x%2Fy"]);
   });
 });
 

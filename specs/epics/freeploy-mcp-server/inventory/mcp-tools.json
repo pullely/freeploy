@@ -303,7 +303,7 @@
       ],
       "description": "List applications owned by the authenticated team. Filters: tag, project_uuid, environment_uuid, server_uuid, status, name.",
       "lines": 168,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -317,7 +317,7 @@
       ],
       "description": "Get full details for a single application by UUID. Commands and custom configuration (build, start, deployment, and healthcheck commands, docker run options, nginx configuration) need read:sensitive.",
       "lines": 65,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -331,7 +331,7 @@
       ],
       "description": "List pull-request preview deployments for an application owned by the authenticated team.",
       "lines": 89,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -1342,7 +1342,7 @@
       ],
       "description": "Get a pull request preview deployment of an application of the authenticated team, or its container logs. get requires read ability, logs require read:sensitive. Same validation and permissions as the REST API.",
       "lines": 34,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
@@ -1384,7 +1384,7 @@
       ],
       "description": "List the Docker images on the server that an application of the authenticated team can be rolled back to. Requires read ability. Same validation and permissions as the REST API.",
       "lines": 27,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-applications"
     },
