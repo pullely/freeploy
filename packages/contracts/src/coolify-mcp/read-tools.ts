@@ -334,6 +334,92 @@ export const LIST_BACKUP_EXECUTIONS: McpToolDefinition = {
   }),
 };
 
+export const LIST_SERVICES: McpToolDefinition = {
+  name: "list_services",
+  title: "List Services",
+  description: "List services (multi-container stacks) owned by the authenticated team. Filters: project_uuid, environment_uuid, server_uuid, status, name.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    project_uuid: s.string().description("Optional project UUID filter."),
+    environment_uuid: s.string().description("Optional environment UUID filter."),
+    server_uuid: s.string().description("Optional server UUID filter."),
+    status: s.string().description("Optional status substring filter."),
+    name: s.string().description("Optional name substring filter."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_SERVICE: McpToolDefinition = {
+  name: "get_service",
+  title: "Get Service",
+  description: "Get full details for a single service (multi-container stack) by UUID. The compose files (docker_compose_raw, docker_compose) need read:sensitive.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Service UUID.").required(),
+  }),
+};
+
+export const LIST_SERVICE_APPLICATIONS: McpToolDefinition = {
+  name: "list_service_applications",
+  title: "List Service Applications",
+  description: "List application components of a service stack owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Service UUID.").required(),
+  }),
+};
+
+export const GET_SERVICE_APPLICATION: McpToolDefinition = {
+  name: "get_service_application",
+  title: "Get Service Application",
+  description: "Get a service application component by UUID, scoped to the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    service_uuid: s.string().description("Parent service UUID.").required(),
+    uuid: s.string().description("Service application UUID.").required(),
+  }),
+};
+
+export const LIST_SERVICE_DATABASES: McpToolDefinition = {
+  name: "list_service_databases",
+  title: "List Service Databases",
+  description: "List database components of a service stack owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Service UUID.").required(),
+  }),
+};
+
+export const GET_SERVICE_DATABASE: McpToolDefinition = {
+  name: "get_service_database",
+  title: "Get Service Database",
+  description: "Get a service database component by UUID, scoped to the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    service_uuid: s.string().description("Parent service UUID.").required(),
+    uuid: s.string().description("Service database UUID.").required(),
+  }),
+};
+
+export const LIST_SERVICE_TEMPLATES: McpToolDefinition = {
+  name: "list_service_templates",
+  title: "List Service Templates",
+  description:
+    "List the one-click service templates that create_service accepts as type (name, slogan, category, tags, documentation, port). Never returns the Compose content. Optional search over name, slogan, category and tags. Requires read ability.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    search: s.string().description("Case-insensitive text to match in the template name, slogan, category, or tags."),
+    ...pageSchema(s),
+  }),
+};
+
 export const GET_DATABASE_IMPORT: McpToolDefinition = {
   name: "get_database_import",
   title: "Get Database Import",
@@ -419,6 +505,13 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   GET_DATABASE,
   LIST_DATABASE_BACKUPS,
   LIST_BACKUP_EXECUTIONS,
+  LIST_SERVICES,
+  GET_SERVICE,
+  LIST_SERVICE_APPLICATIONS,
+  GET_SERVICE_APPLICATION,
+  LIST_SERVICE_DATABASES,
+  GET_SERVICE_DATABASE,
+  LIST_SERVICE_TEMPLATES,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */

@@ -401,7 +401,7 @@
       ],
       "description": "List services (multi-container stacks) owned by the authenticated team. Filters: project_uuid, environment_uuid, server_uuid, status, name.",
       "lines": 208,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -415,7 +415,7 @@
       ],
       "description": "Get full details for a single service (multi-container stack) by UUID. The compose files (docker_compose_raw, docker_compose) need read:sensitive.",
       "lines": 66,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -429,7 +429,7 @@
       ],
       "description": "List application components of a service stack owned by the authenticated team.",
       "lines": 73,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -443,7 +443,7 @@
       ],
       "description": "Get a service application component by UUID, scoped to the authenticated team.",
       "lines": 89,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -457,7 +457,7 @@
       ],
       "description": "List database components of a service stack owned by the authenticated team.",
       "lines": 72,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -471,7 +471,7 @@
       ],
       "description": "Get a service database component by UUID, scoped to the authenticated team.",
       "lines": 91,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },
@@ -931,7 +931,7 @@
       ],
       "description": "List the one-click service templates that create_service accepts as type (name, slogan, category, tags, documentation, port). Never returns the Compose content. Optional search over name, slogan, category and tags. Requires read ability.",
       "lines": 72,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-databases-services"
     },

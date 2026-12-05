@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (this PR) | #255–#259 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (this PR) | #255–#260 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -228,3 +228,38 @@ The following tools are ported, and their inventory rows are `ported`: `list_dat
   - S3 destinations primary first;
   - execution messages.
 - `tests/api-edge/src/mcp.test.ts` covers McpDataToolsTest's two `get_database_import` cases.
+
+### mc2-databases-services (part B: services)
+The following tools are ported, and their inventory rows are `ported`: `list_services`, `get_service`, `list_service_applications`, `get_service_application`, `list_service_databases`, `get_service_database` and `list_service_templates`. `get_logs` is next.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/services.ts`):
+- `list_services` follows ListServices:
+  - filters by project, environment, and server. A server matches the service's own `server_id`, or its standalone or swarm destinations, kept apart by type;
+  - `LOWER(name) LIKE` for the name filter;
+  - ordered by name, then id.
+  - With `status`, `paginateServicesByStatus()` applies: every matching service is read in order and its computed status (the Service status accessor over its parts) is matched case-insensitively before the page is cut, so the total counts matches only.
+- `get_service` is `setRelations([])->toArray()` (`serviceToArray()` in `api-v1/services.ts`): the columns in Coolify's order, then `server_status` and `status`.
+  - The Compose files are visible only to a token that can read sensitive data. The result is scrubbed.
+  - `redactLockedApiResourceValues()` then replaces locked values in `docker_compose` with `<locked>`.
+- The locked values are `serviceLockedValues()`, a full port of `redactLockedValuesInGeneratedCompose()`'s set:
+  - the locked shared variables that `docker_compose_raw` references within the service's scopes (team, project, environment, destination server);
+  - then `logRedactionSecretsFor($service)['locked']` (`resourceLogSecrets()`).
+  - The REST service routes use the same function now. Before, they missed referenced shared variables.
+- `list_service_applications` and `list_service_databases` list the parts that are not deleted, in Coolify's summary fields.
+- `get_service_application` and `get_service_database` return the explicit field whitelists:
+  - The part must belong to the named service, which must not be deleted.
+  - `last_online_at` has no cast, so it is the raw `Y-m-d H:i:s` string. A service database has no `fqdn` column, so `fqdn` is null.
+  - The `get_logs` action points at the part with its `parent_uuid`.
+- `list_service_templates` is the catalogue without its Compose content:
+  - `type`, `slogan`, `category`, string `tags`, `documentation` and a string `port`;
+  - matched by the lowercased, trimmed search over type, slogan, category and tags;
+  - sorted by type, then paginated.
+
+`NativeToolContext` now carries `orgId` and `env`, for the cipher that decrypts the locked values.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-services.test.ts` (PGlite, 14 cases) covers McpReadToolsTest's service cases and McpDataToolsTest's `list_service_templates` cases:
+  - filters, including the status filter before pagination;
+  - `get_service` hiding the server and the Compose files, and the locked shared variable redaction;
+  - the whitelists and team scope.
+- The `coolify_help` expectation in `tests/api-edge/src/mcp.test.ts` lists the new tools.
