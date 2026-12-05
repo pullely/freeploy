@@ -8,7 +8,7 @@
 import { handleMcp, isMcpRoute } from "@api-edge/mcp/index";
 import { memoryLimiterStore } from "@api-edge/api-v1/limiters";
 import type { Env } from "@api-edge/env";
-import { MCP_SERVER_INSTRUCTIONS, RECIPES } from "@saas/contracts/coolify-mcp";
+import { MCP_SERVER_INSTRUCTIONS, MCP_TOOLS, NATIVE_READ_TOOLS, RECIPES, REST_READ_TOOLS } from "@saas/contracts/coolify-mcp";
 
 const ORG = "org_" + "0".repeat(31) + "1";
 const USER = "usr_" + "0".repeat(31) + "7";
@@ -32,7 +32,7 @@ const ONE_PROJECT: NativeFake = (tool) =>
 /** deploy-core's /api/v1 answer to a REST bridge sub-request (POST|GET /v1/internal/api-v1/{org}/{path}). */
 type RestFake = (method: string, path: string, search: string) => { status?: number; body: unknown };
 
-function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Token>; env?: Partial<Env>; native?: NativeFake; rest?: RestFake } = {}) {
+function harness(opts: { instanceEnabled?: boolean; githubAppExists?: boolean; tokens?: Record<string, Token>; env?: Partial<Env>; native?: NativeFake; rest?: RestFake } = {}) {
   const tokens = opts.tokens ?? { read: { abilities: ["read"] } };
   const audit: Array<{ org: string; event: string; context: Record<string, unknown> }> = [];
   const resolveCalls: string[] = [];
@@ -72,7 +72,7 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
     }),
     DEPLOY_CORE_WORKER: fetcher(async (req) => {
       const url = new URL(req.url);
-      if (url.pathname === "/v1/internal/mcp/enabled") return Response.json({ enabled: opts.instanceEnabled ?? true });
+      if (url.pathname === "/v1/internal/mcp/enabled") return Response.json({ enabled: opts.instanceEnabled ?? true, github_app_exists: opts.githubAppExists ?? false });
       const native = await nativeAnswer(req, url);
       if (native) return native;
       const rest = url.pathname.match(/^\/v1\/internal\/api-v1\/org_[0-9a-f]{32}\/(.+)$/);
@@ -194,7 +194,21 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     expect(names.indexOf("list_projects")).toBeLessThan(names.indexOf("get_project"));
     expect(names.indexOf("list_resource_tags")).toBeLessThan(names.indexOf("list_tags"));
   });
-  it.todo("MCP endpoint lists tools for an authenticated token: the rest of the read tools (MC2)");
+  it("tools/list includes new read tools and lifecycle tools (McpReadToolsTest): every read tool, in CoolifyServer::TOOLS' order", async () => {
+    const names = ((await body(await listTools(harness(), "read"))).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "get_project", "get_environment", "list_resources", "list_deployments", "get_deployment", "list_env_keys", "list_storages", "list_destinations", "get_destination",
+        "get_server_domains", "get_server_resources", "list_tags", "list_github_apps", "get_current_team", "list_team_members", "list_database_backups",
+        "list_service_applications", "list_service_databases", "search_resources", "list_unhealthy_resources", "list_application_previews", "list_shared_env_keys", "coolify_help",
+      ]),
+    );
+    for (const hidden of ["control", "deploy", "cancel_deployment", "get_logs"]) expect(names).not.toContain(hidden);
+    // A read token sees every read tool but the read:sensitive ones and the GitHub API tools (no GitHub App here).
+    const sensitive = ["get_logs", "get_env_values"];
+    const expected = MCP_TOOLS.filter((t) => [...NATIVE_READ_TOOLS, ...REST_READ_TOOLS].some((d) => d.name === t) && !sensitive.includes(t) && t !== "list_github_repositories" && t !== "list_github_branches");
+    expect(names).toEqual(["coolify_help", ...expected].sort((x, y) => MCP_TOOLS.indexOf(x) - MCP_TOOLS.indexOf(y)));
+  });
   it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
   it.todo("MCP grouped tools only list the actions the token can use: manage_proxy (MC3)");
   it.todo("MCP hidden tools cannot be called: manage_project (MC3)");
@@ -641,6 +655,7 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_storages: "List persistent and file storage mounts for an application, database, or service owned by the authenticated team.",
       list_scheduled_tasks: "List scheduled tasks for an application or service owned by the authenticated team.",
       list_scheduled_task_executions: "List recent executions for a scheduled task on an application or service owned by the authenticated team.",
+      list_github_apps: "List GitHub apps available to the authenticated team (team-owned or system-wide).",
       list_services: "List services (multi-container stacks) owned by the authenticated team.",
       get_service: "Get full details for a single service (multi-container stack) by UUID.",
       list_service_applications: "List application components of a service stack owned by the authenticated team.",
@@ -791,6 +806,31 @@ describe("RestActionTool: list_audit_events and get_vulnerabilities", () => {
     expect(vulns.inputSchema.properties.resource!.enum).toEqual(["application", "service", "database"]);
     const audit = tools.find((t) => t.name === "list_audit_events")!;
     expect(Object.keys(audit.inputSchema.properties)).toEqual(["action", "data"]);
+  });
+});
+
+describe("the GitHub tools' registration (ListGithubRepositories/ListGithubBranches::shouldRegister())", () => {
+  const names = async (h: ReturnType<typeof harness>) => ((await body(await listTools(h, "read"))).result.tools as Array<{ name: string; annotations: Record<string, unknown> }>);
+
+  it("lists list_github_apps always, and the GitHub API tools only when the instance has a GitHub App", async () => {
+    const without = (await names(harness())).map((t) => t.name);
+    expect(without).toContain("list_github_apps");
+    expect(without).not.toContain("list_github_repositories");
+    expect(without).not.toContain("list_github_branches");
+    const tools = await names(harness({ githubAppExists: true }));
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["list_github_apps", "list_github_repositories", "list_github_branches"]));
+    expect(tools.find((t) => t.name === "list_github_branches")!.annotations).toEqual({ title: "List Github Branches", readOnlyHint: true, openWorldHint: true });
+    expect(tools.find((t) => t.name === "list_github_apps")!.annotations).toEqual({ title: "List Github Apps", readOnlyHint: true });
+  });
+
+  it("is not found without a GitHub App, and asks deploy-core with one", async () => {
+    const off = harness({ native: () => ({ ok: true, data: { branches: [] } }) });
+    const denied = await body(await callTool(off, "read", "list_github_branches", { github_app_uuid: "a", owner: "o", repo: "r" }));
+    expect(denied.error?.message ?? denied.result?.content?.[0]?.text).toBe("Tool [list_github_branches] not found.");
+    expect(off.nativeCalls).toHaveLength(0);
+    const on = harness({ githubAppExists: true, native: () => ({ ok: true, data: { branches: [] } }) });
+    expect((await toolJson(await callTool(on, "read", "list_github_branches", { github_app_uuid: "a", owner: "o", repo: "r" }))).data).toEqual({ branches: [] });
+    expect(on.nativeCalls.map((c) => c.path)).toEqual([expect.stringMatching(/\/tools\/list_github_branches$/)]);
   });
 });
 

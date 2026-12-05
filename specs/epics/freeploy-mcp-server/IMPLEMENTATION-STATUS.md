@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (this PR) | #255–#263 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (this PR), which ports the last of the 50 MC2 tools. Still to do: the `tools/list` goldens and the stage check of MC2's exit criteria | #255–#264 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -308,7 +308,7 @@ The following tools are ported, and their inventory rows are `ported`: `list_ser
   - the `unavailable` audit outcome.
 
 ### mc2-config (part A: variables and storages)
-The following tools are ported, and their inventory rows are `ported`: `list_env_keys`, `list_shared_env_keys`, `list_storages` and `get_env_values`. Part B ports the scheduled tasks, `list_audit_events` and `get_vulnerabilities`. Part C ports the GitHub tools.
+The following tools are ported, and their inventory rows are `ported`: `list_env_keys`, `list_shared_env_keys`, `list_storages` and `get_env_values`. Part B ports the scheduled tasks, `list_audit_events` and `get_vulnerabilities`; part C, the GitHub tools.
 
 **Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/config.ts`). Each resolves its resource with `resolveTeamResource()`: a non-deleted application, a database (`findApiDatabase()`) or a service. Access grants confine the rows through `withOrg()`'s row-level security, as Coolify's `canAccess(Read)` does.
 - `list_env_keys`:
@@ -352,3 +352,43 @@ The following tools are ported, and their inventory rows are `ported`: `list_sch
 **Tests:**
 - `tests/deploy-core-worker/src/mcp-read-config.test.ts` (PGlite, 11 cases) adds McpReadToolsTest's three scheduled task cases (command omitted without `read:sensitive`, newest first across pages, messages redacted), plus a service's tasks, `root`, argument order and team scope.
 - `tests/api-edge/src/mcp.test.ts` covers both RestActionTools at the bridge: the query from `data`, the resource paths, a REST error, an unknown resource and each tool's input schema. The harness gains an events worker for `audit-events`.
+
+### mc2-config (part C: the GitHub tools)
+The following tools are ported, and their inventory rows are `ported`: `list_github_apps`, `list_github_repositories` and `list_github_branches`. Every MC2 row in the inventory is now `ported`.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/github.ts`). `GithubApp::where(team_id)->orWhere(is_system_wide)` is the org's rows within `withOrg()`: Freeploy has no system-wide App, as on Coolify Cloud.
+- `list_github_apps`:
+  - pages the org's Apps by name;
+  - returns Coolify's eight fields, `type` being `github` (`GithubApp::type()`), and never a secret.
+- `list_github_repositories`:
+  - refuses a public source, or one missing `app_id`, `installation_id` or `private_key_id`, with Coolify's message;
+  - mints the installation token with the REST API's `githubInstallationTokenOf()` (the App's JWT, or integrations-worker for the Freeploy GitHub App, DP-246);
+  - reads up to 20 pages of 100 of `/installation/repositories`, stopping at an empty or short page;
+  - returns six fields of each repository.
+- `list_github_branches`:
+  - validates `github_app_uuid`, `owner` and `repo`, then the path segments (`^[A-Za-z0-9_.-]+$`), before anything is asked;
+  - asks anonymously for a public source; refuses a private App without installation credentials, rather than falling back to anonymous access;
+  - reads `/repos/{owner}/{repo}/branches` the same way, answering a rate limit with `githubRateLimitMessage()`.
+- GitHub is asked as `Http::GitHub(...)->timeout(20)->get(...)` asks it: with the token's headers only for a private App, and with no retry. A failed token or a dropped connection is the tool's `Failed to load …: {message}`; an HTTP error is Coolify's hint with its status.
+- `NativeToolContext` gains `providers`, the fetch the REST API's GitHub calls use. `githubInstallationTokenOf()` now takes only the context fields it reads.
+
+**Registration:**
+- `list_github_repositories` and `list_github_branches` are registered only when the instance has a GitHub App (`shouldRegister()`: `GithubApp::query()->exists()`, every team's).
+- deploy-core's `GET /v1/internal/mcp/enabled` answers `github_app_exists` beside `enabled`, read as the platform, and only for an enabled instance.
+- api-edge puts it in `McpTokenFacts.githubAppExists`.
+- Both tools carry `openWorldHint` (`#[IsOpenWorld]`).
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-github.test.ts` (PGlite, GitHub faked, 10 cases) covers McpReadToolsTest's five GitHub cases, plus:
+  - paging;
+  - every page of the repositories with the installation token;
+  - GitHub's refusals;
+  - a failed token;
+  - argument order;
+  - a rate limit.
+- `tests/deploy-core-worker/src/audit-action-lines.test.ts` covers `github_app_exists` on `/mcp/enabled`.
+- `tests/api-edge/src/mcp.test.ts` covers:
+  - the soft registration;
+  - "not found" without an App;
+  - the annotations;
+  - McpReadToolsTest's "tools/list includes new read tools", the MC2 todo it replaces. A read token now lists every read tool except the `read:sensitive` ones and the GitHub API tools, in `CoolifyServer::TOOLS`' order.

@@ -185,13 +185,18 @@ describe("freeploy-mcp-server: /mcp's lines and switch", () => {
     expect(seen).toEqual(["mcp.application.deployed", "ui.server.deleted", "api.application.deployed"]);
   });
 
-  it("answers the instance switch (InstanceSettings::is_mcp_server_enabled), 503 when it cannot be read", async () => {
+  it("answers the instance switch (InstanceSettings::is_mcp_server_enabled) and GithubApp::query()->exists(), 503 when they cannot be read", async () => {
     const env = { ENVIRONMENT: "test" } as Env;
     const runner = (value: boolean | null): PlatformMoreRunner => (async (_e: Env, fn: (s: never) => Promise<unknown>) => fn({ mcp: { load: async () => ({ is_mcp_server_enabled: value }) } } as never)) as PlatformMoreRunner;
-    expect(await (await handleMcpEnabled(env, runner(true))).json()).toEqual({ enabled: true });
-    expect(await (await handleMcpEnabled(env, runner(false))).json()).toEqual({ enabled: false });
+    const asked: boolean[] = [];
+    const apps = (exists: boolean) => async () => (asked.push(exists), exists);
+    expect(await (await handleMcpEnabled(env, runner(true), apps(true))).json()).toEqual({ enabled: true, github_app_exists: true });
+    expect(await (await handleMcpEnabled(env, runner(true), apps(false))).json()).toEqual({ enabled: true, github_app_exists: false });
+    expect(await (await handleMcpEnabled(env, runner(false), apps(true))).json()).toEqual({ enabled: false, github_app_exists: false });
+    expect(asked).toEqual([true, false]);
     const failing: PlatformMoreRunner = async () => { throw new Error("db down"); };
-    expect((await handleMcpEnabled(env, failing)).status).toBe(503);
+    expect((await handleMcpEnabled(env, failing, apps(true))).status).toBe(503);
+    expect((await handleMcpEnabled(env, runner(true), async () => { throw new Error("db down"); })).status).toBe(503);
     expect((await handleMcpEnabled(env)).status).toBe(503);
   });
 });

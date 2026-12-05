@@ -7,6 +7,7 @@ import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { toWire, type NativeToolRequest, type NativeToolResult } from "@saas/contracts/coolify-mcp";
 import type { Env } from "../env.js";
 import type { SqlRunner } from "../api-v1/context.js";
+import type { ProviderNetwork } from "../api-v1/cloud-providers.js";
 import { runSql } from "../api-v1/handler.js";
 import { serverSettingsContextOf } from "../handlers/server-settings.js";
 import type { ServerSettingsContext } from "../servers/settings.js";
@@ -19,6 +20,7 @@ import { SERVER_TOOLS } from "./tools/servers.js";
 import { SERVICE_TOOLS } from "./tools/services.js";
 import { LOG_TOOLS } from "./tools/logs.js";
 import { CONFIG_TOOLS } from "./tools/config.js";
+import { GITHUB_TOOLS } from "./tools/github.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 
@@ -35,6 +37,8 @@ export interface NativeToolContext {
   visibleTools: ReadonlySet<string> | null;
   /** The org's server settings over the tool's transaction: for a tool that asks a server's Sentinel (get_server_metrics). */
   serverSettings: (tx: SqlExecutor) => ServerSettingsContext;
+  /** What GitHub is asked through (list_github_repositories, list_github_branches): the fetch, the sleep and the JWT's clock. */
+  providers: ProviderNetwork;
   now: () => Date;
 }
 
@@ -42,6 +46,7 @@ export interface NativeToolContext {
 export interface NativeToolOptions {
   now?: () => Date;
   serverSettings?: (tx: SqlExecutor, orgId: string, env: Env) => ServerSettingsContext;
+  providers?: ProviderNetwork;
 }
 
 export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<string, unknown>) => Promise<NativeToolResult>;
@@ -50,7 +55,9 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document, and `application_resource`: coolify://application/{uuid}'s.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS, ...LOG_TOOLS, ...CONFIG_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS, ...LOG_TOOLS, ...CONFIG_TOOLS, ...GITHUB_TOOLS };
+
+const PROVIDER_NETWORK: ProviderNetwork = { fetch: (input, init) => fetch(input, init), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -73,6 +80,7 @@ export async function handleMcpTool(request: Request, env: Env, orgId: string, o
     env,
     visibleTools: Array.isArray(body.visible_tools) ? new Set(body.visible_tools.map(String)) : null,
     serverSettings: (tx) => (opts.serverSettings ?? serverSettingsContextOf)(tx, orgId, env),
+    providers: opts.providers ?? PROVIDER_NETWORK,
     now: opts.now ?? (() => new Date()),
   };
   try {

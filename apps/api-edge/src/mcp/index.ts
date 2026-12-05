@@ -60,8 +60,8 @@ const EXCEEDS_ACCESS_MESSAGE = "This API token has more access than you have in 
 const EXCEEDS_ACCESS_CODE = -32003;
 
 export interface McpDeps extends ApiV1Deps {
-  /** EnsureMcpEnabled's InstanceSettings::get()->is_mcp_server_enabled; null when it cannot be read. */
-  instanceEnabled?: (env: Env, requestId: string) => Promise<boolean | null>;
+  /** EnsureMcpEnabled's InstanceSettings::get()->is_mcp_server_enabled, and GithubApp::query()->exists(); null when they cannot be read. */
+  instanceEnabled?: (env: Env, requestId: string) => Promise<InstanceMcpFacts | null>;
 }
 
 const isolateLimiter = memoryLimiterStore();
@@ -69,13 +69,20 @@ const isolateLimiter = memoryLimiterStore();
 const toResponse = (a: CoolifyAnswer, extra?: Record<string, string>): Response => new Response(a.body, { status: a.status, headers: { ...a.headers, ...extra } });
 const SERVICE_UNAVAILABLE: CoolifyAnswer = { status: 503, body: '{"message":"Service Unavailable"}', headers: { "content-type": "application/json" } };
 
+/** What the instance answers for every request: the MCP switch, and whether a GitHub App exists (the GitHub tools' registration). */
+export interface InstanceMcpFacts {
+  enabled: boolean;
+  githubAppExists: boolean;
+}
+
 /** deploy-core-worker's GET /v1/internal/mcp/enabled */
-async function instanceMcpEnabled(env: Env, requestId: string): Promise<boolean | null> {
+async function instanceMcpEnabled(env: Env, requestId: string): Promise<InstanceMcpFacts | null> {
   if (!env.DEPLOY_CORE_WORKER) return null;
   try {
     const res = await env.DEPLOY_CORE_WORKER.fetch("https://deploy-core.internal/v1/internal/mcp/enabled", { headers: { "x-request-id": requestId } });
     if (!res.ok) return null;
-    return ((await res.json()) as { enabled?: unknown }).enabled === true;
+    const b = (await res.json()) as { enabled?: unknown; github_app_exists?: unknown };
+    return { enabled: b.enabled === true, githubAppExists: b.github_app_exists === true };
   } catch {
     return null;
   }
@@ -231,10 +238,10 @@ export async function handleMcp(request: Request, env: Env, requestId: string, d
 
 /** Steps 4–9. */
 async function authenticated(request: Request, env: Env, requestId: string, raw: string, deps?: McpDeps): Promise<Response> {
-  const enabled = await (deps?.instanceEnabled ?? instanceMcpEnabled)(env, requestId);
-  if (enabled === null) return toResponse(SERVICE_UNAVAILABLE);
+  const instance = await (deps?.instanceEnabled ?? instanceMcpEnabled)(env, requestId);
+  if (instance === null) return toResponse(SERVICE_UNAVAILABLE);
   // abort(404), rendered as JSON: the exception's (empty) message.
-  if (!enabled) return toResponse(coolifyJson(obj({ message: "" }), 404));
+  if (!instance.enabled) return toResponse(coolifyJson(obj({ message: "" }), 404));
 
   const ip = request.headers.get("cf-connecting-ip") ?? "0.0.0.0";
   if (!ipAllowed(ip, env.API_ALLOWED_IPS)) return toResponse(COOLIFY_API.ipNotAllowed());
@@ -258,7 +265,7 @@ async function authenticated(request: Request, env: Env, requestId: string, raw:
   // EnsureTeamMcpEnabled
   if (token.mcpEnabled !== true) return toResponse(coolifyJson(obj({ message: MCP_TEAM_DISABLED_MESSAGE }), 403));
 
-  const facts: McpTokenFacts = { abilities: token.abilities, canReadSensitive: token.canReadSensitive, coversWholeTeam: true };
+  const facts: McpTokenFacts = { abilities: token.abilities, canReadSensitive: token.canReadSensitive, coversWholeTeam: true, githubAppExists: instance.githubAppExists };
   const answer = await handleMcpMessage(raw, serverContext({ request, env, requestId, token, facts, limiter, now, ip, ...(deps ? { deps } : {}) }));
   return new Response(answer.status === 202 ? null : answer.body, { status: answer.status, headers: answer.headers });
 }
