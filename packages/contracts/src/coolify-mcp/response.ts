@@ -157,8 +157,8 @@ export function respond(data: unknown, actions: readonly McpAction[] = [], pagin
   return jsonResponse(payload);
 }
 
-/** PHP's (int) cast of a request value. */
-function phpInt(value: unknown, fallback: number): number {
+/** PHP's (int) cast; `fallback` for null (the `?? default` before it). */
+export function phpInt(value: unknown, fallback: number): number {
   if (value === null || value === undefined) return fallback;
   if (typeof value === "number") return Number.isFinite(value) ? Math.trunc(value) : 0;
   if (typeof value === "boolean") return value ? 1 : 0;

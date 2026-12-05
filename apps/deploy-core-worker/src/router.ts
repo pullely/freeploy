@@ -6,7 +6,7 @@ import { errorResponse, notFound } from "./http.js";
 import { generateRequestId, parseOrgPublicId } from "./ids.js";
 import { passwordConfirmedRoute, passwordGate, type PasswordConfirmationDeps } from "./password-confirmation.js";
 import { withRequestAccess } from "./access-scope.js";
-import { MCP_ENABLED_INTERNAL_PATH, MCP_REST_BRIDGE_HEADER } from "./mcp/paths.js";
+import { MCP_ENABLED_INTERNAL_PATH, MCP_REST_BRIDGE_HEADER, MCP_TOOL_INTERNAL_RE } from "./mcp/paths.js";
 import {
   API_V1_AUDIT_INTERNAL_RE,
   API_V1_INTERNAL_RE,
@@ -67,6 +67,7 @@ const handlers = {
   environmentDuplicates: () => import("./handlers/environment-duplicates.js"),
   terminal: () => import("./handlers/terminal.js"),
   mcpEnabled: () => import("./mcp/enabled.js"),
+  mcpTool: () => import("./mcp/native.js"),
 };
 
 const REQUEST_ID_RE = /^[\w-]{1,128}$/;
@@ -233,6 +234,14 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
 
     // DP-247: the Freeploy GitHub App's deliveries, relayed by api-edge once integrations-worker verified and routed them.
     if (url.pathname === PLATFORM_WEBHOOK_INTERNAL_PATH) return await (await handlers.platformWebhooks()).handlePlatformGithubWebhook(request, env, requestId);
+
+    // freeploy-mcp-server: a native MCP tool, from api-edge's /mcp once it resolved the token and checked the ability.
+    const mcpTool = url.pathname.match(MCP_TOOL_INTERNAL_RE);
+    if (mcpTool) {
+      const orgId = parseOrgPublicId(mcpTool[1]!);
+      if (!orgId || !resolveActor(request)) return new Response('{"message":"Unauthenticated."}', { status: 401, headers: { "content-type": "application/json" } });
+      return await (await handlers.mcpTool()).handleMcpTool(request, env, orgId, mcpTool[1]!, mcpTool[2]!);
+    }
 
     // freeploy-mcp-server: api-edge's mcp.enabled (row 0's is_mcp_server_enabled).
     if (url.pathname === MCP_ENABLED_INTERNAL_PATH && request.method === "GET") return await (await handlers.mcpEnabled()).handleMcpEnabled(env);

@@ -71,7 +71,7 @@
       ],
       "description": "Start here. Lists the Coolify MCP tools this token can use and step-by-step recipes for multi-step tasks. Optional: topic (recipe name) or search (filter tools).",
       "lines": 210,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC1",
       "task": "mc1-protocol"
     },
@@ -247,7 +247,7 @@
       ],
       "description": "List projects owned by the authenticated team. Returns summary (uuid, name, description).",
       "lines": 68,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
@@ -261,7 +261,7 @@
       ],
       "description": "Get a project by UUID for the authenticated team, including environments and resource counts.",
       "lines": 79,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
@@ -275,7 +275,7 @@
       ],
       "description": "Get an environment by name or UUID within a team-owned project, with capped resource summaries and counts. Use list_applications / list_services / list_databases with environment_uuid for full inventory.",
       "lines": 169,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
@@ -289,7 +289,7 @@
       ],
       "description": "List all resources (applications, services, databases) owned by the authenticated team. Optional filters: type, project_uuid, tag.",
       "lines": 291,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
@@ -570,7 +570,7 @@
       ],
       "description": "List tags attached to an application, database, or service owned by the authenticated team.",
       "lines": 76,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
@@ -613,7 +613,7 @@
       ],
       "description": "List tags owned by the authenticated team.",
       "lines": 64,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-projects"
     },
