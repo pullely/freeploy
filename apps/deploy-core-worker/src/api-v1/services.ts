@@ -18,7 +18,9 @@
 // the Workflow after the request's transaction commits (deployments/resource-jobs.ts, services/start.ts); without them
 // they answer 501 in Coolify's envelope (DP-70's convention).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
-import { SERVICE_MORPH_CLASS, listServerDestinations, type ApiRow, type DeployEnvironmentVariableResourceRow } from "@saas/db/deploy";
+import { SERVICE_MORPH_CLASS, findEnvironmentVariableResource, listServerDestinations, type ApiRow, type DeployEnvironmentVariableResourceRow } from "@saas/db/deploy";
+import { resourceLogSecrets } from "../servers/container-logs.js";
+import { SHARED_VARIABLE_TYPES, sharedVariableReferences } from "../environment-variables/references.js";
 import { COOLIFY_API, coolifyJson, obj, put, serializeApiResponse, type CoolifyAnswer, type PhpObject, type PhpValue } from "@saas/contracts/coolify-api";
 import { serviceContext } from "../handlers/services.js";
 import { serviceResourcesContext } from "../handlers/service-configuration.js";
@@ -142,17 +144,44 @@ const statusOf = (parts: { applications: ApiRow[]; databases: ApiRow[] }): strin
 /** The Service::status accessor of a service by its id (a server's resources, DP-78). */
 export const serviceStatusOf = async (rows: Rows, serviceId: unknown): Promise<string> => statusOf(await partsOf(rows, serviceId));
 
-/** The decrypted values of the service's locked variables (EnvironmentVariable::logRedactionSecretsFor()['locked']). */
-async function lockedValues(tx: SqlExecutor, c: ApiV1Context, serviceId: unknown): Promise<string[]> {
-  const vars = await rowsOf(tx)("environment_variables", "t.resourceable_type = $1 AND t.resourceable_id = $2 AND t.is_shown_once", [SERVICE_MORPH_CLASS, serviceId]);
-  const cipher = columnCipher(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, "environment_variables.value");
-  const out: string[] = [];
-  for (const v of vars) {
-    const stored = rowValue(v, "value");
-    const value = stored === null || stored === undefined || stored === "" ? null : await cipher.decrypt(String(stored));
-    if (value) out.push(value);
-  }
-  return out;
+/** The locked values redactLockedValuesInGeneratedCompose() hides from the service's generated Compose file. */
+const lockedValues = (tx: SqlExecutor, c: ApiV1Context, row: ApiRow): Promise<string[]> => serviceLockedValues(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, row);
+
+/**
+ * redactLockedValuesInGeneratedCompose()'s values: the locked shared variables docker_compose_raw references within the
+ * service's scopes (the team, its project, its environment, its destination's server), then
+ * EnvironmentVariable::logRedactionSecretsFor($service)['locked'] (no remote secret resolved).
+ */
+export async function serviceLockedValues(tx: SqlExecutor, orgId: string, key: string | undefined, row: ApiRow): Promise<string[]> {
+  const resource = await findEnvironmentVariableResource(tx, "service", String(rowValue(row, "uuid")));
+  const own = resource ? (await resourceLogSecrets(tx, orgId, key, "service", resource)).locked : [];
+  const references = sharedVariableReferences(typeof rowValue(row, "docker_compose_raw") === "string" ? (rowValue(row, "docker_compose_raw") as string) : null).filter((r) =>
+    (SHARED_VARIABLE_TYPES as readonly string[]).includes(r.type),
+  );
+  if (references.length === 0) return own;
+  const destinationTable = rowValue(row, "destination_type") === SWARM_DOCKER ? "swarm_dockers" : "standalone_dockers";
+  const scopeIds: Record<string, unknown> = {
+    team: orgId,
+    project: (await tx.execute<{ project_id: string }>("SELECT project_id FROM deploy.environments WHERE id = $1", [rowValue(row, "environment_id")])).rows[0]?.project_id ?? null,
+    environment: rowValue(row, "environment_id") ?? null,
+    server: (await tx.execute<{ server_id: string }>(`SELECT server_id FROM deploy.${destinationTable} WHERE id = $1`, [rowValue(row, "destination_id")])).rows[0]?.server_id ?? null,
+  };
+  const shared = (
+    await tx.execute<{ key: string; value: string | null; type: string; project_id: string | null; environment_id: string | null; server_id: string | null }>(
+      "SELECT key, value, type, project_id, environment_id, server_id FROM deploy.shared_environment_variables WHERE is_shown_once AND key = ANY($1) ORDER BY id",
+      [[...new Set(references.map((r) => r.key))]],
+    )
+  ).rows.filter((v) => {
+    if (!references.some((r) => r.type === v.type && r.key === v.key) || scopeIds[v.type] === null || scopeIds[v.type] === undefined) return false;
+    // The team is the org the transaction is confined to.
+    if (v.type === "team") return true;
+    const id = v[`${v.type}_id` as "project_id" | "environment_id" | "server_id"];
+    return id !== null && String(id) === String(scopeIds[v.type]);
+  });
+  const cipher = columnCipher(tx, orgId, key, "shared_environment_variables.value");
+  const values: string[] = [];
+  for (const v of shared) values.push(v.value === null || v.value === "" ? "" : await cipher.decrypt(v.value));
+  return [...values, ...own];
 }
 
 /**
@@ -209,8 +238,30 @@ async function serviceSerialization(tx: SqlExecutor, c: ApiV1Context, row: ApiRo
   const out = resource ? model : serializeApiResponse(model, sensitive);
   // redactLockedApiResourceValues()
   const compose = out.entries.find(([k]) => k === "docker_compose")?.[1];
-  if (typeof compose === "string" && compose.trim() !== "") put(out, "docker_compose", redactLockedValues(compose, await lockedValues(tx, c, id)));
+  if (typeof compose === "string" && compose.trim() !== "") put(out, "docker_compose", redactLockedValues(compose, await lockedValues(tx, c, row)));
   return out;
+}
+
+/**
+ * $service->setRelations([]) then toArray() (GetService): the columns in Coolify's order, id included, the Compose files
+ * only when `visible` names them, then the appends server_status and status — and redactLockedApiResourceValues().
+ */
+export async function serviceToArray(tx: SqlExecutor, orgId: string, key: string | undefined, row: ApiRow, visible: readonly string[]): Promise<PhpObject> {
+  const rows = rowsOf(tx);
+  const id = rowValue(row, "id");
+  const serverId = rowValue(row, "server_id");
+  const server = serverId === null || serverId === undefined ? null : ((await rows("servers", "t.deleted_at IS NULL AND t.id = $1", [serverId]))[0] ?? null);
+  const settings = server ? (await rows("server_settings", "t.server_id = $1", [rowValue(server, "id")]))[0] : undefined;
+  const model = toModel(inCoolifyOrder(row, "services"), SERVICE, {
+    visible,
+    extra: [
+      ["server_status", functional(server, settings)],
+      ["status", statusOf(await partsOf(rows, id))],
+    ],
+  });
+  const compose = model.entries.find(([k]) => k === "docker_compose")?.[1];
+  if (typeof compose === "string" && compose.trim() !== "") put(model, "docker_compose", redactLockedValues(compose, await serviceLockedValues(tx, orgId, key, row)));
+  return model;
 }
 
 /** services(): every project of the team, each project's services (hasManyThrough its environments). */

@@ -16,6 +16,7 @@ import { DEPLOYMENT_TOOLS } from "./tools/deployments.js";
 import { ORIENTATION_TOOLS } from "./tools/orientation.js";
 import { PROJECT_TOOLS } from "./tools/projects.js";
 import { SERVER_TOOLS } from "./tools/servers.js";
+import { SERVICE_TOOLS } from "./tools/services.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 
@@ -23,8 +24,11 @@ export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 export interface NativeToolContext {
   canReadSensitive: boolean;
   abilities: readonly string[];
+  /** The org's id: what a tool that decrypts a column (the locked values get_service redacts) keys its cipher by. */
+  orgId: string;
   /** The org's public id (Coolify's team_id where an answer names it). */
   orgPublicId: string;
+  env: Env;
   /** The org's server settings over the tool's transaction: for a tool that asks a server's Sentinel (get_server_metrics). */
   serverSettings: (tx: SqlExecutor) => ServerSettingsContext;
   now: () => Date;
@@ -42,7 +46,7 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document, and `application_resource`: coolify://application/{uuid}'s.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS, ...DEPLOYMENT_TOOLS, ...DATABASE_TOOLS, ...SERVICE_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -60,7 +64,9 @@ export async function handleMcpTool(request: Request, env: Env, orgId: string, o
   const context: NativeToolContext = {
     canReadSensitive: body.can_read_sensitive === true,
     abilities: Array.isArray(body.abilities) ? body.abilities.map(String) : [],
+    orgId,
     orgPublicId,
+    env,
     serverSettings: (tx) => (opts.serverSettings ?? serverSettingsContextOf)(tx, orgId, env),
     now: opts.now ?? (() => new Date()),
   };
