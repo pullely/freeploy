@@ -17,7 +17,7 @@ spec:
     - specs/epics/freeploy-mcp-server/**
     - tasks/**
   doneWhen:
-    - "McpWriteToolsTest, McpDeployQueueTest and McpDeployPullRequestIdRangeTest pass as Vitest"
+    - "McpWriteToolsTest, McpDeployQueueTest and McpDeployPullRequestIdRangeTest pass as Jest cases"
     - "the tools/list goldens match the reference for these tools and every token shape"
     - "on stage, Claude Code with a deploy token restarts and deploys a fixture application, and its deployment shows MCP as the source"
   gates: []

@@ -16,7 +16,7 @@ spec:
     - specs/epics/freeploy-mcp-server/**
     - tasks/**
   doneWhen:
-    - "McpEndpointTest's protocol, listing, annotation and audit cases and BuildsResponseActionsTest pass as Vitest"
+    - "McpEndpointTest's protocol, listing, annotation and audit cases and BuildsResponseActionsTest pass as Jest cases"
     - "the tools/list golden for coolify_help and the initialize answer match the reference"
     - "on stage, claude mcp add --transport http with a bearer header connects and lists coolify_help"
   gates: []

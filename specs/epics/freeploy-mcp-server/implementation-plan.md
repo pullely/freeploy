@@ -51,7 +51,7 @@ One task each:
 - Freeploy components: `apps/api-edge/src/{index.ts,mcp/**}`, `apps/identity-worker/src/handlers/api-tokens.ts`, `apps/deploy-core-worker/src/mcp/route.ts`, `packages/contracts/src/coolify-mcp/**`, `tests/api-edge`, `tests/identity-worker`.
 
 **Done when**
-- McpEndpointTest (26), CallsRestApiTest (1) and BuildsResponseActionsTest (9) pass as Vitest
+- McpEndpointTest (26), CallsRestApiTest (1) and BuildsResponseActionsTest (9) pass as Jest cases
 - the `tools/list` goldens for the six token shapes match the reference for `coolify_help` and the server's metadata
 - on stage, with both switches on, `claude mcp add --transport http freeploy https://<edge>/mcp --header "Authorization: Bearer …"` connects and lists `coolify_help`; with the team switch off it gets 403, with the instance switch off 404
 
@@ -70,7 +70,7 @@ The 50 rows whose `milestone` is `MC2` in the inventory, by area, one task each:
 - Freeploy components: `apps/deploy-core-worker/src/mcp/**`, `apps/api-edge/src/mcp/tools/**`, `packages/contracts/src/coolify-mcp/**`, `tests/deploy-core-worker`, `tests/api-edge`.
 
 **Done when**
-- McpReadToolsTest (80), McpDataToolsTest (36), McpServerToolsTest (52), McpLogRedactionTest (5) and McpImproveTest (5) pass as Vitest, each case in the task that ports its tool
+- McpReadToolsTest (80), McpDataToolsTest (36), McpServerToolsTest (52), McpLogRedactionTest (5) and McpImproveTest (5) pass as Jest cases, each case in the task that ports its tool
 - the `tools/list` goldens match for every MC2 tool, the prompts and the resources
 - on stage, a `read` token lists and inspects the stage fixtures; `get_logs` on a running application returns redacted lines; a project-limited token sees no team-level tool
 
@@ -87,7 +87,7 @@ The 33 rows whose `milestone` is `MC3`, one task each group:
 - Freeploy components: `apps/api-edge/src/mcp/tools/**`, `apps/deploy-core-worker/src/mcp/**`, `apps/deploy-core-worker/src/api-v1/application-deploy.ts`, `tests/api-edge`, `tests/deploy-core-worker`.
 
 **Done when**
-- McpWriteToolsTest (8), McpApplicationToolsTest (25), McpOperationsToolsTest (24), McpDeployQueueTest (3) and McpDeployPullRequestIdRangeTest (1) pass as Vitest
+- McpWriteToolsTest (8), McpApplicationToolsTest (25), McpOperationsToolsTest (24), McpDeployQueueTest (3) and McpDeployPullRequestIdRangeTest (1) pass as Jest cases
 - the `tools/list` goldens match for all 83 tools and every token shape
 - on stage, Claude Code with a `deploy` token restarts and deploys a fixture application; the deployment list shows "MCP" as its source; a `write` token sets an env var; `delete` actions refuse without `confirm=true`
 

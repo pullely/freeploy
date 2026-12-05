@@ -87,7 +87,17 @@ export async function removeSshKeyAudited(event: "ui.server.ssh_key_removed" | "
 }
 
 /** The lines api-edge may write through POST /v1/internal/api-v1-audit/{org}: its token denials, warnings. */
-export const EDGE_AUDIT_EVENTS: readonly string[] = ["api.auth.ability_denied", "api.auth.token_exceeds_access", "api.auth.scope_denied"];
+export const EDGE_AUDIT_EVENTS: readonly string[] = [
+  "api.auth.ability_denied",
+  "api.auth.token_exceeds_access",
+  "api.auth.scope_denied",
+  // freeploy-mcp-server: the same lines of a REST route an MCP tool ran (auditLog()'s mcp_rest_bridge rename), and the
+  // MCP tools' own line (ResolvesTeam::auditMcpTool()).
+  "mcp.auth.ability_denied",
+  "mcp.auth.token_exceeds_access",
+  "mcp.auth.scope_denied",
+  "mcp.tool.called",
+];
 
 /**
  * POST /v1/internal/api-v1-audit/{org} — api-edge's token denial for the org's token, as `{ event, context }`: written
@@ -104,6 +114,7 @@ export async function handleEdgeAuditLine(request: Request, sink: AuditSink, act
   const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const context = b.context && typeof b.context === "object" && !Array.isArray(b.context) ? (b.context as AuditContext) : null;
   if (typeof b.event !== "string" || !EDGE_AUDIT_EVENTS.includes(b.event) || !context) return new Response(null, { status: 422 });
-  const written = await sink(actor, b.event, context, "warning");
+  // auditLog('mcp.tool.called', …) is Coolify's one info line here; the token denials are warnings.
+  const written = await sink(actor, b.event, context, b.event === "mcp.tool.called" ? "info" : "warning");
   return new Response(null, { status: written ? 204 : 503 });
 }

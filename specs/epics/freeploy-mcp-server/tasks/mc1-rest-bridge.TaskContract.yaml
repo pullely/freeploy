@@ -18,7 +18,7 @@ spec:
     - specs/epics/freeploy-mcp-server/**
     - tasks/**
   doneWhen:
-    - "CallsRestApiTest passes as Vitest"
-    - "a client-sent x-mcp-rest-bridge header is stripped (a Vitest case)"
+    - "CallsRestApiTest passes as Jest cases"
+    - "a client-sent x-mcp-rest-bridge header is stripped (a Jest case)"
     - "tests/deploy-core-worker covers the native-tool route's org scoping"
   gates: []

@@ -44,6 +44,7 @@ class MemoryTokens {
   next = 1;
   touched: string[] = [];
   inactiveUsers = new Set<string>();
+  mcpDisabled = new Set<string>();
   store(): ApiTokenStore {
     return {
       create: async (t: NewApiToken) => {
@@ -64,6 +65,7 @@ class MemoryTokens {
       touch: async (id) => void this.touched.push(id),
       users: async () => [],
       userIsActive: async (id) => !this.inactiveUsers.has(id),
+      teamMcpEnabled: async (orgId) => !this.mcpDisabled.has(orgId),
     } as ApiTokenStore;
   }
   deps(roles: Record<string, CoolifyRole | null>): ApiTokenDeps {
@@ -243,6 +245,19 @@ describe("the token behind /api/v1 (auth:sanctum, api.token.team, api.sensitive)
     expect(await resolveApiToken(`Bearer ${s.id}|${s.secret}`, env, "r", { withStore: (fn) => fn(m.store()), roleOf, now: () => NOW })).toMatchObject({ canReadSensitive: true });
     const read = API_CASES.fixture.tokens.find((x) => x.key === "read")!;
     expect(await resolveApiToken(`Bearer ${read.id}|${read.secret}`, env, "r", { withStore: (fn) => fn(m.store()), roleOf, now: () => NOW })).toMatchObject({ canReadSensitive: false });
+  });
+
+  it("freeploy-mcp-server: names the team's MCP switch (mcp.team.enabled) only when /mcp asks", async () => {
+    const { m } = await fixtureTokens();
+    const deps = { withStore: <T>(fn: (s: ApiTokenStore) => Promise<T>) => fn(m.store()), roleOf, now: () => NOW };
+    const root = API_CASES.fixture.tokens.find((x) => x.key === "root")!;
+    const plain = await resolveApiToken(`Bearer ${root.id}|${root.secret}`, env, "r", deps);
+    expect(plain).not.toHaveProperty("mcpEnabled");
+    expect(await resolveApiToken(`Bearer ${root.id}|${root.secret}`, env, "r", deps, { mcp: true })).toMatchObject({ status: "ok", mcpEnabled: true });
+    m.mcpDisabled.add(m.rows.find((r) => r.tokenNumber === Number(root.id))!.orgId);
+    expect(await resolveApiToken(`Bearer ${root.id}|${root.secret}`, env, "r", deps, { mcp: true })).toMatchObject({ status: "ok", mcpEnabled: false });
+    const res = await handleResolveApiToken(new Request("https://i/v1/internal/api-tokens/resolve?mcp=1", { method: "POST", headers: { authorization: `Bearer ${root.id}|${root.secret}` } }), env, "r", deps);
+    expect(await res.json()).toMatchObject({ data: { status: "ok", mcpEnabled: false } });
   });
 
   it("answers api-edge in the platform envelope, on POST only", async () => {

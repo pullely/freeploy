@@ -243,6 +243,13 @@ export const API_V1_HEADERS = {
   tokenNumber: "x-api-v1-token",
 } as const;
 
+/**
+ * freeploy-mcp-server: CallsRestApi's `mcp_rest_bridge` request attribute. api-edge sets it only on the requests its
+ * REST bridge forwards over a service binding (never from a client's headers); a worker reads it to write `mcp.*` audit
+ * lines and to mark a deployment as queued by MCP (`is_mcp`).
+ */
+export const MCP_REST_BRIDGE_HEADER = "x-mcp-rest-bridge";
+
 /** What membership-worker's organization answer gives of a Coolify team (DP-70; deploy-core-worker's nested team, DP-78). */
 export interface CoolifyTeamFacts {
   /** The org's public id (Coolify's integer team id). */

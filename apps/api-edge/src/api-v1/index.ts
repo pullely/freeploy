@@ -22,7 +22,7 @@
 //
 // The answers are Coolify's bodies byte for byte, never Freeploy's {error:{…}} envelope.
 import type { Env } from "../env.js";
-import { API_V1_HEADERS, COOLIFY_API, coolifyText, type CoolifyAnswer } from "@saas/contracts/coolify-api";
+import { API_V1_HEADERS, COOLIFY_API, MCP_REST_BRIDGE_HEADER, coolifyText, type CoolifyAnswer } from "@saas/contracts/coolify-api";
 import {
   API_FAILED_REQUEST_RATE_LIMIT_DEFAULT,
   API_HEALTH_RATE_LIMIT,
@@ -45,12 +45,23 @@ export function isApiV1Route(pathname: string): boolean {
 }
 
 /** What identity-worker's /v1/internal/api-tokens/resolve answers. */
-type Resolved =
+export type Resolved =
   | { status: "unauthenticated" }
   | { status: "invalid_token"; userId: string }
   /** DP-340: the token's team and abilities, for its audit line (an older identity-worker answer has neither). */
   | { status: "exceeds_access"; userId: string; tokenNumber?: number; orgId?: string; abilities?: string[] }
-  | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean };
+  /** mcpEnabled: the team's MCP switch, answered when /mcp asks (freeploy-mcp-server). */
+  | { status: "ok"; tokenNumber: number; orgId: string; userId: string; abilities: string[]; canReadSensitive: boolean; mcpEnabled?: boolean };
+export type ResolvedOk = Extract<Resolved, { status: "ok" }>;
+
+/**
+ * freeploy-mcp-server: a request CallsRestApi::callRestApi() runs inside /mcp. The token is the /mcp request's (the
+ * sub-request's user resolver is the original's); `mcp_rest_bridge` skips ApiAllowed's is_api_enabled check (not its IP
+ * check), renames the api.* audit lines mcp.*, and is passed on to the worker (MCP_REST_BRIDGE_HEADER).
+ */
+export interface McpRestBridge {
+  token: Resolved;
+}
 
 export interface ApiV1Deps {
   limiter?: LimiterStore;
@@ -82,13 +93,13 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function resolveToken(request: Request, env: Env, requestId: string): Promise<Resolved | null> {
+export async function resolveToken(request: Request, env: Env, requestId: string, options?: { mcp?: boolean }): Promise<Resolved | null> {
   if (!env.IDENTITY_WORKER) return null;
   const headers = new Headers({ "x-request-id": requestId });
   const authorization = request.headers.get("authorization");
   if (authorization) headers.set("authorization", authorization);
   try {
-    const res = await env.IDENTITY_WORKER.fetch("https://identity.internal/v1/internal/api-tokens/resolve", { method: "POST", headers });
+    const res = await env.IDENTITY_WORKER.fetch(`https://identity.internal/v1/internal/api-tokens/resolve${options?.mcp ? "?mcp=1" : ""}`, { method: "POST", headers });
     if (!res.ok) return null;
     return ((await res.json()) as { data: Resolved }).data;
   } catch {
@@ -98,7 +109,7 @@ async function resolveToken(request: Request, env: Env, requestId: string): Prom
 
 const SERVICE_UNAVAILABLE: CoolifyAnswer = { status: 503, body: '{"message":"Service Unavailable"}', headers: { "content-type": "application/json" } };
 
-async function forward(request: Request, env: Env, requestId: string, target: "identity" | "deploy" | "events", path: string, token: Extract<Resolved, { status: "ok" }>): Promise<Response> {
+async function forward(request: Request, env: Env, requestId: string, target: "identity" | "deploy" | "events", path: string, token: ResolvedOk, bridge: boolean): Promise<Response> {
   const worker = target === "identity" ? env.IDENTITY_WORKER : target === "events" ? env.EVENTS_WORKER : env.DEPLOY_CORE_WORKER;
   if (!worker) return toResponse(SERVICE_UNAVAILABLE);
   const url = new URL(request.url);
@@ -118,6 +129,7 @@ async function forward(request: Request, env: Env, requestId: string, target: "i
     [API_V1_HEADERS.canReadSensitive]: token.canReadSensitive ? "1" : "0",
     [API_V1_HEADERS.tokenNumber]: String(token.tokenNumber),
   });
+  if (bridge) headers.set(MCP_REST_BRIDGE_HEADER, "1");
   // DP-107: the public URL the request came to (Laravel's url()->current(): a paginator's links name it).
   if (target === "events") headers.set("x-api-v1-url", `${url.origin}${url.pathname}`);
   const contentType = request.headers.get("content-type");
@@ -164,16 +176,18 @@ async function sentinelPush(request: Request, env: Env, requestId: string, limit
   }
 }
 
-/** Steps 2–8: the request inside ThrottleFailedApiRequests. */
-async function handleRoute(request: Request, env: Env, requestId: string, limiter: LimiterStore, now: number): Promise<Response> {
+/** Steps 2–8: the request inside ThrottleFailedApiRequests (or, from /mcp, the REST bridge's sub-request). */
+async function handleRoute(request: Request, env: Env, requestId: string, limiter: LimiterStore, now: number, bridge?: McpRestBridge): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const ip = clientIp(request);
   const rateLimit = limitFromEnv(env.API_RATE_LIMIT, API_RATE_LIMIT_DEFAULT);
   // DP-178: Sentinel's push, outside the authenticated groups: its bearer is a Sentinel token, never a user's.
-  if (path === SENTINEL_PUSH_PATH) return sentinelPush(request, env, requestId, limiter, now, rateLimit, ip);
+  if (path === SENTINEL_PUSH_PATH && !bridge) return sentinelPush(request, env, requestId, limiter, now, rateLimit, ip);
   // $request->user(): the token's user, resolved by Sanctum's guard; none without a valid token.
-  const token = bearerToken(request.headers.get("authorization")) === null ? ({ status: "unauthenticated" } as const) : await resolveToken(request, env, requestId);
+  const token = bridge ? bridge.token : bearerToken(request.headers.get("authorization")) === null ? ({ status: "unauthenticated" } as const) : await resolveToken(request, env, requestId);
+  // auditLog(): a line of a request the REST bridge runs is an mcp.* line.
+  const ev = <E extends string>(event: E): E => (bridge && event.startsWith("api.") ? (`mcp.${event.slice(4)}` as E) : event);
   if (!token) return toResponse(SERVICE_UNAVAILABLE);
   const method = request.method.toUpperCase();
   const health = (path === "/api/health" || path === "/api/v1/health") && (method === "GET" || method === "HEAD");
@@ -183,7 +197,7 @@ async function handleRoute(request: Request, env: Env, requestId: string, limite
   // counted, and its 401 (rendered from an exception) has none of the throttle's headers.
   if (route && token.status === "unauthenticated") {
     // DP-340: Handler::unauthenticated()'s line (audit.ts).
-    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.unauthenticated", context: { reason: "Unauthenticated.", guards: ["sanctum"] }, orgId: null, userId: null });
+    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: ev("api.auth.unauthenticated"), context: { reason: "Unauthenticated.", guards: ["sanctum"] }, orgId: null, userId: null });
     return toResponse(COOLIFY_API.unauthenticated());
   }
 
@@ -205,18 +219,19 @@ async function handleRoute(request: Request, env: Env, requestId: string, limite
   if (token.status === "exceeds_access") {
     // DP-340: EnsureTokenBelongsToCurrentTeamMember's line, in the token's team.
     if (typeof token.orgId === "string" && typeof token.tokenNumber === "number") {
-      await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.token_exceeds_access", context: { token_id: token.tokenNumber, abilities: token.abilities ?? [] }, orgId: token.orgId, userId: token.userId });
+      await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: ev("api.auth.token_exceeds_access"), context: { token_id: token.tokenNumber, abilities: token.abilities ?? [] }, orgId: token.orgId, userId: token.userId });
     }
     return toResponse(COOLIFY_API.exceedsAccess(), rl);
   }
   // ApiAllowed (Freeploy is one hosted instance: the operator's variables are Coolify's instance settings); the instance
   // routes' group has none (DP-107).
-  if (!route.instance && env.API_ENABLED === "false") return toResponse(COOLIFY_API.apiDisabled(), rl);
+  // MCP write tools run REST routes internally; MCP has its own enable switch (ApiAllowed's mcp_rest_bridge).
+  if (!route.instance && env.API_ENABLED === "false" && !bridge) return toResponse(COOLIFY_API.apiDisabled(), rl);
   if (!route.instance && !ipAllowed(ip, env.API_ALLOWED_IPS)) return toResponse(COOLIFY_API.ipNotAllowed(), rl);
   // api.ability: root passes; else any one of the route's abilities.
   // DP-340: ApiAbility's catch of MissingAbilityException writes its line first (audit.ts).
   const abilityDenied = async (required: readonly string[]) => {
-    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: "api.auth.ability_denied", context: { required_abilities: [...required], token_id: token.tokenNumber, reason: "Invalid ability provided." }, orgId: token.orgId, userId: token.userId });
+    await writeEdgeAuditLine(request, env, requestId, limiter, now, ip, { event: ev("api.auth.ability_denied"), context: { required_abilities: [...required], token_id: token.tokenNumber, reason: "Invalid ability provided." }, orgId: token.orgId, userId: token.userId });
     return toResponse(COOLIFY_API.missingAbilities(required), rl);
   };
   if (!token.abilities.includes("root") && !route.abilities.some((a) => token.abilities.includes(a) || token.abilities.includes("*"))) {
@@ -228,10 +243,21 @@ async function handleRoute(request: Request, env: Env, requestId: string, limite
   }
 
   if (route.target === "edge") return toResponse(coolifyText(COOLIFY_API.version), rl);
-  const res = await forward(request, env, requestId, route.target, path.slice("/api/v1".length), token);
+  const res = await forward(request, env, requestId, route.target, path.slice("/api/v1".length), token, bridge !== undefined);
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(rl)) out.headers.set(k, v);
   return out;
+}
+
+/**
+ * freeploy-mcp-server: CallsRestApi's sub-request through the route's own middleware (throttle:api, auth:sanctum with
+ * the /mcp request's token, api.token.team, ApiAllowed without its is_api_enabled check, api.sensitive, api.ability),
+ * without the global ThrottleFailedApiRequests, which a route pipeline does not run.
+ */
+export async function handleApiV1Bridge(request: Request, env: Env, requestId: string, token: Resolved, deps?: ApiV1Deps): Promise<Response> {
+  const limiter = deps?.limiter ?? (env.RATE_LIMITER_DO ? durableLimiterStore(env.RATE_LIMITER_DO) : isolateLimiter);
+  const now = (deps?.now ?? (() => Math.floor(Date.now() / 1000)))();
+  return handleRoute(request, env, requestId, limiter, now, { token });
 }
 
 /** https://<edge>/api/* */

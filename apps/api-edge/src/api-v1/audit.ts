@@ -24,7 +24,16 @@
 import type { Env } from "../env.js";
 import type { LimiterStore } from "./limiters.js";
 
-export type EdgeAuditEvent = "api.auth.unauthenticated" | "api.auth.token_exceeds_access" | "api.auth.ability_denied";
+/** The `mcp.*` names are the same lines of a request the MCP REST bridge ran (auditLog()'s rename). */
+export type EdgeAuditEvent =
+  | "api.auth.unauthenticated"
+  | "api.auth.token_exceeds_access"
+  | "api.auth.ability_denied"
+  | "mcp.auth.unauthenticated"
+  | "mcp.auth.token_exceeds_access"
+  | "mcp.auth.ability_denied"
+  /** ResolvesTeam::auditMcpTool(): every MCP tool call (apps/api-edge/src/mcp/tool-context.ts). */
+  | "mcp.tool.called";
 
 export interface EdgeAuditLine {
   event: EdgeAuditEvent;

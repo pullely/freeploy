@@ -36,7 +36,7 @@ follows its rules (exact port, measured against the reference).
 | Builds on | DP9 (`/api/v1`: all 330 operations ported), DP-107 (the instance and team MCP switches, the `mcp` audit source), DP-70 (Coolify's API tokens and abilities) |
 | Changes | Adds `POST /mcp` to api-edge and one internal route to deploy-core-worker. No new worker, no new service binding, no new table |
 | Decisions locked | (1) The endpoint lives on api-edge, the public host that already serves `/api/v1`, as Coolify serves `/mcp` beside `/api/v1`. (2) Write tools run `/api/v1` routes in-process through api-edge's own handler, Coolify's `CallsRestApi` sub-request. (3) Read tools that Coolify answers from the database run in deploy-core-worker over the existing `DEPLOY_CORE_WORKER` binding. (4) Names, descriptions, schemas, annotations and messages are Coolify's, byte for byte. (5) Bearer tokens only (Coolify's Sanctum tokens); OAuth is out of scope |
-| Gate | MC1 (the endpoint and protocol) lands before any tool beyond `coolify_help`; every tool PR adds its Pest cases from `tests/Feature/Mcp/*` as Vitest cases |
+| Gate | MC1 (the endpoint and protocol) lands before any tool beyond `coolify_help`; every tool PR adds its Pest cases from `tests/Feature/Mcp/*` as Jest cases |
 | Design inventory | [`inventory/mcp-tools.json`](inventory/mcp-tools.json), generated from `app/Mcp` at `91b7e3e`: 83 tools, 147 actions, 2 prompts, 2 resources |
 
 ## Read order
@@ -53,7 +53,7 @@ follows its rules (exact port, measured against the reference).
 | Milestone | What it lands | Done when |
 |---|---|---|
 | MC0 — the spec | this doc set, the tool inventory, the Orunbase epic, milestones and tasks | the epic and its tasks read in Orunbase; the inventory regenerates without drift |
-| MC1 — endpoint and protocol | `POST /mcp` on api-edge with Coolify's five middleware, the laravel/mcp v1.2.0 protocol, the tool registry (ability and team-level filters), the response envelope, audit, the REST bridge, `coolify_help` | McpEndpointTest's 26 cases, CallsRestApiTest and BuildsResponseActionsTest pass as Vitest; Claude Code connects to stage and lists tools |
+| MC1 — endpoint and protocol | `POST /mcp` on api-edge with Coolify's five middleware, the laravel/mcp v1.2.0 protocol, the tool registry (ability and team-level filters), the response envelope, audit, the REST bridge, `coolify_help` | McpEndpointTest's 26 cases, CallsRestApiTest and BuildsResponseActionsTest pass as Jest cases; Claude Code connects to stage and lists tools |
 | MC2 — read tools, prompts and resources | the 50 read-only tools, `troubleshoot_application`, `explain_failed_deploy`, `coolify://overview`, `coolify://application/{uuid}` | McpReadToolsTest, McpDataToolsTest, McpServerToolsTest and McpLogRedactionTest pass; a read-only token on stage lists and inspects real resources |
 | MC3 — lifecycle and write tools | `control`, `deploy`, `cancel_deployment` (with `is_mcp` deployments) and the 30 `manage_*`/`create_*` REST action tools | McpWriteToolsTest, McpApplicationToolsTest, McpOperationsToolsTest, McpDeployQueueTest, McpDeployPullRequestIdRangeTest pass; a deploy from Claude Code on stage shows "MCP" as its source |
 | MC4 — console, docs, certification | the instance's "API and MCP" section with the endpoint callout, the team switch's copy, the API tokens page's note, docs, the parity rows, prod smoke | a token on prod connects, deploys and reads its audit line with source `mcp`; the inventory reads `verified` for every row |

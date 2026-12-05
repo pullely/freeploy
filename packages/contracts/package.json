@@ -24,7 +24,8 @@
     "./notifications": "./src/notifications.ts",
     "./integrations": "./src/integrations.ts",
     "./idempotency": "./src/idempotency.ts",
-    "./coolify-api": "./src/coolify-api.ts"
+    "./coolify-api": "./src/coolify-api.ts",
+    "./coolify-mcp": "./src/coolify-mcp.ts"
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
