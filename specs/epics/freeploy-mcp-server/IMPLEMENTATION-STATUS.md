@@ -6,8 +6,8 @@ the code departed from `design.md`.
 | Milestone | State | PR |
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
-| MC1 — endpoint and protocol | Built (this PR) | |
-| MC2 — read tools, prompts and resources | Planned | |
+| MC1 — endpoint and protocol | Merged | #254 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (this PR) | |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -67,3 +67,31 @@ the audit log's `mcp` source filter, and Coolify's redactor
 - contracts: 116 passed.
 - Typecheck is clean except `web-console-next`, which has a lucide/React types mismatch that is also on main.
 - Pre-existing failures, identical on main: api-edge's `{auth,org,project}-facade` (12) and deploy-core's `server-pages`/`sudo-actions` (2).
+
+## MC2 — as built
+
+### mc2-projects
+The following tools are ported, and their inventory rows are `ported`: `list_projects`, `get_project`, `get_environment`, `list_resources`, `list_resource_tags`, `list_tags`. `coolify_help`'s row, ported in MC1, is updated too.
+
+**How a native tool runs:**
+- **Definition.** It lives in `packages/contracts/src/coolify-mcp/read-tools.ts`: name, title, description, annotations and schema.
+- **api-edge** (`apps/api-edge/src/mcp/tools/native.ts`):
+  - runs `ensureAbility()`, using the definition's `ability`, which defaults to `read`;
+  - posts `{args, can_read_sensitive, abilities}` to deploy-core's `POST /v1/internal/mcp/{org}/tools/{tool}`, with the token's user as the actor;
+  - applies `respond()`, filtering `_actions` to the tools this token sees, and writes the `mcp.tool.called` line.
+- **deploy-core** (`apps/deploy-core-worker/src/mcp/native.ts`, `mcp/tools/projects.ts`) runs the tool's queries in one `withOrg()` transaction. Row-level security is ResolvesTeam's team scope. It returns the tool's data, actions, pagination and audit context, or its error message.
+- **Failure.** If deploy-core fails (non-2xx), the edge throws, and laravel/mcp answers "An internal server error occurred." The edge's `NativeToolUnavailable` error covers this.
+
+**Queries.** They are Coolify's Eloquent queries in SQL:
+- Soft-deleted applications, services and standalone databases are excluded, as `SoftDeletes` excludes them.
+- A service's status is the `Service::status` accessor (`serviceStatusOf`).
+- `get_environment` sorts databases with `strnatcasecmp` on lower-cased names. This is Coolify's `sortBy(strtolower, SORT_NATURAL)`, a stable sort.
+- `list_resources` is one `UNION ALL` across the models. Its project and tag filters are bound parameters.
+
+**Departures:**
+- Where Coolify orders by `name` alone, Freeploy adds the row's `id` (for `list_resources`, `uuid`) as a tie-breaker. PostgreSQL leaves the order of ties undefined; this makes pages deterministic without changing the order when names differ.
+- `resolveTeamId()`'s "Invalid token." cannot occur: api-edge resolves the token, and its user's membership, on every request (`api.token.team`) before any tool runs.
+
+**Tests:**
+- McpReadToolsTest's and McpEndpointTest's cases for these tools run against PGlite with the deploy schema at head: `tests/deploy-core-worker/src/mcp-read-projects.test.ts`, 12 cases. Freeploy adds cases for validation messages and service status.
+- The edge's forwarding, audit, `_actions` filtering and failure path: `tests/api-edge/src/mcp.test.ts`.

@@ -5,6 +5,7 @@
 // handler that runs it. A tool of CoolifyServer::TOOLS that is not in EDGE_TOOLS yet is not served (the milestones of
 // specs/epics/freeploy-mcp-server add them).
 import {
+  NATIVE_READ_TOOLS,
   availableActions,
   eligible,
   helpSummary,
@@ -17,6 +18,7 @@ import {
 } from "@saas/contracts/coolify-mcp";
 import type { ToolCall } from "./tool-context.js";
 import { coolifyHelpTool } from "./tools/coolify-help.js";
+import { nativeTool } from "./tools/native.js";
 
 export interface EdgeTool {
   def: McpToolDefinition;
@@ -25,7 +27,9 @@ export interface EdgeTool {
 
 /** The served tools, by name. */
 export function edgeTools(): Record<string, EdgeTool> {
-  return { [coolifyHelpTool.def.name]: coolifyHelpTool };
+  const tools: Record<string, EdgeTool> = { [coolifyHelpTool.def.name]: coolifyHelpTool };
+  for (const def of NATIVE_READ_TOOLS) tools[def.name] = nativeTool(def);
+  return tools;
 }
 
 /** CoolifyServer::toolsForCurrentActor(), then Primitive::eligibleForRegistration(): the tools this token sees, in order. */

@@ -60,6 +60,8 @@ export interface McpToolDefinition {
   schema?(s: SchemaFactory, t: McpTokenFacts): Record<string, SchemaType>;
   /** A RestActionTool's routes (kind rest_action). */
   rest?: RestActionSpec;
+  /** A native tool's ensureAbility() at the top of handle(); absent means `read`. */
+  ability?: string;
 }
 
 /** RestActionTool::availableActions(): the actions whose ability the token holds. */

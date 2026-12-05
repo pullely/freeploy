@@ -24,10 +24,16 @@ function fetcher(handler: (req: Request) => Response | Promise<Response>): Fetch
   return { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(handler(new Request(input as string, init))) } as unknown as Fetcher;
 }
 
-function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Token>; env?: Partial<Env> } = {}) {
+/** deploy-core's answer to a native tool run (POST /v1/internal/mcp/{org}/tools/{tool}). */
+type NativeFake = (tool: string, body: { args: Record<string, unknown>; can_read_sensitive: boolean; abilities: string[] }) => unknown;
+const ONE_PROJECT: NativeFake = (tool) =>
+  tool === "list_projects" ? { ok: true, data: [{ uuid: "p1", name: "Mine", description: null }], pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 } } : { ok: false, error: `no fake for ${tool}` };
+
+function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Token>; env?: Partial<Env>; native?: NativeFake } = {}) {
   const tokens = opts.tokens ?? { read: { abilities: ["read"] } };
   const audit: Array<{ org: string; event: string; context: Record<string, unknown> }> = [];
   const resolveCalls: string[] = [];
+  const nativeCalls: Array<{ path: string; headers: Record<string, string | null>; body: unknown }> = [];
   const env = {
     ENVIRONMENT: "test",
     IDENTITY_WORKER: fetcher(async (req) => {
@@ -53,6 +59,13 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
     DEPLOY_CORE_WORKER: fetcher(async (req) => {
       const url = new URL(req.url);
       if (url.pathname === "/v1/internal/mcp/enabled") return Response.json({ enabled: opts.instanceEnabled ?? true });
+      const tool = url.pathname.match(/^\/v1\/internal\/mcp\/(org_[0-9a-f]{32})\/tools\/([a-z_]+)$/);
+      if (tool) {
+        const b = (await req.json()) as Parameters<NativeFake>[1];
+        nativeCalls.push({ path: url.pathname, headers: { actor: req.headers.get("x-actor-subject-id"), type: req.headers.get("x-actor-subject-type") }, body: b });
+        const answer = (opts.native ?? ONE_PROJECT)(tool[2]!, b);
+        return answer instanceof Response ? answer : Response.json(answer);
+      }
       const m = url.pathname.match(/^\/v1\/internal\/api-v1-audit\/(.+)$/);
       if (m) {
         const b = (await req.json()) as { event: string; context: Record<string, unknown> };
@@ -69,7 +82,7 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
     if (token) h.set("authorization", `Bearer ${token}`);
     return handleMcp(new Request("https://api.freeploy.io/mcp", { method: "POST", headers: h, body: typeof payload === "string" ? payload : JSON.stringify(payload) }), env, "req_test", { limiter, now: () => 1767225600 });
   };
-  return { env, audit, resolveCalls, post };
+  return { env, audit, resolveCalls, nativeCalls, post };
 }
 
 const listTools = (h: ReturnType<typeof harness>, token: string) => h.post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, token);
@@ -145,7 +158,19 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     expect(names).toContain("coolify_help");
     expect(names).not.toContain("control");
   });
-  it.todo("MCP endpoint lists tools for an authenticated token: the read tools (MC2)");
+  it("MCP endpoint lists tools for an authenticated token: the read tools ported so far (MC2)", async () => {
+    const h = harness();
+    const tools = (await body(await listTools(h, "read"))).result.tools as Array<{ name: string }>;
+    const names = tools.map((t) => t.name);
+    expect(JSON.stringify(tools)).not.toContain("host_path");
+    expect(names).toEqual(expect.arrayContaining(["coolify_help", "list_projects", "get_project", "get_environment", "list_resources", "list_resource_tags", "list_tags"]));
+    expect(names).not.toEqual(expect.arrayContaining(["get_resource_status"]));
+    expect(names).not.toContain("control");
+    // CoolifyServer::TOOLS' order.
+    expect(names.indexOf("list_projects")).toBeLessThan(names.indexOf("get_project"));
+    expect(names.indexOf("list_resource_tags")).toBeLessThan(names.indexOf("list_tags"));
+  });
+  it.todo("MCP endpoint lists tools for an authenticated token: the rest of the read tools (MC2)");
   it.todo("MCP tools/list shows write tools only to tokens with the ability (MC3)");
   it.todo("MCP grouped tools only list the actions the token can use: manage_proxy (MC3)");
   it.todo("MCP hidden tools cannot be called: manage_project (MC3)");
@@ -193,9 +218,61 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     expect(r.status).toBe(200);
     expect((await toolJson(r)).data.start_here).toEqual([]);
   });
-  it.todo("MCP endpoint serves 2026-07-28 protocol requests with MCP headers: list_projects (MC2)");
-  it.todo("list_projects returns summary + pagination scoped to the token team (MC2)");
-  it.todo("list_projects paginates with per_page cap at 100 (MC2)");
+  it("MCP endpoint serves 2026-07-28 protocol requests with MCP headers: list_projects", async () => {
+    const h = harness();
+    const r = await h.post(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_projects", arguments: {}, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } },
+      },
+      "read",
+      { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "list_projects" },
+    );
+    expect(r.status).toBe(200);
+    expect((await toolJson(r))._pagination.total).toBe(1);
+  });
+
+  it("list_projects runs in deploy-core for the token's org and user, and answers respond()'s envelope", async () => {
+    const h = harness({ tokens: { read: { abilities: ["read"], canReadSensitive: false } } });
+    const b = await body(await callTool(h, "read", "list_projects", { per_page: 2 }));
+    expect(b.result.isError).toBe(false);
+    expect(JSON.parse(b.result.content[0].text)).toEqual({ data: [{ uuid: "p1", name: "Mine", description: null }], _pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 } });
+    expect(h.nativeCalls).toEqual([{ path: `/v1/internal/mcp/${ORG}/tools/list_projects`, headers: { actor: USER, type: "user" }, body: { args: { per_page: 2 }, can_read_sensitive: false, abilities: ["read"] } }]);
+    expect(h.audit.map((a) => [a.event, a.context])).toEqual([["mcp.tool.called", { tool: "list_projects", outcome: "success" }]]);
+  });
+
+  it("a native tool's _actions keep only the tools this token sees", async () => {
+    const h = harness({
+      native: () => ({ ok: true, data: { uuid: "p1" }, actions: [{ tool: "get_environment", args: { project_uuid: "p1" } }, { tool: "manage_project", args: { action: "update" } }], context: { resource_uuid: "p1" } }),
+    });
+    const r = await callTool(h, "read", "get_project", { uuid: "p1" });
+    expect(await toolJson(r)).toEqual({ data: { uuid: "p1" }, _actions: [{ tool: "get_environment", args: { project_uuid: "p1" } }] });
+    expect(h.audit.map((a) => a.context)).toEqual([{ tool: "get_project", outcome: "success", resource_uuid: "p1" }]);
+  });
+
+  it("a native tool's error is the tool's error, audited with its context and reason", async () => {
+    const h = harness({ native: () => ({ ok: false, error: "Project [x] not found.", context: { resource_uuid: "x" } }) });
+    const r = await callTool(h, "read", "get_project", { uuid: "x" });
+    expect((await body(r)).result).toMatchObject({ content: [{ type: "text", text: "Project [x] not found." }], isError: true });
+    expect(h.audit.map((a) => a.context)).toEqual([{ tool: "get_project", outcome: "error", resource_uuid: "x", reason: "Project [x] not found." }]);
+  });
+
+  it("list_projects is denied without the read ability, before deploy-core is asked", async () => {
+    const h = harness({ tokens: { none: { abilities: [] } } });
+    const r = await callTool(h, "none", "list_projects");
+    expect((await body(r)).result.isError).toBe(true);
+    expect((await body(await callTool(h, "none", "list_projects"))).result.content[0].text).toContain("Missing required permissions");
+    expect(h.nativeCalls).toEqual([]);
+    expect(h.audit[0]!.context).toEqual({ tool: "list_projects", outcome: "denied", reason: "missing_ability", required_ability: "read" });
+  });
+
+  it("a native tool whose run fails in deploy-core answers laravel/mcp's generic tool error", async () => {
+    const h = harness({ native: () => new Response("boom", { status: 500 }) });
+    const r = await callTool(h, "read", "list_tags");
+    expect((await body(r)).result).toMatchObject({ content: [{ type: "text", text: "An internal server error occurred." }], isError: true });
+  });
   it.todo("get_infrastructure_overview returns counts (MC2)");
   it.todo("get_server scrubs sensitive nested data and exposes connection_timeout (MC2)");
 
@@ -411,7 +488,15 @@ describe("coolify_help (CoolifyHelp.php)", () => {
   it("lists the visible tools, recipes and the workflow", async () => {
     const h = harness();
     const data = (await toolJson(await callTool(h, "read", "coolify_help"))).data;
-    expect(data.read_tools).toEqual({ coolify_help: "Start here." });
+    expect(data.read_tools).toEqual({
+      coolify_help: "Start here.",
+      list_projects: "List projects owned by the authenticated team.",
+      get_project: "Get a project by UUID for the authenticated team, including environments and resource counts.",
+      get_environment: "Get an environment by name or UUID within a team-owned project, with capped resource summaries and counts.",
+      list_resources: "List all resources (applications, services, databases) owned by the authenticated team.",
+      list_resource_tags: "List tags attached to an application, database, or service owned by the authenticated team.",
+      list_tags: "List tags owned by the authenticated team.",
+    });
     expect(data.change_tools).toEqual([]);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
     expect(data.workflow).toHaveLength(5);
