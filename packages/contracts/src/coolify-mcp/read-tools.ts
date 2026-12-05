@@ -282,6 +282,82 @@ export const GET_DEPLOYMENT: McpToolDefinition = {
   }),
 };
 
+export const LIST_DATABASES: McpToolDefinition = {
+  name: "list_databases",
+  title: "List Databases",
+  description: "List standalone databases owned by the authenticated team. Filters: project_uuid, environment_uuid, server_uuid, status, name.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    project_uuid: s.string().description("Optional project UUID filter."),
+    environment_uuid: s.string().description("Optional environment UUID filter."),
+    server_uuid: s.string().description("Optional server UUID filter."),
+    status: s.string().description("Optional status substring filter."),
+    name: s.string().description("Optional name substring filter."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_DATABASE: McpToolDefinition = {
+  name: "get_database",
+  title: "Get Database",
+  description:
+    "Get full details for a standalone database by UUID. Detects type across postgresql, mysql, mariadb, mongodb, redis, keydb, dragonfly, clickhouse, sqlite. Custom configuration (database config file, docker run options) needs read:sensitive.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Database UUID.").required(),
+  }),
+};
+
+export const LIST_DATABASE_BACKUPS: McpToolDefinition = {
+  name: "list_database_backups",
+  title: "List Database Backups",
+  description: "List backup schedules for a standalone database owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Database UUID.").required(),
+  }),
+};
+
+export const LIST_BACKUP_EXECUTIONS: McpToolDefinition = {
+  name: "list_backup_executions",
+  title: "List Backup Executions",
+  description: "List backup executions for a scheduled database backup owned by the authenticated team. Execution messages require read:sensitive and are best-effort redacted.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    database_uuid: s.string().description("Database UUID.").required(),
+    scheduled_backup_uuid: s.string().description("Scheduled backup UUID.").required(),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_DATABASE_IMPORT: McpToolDefinition = {
+  name: "get_database_import",
+  title: "Get Database Import",
+  description:
+    "Get the status of a backup import into a standalone database or a service database of the authenticated team. Requires read ability; the import output is only shown with read:sensitive. Same validation and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: {
+        method: "GET",
+        paths: { database: "databases/{uuid}/imports/{activity_id}", service_database: "services/{uuid}/databases/{database_uuid}/imports/{activity_id}" },
+        ability: "read",
+        description: "import status",
+      },
+    },
+    pathParams: {
+      uuid: "Database UUID (resource=database) or service UUID (resource=service_database).",
+      database_uuid: "Service database UUID (resource=service_database).",
+      activity_id: "Import ID returned by the import action.",
+    },
+  },
+};
+
 export const GET_APPLICATION_PREVIEW: McpToolDefinition = {
   name: "get_application_preview",
   title: "Get Application Preview",
@@ -312,7 +388,7 @@ export const LIST_ROLLBACK_IMAGES: McpToolDefinition = {
 };
 
 /** The REST action read tools ported so far: api-edge runs them through the REST bridge. */
-export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES];
+export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES, GET_DATABASE_IMPORT];
 
 /** The native read tools ported so far. */
 export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
@@ -339,6 +415,10 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_APPLICATION_PREVIEWS,
   LIST_DEPLOYMENTS,
   GET_DEPLOYMENT,
+  LIST_DATABASES,
+  GET_DATABASE,
+  LIST_DATABASE_BACKUPS,
+  LIST_BACKUP_EXECUTIONS,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */
