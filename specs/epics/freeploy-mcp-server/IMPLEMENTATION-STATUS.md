@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (this PR), which ports the last of the 50 MC2 tools. Still to do: the `tools/list` goldens and the stage check of MC2's exit criteria | #255–#264 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -392,3 +392,17 @@ The following tools are ported, and their inventory rows are `ported`: `list_git
   - "not found" without an App;
   - the annotations;
   - McpReadToolsTest's "tools/list includes new read tools", the MC2 todo it replaces. A read token now lists every read tool except the `read:sensitive` ones and the GitHub API tools, in `CoolifyServer::TOOLS`' order.
+
+### mc2 goldens (the list methods against Coolify)
+MC2's exit criterion "the `tools/list` goldens match for every MC2 tool, the prompts and the resources" is met.
+
+`tests/api-edge/fixtures/mcp/` holds what Coolify's own `/mcp` answered at 91b7e3e:
+- `emit.php` sent each request through Coolify's HTTP kernel, on PostgreSQL with all of Coolify's migrations;
+- there are ten cases: `tools/list` for five tokens (`read`; `read`, `read:sensitive`; `root`; `read`, `write`; `read`, `deploy`) and for two of them with a GitHub App, then `prompts/list`, `resources/list` and `resources/templates/list`.
+
+`tests/api-edge/src/mcp-goldens.test.ts` (12 cases) replays each case at the edge:
+- the tools Freeploy serves are exactly the golden's tools of those names, in its order: up to 50 tools a case, each entry equal as JSON text;
+- the prompts and resources answers are equal whole.
+
+Nothing in the port had to change.
+
