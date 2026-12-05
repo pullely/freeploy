@@ -782,6 +782,21 @@ export const FLEET_REMOTE_TIMEOUT_SECONDS = 20;
  * Coolify does not connect to a server that is not functional, and a failed batch is no answer.
  */
 export async function readFleetServer(ctx: ServerSettingsContext, uuid: string, range: FleetRange, now = new Date()): Promise<FleetServerRead | null> {
+  const batch = await readSentinelBatch(ctx, uuid, range, now);
+  return batch && fleetServerRead(batch.server, batch.output, range);
+}
+
+/**
+ * SentinelMetricsClient's batch for one server of the org: the answers of its summary, running containers and five
+ * histories (fleetUrls()), separated by 0x1E; null when the server is not the org's or its metrics are off. `output`
+ * is null when the server is not functional, cannot be asked, or the batch failed.
+ */
+export async function readSentinelBatch(
+  ctx: ServerSettingsContext,
+  uuid: string,
+  range: FleetRange,
+  now = new Date(),
+): Promise<{ server: { uuid: string; name: string; functional: boolean }; output: string | null } | null> {
   const l = await load(ctx, uuid);
   if (!l || !l.settings.is_metrics_enabled) return null;
   const functional = isFunctional(l.server);
@@ -796,5 +811,5 @@ export async function readFleetServer(ctx: ServerSettingsContext, uuid: string, 
       }
     }
   }
-  return fleetServerRead({ uuid: l.server.uuid, name: l.server.name, functional }, output, range);
+  return { server: { uuid: l.server.uuid, name: l.server.name, functional }, output };
 }

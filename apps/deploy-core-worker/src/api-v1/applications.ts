@@ -109,7 +109,7 @@ async function applicationRow(rows: Rows, uuid: string): Promise<ApiRow | null> 
 const denied = async (c: ApiV1Context, write: boolean, policyMessage?: string): Promise<CoolifyAnswer | null> => ((await c.allows(write)) ? null : COOLIFY_API.unauthorized(policyMessage));
 
 /** A server row as Eloquent's toArray() writes a loaded relation: Coolify's column order, team_id, is_coolify_host, then its loaded settings. */
-export function nestedServer(c: ApiV1Context, server: ApiRow, settings: ApiRow | undefined): PhpObject {
+export function nestedServer(c: Pick<ApiV1Context, "canReadSensitive" | "orgPublicId">, server: ApiRow, settings: ApiRow | undefined): PhpObject {
   const visible = c.canReadSensitive ? ["logdrain_axiom_api_key", "logdrain_newrelic_license_key"] : [];
   const model = toModel(inCoolifyOrder([...server, ["team_id", c.orgPublicId]], "servers"), SERVER, { visible, extra: [["is_coolify_host", rowValue(server, "id") === 0]] });
   const settingsVisible = c.canReadSensitive ? ["sentinel_token", "sentinel_custom_url", "logdrain_newrelic_license_key", "logdrain_axiom_api_key", "logdrain_custom_config", "logdrain_custom_config_parser"] : [];

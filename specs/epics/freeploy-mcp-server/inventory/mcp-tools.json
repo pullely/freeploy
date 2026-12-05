@@ -158,7 +158,7 @@
       ],
       "description": "List servers visible to the authenticated team token. Optional reachable filter (true/false).",
       "lines": 91,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -173,7 +173,7 @@
       ],
       "description": "Get full details for a single server by UUID.",
       "lines": 59,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -188,7 +188,7 @@
       ],
       "description": "List domains hosted on a server owned by the authenticated team.",
       "lines": 104,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -203,7 +203,7 @@
       ],
       "description": "List resources defined on a server owned by the authenticated team.",
       "lines": 66,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -218,7 +218,7 @@
       ],
       "description": "List Docker destinations for the authenticated team. Optional server_uuid filter.",
       "lines": 100,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -233,7 +233,7 @@
       ],
       "description": "Get a Docker destination by UUID for the authenticated team.",
       "lines": 73,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },
@@ -2345,7 +2345,7 @@
       ],
       "description": "Get current and recent Sentinel metrics (CPU %, memory bytes, root disk %, load, network bytes/s) for one server of the authenticated team. Metrics must be enabled on the server. Requires read ability.",
       "lines": 136,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-servers"
     },

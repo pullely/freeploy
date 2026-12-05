@@ -316,7 +316,18 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
       ["deploy", "list_tags", { actor: USER, type: "user" }],
     ]);
   });
-  it.todo("get_server scrubs sensitive nested data and exposes connection_timeout (MC2)");
+  it("get_server runs in deploy-core (its scrubbing: mcp-read-servers.test.ts) and keeps the server's _actions", async () => {
+    const h = harness({
+      native: (tool) =>
+        tool === "get_server"
+          ? { ok: true, data: { uuid: "s1", name: "localhost", connection_timeout: 42 }, actions: [{ tool: "get_server", args: { uuid: "s1" }, hint: "Full details" }, { tool: "list_destinations", args: { server_uuid: "s1" }, hint: "Docker destinations" }], context: { resource_uuid: "s1" } }
+          : { ok: false, error: "no" },
+    });
+    const b = await toolJson(await callTool(h, "read", "get_server", { uuid: "s1" }));
+    expect(b.data.connection_timeout).toBe(42);
+    expect(b._actions.map((a: { tool: string }) => a.tool)).toEqual(["get_server", "list_destinations"]);
+    expect(h.nativeCalls.map((c) => c.path)).toEqual([`/v1/internal/mcp/${ORG}/tools/get_server`]);
+  });
 
   it("tool calls fail when the token lacks the read ability (MC1: coolify_help)", async () => {
     const h = harness({ tokens: { none: { abilities: [] } } });
@@ -538,6 +549,13 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_unhealthy_resources: "List team resources that look unhealthy or down.",
       get_current_team: "Get the team associated with the authenticated API token.",
       list_team_members: "List members of the team associated with the authenticated API token.",
+      list_servers: "List servers visible to the authenticated team token.",
+      get_server: "Get full details for a single server by UUID.",
+      get_server_domains: "List domains hosted on a server owned by the authenticated team.",
+      get_server_resources: "List resources defined on a server owned by the authenticated team.",
+      list_destinations: "List Docker destinations for the authenticated team.",
+      get_destination: "Get a Docker destination by UUID for the authenticated team.",
+      get_server_metrics: "Get current and recent Sentinel metrics (CPU %, memory bytes, root disk %, load, network bytes/s) for one server of the authenticated team.",
       list_projects: "List projects owned by the authenticated team.",
       get_project: "Get a project by UUID for the authenticated team, including environments and resource counts.",
       get_environment: "Get an environment by name or UUID within a team-owned project, with capped resource summaries and counts.",

@@ -8,8 +8,11 @@ import type { NativeToolRequest, NativeToolResult } from "@saas/contracts/coolif
 import type { Env } from "../env.js";
 import type { SqlRunner } from "../api-v1/context.js";
 import { runSql } from "../api-v1/handler.js";
+import { serverSettingsContextOf } from "../handlers/server-settings.js";
+import type { ServerSettingsContext } from "../servers/settings.js";
 import { ORIENTATION_TOOLS } from "./tools/orientation.js";
 import { PROJECT_TOOLS } from "./tools/projects.js";
+import { SERVER_TOOLS } from "./tools/servers.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
 
@@ -19,6 +22,15 @@ export interface NativeToolContext {
   abilities: readonly string[];
   /** The org's public id (Coolify's team_id where an answer names it). */
   orgPublicId: string;
+  /** The org's server settings over the tool's transaction: for a tool that asks a server's Sentinel (get_server_metrics). */
+  serverSettings: (tx: SqlExecutor) => ServerSettingsContext;
+  now: () => Date;
+}
+
+/** What a test replaces: the clock, and the server settings context (its SSH remote). */
+export interface NativeToolOptions {
+  now?: () => Date;
+  serverSettings?: (tx: SqlExecutor, orgId: string, env: Env) => ServerSettingsContext;
 }
 
 export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<string, unknown>) => Promise<NativeToolResult>;
@@ -27,11 +39,11 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...PROJECT_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-export async function handleMcpTool(request: Request, env: Env, orgId: string, orgPublicId: string, tool: string, runner: SqlRunner = runSql): Promise<Response> {
+export async function handleMcpTool(request: Request, env: Env, orgId: string, orgPublicId: string, tool: string, runner: SqlRunner = runSql, opts: NativeToolOptions = {}): Promise<Response> {
   if (request.method !== "POST") return json({ message: "Method Not Allowed" }, 405);
   const run = NATIVE_TOOLS[tool];
   if (!run) return json({ message: `Tool [${tool}] not found.` }, 404);
@@ -42,7 +54,13 @@ export async function handleMcpTool(request: Request, env: Env, orgId: string, o
     return json({ message: "Invalid JSON." }, 422);
   }
   const args = body.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
-  const context: NativeToolContext = { canReadSensitive: body.can_read_sensitive === true, abilities: Array.isArray(body.abilities) ? body.abilities.map(String) : [], orgPublicId };
+  const context: NativeToolContext = {
+    canReadSensitive: body.can_read_sensitive === true,
+    abilities: Array.isArray(body.abilities) ? body.abilities.map(String) : [],
+    orgPublicId,
+    serverSettings: (tx) => (opts.serverSettings ?? serverSettingsContextOf)(tx, orgId, env),
+    now: opts.now ?? (() => new Date()),
+  };
   try {
     return json(await runner(env, orgId, (tx) => run(tx, context, args)));
   } catch (e) {

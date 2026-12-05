@@ -1,6 +1,7 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ListProjects,GetProject,GetEnvironment,ListResources,
 // ListResourceTags,ListTags,GetInfrastructureOverview,SearchResources,ListUnhealthyResources,GetCurrentTeam,
-// ListTeamMembers}.php and app/Mcp/Resources/InfrastructureOverviewResource.php (Apache-2.0), modified.
+// ListTeamMembers,ListServers,GetServer,GetServerDomains,GetServerResources,ListDestinations,GetDestination,
+// GetServerMetrics}.php and app/Mcp/Resources/InfrastructureOverviewResource.php (Apache-2.0), modified.
 //
 // The read tools' definitions (freeploy-mcp-server MC2): name, description, annotations and schema() as Coolify's
 // classes declare them. Each runs in deploy-core-worker (kind native); api-edge serves the definition.
@@ -140,6 +141,79 @@ export const LIST_TEAM_MEMBERS: McpToolDefinition = {
   schema: (s) => pageSchema(s),
 };
 
+export const LIST_SERVERS: McpToolDefinition = {
+  name: "list_servers",
+  title: "List Servers",
+  description: "List servers visible to the authenticated team token. Optional reachable filter (true/false).",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    reachable: s.boolean().description("Optional filter: only reachable (true) or unreachable (false) servers."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_SERVER: McpToolDefinition = {
+  name: "get_server",
+  title: "Get Server",
+  description: "Get full details for a single server by UUID.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({ uuid: s.string().description("Server UUID.").required() }),
+};
+
+export const GET_SERVER_DOMAINS: McpToolDefinition = {
+  name: "get_server_domains",
+  title: "Get Server Domains",
+  description: "List domains hosted on a server owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({ uuid: s.string().description("Server UUID.").required() }),
+};
+
+export const GET_SERVER_RESOURCES: McpToolDefinition = {
+  name: "get_server_resources",
+  title: "Get Server Resources",
+  description: "List resources defined on a server owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({ uuid: s.string().description("Server UUID.").required() }),
+};
+
+export const LIST_DESTINATIONS: McpToolDefinition = {
+  name: "list_destinations",
+  title: "List Destinations",
+  description: "List Docker destinations for the authenticated team. Optional server_uuid filter.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    server_uuid: s.string().description("Optional server UUID filter."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_DESTINATION: McpToolDefinition = {
+  name: "get_destination",
+  title: "Get Destination",
+  description: "Get a Docker destination by UUID for the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({ uuid: s.string().description("Destination UUID.").required() }),
+};
+
+export const GET_SERVER_METRICS: McpToolDefinition = {
+  name: "get_server_metrics",
+  title: "Get Server Metrics",
+  description:
+    "Get current and recent Sentinel metrics (CPU %, memory bytes, root disk %, load, network bytes/s) for one server of the authenticated team. Metrics must be enabled on the server. Requires read ability.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    server_uuid: s.string().description("Server UUID.").required(),
+    minutes: s.integer().description("How many minutes of history to return (default 60, max 43200 = 30 days)."),
+  }),
+};
+
 /** The native read tools ported so far. */
 export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   GET_INFRASTRUCTURE_OVERVIEW,
@@ -147,6 +221,13 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_UNHEALTHY_RESOURCES,
   GET_CURRENT_TEAM,
   LIST_TEAM_MEMBERS,
+  LIST_SERVERS,
+  GET_SERVER,
+  GET_SERVER_DOMAINS,
+  GET_SERVER_RESOURCES,
+  LIST_DESTINATIONS,
+  GET_DESTINATION,
+  GET_SERVER_METRICS,
   LIST_PROJECTS,
   GET_PROJECT,
   GET_ENVIRONMENT,
