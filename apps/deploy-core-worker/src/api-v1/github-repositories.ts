@@ -35,7 +35,7 @@ const TIMEOUT_MS = 20_000;
 /** isTransientGithubFailure(): a dropped connection, or a 5xx answer. */
 const transient = (f: Failure): boolean => "error" in f || f.response.status >= 500;
 
-const nowOf = (c: ApiV1Context): Date => (c.providers.now ?? (() => new Date()))();
+const nowOf = (c: Pick<ApiV1Context, "providers">): Date => (c.providers.now ?? (() => new Date()))();
 
 /** $response->json()['message'] ?? null */
 const messageOf = (r: ProviderResponse): PhpValue | undefined => (isObj(r.json) ? r.json.entries.find(([k]) => k === "message")?.[1] : undefined);
@@ -51,7 +51,7 @@ export async function githubAppById(tx: SqlExecutor, id: string): Promise<ApiRow
  * (githubAppPrivateKey(): the App's own team's key), POST {api}/app/installations/{id}/access_tokens, a 5xx or a dropped
  * connection tried three times, a second and then two apart; a refusal is Coolify's RuntimeException.
  */
-export async function githubInstallationTokenOf(tx: SqlExecutor, c: ApiV1Context, app: ApiRow): Promise<string> {
+export async function githubInstallationTokenOf(tx: SqlExecutor, c: Pick<ApiV1Context, "orgId" | "env" | "providers">, app: ApiRow): Promise<string> {
   // DP-246: the Freeploy GitHub App's source has no key; integrations-worker mints its token, inside this request.
   const platform = await findPlatformGithubSource(tx, rowValue(app, "id") as string | number);
   if (platform) {

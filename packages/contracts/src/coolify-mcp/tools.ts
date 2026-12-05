@@ -14,6 +14,8 @@ export interface McpTokenFacts {
   canReadSensitive: boolean;
   /** AccessResolver::coversWholeTeam(): Freeploy's tokens are always team-wide (identity-worker refuses others). */
   coversWholeTeam: boolean;
+  /** GithubApp::query()->exists(): whether the instance has any GitHub App (list_github_repositories' and list_github_branches' shouldRegister()). */
+  githubAppExists?: boolean;
 }
 
 /** PersonalAccessToken::can(): `*` or the ability itself. */

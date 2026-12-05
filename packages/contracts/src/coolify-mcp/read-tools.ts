@@ -10,6 +10,8 @@ import { tokenCan, type McpToolDefinition } from "./tools.js";
 import type { SchemaFactory } from "./schema.js";
 
 const READ_ONLY = [["readOnlyHint", true]] as const;
+/** #[IsReadOnly] #[IsOpenWorld]: a tool that asks GitHub. */
+const READ_ONLY_OPEN_WORLD = [["readOnlyHint", true], ["openWorldHint", true]] as const;
 
 /** The page / per_page pair every paginated list tool takes. */
 const pageSchema = (s: SchemaFactory) => ({
@@ -502,6 +504,43 @@ export const LIST_SCHEDULED_TASK_EXECUTIONS: McpToolDefinition = {
   }),
 };
 
+export const LIST_GITHUB_APPS: McpToolDefinition = {
+  name: "list_github_apps",
+  title: "List Github Apps",
+  description: "List GitHub apps available to the authenticated team (team-owned or system-wide). Secrets are never returned.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: pageSchema,
+};
+
+export const LIST_GITHUB_REPOSITORIES: McpToolDefinition = {
+  name: "list_github_repositories",
+  title: "List Github Repositories",
+  description: "List repositories via a team GitHub app (calls GitHub API). Prefer list_github_apps first. Soft-registered only when a GitHub app exists.",
+  annotations: READ_ONLY_OPEN_WORLD,
+  kind: "native",
+  // shouldRegister(): GithubApp::query()->exists()
+  shouldRegister: (t) => t.githubAppExists === true,
+  schema: (s) => ({
+    github_app_uuid: s.string().description("GitHub app UUID.").required(),
+  }),
+};
+
+export const LIST_GITHUB_BRANCHES: McpToolDefinition = {
+  name: "list_github_branches",
+  title: "List Github Branches",
+  description: "List branches for a repository via a team GitHub app (calls GitHub API). Soft-registered only when a GitHub app exists.",
+  annotations: READ_ONLY_OPEN_WORLD,
+  kind: "native",
+  // shouldRegister(): GithubApp::query()->exists()
+  shouldRegister: (t) => t.githubAppExists === true,
+  schema: (s) => ({
+    github_app_uuid: s.string().description("GitHub app UUID.").required(),
+    owner: s.string().description("Repository owner.").required(),
+    repo: s.string().description("Repository name.").required(),
+  }),
+};
+
 export const LIST_AUDIT_EVENTS: McpToolDefinition = {
   name: "list_audit_events",
   title: "List Audit Events",
@@ -675,6 +714,9 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_STORAGES,
   LIST_SCHEDULED_TASKS,
   LIST_SCHEDULED_TASK_EXECUTIONS,
+  LIST_GITHUB_APPS,
+  LIST_GITHUB_REPOSITORIES,
+  LIST_GITHUB_BRANCHES,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */

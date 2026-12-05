@@ -628,7 +628,7 @@
       ],
       "description": "List GitHub apps available to the authenticated team (team-owned or system-wide). Secrets are never returned.",
       "lines": 76,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -643,7 +643,7 @@
       ],
       "description": "List repositories via a team GitHub app (calls GitHub API). Prefer list_github_apps first. Soft-registered only when a GitHub app exists.",
       "lines": 127,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },
@@ -658,7 +658,7 @@
       ],
       "description": "List branches for a repository via a team GitHub app (calls GitHub API). Soft-registered only when a GitHub app exists.",
       "lines": 162,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-config"
     },

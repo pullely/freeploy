@@ -64,7 +64,7 @@ export function compareBytes(a: string, b: string): number {
 const blank = (value: unknown): boolean => value === null || value === undefined || (typeof value === "string" && value.trim() === "");
 
 /** GitHub refuses a request without a User-Agent; Laravel's HTTP client always sends one. */
-const USER_AGENT = "Freeploy";
+export const USER_AGENT = "Freeploy";
 
 // ── URLs ────────────────────────────────────────────────────────────────────────────────────────────────
 
