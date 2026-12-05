@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (this PR) | #255–#262 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (this PR) | #255–#263 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -331,3 +331,24 @@ The following tools are ported, and their inventory rows are `ported`: `list_env
   - the environment by name;
   - the storages of an application and of a service's parts.
 - `tests/api-edge/src/mcp.test.ts` covers McpDataToolsTest's `get_env_values` cases at the bridge: the paths, the team without a uuid, and no registration or call without `read:sensitive`.
+
+### mc2-config (part B: scheduled tasks, audit events and vulnerabilities)
+The following tools are ported, and their inventory rows are `ported`: `list_scheduled_tasks`, `list_scheduled_task_executions`, `list_audit_events` and `get_vulnerabilities`. Part C ports the GitHub tools.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/config.ts`). Each takes `resource` `application` or `service` (`$scheduledTaskResourceTypes`) and resolves it with the same `resolveTeamResource()` as part A. A token without `root` or `read:sensitive` still gets an answer, only without commands or messages: that is the token's own abilities, not the role check.
+- `list_scheduled_tasks`:
+  - lists the resource's tasks in id order, with Coolify's casts (`enabled` and `use_shell` booleans, `timeout` an integer);
+  - adds `command` only with `root` or `read:sensitive`; `command_included` says which, on each task and on the answer.
+- `list_scheduled_task_executions`:
+  - validates `resource`, `uuid` and `task_uuid` before it resolves anything;
+  - finds the task only under its resource (`Scheduled task [uuid] not found.` otherwise);
+  - pages the executions newest first (`created_at`, then id), with `_pagination` naming the resource, uuid and task_uuid;
+  - adds `message` only with `root` or `read:sensitive`, redacted as `redactLogText()` does with no known secrets.
+
+**RestActionTools:**
+- `list_audit_events` has one `list` action (`GET audit-events`, the events worker's route, DP-107). Its `data` is sent as the query: per_page, page, search, action, source. The route keeps the admin and owner check and the `read:sensitive` rule for actors, IPs and metadata.
+- `get_vulnerabilities` has a `list` action (`GET vulnerabilities`, data: status) and a `resource` action with three `paths`: `application`, `service` and `database` (`…/{uuid}/vulnerabilities`, data: state, severity, image, search, page, per_page).
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-config.test.ts` (PGlite, 11 cases) adds McpReadToolsTest's three scheduled task cases (command omitted without `read:sensitive`, newest first across pages, messages redacted), plus a service's tasks, `root`, argument order and team scope.
+- `tests/api-edge/src/mcp.test.ts` covers both RestActionTools at the bridge: the query from `data`, the resource paths, a REST error, an unknown resource and each tool's input schema. The harness gains an events worker for `audit-events`.

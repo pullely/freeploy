@@ -1,4 +1,5 @@
-// freeploy-mcp-server MC2 (mc2-config, part A): list_env_keys, list_shared_env_keys and list_storages against a real
+// freeploy-mcp-server MC2 (mc2-config, parts A and B): list_env_keys, list_shared_env_keys, list_storages,
+// list_scheduled_tasks and list_scheduled_task_executions against a real
 // Postgres with the deploy schema — the cases of coollabsio/coolify@91b7e3e:tests/Feature/Mcp/McpReadToolsTest.php for
 // these tools, through deploy-core's POST /v1/internal/mcp/{org}/tools/{tool} and respond().
 import type { PGlite } from "@electric-sql/pglite";
@@ -55,7 +56,7 @@ beforeAll(async () => {
 afterAll(async () => db?.close());
 beforeEach(async () => {
   await ex.execute(
-    "TRUNCATE deploy.projects, deploy.environments, deploy.applications, deploy.servers, deploy.standalone_dockers, deploy.environment_variables, deploy.shared_environment_variables, deploy.services, deploy.service_applications, deploy.service_databases, deploy.standalone_postgresqls, deploy.local_persistent_volumes, deploy.local_file_volumes",
+    "TRUNCATE deploy.projects, deploy.environments, deploy.applications, deploy.servers, deploy.standalone_dockers, deploy.environment_variables, deploy.shared_environment_variables, deploy.services, deploy.service_applications, deploy.service_databases, deploy.standalone_postgresqls, deploy.local_persistent_volumes, deploy.local_file_volumes, deploy.scheduled_tasks, deploy.scheduled_task_executions",
   );
   w = await world(A);
 });
@@ -63,17 +64,18 @@ beforeEach(async () => {
 const env = { ENVIRONMENT: "test" } as Env;
 const runner = <T>(_env: Env, orgId: string, fn: (tx: never) => Promise<T>) => withOrg(ex, orgId, fn as never);
 
-async function run(tool: string, args: Record<string, unknown>): Promise<NativeToolResult> {
-  const req = new Request(`https://deploy-core.internal/v1/internal/mcp/${ORG_A}/tools/${tool}`, { method: "POST", body: JSON.stringify({ args, can_read_sensitive: false, abilities: ["read"] }) });
+async function run(tool: string, args: Record<string, unknown>, abilities: string[] = ["read"]): Promise<NativeToolResult> {
+  const req = new Request(`https://deploy-core.internal/v1/internal/mcp/${ORG_A}/tools/${tool}`, { method: "POST", body: JSON.stringify({ args, can_read_sensitive: false, abilities }) });
   const res = await handleMcpTool(req, env, A, ORG_A, tool, runner as never);
   expect(res.status).toBe(200);
   return (await res.json()) as NativeToolResult;
 }
-async function data(tool: string, args: Record<string, unknown>): Promise<Record<string, any>> {
-  const r = await run(tool, args);
+async function body(tool: string, args: Record<string, unknown>, abilities?: string[]): Promise<Record<string, any>> {
+  const r = await run(tool, args, abilities);
   if (!r.ok) throw new Error(`${tool}: ${r.error}`);
-  return (JSON.parse(respond(r.data, r.actions ?? [], r.pagination ?? null).text) as { data: Record<string, any> }).data;
+  return JSON.parse(respond(r.data, r.actions ?? [], r.pagination ?? null).text) as Record<string, any>;
 }
+const data = async (tool: string, args: Record<string, unknown>, abilities?: string[]) => (await body(tool, args, abilities)).data as Record<string, any>;
 const errorOf = async (tool: string, args: Record<string, unknown>) => {
   const r = await run(tool, args);
   return r.ok ? null : r.error;
@@ -180,5 +182,95 @@ describe("list_storages", () => {
     expect(d.file_storages).toEqual([]);
     const theirs = await world(B);
     expect(await errorOf("list_storages", { resource: "application", uuid: theirs.appUuid })).toBe(`Application [${theirs.appUuid}] not found.`);
+  });
+});
+
+describe("list_scheduled_tasks", () => {
+  async function task(org: string, col: "application_id" | "service_id", id: string, name: string, command: string) {
+    const u = uuid("tsk");
+    await one(`INSERT INTO deploy.scheduled_tasks (uuid, name, command, frequency, enabled, timeout, ${col}, org_id) VALUES ($1, $2, $3, '0 2 * * *', true, 3600, $4, $5)`, [u, name, command, id, org]);
+    return u;
+  }
+
+  it("omits command without sensitive read ability", async () => {
+    const t = await task(A, "application_id", w.appId, "nightly-backup", "pg_dump --flag=redactme01");
+    const readOnly = await data("list_scheduled_tasks", { resource: "application", uuid: w.appUuid });
+    expect(readOnly).toEqual({
+      resource: "application",
+      uuid: w.appUuid,
+      tasks: [{ uuid: t, name: "nightly-backup", enabled: true, frequency: "0 2 * * *", container: null, timeout: 3600, use_shell: true, command_included: false }],
+      command_included: false,
+    });
+    expect(JSON.stringify(readOnly)).not.toContain("redactme01");
+
+    const sensitive = await data("list_scheduled_tasks", { resource: "application", uuid: w.appUuid }, ["read", "read:sensitive"]);
+    expect(sensitive.command_included).toBe(true);
+    expect(sensitive.tasks[0].command_included).toBe(true);
+    expect(sensitive.tasks[0].command).toContain("pg_dump");
+    expect((await data("list_scheduled_tasks", { resource: "application", uuid: w.appUuid }, ["root"])).command_included).toBe(true);
+  });
+
+  it("lists a service's tasks, validates its arguments and is team scoped", async () => {
+    const svc = uuid("svc");
+    const svcId = await one("INSERT INTO deploy.services (uuid, name, environment_id, server_id, destination_id, destination_type, docker_compose_raw, org_id) VALUES ($1, 'svc', $2, $3, $4, $5, 'services: {}', $6)", [svc, w.envId, w.srv, w.dest, STANDALONE, A]);
+    await task(A, "service_id", svcId, "cleanup", "rm -rf /tmp/x");
+    await task(A, "application_id", w.appId, "other", "echo");
+    expect((await data("list_scheduled_tasks", { resource: "service", uuid: svc })).tasks.map((t: { name: string }) => t.name)).toEqual(["cleanup"]);
+    expect(await errorOf("list_scheduled_tasks", { resource: "database", uuid: svc })).toBe("resource must be one of: application, service.");
+    expect(await errorOf("list_scheduled_tasks", { resource: "service" })).toBe("uuid argument is required.");
+    const theirs = await world(B);
+    await task(B, "application_id", theirs.appId, "theirs", "echo");
+    expect(await errorOf("list_scheduled_tasks", { resource: "application", uuid: theirs.appUuid })).toBe(`Application [${theirs.appUuid}] not found.`);
+  });
+});
+
+describe("list_scheduled_task_executions", () => {
+  async function task(org: string, appId: string) {
+    const u = uuid("tsk");
+    const id = await one("INSERT INTO deploy.scheduled_tasks (uuid, name, command, frequency, enabled, timeout, application_id, org_id) VALUES ($1, 'exec-history', 'echo ok', '0 1 * * *', true, 60, $2, $3)", [u, appId, org]);
+    return { u, id };
+  }
+  const execution = (taskId: string, status: string, message: string, createdAt: string) =>
+    one("INSERT INTO deploy.scheduled_task_executions (uuid, status, message, scheduled_task_id, created_at, updated_at, org_id) VALUES ($1, $2, $3, $4, $5, $5, $6)", [uuid("exe"), status, message, taskId, createdAt, A]);
+
+  it("returns newest first across pages", async () => {
+    const t = await task(A, w.appId);
+    await execution(t.id, "success", "older-run", "2026-01-01 10:00:00");
+    await execution(t.id, "failed", "newer-run", "2026-01-01 11:00:00");
+    const args = { resource: "application", uuid: w.appUuid, task_uuid: t.u, per_page: 1 };
+
+    const page1 = await body("list_scheduled_task_executions", { ...args, page: 1 });
+    expect(page1.data.message_included).toBe(false);
+    expect(page1.data.executions).toHaveLength(1);
+    expect(page1.data.executions[0]).toEqual({ uuid: expect.any(String), status: "failed", message_included: false, created_at: "2026-01-01T11:00:00.000000Z", updated_at: "2026-01-01T11:00:00.000000Z" });
+    expect(page1._pagination.total).toBe(2);
+    expect(page1._pagination.next).toEqual({ tool: "list_scheduled_task_executions", args: { resource: "application", uuid: w.appUuid, task_uuid: t.u, page: 2, per_page: 1 } });
+
+    const page2 = await body("list_scheduled_task_executions", { ...args, page: 2 });
+    expect(page2.data.executions[0].status).toBe("success");
+    expect(page2.data.executions[0]).not.toHaveProperty("message");
+
+    const sensitive = await data("list_scheduled_task_executions", { ...args, page: 1 }, ["read", "read:sensitive"]);
+    expect(sensitive.message_included).toBe(true);
+    expect(sensitive.executions[0].message).toBe("newer-run");
+  });
+
+  it("redacts secret-like values in messages with sensitive read", async () => {
+    const t = await task(A, w.appId);
+    await execution(t.id, "failed", "backup failed password=redactme01\n", "2026-01-01 10:00:00");
+    const d = await data("list_scheduled_task_executions", { resource: "application", uuid: w.appUuid, task_uuid: t.u }, ["read", "read:sensitive"]);
+    expect(d.message_included).toBe(true);
+    expect(d.executions[0].message).not.toContain("redactme01");
+    expect(d.executions[0].message).toContain("password=");
+    expect(d.executions[0].message).toContain("<REDACTED>");
+  });
+
+  it("validates its arguments in order and finds the task only under its resource", async () => {
+    const t = await task(A, w.appId);
+    expect(await errorOf("list_scheduled_task_executions", { resource: "application", uuid: "missing" })).toBe("task_uuid argument is required.");
+    expect(await errorOf("list_scheduled_task_executions", { resource: "application", uuid: "missing", task_uuid: t.u })).toBe("Application [missing] not found.");
+    const svc = uuid("svc");
+    await one("INSERT INTO deploy.services (uuid, name, environment_id, server_id, destination_id, destination_type, docker_compose_raw, org_id) VALUES ($1, 'svc', $2, $3, $4, $5, 'services: {}', $6)", [svc, w.envId, w.srv, w.dest, STANDALONE, A]);
+    expect(await errorOf("list_scheduled_task_executions", { resource: "service", uuid: svc, task_uuid: t.u })).toBe(`Scheduled task [${t.u}] not found.`);
   });
 });

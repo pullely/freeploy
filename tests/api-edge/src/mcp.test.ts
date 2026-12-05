@@ -89,6 +89,15 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
       }
       return new Response("unexpected", { status: 599 });
     }),
+    // GET /audit-events is the events worker's (DP-107); the REST fake answers it as it does deploy-core's routes.
+    EVENTS_WORKER: fetcher(async (req) => {
+      const url = new URL(req.url);
+      const rest = url.pathname.match(/^\/v1\/internal\/api-v1\/org_[0-9a-f]{32}\/(.+)$/);
+      if (!rest || !opts.rest) return new Response("unexpected", { status: 599 });
+      restCalls.push(`${req.method} ${rest[1]}${url.search}`);
+      const a = opts.rest(req.method, rest[1]!, url.search);
+      return Response.json(a.body, { status: a.status ?? 200 });
+    }),
     ...opts.env,
   } as Env;
   const limiter = memoryLimiterStore();
@@ -630,6 +639,8 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       list_env_keys: "List environment variable key names (never values) for an application, database, or service owned by the authenticated team.",
       list_shared_env_keys: "List shared environment variable key names (never values) for a project or environment owned by the authenticated team.",
       list_storages: "List persistent and file storage mounts for an application, database, or service owned by the authenticated team.",
+      list_scheduled_tasks: "List scheduled tasks for an application or service owned by the authenticated team.",
+      list_scheduled_task_executions: "List recent executions for a scheduled task on an application or service owned by the authenticated team.",
       list_services: "List services (multi-container stacks) owned by the authenticated team.",
       get_service: "Get full details for a single service (multi-container stack) by UUID.",
       list_service_applications: "List application components of a service stack owned by the authenticated team.",
@@ -661,6 +672,8 @@ describe("coolify_help (CoolifyHelp.php)", () => {
       get_application_preview: "Get a pull request preview deployment of an application of the authenticated team, or its container logs.",
       list_rollback_images: "List the Docker images on the server that an application of the authenticated team can be rolled back to.",
       get_database_import: "Get the status of a backup import into a standalone database or a service database of the authenticated team.",
+      list_audit_events: "List audit events of the authenticated team, newest first.",
+      get_vulnerabilities: "Read image vulnerability scan results of the authenticated team: the security status of every resource, or the status, scanned images, and v...",
     });
     expect(data.change_tools).toEqual([]);
     expect(Object.keys(data.recipes)).toEqual(Object.keys(RECIPES));
@@ -738,6 +751,46 @@ describe("RestActionTool: get_env_values (McpDataToolsTest)", () => {
     const denied = await body(await callTool(h, "read", "get_env_values", { action: "list", resource: "database", uuid: "db-mine" }));
     expect(JSON.stringify(denied)).not.toContain("visible-value");
     expect(h.restCalls).toEqual([]);
+  });
+});
+
+describe("RestActionTool: list_audit_events and get_vulnerabilities", () => {
+  const FAKE: RestFake = (_m, path) =>
+    path === "audit-events"
+      ? { body: { data: [{ action: "application.deployed" }], total: 1 } }
+      : path === "vulnerabilities"
+        ? { body: [{ uuid: "app-1", status: "ok" }] }
+        : path === "applications/app-1/vulnerabilities"
+          ? { body: { status: "ok", images: [], vulnerabilities: [] } }
+          : { status: 404, body: { message: "Service not found." } };
+
+  it("list_audit_events reads the REST audit events with the query filters", async () => {
+    const h = harness({ rest: FAKE });
+    const r = await toolJson(await callTool(h, "read", "list_audit_events", { action: "list", data: { source: "mcp", per_page: 5 } }));
+    expect(r.data).toEqual({ data: [{ action: "application.deployed" }], total: 1 });
+    expect(h.restCalls).toEqual(["GET audit-events?source=mcp&per_page=5"]);
+  });
+
+  it("get_vulnerabilities lists every resource, or reads one by resource type", async () => {
+    const h = harness({ rest: FAKE });
+    expect((await toolJson(await callTool(h, "read", "get_vulnerabilities", { action: "list", data: { status: "ok" } }))).data).toEqual([{ uuid: "app-1", status: "ok" }]);
+    expect((await toolJson(await callTool(h, "read", "get_vulnerabilities", { action: "resource", resource: "application", uuid: "app-1" }))).data).toEqual({ status: "ok", images: [], vulnerabilities: [] });
+    const missing = await body(await callTool(h, "read", "get_vulnerabilities", { action: "resource", resource: "service", uuid: "svc-x" }));
+    expect(missing.result).toMatchObject({ isError: true, content: [{ type: "text", text: "Service not found." }] });
+    const unknown = await body(await callTool(h, "read", "get_vulnerabilities", { action: "resource", resource: "server", uuid: "x" }));
+    expect(unknown.result.content[0].text).toBe("resource must be one of: application, service, database.");
+    expect(h.restCalls).toEqual(["GET vulnerabilities?status=ok", "GET applications/app-1/vulnerabilities", "GET services/svc-x/vulnerabilities"]);
+  });
+
+  it("lists both tools' actions and data fields as Coolify's RestActionTool schema does", async () => {
+    const h = harness();
+    const tools = (await body(await listTools(h, "read"))).result.tools as Array<{ name: string; inputSchema: { properties: Record<string, { enum?: string[] }>; required?: string[] } }>;
+    const vulns = tools.find((t) => t.name === "get_vulnerabilities")!;
+    expect(Object.keys(vulns.inputSchema.properties)).toEqual(["action", "resource", "uuid", "data"]);
+    expect(vulns.inputSchema.properties.action!.enum).toEqual(["list", "resource"]);
+    expect(vulns.inputSchema.properties.resource!.enum).toEqual(["application", "service", "database"]);
+    const audit = tools.find((t) => t.name === "list_audit_events")!;
+    expect(Object.keys(audit.inputSchema.properties)).toEqual(["action", "data"]);
   });
 });
 

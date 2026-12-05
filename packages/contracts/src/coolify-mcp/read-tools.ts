@@ -475,6 +475,77 @@ export const LIST_STORAGES: McpToolDefinition = {
   }),
 };
 
+export const LIST_SCHEDULED_TASKS: McpToolDefinition = {
+  name: "list_scheduled_tasks",
+  title: "List Scheduled Tasks",
+  description: "List scheduled tasks for an application or service owned by the authenticated team. Task command bodies require read:sensitive; without it only metadata is returned.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    resource: s.string().description("application | service").required(),
+    uuid: s.string().description("Resource UUID.").required(),
+  }),
+};
+
+export const LIST_SCHEDULED_TASK_EXECUTIONS: McpToolDefinition = {
+  name: "list_scheduled_task_executions",
+  title: "List Scheduled Task Executions",
+  description: "List recent executions for a scheduled task on an application or service owned by the authenticated team. Execution messages require read:sensitive and are best-effort redacted.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    resource: s.string().description("application | service").required(),
+    uuid: s.string().description("Parent resource UUID.").required(),
+    task_uuid: s.string().description("Scheduled task UUID.").required(),
+    page: s.integer().description("Page number (default 1)."),
+    per_page: s.integer().description("Items per page (default 50, max 100)."),
+  }),
+};
+
+export const LIST_AUDIT_EVENTS: McpToolDefinition = {
+  name: "list_audit_events",
+  title: "List Audit Events",
+  description:
+    "List audit events of the authenticated team, newest first. Only team admins and owners. Actor emails, IPs, and metadata need read:sensitive. Requires read ability. Same validation and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: { method: "GET", path: "audit-events", ability: "read", description: "audit events (data: per_page max 100, page, search, action, source all|ui|api|mcp|webhook|system|scheduler)" },
+    },
+    pathParams: {},
+    dataDescription: "Query filters, same as the REST API: per_page, page, search, action, source.",
+  },
+};
+
+export const GET_VULNERABILITIES: McpToolDefinition = {
+  name: "get_vulnerabilities",
+  title: "Get Vulnerabilities",
+  description:
+    "Read image vulnerability scan results of the authenticated team: the security status of every resource, or the status, scanned images, and vulnerabilities of one application, service, or database. Requires read ability. Same data and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      list: {
+        method: "GET",
+        path: "vulnerabilities",
+        ability: "read",
+        description: "every resource with its security status, worst first (data: status, comma-separated: update_now, update_available, no_fix, check_needed, ok, not_checked)",
+      },
+      resource: {
+        method: "GET",
+        paths: { application: "applications/{uuid}/vulnerabilities", service: "services/{uuid}/vulnerabilities", database: "databases/{uuid}/vulnerabilities" },
+        ability: "read",
+        description:
+          "status, scanned images, and vulnerabilities of one resource, worst first (data: state fixed|no_fix|ignored, severity, image, search, page, per_page max 200; state and severity are comma-separated)",
+      },
+    },
+    pathParams: { uuid: "Resource UUID (resource action)." },
+    dataDescription: "Filters, sent as query parameters: status (list); state, severity, image, search, page, per_page (resource).",
+  },
+};
+
 export const GET_ENV_VALUES: McpToolDefinition = {
   name: "get_env_values",
   title: "Get Env Values",
@@ -560,7 +631,7 @@ export const LIST_ROLLBACK_IMAGES: McpToolDefinition = {
 };
 
 /** The REST action read tools ported so far: api-edge runs them through the REST bridge. */
-export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES, GET_DATABASE_IMPORT, GET_ENV_VALUES];
+export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES, GET_DATABASE_IMPORT, GET_ENV_VALUES, LIST_AUDIT_EVENTS, GET_VULNERABILITIES];
 
 /** The native read tools ported so far. */
 export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
@@ -602,6 +673,8 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_ENV_KEYS,
   LIST_SHARED_ENV_KEYS,
   LIST_STORAGES,
+  LIST_SCHEDULED_TASKS,
+  LIST_SCHEDULED_TASK_EXECUTIONS,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */
