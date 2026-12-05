@@ -3,7 +3,7 @@
 // A native tool (design.md §2.2): ensureAbility() here, the queries in deploy-core-worker
 // (POST /v1/internal/mcp/{org}/tools/{tool}), then respond() — whose `_actions` keep only the tools this token sees —
 // and mcpSuccess()/mcpError()'s audit line here.
-import { mcpToolInternalPath, respond, type McpToolDefinition, type NativeToolRequest, type NativeToolResult, type ToolResponse } from "@saas/contracts/coolify-mcp";
+import { fromWire, mcpToolInternalPath, respond, type McpToolDefinition, type NativeToolRequest, type NativeToolResult, type ToolResponse } from "@saas/contracts/coolify-mcp";
 import { ensureAbility, filterBool, mcpError, mcpSuccess, type ToolCall } from "../tool-context.js";
 import type { EdgeTool } from "../registry.js";
 
@@ -17,14 +17,14 @@ export class NativeToolUnavailable extends Error {}
 export async function runNative(tool: string, where: McpToolDefinition["worker"], args: Record<string, unknown>, call: ToolCall): Promise<NativeToolResult> {
   const [worker, host, binding] = where === "identity" ? [call.env.IDENTITY_WORKER, "identity.internal", "IDENTITY_WORKER"] : [call.env.DEPLOY_CORE_WORKER, "deploy-core.internal", "DEPLOY_CORE_WORKER"];
   if (!worker) throw new NativeToolUnavailable(`${binding} is not bound`);
-  const body: NativeToolRequest = { args, can_read_sensitive: call.token.canReadSensitive, abilities: [...call.token.abilities] };
+  const body: NativeToolRequest = { args, can_read_sensitive: call.token.canReadSensitive, abilities: [...call.token.abilities], visible_tools: [...call.visible()] };
   const res = await worker.fetch(`https://${host}${mcpToolInternalPath(call.token.orgId, tool)}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-request-id": call.requestId, "x-actor-subject-id": call.token.userId, "x-actor-subject-type": "user" },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new NativeToolUnavailable(`${host} answered ${res.status} for ${tool}`);
-  return (await res.json()) as NativeToolResult;
+  return fromWire(await res.json()) as NativeToolResult;
 }
 
 /**

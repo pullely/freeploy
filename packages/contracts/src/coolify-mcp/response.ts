@@ -35,6 +35,26 @@ export function phpObject<T extends object>(value: T): T {
   return value;
 }
 
+/** The key an empty phpObject() carries across a worker boundary as JSON, where its WeakSet mark does not survive. */
+const WIRE_OBJECT = "__php_object__";
+
+/** `value` with every empty phpObject() as `{ __php_object__: true }`, for JSON between workers (fromWire() undoes it). */
+export function toWire(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(toWire);
+  if (!isPlainObject(value)) return value;
+  if (phpObjects.has(value) && Object.keys(value).length === 0) return { [WIRE_OBJECT]: true };
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toWire(v)]));
+}
+
+/** toWire() undone: each `{ __php_object__: true }` an empty phpObject() again. */
+export function fromWire(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(fromWire);
+  if (!isPlainObject(value)) return value;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === WIRE_OBJECT && value[WIRE_OBJECT] === true) return phpObject({});
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromWire(v)]));
+}
+
 /**
  * PHP's json_encode(…, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE): JSON.stringify, which escapes neither, except
  * that an empty PHP array is `[]` whether it was built as a list or a map; only phpObject() values stay `{}`.

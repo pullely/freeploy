@@ -105,7 +105,7 @@ export async function applicationLogs(tx: SqlExecutor, c: ApiV1Context, app: Api
 }
 
 /** EnvironmentVariable::logRedactionSecretsFor($application, includePreview): its HTTPS credential, then its variables. */
-async function applicationSecrets(tx: SqlExecutor, c: ApiV1Context, app: ApiRow, includePreview: boolean): Promise<LogRedactionSecrets> {
+export async function applicationSecrets(tx: SqlExecutor, c: Pick<ApiV1Context, "orgId" | "env">, app: ApiRow, includePreview: boolean): Promise<LogRedactionSecrets> {
   const resource = await findEnvironmentVariableResource(tx, "application", String(rowValue(app, "uuid")));
   const locked: string[] = [];
   const password = await decryptColumn(tx, c, "applications", "git_https_password", rowValue(app, "git_https_password"));
@@ -119,7 +119,7 @@ async function applicationSecrets(tx: SqlExecutor, c: ApiV1Context, app: ApiRow,
 }
 
 /** EnvironmentVariable::logRedactionSecretsFor($service) */
-async function serviceSecrets(tx: SqlExecutor, c: ApiV1Context, service: ApiRow): Promise<LogRedactionSecrets> {
+export async function serviceSecrets(tx: SqlExecutor, c: Pick<ApiV1Context, "orgId" | "env">, service: ApiRow): Promise<LogRedactionSecrets> {
   const resource = await findEnvironmentVariableResource(tx, "service", String(rowValue(service, "uuid")));
   return resource ? resourceLogSecrets(tx, c.orgId, c.env.DEPLOY_ENCRYPTION_KEY, "service", resource) : { known: [], locked: [] };
 }

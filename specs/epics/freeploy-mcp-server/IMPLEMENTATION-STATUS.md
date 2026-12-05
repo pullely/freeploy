@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (this PR) | #255–#260 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (this PR), which completes mc2-databases-services | #255–#261 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -230,7 +230,7 @@ The following tools are ported, and their inventory rows are `ported`: `list_dat
 - `tests/api-edge/src/mcp.test.ts` covers McpDataToolsTest's two `get_database_import` cases.
 
 ### mc2-databases-services (part B: services)
-The following tools are ported, and their inventory rows are `ported`: `list_services`, `get_service`, `list_service_applications`, `get_service_application`, `list_service_databases`, `get_service_database` and `list_service_templates`. `get_logs` is next.
+The following tools are ported, and their inventory rows are `ported`: `list_services`, `get_service`, `list_service_applications`, `get_service_application`, `list_service_databases`, `get_service_database` and `list_service_templates`.
 
 **Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/services.ts`):
 - `list_services` follows ListServices:
@@ -263,3 +263,46 @@ The following tools are ported, and their inventory rows are `ported`: `list_ser
   - `get_service` hiding the server and the Compose files, and the locked shared variable redaction;
   - the whitelists and team scope.
 - The `coolify_help` expectation in `tests/api-edge/src/mcp.test.ts` lists the new tools.
+
+### mc2-databases-services (get_logs)
+`get_logs` is ported, and its inventory row is `ported`. This completes mc2-databases-services.
+
+**Native tool** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/logs.ts`), GetLogs in Coolify's order:
+- Registration and arguments:
+  - The tool is registered only for a token that can read sensitive data (`shouldRegister`: `read:sensitive` or `root`). The edge's ability check is `read:sensitive`, so a read token gets "Tool [get_logs] not found.".
+  - `resource` must be one of the five log resource types, and `uuid` is required.
+  - The resource is resolved within the team (`resolveTeamLogResource()`). A service part is resolved by name order, and by its parent when `parent_uuid` is given.
+- `lines` is `normalizeMcpLogLines()`: 100 by default, at most 500, and 100 for `all` or a value that is not positive. `show_timestamps` is FILTER_VALIDATE_BOOLEAN.
+- `preflightFailure()` reads only the database: a status that is not running, then no server, then an unreachable server. Each answers `{ ok: false, reason, message, resource, uuid, status, server, next_tools }`, audited with `outcome: unavailable`.
+- `next_tools` keeps only the tools the token sees (`onlyVisibleTools()`):
+  - api-edge now sends `visible_tools` with every native call. `NativeToolContext.visibleTools` holds it.
+  - Coolify's `new \stdClass` args stay `{}`: deploy-core encodes an empty `phpObject()` with `toWire()`, and api-edge restores it with `fromWire()`, because a WeakSet mark does not survive JSON.
+- `fetchLogs()` reads the logs over the server's SSH remote:
+  - an application's first current container (`currentApplicationContainers()`, none on Swarm);
+  - a database's container (its uuid);
+  - a one-container service's `{name}-{service uuid}` container;
+  - a part's own container.
+  - Each container is checked with `getContainerStatus()` first.
+  - A service with several parts answers `multiple_containers` with `choices`.
+  - Any other failure answers `log_fetch_failed`. Without the SSH executor, the message is Freeploy's `needsExecutor()` text.
+- The logs and every error message are redacted (`redactSensitiveText()`) with the resource's `logRedactionSecretsFor()` secrets:
+  - an application's: `applicationSecrets()`;
+  - a database's passwords and variables: `logSecrets()`;
+  - a service's, which are also a part's: `serviceSecrets()`.
+  - These helpers now take only `{ orgId, env }`.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-logs.test.ts` (PGlite and a stub SSH remote, 9 cases) covers the get_logs cases from McpReadToolsTest, McpImproveTest and McpLogRedactionTest:
+  - redacted output and errors for an application and a database;
+  - `not_running` with filtered `next_tools`;
+  - `server_unreachable`;
+  - no executor;
+  - multiple containers and a part's container;
+  - team scope and validation;
+  - line caps.
+- `tests/api-edge/src/mcp.test.ts` covers:
+  - registration by ability (read, read:sensitive, root);
+  - "not found" for a read token;
+  - the `visible_tools` sent;
+  - `{}` surviving the wire;
+  - the `unavailable` audit outcome.
