@@ -33,11 +33,21 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
   const tokens = opts.tokens ?? { read: { abilities: ["read"] } };
   const audit: Array<{ org: string; event: string; context: Record<string, unknown> }> = [];
   const resolveCalls: string[] = [];
-  const nativeCalls: Array<{ path: string; headers: Record<string, string | null>; body: unknown }> = [];
+  const nativeCalls: Array<{ worker?: string; path: string; headers: Record<string, string | null>; body: unknown }> = [];
+  const nativeAnswer = async (req: Request, url: URL, worker?: string): Promise<Response | null> => {
+    const tool = url.pathname.match(/^\/v1\/internal\/mcp\/(org_[0-9a-f]{32})\/tools\/([a-z_]+)$/);
+    if (!tool) return null;
+    const b = (await req.json()) as Parameters<NativeFake>[1];
+    nativeCalls.push({ ...(worker ? { worker } : {}), path: url.pathname, headers: { actor: req.headers.get("x-actor-subject-id"), type: req.headers.get("x-actor-subject-type") }, body: b });
+    const answer = (opts.native ?? ONE_PROJECT)(tool[2]!, b);
+    return answer instanceof Response ? answer : Response.json(answer);
+  };
   const env = {
     ENVIRONMENT: "test",
     IDENTITY_WORKER: fetcher(async (req) => {
       const url = new URL(req.url);
+      const native = await nativeAnswer(req, url, "identity");
+      if (native) return native;
       resolveCalls.push(url.search);
       const auth = req.headers.get("authorization") ?? "";
       const t = tokens[auth.replace(/^Bearer /, "")];
@@ -59,13 +69,8 @@ function harness(opts: { instanceEnabled?: boolean; tokens?: Record<string, Toke
     DEPLOY_CORE_WORKER: fetcher(async (req) => {
       const url = new URL(req.url);
       if (url.pathname === "/v1/internal/mcp/enabled") return Response.json({ enabled: opts.instanceEnabled ?? true });
-      const tool = url.pathname.match(/^\/v1\/internal\/mcp\/(org_[0-9a-f]{32})\/tools\/([a-z_]+)$/);
-      if (tool) {
-        const b = (await req.json()) as Parameters<NativeFake>[1];
-        nativeCalls.push({ path: url.pathname, headers: { actor: req.headers.get("x-actor-subject-id"), type: req.headers.get("x-actor-subject-type") }, body: b });
-        const answer = (opts.native ?? ONE_PROJECT)(tool[2]!, b);
-        return answer instanceof Response ? answer : Response.json(answer);
-      }
+      const native = await nativeAnswer(req, url);
+      if (native) return native;
       const m = url.pathname.match(/^\/v1\/internal\/api-v1-audit\/(.+)$/);
       if (m) {
         const b = (await req.json()) as { event: string; context: Record<string, unknown> };
@@ -216,7 +221,7 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
       { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "coolify_help" },
     );
     expect(r.status).toBe(200);
-    expect((await toolJson(r)).data.start_here).toEqual([]);
+    expect((await toolJson(r)).data.start_here).toEqual(["get_infrastructure_overview", "search_resources", "list_unhealthy_resources"]);
   });
   it("MCP endpoint serves 2026-07-28 protocol requests with MCP headers: list_projects", async () => {
     const h = harness();
@@ -273,7 +278,44 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     const r = await callTool(h, "read", "list_tags");
     expect((await body(r)).result).toMatchObject({ content: [{ type: "text", text: "An internal server error occurred." }], isError: true });
   });
-  it.todo("get_infrastructure_overview returns counts (MC2)");
+  it("get_infrastructure_overview returns counts (deploy-core's answer; its rows: mcp-read-orientation.test.ts)", async () => {
+    const overview = {
+      coolify_version: "4.7.6",
+      servers: [],
+      projects: [
+        { uuid: "p1", name: "One", counts: { applications: 0, services: 0, databases: 0 } },
+        { uuid: "p2", name: "Two", counts: { applications: 0, services: 0, databases: 0 } },
+      ],
+      counts: { servers: 0, projects: 2, open_deployments: 0 },
+      health_hints: { unreachable_servers: 0, applications_not_running: 0, services_not_running: 0, databases_not_running: 0, next: "All good." },
+    };
+    const h = harness({ native: (tool) => (tool === "get_infrastructure_overview" ? { ok: true, data: overview } : { ok: false, error: "no" }) });
+    const b = await toolJson(await callTool(h, "read", "get_infrastructure_overview"));
+    expect(Object.keys(b.data)).toEqual(expect.arrayContaining(["coolify_version", "servers", "projects", "counts", "health_hints"]));
+    expect(b.data.counts.projects).toBe(2);
+    expect(b.data.projects).toHaveLength(2);
+    expect(Object.keys(b.data.projects[0].counts)).toEqual(["applications", "services", "databases"]);
+    expect(Object.keys(b.data.health_hints)).toEqual(["unreachable_servers", "applications_not_running", "services_not_running", "databases_not_running", "next"]);
+  });
+
+  it("get_current_team and list_team_members run in identity-worker, the rest in deploy-core", async () => {
+    const h = harness({
+      native: (tool) =>
+        tool === "get_current_team"
+          ? { ok: true, data: { name: "Acme", description: null, personal_team: false, member_count: 1, is_mcp_server_enabled: true } }
+          : tool === "list_team_members"
+            ? { ok: true, data: [{ name: "Ada", email: "ada@example.com", role: "owner" }], pagination: { page: 1, per_page: 50, total: 1, total_pages: 1 } }
+            : { ok: true, data: [] },
+    });
+    expect((await toolJson(await callTool(h, "read", "get_current_team"))).data.name).toBe("Acme");
+    expect((await toolJson(await callTool(h, "read", "list_team_members"))).data.map((m: { email: string }) => m.email)).toContain("ada@example.com");
+    await callTool(h, "read", "list_tags");
+    expect(h.nativeCalls.map((c) => [c.worker ?? "deploy", c.path.split("/").pop(), c.headers])).toEqual([
+      ["identity", "get_current_team", { actor: USER, type: "user" }],
+      ["identity", "list_team_members", { actor: USER, type: "user" }],
+      ["deploy", "list_tags", { actor: USER, type: "user" }],
+    ]);
+  });
   it.todo("get_server scrubs sensitive nested data and exposes connection_timeout (MC2)");
 
   it("tool calls fail when the token lacks the read ability (MC1: coolify_help)", async () => {
@@ -454,10 +496,10 @@ describe("laravel/mcp v1.2.0's HTTP transport, as CoolifyServer serves it", () =
     expect(events[0]).toBe('data: {"jsonrpc":"2.0","method":"notifications\\/subscriptions\\/acknowledged","params":{"_meta":{"io.modelcontextprotocol\\/subscriptionId":7},"notifications":{}}}');
   });
 
-  it("lists no prompts or resources yet (MC2 ports them)", async () => {
+  it("lists no prompts yet (MC2 ports them)", async () => {
     const h = harness();
     expect((await body(await h.post({ jsonrpc: "2.0", id: 1, method: "prompts/list" }, "read"))).result.prompts).toEqual([]);
-    expect((await body(await h.post({ jsonrpc: "2.0", id: 1, method: "resources/list" }, "read"))).result.resources).toEqual([]);
+    expect((await body(await h.post({ jsonrpc: "2.0", id: 1, method: "resources/list" }, "read"))).result.resources.map((r: { uri: string }) => r.uri)).toEqual(["coolify://overview"]);
     const get = await h.post({ jsonrpc: "2.0", id: 1, method: "prompts/get", params: { name: "x" } }, "read");
     expect((await body(get)).error).toEqual({ code: -32602, message: "Prompt [x] not found." });
   });
@@ -490,6 +532,12 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     const data = (await toolJson(await callTool(h, "read", "coolify_help"))).data;
     expect(data.read_tools).toEqual({
       coolify_help: "Start here.",
+      get_infrastructure_overview:
+        "High-level overview of the authenticated team: Coolify version, servers, projects with resource counts, open deployments, and SQL-based heal...",
+      search_resources: "Fuzzy search across team-owned applications, services, databases, servers, and projects by name, UUID, or domain.",
+      list_unhealthy_resources: "List team resources that look unhealthy or down.",
+      get_current_team: "Get the team associated with the authenticated API token.",
+      list_team_members: "List members of the team associated with the authenticated API token.",
       list_projects: "List projects owned by the authenticated team.",
       get_project: "Get a project by UUID for the authenticated team, including environments and resource counts.",
       get_environment: "Get an environment by name or UUID within a team-owned project, with capped resource summaries and counts.",
@@ -516,5 +564,47 @@ describe("coolify_help (CoolifyHelp.php)", () => {
     expect(none.read_tools).toEqual([]);
     const empty = await body(await callTool(h, "read", "coolify_help", { search: "  " }));
     expect(empty.result).toMatchObject({ isError: true, content: [{ type: "text", text: "search must be a non-empty string when provided." }] });
+  });
+});
+
+describe("CoolifyServer's resources (McpReadToolsTest, coollabsio/coolify@91b7e3e)", () => {
+  const rpc = (h: ReturnType<typeof harness>, token: string, method: string, params: Record<string, unknown>) => h.post({ jsonrpc: "2.0", id: 1, method, params }, token);
+  const OVERVIEW = { coolify_version: "4.7.6", servers: [], projects: [{ uuid: "p1", name: "Prod/€", counts: { applications: 1, services: 1, databases: 1 } }], counts: { servers: 0, projects: 1 } };
+
+  it("MCP resources list includes overview", async () => {
+    const b = await body(await rpc(harness(), "read", "resources/list", {}));
+    expect(b.result.resources).toEqual([
+      { name: "coolify-overview", title: "Infrastructure Overview Resource", description: "Team infrastructure overview JSON for the authenticated Coolify token.", mimeType: "application/json", uri: "coolify://overview" },
+    ]);
+  });
+
+  it("MCP overview resource returns batched project resource counts, pretty-printed as PHP does", async () => {
+    const h = harness({ native: (tool) => (tool === "overview_resource" ? { ok: true, data: OVERVIEW } : { ok: false, error: "no" }) });
+    const b = await body(await rpc(h, "read", "resources/read", { uri: "coolify://overview" }));
+    expect(b.result.contents).toHaveLength(1);
+    const c = b.result.contents[0];
+    expect(Object.keys(c)).toEqual(["text", "uri", "mimeType"]);
+    expect(c).toMatchObject({ uri: "coolify://overview", mimeType: "application/json" });
+    expect(JSON.parse(c.text)).toEqual(OVERVIEW);
+    // json_encode(JSON_PRETTY_PRINT): four-space indent, escaped slashes and non-ASCII, [] for an empty list.
+    expect(c.text).toContain('\n    "coolify_version": "4.7.6",');
+    expect(c.text).toContain('"name": "Prod\\/\\u20ac"');
+    expect(c.text).toContain('"servers": [],');
+    expect(h.nativeCalls.map((n) => n.path)).toEqual([`/v1/internal/mcp/${ORG}/tools/overview_resource`]);
+    // A resource writes no success audit line.
+    expect(h.audit).toEqual([]);
+  });
+
+  it("the overview resource without the read ability is a JSON-RPC internal error, audited as denied", async () => {
+    const h = harness({ tokens: { none: { abilities: [] } } });
+    const b = await body(await rpc(h, "none", "resources/read", { uri: "coolify://overview" }));
+    expect(b.error).toEqual({ code: -32603, message: "Missing required permissions: read" });
+    expect(h.nativeCalls).toEqual([]);
+    expect(h.audit.map((a) => a.context)).toEqual([{ tool: "coolify-overview", outcome: "denied", reason: "missing_ability", required_ability: "read" }]);
+  });
+
+  it("an unknown resource is invalid params", async () => {
+    const b = await body(await rpc(harness(), "read", "resources/read", { uri: "coolify://nope" }));
+    expect(b.error).toEqual({ code: -32602, message: "Resource [coolify://nope] not found." });
   });
 });

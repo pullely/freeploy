@@ -10,16 +10,20 @@ import type { EdgeTool } from "../registry.js";
 /** The tool's run failed in deploy-core: laravel/mcp answers its generic error (protocol.ts). */
 export class NativeToolUnavailable extends Error {}
 
-async function runInDeployCore(def: McpToolDefinition, args: Record<string, unknown>, call: ToolCall): Promise<NativeToolResult> {
-  const worker = call.env.DEPLOY_CORE_WORKER;
-  if (!worker) throw new NativeToolUnavailable("DEPLOY_CORE_WORKER is not bound");
+/**
+ * Runs native tool `tool` in the worker that holds its rows: deploy-core-worker (the default) or identity-worker (the
+ * team tools, whose rows are the organization's members).
+ */
+export async function runNative(tool: string, where: McpToolDefinition["worker"], args: Record<string, unknown>, call: ToolCall): Promise<NativeToolResult> {
+  const [worker, host, binding] = where === "identity" ? [call.env.IDENTITY_WORKER, "identity.internal", "IDENTITY_WORKER"] : [call.env.DEPLOY_CORE_WORKER, "deploy-core.internal", "DEPLOY_CORE_WORKER"];
+  if (!worker) throw new NativeToolUnavailable(`${binding} is not bound`);
   const body: NativeToolRequest = { args, can_read_sensitive: call.token.canReadSensitive, abilities: [...call.token.abilities] };
-  const res = await worker.fetch(`https://deploy-core.internal${mcpToolInternalPath(call.token.orgId, def.name)}`, {
+  const res = await worker.fetch(`https://${host}${mcpToolInternalPath(call.token.orgId, tool)}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-request-id": call.requestId, "x-actor-subject-id": call.token.userId, "x-actor-subject-type": "user" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new NativeToolUnavailable(`deploy-core answered ${res.status} for ${def.name}`);
+  if (!res.ok) throw new NativeToolUnavailable(`${host} answered ${res.status} for ${tool}`);
   return (await res.json()) as NativeToolResult;
 }
 
@@ -29,7 +33,7 @@ export function nativeTool(def: McpToolDefinition): EdgeTool {
     async handle(args: Record<string, unknown>, call: ToolCall): Promise<ToolResponse> {
       const denied = await ensureAbility(call, def.ability ?? "read", def.name);
       if (denied) return denied;
-      const result = await runInDeployCore(def, args, call);
+      const result = await runNative(def.name, def.worker, args, call);
       if (!result.ok) return mcpError(call, def.name, result.error, result.context ?? {});
       return mcpSuccess(call, def.name, respond(result.data, result.actions ?? [], result.pagination ?? null, call.visible()), result.context ?? {});
     },

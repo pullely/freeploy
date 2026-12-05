@@ -47,6 +47,16 @@ export function phpJson(value: unknown): string {
 }
 
 /** Response::json() */
+/**
+ * json_encode($value, JSON_PRETTY_PRINT): four spaces, "key": value, slashes and every non-ASCII character escaped
+ * (no JSON_UNESCAPED_* flag), an empty PHP array as [].
+ */
+export function phpPrettyJson(value: unknown): string {
+  return JSON.stringify(JSON.parse(phpJson(value)), null, 4)
+    .replace(/\//g, "\\/")
+    .replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 export const jsonResponse = (content: unknown): ToolResponse => ({ text: phpJson(content), isError: false });
 /** Response::error() */
 export const errorResponse = (message: string): ToolResponse => ({ text: message, isError: true });

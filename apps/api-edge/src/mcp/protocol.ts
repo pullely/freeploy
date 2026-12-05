@@ -100,7 +100,8 @@ export interface McpServerResource {
   toArray(): Json;
   /** Whether `uri` names this resource (a template's match()). */
   matches(uri: string): boolean;
-  handle(uri: string): Promise<{ contents: Json[] }>;
+  /** ReadResource: the contents, or Response::error()'s message (a JSON-RPC internal error). */
+  handle(uri: string): Promise<{ contents: Json[] } | { error: string }>;
 }
 
 /** ServerContext */
@@ -255,13 +256,15 @@ async function runMethod(request: JsonRpcRequest, ctx: McpServerContext): Promis
       const all = ctx.resources();
       const resource = all.find((r) => r.uriTemplate === null && r.uri === uri) ?? all.find((r) => r.uriTemplate !== null && (r.uriTemplate === uri || r.matches(uri)));
       if (!resource) throw new JsonRpcException(`Resource [${uri}] not found.`, JSONRPC_ERROR.INVALID_PARAMS, id);
-      let answer: { contents: Json[] };
+      let answer: { contents: Json[] } | { error: string };
       try {
         answer = await resource.handle(uri);
       } catch (e) {
         if (e instanceof JsonRpcException) throw e;
         throw new JsonRpcException("An internal server error occurred.", JSONRPC_ERROR.INTERNAL_ERROR, id);
       }
+      // InteractsWithResponses::toJsonRpcResponse(): a resource's error response is a JSON-RPC internal error.
+      if ("error" in answer) throw new JsonRpcException(answer.error, JSONRPC_ERROR.INTERNAL_ERROR, id);
       return { reply: resultReply(id, answer) };
     }
     case "completion/complete":

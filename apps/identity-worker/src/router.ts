@@ -45,6 +45,7 @@ import { handleOAuthCallback } from "./handlers/oauth-callback.js";
 import { handleCreateApiKey, handleListApiKeys, handleRevokeApiKey } from "./handlers/api-key-admin.js";
 import { API_TOKEN_RESOLVE_PATH, ORG_API_TOKENS_RE, handleApiTokens, handleResolveApiToken } from "./handlers/api-tokens.js";
 import { API_V1_TEAMS_RE, handleApiV1Teams } from "./handlers/api-v1-teams.js";
+import { MCP_TOOL_INTERNAL_RE, handleMcpTool } from "./handlers/mcp-tools.js";
 import { PASSWORD_CONFIRMATION_RE, SESSION_STATUS_RE, handlePasswordConfirmationStatus, handleSessionStatus } from "./handlers/session-status.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 
@@ -245,6 +246,8 @@ export async function route(request: Request, env: Env): Promise<Response> {
     if (ORG_API_TOKENS_RE.test(url.pathname)) return handleApiTokens(request, env, requestId);
     if (url.pathname === API_TOKEN_RESOLVE_PATH) return handleResolveApiToken(request, env, requestId);
     if (API_V1_TEAMS_RE.test(url.pathname)) return handleApiV1Teams(request, env, requestId);
+    // freeploy-mcp-server: get_current_team and list_team_members, from api-edge's /mcp.
+    if (MCP_TOOL_INTERNAL_RE.test(url.pathname)) return handleMcpTool(request, env, requestId);
     // DP-235: the terminal's session check (deploy-core-worker only, over the service binding).
     const sessionStatus = url.pathname.match(SESSION_STATUS_RE);
     if (sessionStatus) return handleSessionStatus(request, env, requestId, sessionStatus[1]!);
