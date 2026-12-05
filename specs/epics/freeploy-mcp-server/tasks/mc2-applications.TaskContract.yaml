@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Application, preview, deployment and log read tools, the application resource and both prompts"
+spec:
+  goal: >-
+    Port Coolify's list_applications, get_application, list_application_previews, list_deployments, get_deployment,
+    get_logs, get_application_preview, list_rollback_images (native in deploy-core-worker: list_applications,
+    get_application, list_application_previews, list_deployments, get_deployment, get_logs; through the REST bridge in
+    api-edge: get_application_preview, list_rollback_images) with Coolify's names, descriptions, schemas, annotations,
+    answers and messages. Also the troubleshoot_application and explain_failed_deploy prompts and the
+    coolify://application/{uuid} resource. Inventory rows move to ported.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - tests/api-edge/**
+    - apps/deploy-core-worker/src/mcp/**
+    - tests/deploy-core-worker/**
+    - packages/contracts/src/coolify-mcp/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpReadToolsTest, McpDataToolsTest and McpLogRedactionTest cases for these tools pass as Vitest"
+    - "the tools/list goldens match the reference for these tools and every token shape"
+    - "on stage, a read token calls each of these tools against the stage fixtures and gets the reference's shape"
+  gates: []

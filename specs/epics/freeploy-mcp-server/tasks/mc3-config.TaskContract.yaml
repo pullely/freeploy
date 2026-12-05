@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Manage env, shared env, storages, scheduled tasks, backups, tags, DNS and the secret manager"
+spec:
+  goal: >-
+    Port Coolify's manage_env, manage_shared_env, manage_scheduled_task, manage_backup, manage_storage, manage_tags,
+    manage_dns, manage_secret_manager (through the REST bridge in api-edge: manage_env, manage_shared_env,
+    manage_scheduled_task, manage_backup, manage_storage, manage_tags, manage_dns, manage_secret_manager) with Coolify's
+    names, descriptions, schemas, annotations, answers and messages. Inventory rows move to ported.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - tests/api-edge/**
+    - packages/contracts/src/coolify-mcp/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpOperationsToolsTest cases for these tools pass as Vitest"
+    - "the tools/list goldens match the reference for these tools and every token shape"
+    - "on stage, each tool's actions run with a token of the needed ability, refuse without it, and destructive ones refuse without confirm=true"
+  gates: []

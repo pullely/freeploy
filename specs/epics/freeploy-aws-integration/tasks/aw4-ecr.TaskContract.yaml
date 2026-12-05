@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "ECR logins through an AWS connection"
+spec:
+  goal: >-
+    A registry login source "through an AWS connection" stores no password; the deployment Workflow fetches
+    ecr:GetAuthorizationToken before each pull and runs the same docker login command as the pasted token.
+  affects:
+    - apps/deploy-core-worker/src/registries/**
+    - apps/deploy-core-worker/src/deployments/**
+    - apps/deploy-web/**
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "the docker login command goldens are unchanged"
+    - "on stage, a private ECR image deploys with no pasted token"
+  gates: []

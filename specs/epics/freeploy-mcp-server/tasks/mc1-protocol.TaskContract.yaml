@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The laravel/mcp v1.2.0 protocol, the Coolify server and coolify_help"
+spec:
+  goal: >-
+    Port laravel/mcp v1.2.0's stateless Streamable HTTP server (initialize and version negotiation, the 2026-07-28
+    header checks, ping, tools/*, resources/*, prompts/*, notifications as 202, error status codes) and CoolifyServer
+    (name, version 0.3.0, instructions, TOOLS, TEAM_LEVEL_TOOLS, pagination 100, toolsForCurrentActor, shouldRegister,
+    annotations). Tool definitions, the response envelope, _actions builders and redaction lists go in
+    packages/contracts/src/coolify-mcp. Audit mcp.tool.called with source mcp. Port coolify_help.
+  affects:
+    - apps/api-edge/src/mcp/**
+    - packages/contracts/src/coolify-mcp/**
+    - tests/api-edge/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpEndpointTest's protocol, listing, annotation and audit cases and BuildsResponseActionsTest pass as Vitest"
+    - "the tools/list golden for coolify_help and the initialize answer match the reference"
+    - "on stage, claude mcp add --transport http with a bearer header connects and lists coolify_help"
+  gates: []

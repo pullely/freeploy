@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The EC2 catalog: regions, instance types, Ubuntu AMIs, VPCs and subnets"
+spec:
+  goal: >-
+    Read DescribeRegions, DescribeInstanceTypeOfferings and DescribeInstanceTypes, the Ubuntu 24.04/22.04 AMI ids from
+    Canonical's public SSM parameters, and DescribeVpcs/DescribeSubnets, cached per connection and region, through the
+    facade.
+  affects:
+    - apps/deploy-core-worker/src/aws/**
+    - apps/api-edge/src/deploy-facade.ts
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "recorded answers drive the catalog tests, including the curated instance-type list and the arm64/x86_64 split"
+  gates: []

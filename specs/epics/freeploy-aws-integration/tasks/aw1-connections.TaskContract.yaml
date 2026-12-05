@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "AWS connections: the table, STS, SigV4 and verify"
+spec:
+  goal: >-
+    Add deploy.aws_connections (migration, RLS on org_id, packages/db queries), deploy-core-worker's aws/sts.ts
+    (AssumeRoleWithWebIdentity, cached sessions) and aws/sigv4.ts (WebCrypto, AWS's SigV4 test vectors), Verify
+    (GetCallerIdentity, DescribeRegions), the console facade routes and the aws.connection.* audit lines.
+  affects:
+    - packages/db/**
+    - apps/deploy-core-worker/src/aws/**
+    - apps/deploy-core-worker/src/router.ts
+    - apps/api-edge/src/deploy-facade.ts
+    - tests/db/**
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "SigV4 passes AWS's published test vectors"
+    - "migrations plan on the pull request and the isolation tests cover deploy.aws_connections"
+    - "a recorded STS and DescribeRegions answer from a real account drives the verify tests"
+  gates: []

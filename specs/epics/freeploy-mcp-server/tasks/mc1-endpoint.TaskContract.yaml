@@ -1,0 +1,24 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "POST /mcp on api-edge behind Coolify's five middleware"
+spec:
+  goal: >-
+    Serve Coolify's routes/ai.php endpoint on api-edge: mcp.enabled (instance switch, 404), api.ip.allowed, auth:sanctum
+    (401 with WWW-Authenticate), api.token.team, mcp.team.enabled (403 "MCP server is disabled for this team."); GET and
+    DELETE answer 405 with Allow: POST; ValidateOrigin. identity-worker's token resolve carries the team switch; the
+    instance switch is read from deploy-core-worker with the existing settings cache.
+  affects:
+    - apps/api-edge/src/index.ts
+    - apps/api-edge/src/mcp/**
+    - apps/identity-worker/src/handlers/api-tokens.ts
+    - apps/membership-worker/src/**
+    - tests/api-edge/**
+    - tests/identity-worker/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "pnpm typecheck and lint pass for apps/api-edge and apps/identity-worker"
+    - "McpEndpointTest's switch, auth, IP allow-list and token-team cases pass as Vitest in tests/api-edge"
+    - "on stage, /mcp answers 404 with the instance switch off and 403 with the team switch off"
+  gates: []

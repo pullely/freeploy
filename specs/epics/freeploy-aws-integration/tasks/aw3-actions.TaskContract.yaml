@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "The server page's AWS panel: start, stop, reboot, change type, terminate"
+spec:
+  goal: >-
+    For servers with a deploy.aws_servers row: instance state, type, region and addresses; Start, Stop, Reboot, Change
+    type (stop, modify, start); the existing Delete terminates the instance and releases the address, group and key pair
+    Freeploy made; aws.server.* audit lines.
+  affects:
+    - apps/deploy-core-worker/src/aws/**
+    - apps/deploy-core-worker/src/servers/**
+    - apps/deploy-web/**
+    - tests/deploy-core-worker/**
+    - specs/epics/freeploy-aws-integration/**
+    - tasks/**
+  doneWhen:
+    - "on stage, a type change and a stop/start keep the server working"
+    - "deleting the server leaves nothing tagged freeploy:server=<uuid> in the test account"
+  gates: []

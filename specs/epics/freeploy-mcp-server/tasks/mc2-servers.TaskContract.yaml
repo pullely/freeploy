@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  title: "Server and destination read tools"
+spec:
+  goal: >-
+    Port Coolify's list_servers, get_server, get_server_domains, get_server_resources, list_destinations,
+    get_destination, get_server_metrics (native in deploy-core-worker: list_servers, get_server, get_server_domains,
+    get_server_resources, list_destinations, get_destination, get_server_metrics) with Coolify's names, descriptions,
+    schemas, annotations, answers and messages. Inventory rows move to ported.
+  affects:
+    - apps/deploy-core-worker/src/mcp/**
+    - tests/deploy-core-worker/**
+    - packages/contracts/src/coolify-mcp/**
+    - specs/epics/freeploy-mcp-server/**
+    - tasks/**
+  doneWhen:
+    - "McpServerToolsTest cases for these tools pass as Vitest"
+    - "the tools/list goldens match the reference for these tools and every token shape"
+    - "on stage, a read token calls each of these tools against the stage fixtures and gets the reference's shape"
+  gates: []
