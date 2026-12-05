@@ -8,6 +8,7 @@ import type { NativeToolRequest, NativeToolResult } from "@saas/contracts/coolif
 import type { Env } from "../env.js";
 import type { SqlRunner } from "../api-v1/context.js";
 import { runSql } from "../api-v1/handler.js";
+import { ORIENTATION_TOOLS } from "./tools/orientation.js";
 import { PROJECT_TOOLS } from "./tools/projects.js";
 
 export { MCP_TOOL_INTERNAL_RE } from "@saas/contracts/coolify-mcp";
@@ -22,8 +23,11 @@ export interface NativeToolContext {
 
 export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<string, unknown>) => Promise<NativeToolResult>;
 
-/** The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json). */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...PROJECT_TOOLS };
+/**
+ * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
+ * the coolify://overview resource's document.
+ */
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...PROJECT_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 

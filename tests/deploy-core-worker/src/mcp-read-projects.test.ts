@@ -263,7 +263,7 @@ describe("McpReadToolsTest (coollabsio/coolify@91b7e3e): projects, environments,
 
 describe("POST /v1/internal/mcp/{org}/tools/{tool}", () => {
   it("serves the ported tools, 404 for one not ported, and only with an actor", async () => {
-    expect(Object.keys(NATIVE_TOOLS)).toEqual(["list_projects", "get_project", "get_environment", "list_resources", "list_resource_tags", "list_tags"]);
+    expect(Object.keys(NATIVE_TOOLS)).toEqual(["get_infrastructure_overview", "search_resources", "list_unhealthy_resources", "overview_resource", "list_projects", "get_project", "get_environment", "list_resources", "list_resource_tags", "list_tags"]);
     const unknown = await handleMcpTool(new Request("https://x/", { method: "POST", body: "{}" }), env, A, ORG_A, "nope", runner as never);
     expect(unknown.status).toBe(404);
     expect((await handleMcpTool(new Request("https://x/"), env, A, ORG_A, "list_tags", runner as never)).status).toBe(405);

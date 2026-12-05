@@ -7,13 +7,13 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (this PR) | |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects merged (#255); mc2-orientation (this PR) | #255 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
 `app/Mcp` at `91b7e3e`: 83 tools (46 native, 36 REST action, 1 REST bridge;
-28 team-level), 147 actions, 2 prompts, 2 resources. All rows `planned`.
+28 team-level), 147 actions, 2 prompts, 2 resources. A row is `planned` until its task ports it.
 
 **What Freeploy already has.** The instance switch and `/api/v1/mcp/{enable,disable}` (DP-107), the team switch on the
 team page (DP-214), the `is_mcp` deployment column and its "MCP" source label,
@@ -95,3 +95,29 @@ The following tools are ported, and their inventory rows are `ported`: `list_pro
 **Tests:**
 - McpReadToolsTest's and McpEndpointTest's cases for these tools run against PGlite with the deploy schema at head: `tests/deploy-core-worker/src/mcp-read-projects.test.ts`, 12 cases. Freeploy adds cases for validation messages and service status.
 - The edge's forwarding, audit, `_actions` filtering and failure path: `tests/api-edge/src/mcp.test.ts`.
+
+### mc2-orientation
+The following tools are ported, and their inventory rows are `ported`: `get_infrastructure_overview`, `search_resources`, `list_unhealthy_resources`, `get_current_team`, `list_team_members`. The `coolify://overview` resource (InfrastructureOverviewResource) is ported too.
+
+**Where they run:**
+- The three orientation tools, and the overview resource's rows (native endpoint `overview_resource`), run in deploy-core: `apps/deploy-core-worker/src/mcp/tools/orientation.ts`.
+- `get_current_team` and `list_team_members` run in identity-worker (`apps/identity-worker/src/handlers/mcp-tools.ts`), at the same `POST /v1/internal/mcp/{org}/tools/{tool}` path. Coolify's `teams` and `team_user` are membership-worker's organization and members plus identity's `users`. A definition's `worker: "identity"` tells the edge which worker to call.
+
+**Resources.** The edge serves `resources/list` and `resources/read` for `coolify://overview` (`apps/api-edge/src/mcp/resources.ts`):
+- `ensureAbility('read')` runs first. A denial, like any resource `Response::error`, is the JSON-RPC error −32603 carrying the message (laravel/mcp's `toJsonRpcResponse`), audited as `coolify-overview` / `denied`. A success writes no audit line, as in Coolify.
+- The text is `json_encode(JSON_PRETTY_PRINT)` (`phpPrettyJson`): four-space indent, escaped `/` and non-ASCII.
+
+**Queries:**
+- `open_deployments` matches `application_deployment_queues.application_id` (a string column) against the team's application ids as text, so another team's deployment on a shared server is not counted.
+- `list_unhealthy_resources`'s full mode walks applications (by name), servers, services (by name, with the `Service::status` scan), then databases in type order, as Coolify's windowed collectors do.
+- `search_resources` lower-cases with ASCII rules (`strtolower`), and sorts exact matches first with a stable sort.
+
+**Departures:**
+- `get_current_team`: Freeploy organizations have no description and are never personal teams, so `description` is `null` and `personal_team` is `false`. `member_count` counts active user members that still have a user row.
+- `list_team_members`: `role` is the member's org-scope Freeploy roles mapped to Coolify's (`coolifyRole`: owner, admin, member), or `null` when there are none. Members are ordered by name with NULLs last (PostgreSQL's order), in memory, because members and users live in different services.
+- Name tie-breakers follow mc2-projects: `id`.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-orientation.test.ts` (PGlite, 11 cases): McpEndpointTest's "get_infrastructure_overview returns counts"; McpReadToolsTest's overview, search, unhealthy (team scope, sample, both full-mode pagination cases) and shared-server deployment cases; McpImproveTest's sample case; the overview resource's rows.
+- `tests/identity-worker/src/mcp-team-tools.test.ts` (6 cases): McpReadToolsTest's "get_current_team and list_team_members are team scoped", plus ordering, paging and the handler's refusals.
+- `tests/api-edge/src/mcp.test.ts`: worker routing, the overview counts as the edge answers them, and McpReadToolsTest's two resource cases (list; read with batched counts), plus the denied and unknown-resource errors.

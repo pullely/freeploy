@@ -62,6 +62,8 @@ export interface McpToolDefinition {
   rest?: RestActionSpec;
   /** A native tool's ensureAbility() at the top of handle(); absent means `read`. */
   ability?: string;
+  /** Which worker runs a native tool: deploy-core-worker (absent), or identity-worker for the team's own rows. */
+  worker?: "deploy" | "identity";
 }
 
 /** RestActionTool::availableActions(): the actions whose ability the token holds. */

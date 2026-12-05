@@ -49,7 +49,7 @@
       "resource": "coolify-overview",
       "uri": "coolify://overview",
       "class": "App\\Mcp\\Resources\\InfrastructureOverviewResource",
-      "status": "planned",
+      "status": "ported",
       "task": "mc2-orientation"
     },
     {
@@ -85,7 +85,7 @@
       ],
       "description": "High-level overview of the authenticated team: Coolify version, servers, projects with resource counts, open deployments, and SQL-based health_hints counts. Start here or with coolify_help / search_resources.",
       "lines": 219,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-orientation"
     },
@@ -99,7 +99,7 @@
       ],
       "description": "Fuzzy search across team-owned applications, services, databases, servers, and projects by name, UUID, or domain. Use when the resource type is unknown.",
       "lines": 206,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-orientation"
     },
@@ -113,7 +113,7 @@
       ],
       "description": "List team resources that look unhealthy or down. Prefer sample_only=true first (cheap sample + counts). Apps/DBs use SQL filters; services need a lightweight status scan. Full mode paginates without hydrating the full unhealthy set. Default per_page 20.",
       "lines": 437,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-orientation"
     },
@@ -128,7 +128,7 @@
       ],
       "description": "Get the team associated with the authenticated API token.",
       "lines": 55,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-orientation"
     },
@@ -143,7 +143,7 @@
       ],
       "description": "List members of the team associated with the authenticated API token.",
       "lines": 69,
-      "status": "planned",
+      "status": "ported",
       "milestone": "MC2",
       "task": "mc2-orientation"
     },

@@ -44,6 +44,7 @@ import { isAllowedOrigin } from "../cors.js";
 import type { Env } from "../env.js";
 import { handleMcpMessage, isLegacy, requestMeta, requestName, type McpServerContext } from "./protocol.js";
 import { visibleTools } from "./registry.js";
+import { edgeResources } from "./resources.js";
 import type { ToolCall } from "./tool-context.js";
 
 export const MCP_PATH = "/mcp";
@@ -206,7 +207,7 @@ function serverContext(call: Omit<ToolCall, "visible">): McpServerContext {
         handle: (args: Record<string, unknown>) => t.handle(args, fullCall),
       })),
     prompts: () => [],
-    resources: () => [],
+    resources: () => edgeResources(fullCall),
   };
 }
 
