@@ -140,6 +140,8 @@ export async function queueDeployment(
     forceRebuild?: boolean;
     restartOnly?: boolean;
     isApi?: boolean;
+    /** queue_application_deployment's $is_mcp (freeploy-mcp-server's deploy and control). */
+    isMcp?: boolean;
     noQuestionsAsked?: boolean;
     /** DP-143: a preview deployment — its pull request, git type and (a Docker image preview's) tag; a webhook's commit. */
     pullRequestId?: number;
@@ -187,6 +189,7 @@ export async function queueDeployment(
     forceRebuild: options.forceRebuild ?? false,
     restartOnly: options.restartOnly ?? false,
     isApi: options.isApi ?? false,
+    isMcp: options.isMcp ?? false,
     noQuestionsAsked: options.noQuestionsAsked ?? false,
     pullRequestId: options.pullRequestId ?? 0,
     gitType: options.gitType ?? null,
@@ -563,7 +566,7 @@ export interface CancelOutcome {
  * is removed on the server (CleanupCancelledDeployment); and whatever happens, what waited starts
  * (next_after_cancel).
  */
-export async function cancelDeployment(ctx: DeploymentServiceContext, applicationUuid: string, deploymentUuid: string): Promise<CancelOutcome | null> {
+export async function cancelDeployment(ctx: DeploymentServiceContext, applicationUuid: string, deploymentUuid: string, logMessage: string = DEPLOYMENT_MESSAGES.cancelled): Promise<CancelOutcome | null> {
   const found = await load(ctx, applicationUuid, deploymentUuid);
   if (!found) return null;
   const { application, deployment } = found;
@@ -572,7 +575,7 @@ export async function cancelDeployment(ctx: DeploymentServiceContext, applicatio
   let error: string | null = null;
   try {
     const secrets = await secretsOf(ctx, application);
-    await addLog(ctx, secrets, deployment.id, DEPLOYMENT_MESSAGES.cancelled, "stderr");
+    await addLog(ctx, secrets, deployment.id, logMessage, "stderr");
     const executor = await ctx.executor(application);
     if (!executor) throw new Error(DEPLOYMENT_MESSAGES.noServer);
     const exists = await instant(executor, `docker ps -a --filter name=${deployment.deployment_uuid} --format '{{.Names}}'`);

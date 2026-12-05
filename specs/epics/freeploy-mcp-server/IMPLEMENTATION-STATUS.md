@@ -8,7 +8,7 @@ the code departed from `design.md`.
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
 | MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256), mc2-servers (#257) and mc2-applications (#258, #259) merged; mc2-databases-services part A, the databases (#260); part B, the services (#261); `get_logs` (#262), which completes mc2-databases-services; mc2-config part A, the variable keys, `get_env_values` and storages (#263); part B, the scheduled tasks, `list_audit_events` and `get_vulnerabilities` (#264); part C, the GitHub tools (#265), which ports the last of the 50 MC2 tools; the `tools/list`, prompts and resources goldens (this PR). Still to do: the stage check of MC2's exit criteria | #255–#265 |
-| MC3 — lifecycle and write tools | In progress: mc3-resources and mc3-config done; mc3-infrastructure (this PR); mc3-lifecycle next | |
+| MC3 — lifecycle and write tools | In progress: mc3-resources, mc3-config and mc3-infrastructure done; mc3-lifecycle part 1 (this PR); `control` next | |
 | MC4 — console, docs, certification | Planned | |
 
 **Inventory.** `inventory/mcp-tools.json`, generated from Coolify's
@@ -471,3 +471,53 @@ Every REST action tool of CoolifyServer::TOOLS is now served except `rollback_ap
   - `manage_notifications`: channels by `resource`.
   - The annotations, for a root token.
 - Earlier expectations about what a read token is shown now derive from the definitions: every grouped write tool with a `read` action. The paging test's past-the-end cursor moved to offset 500, because a read token now sees more than 50 tools.
+
+### mc3-lifecycle, part 1 (deploy, cancel_deployment, rollback_application)
+The following tools are ported, and their inventory rows are `ported`: `deploy`, `cancel_deployment` and `rollback_application`. `control` follows in part 2.
+
+**Definitions** (`packages/contracts/src/coolify-mcp/lifecycle-tools.ts`):
+- `deploy` and `cancel_deployment` are native tools. Each has its class's description, annotations, `shouldRegister()` (`currentTokenCan('deploy')`) and `schema()`.
+- `rollback_application` is a RestActionTool, generated like the write tools.
+- `control` is defined here and served in part 2.
+
+**`deploy`** (`Deploy::handle()`):
+- **At the edge** (`apps/api-edge/src/mcp/tools/lifecycle.ts`), in Coolify's order:
+  - the deploy ability;
+  - exactly one of `uuid` or `tag`;
+  - `cancel_previous`.
+- **A deploy by tag** runs `deployByTag()` at the edge: `tag` must be a string, no `pull_request_id`, `confirm`, then the REST API's `POST deploy` through the bridge.
+- **A deploy by uuid** runs in deploy-core (`apps/deploy-core-worker/src/mcp/tools/lifecycle.ts`):
+  - the team's application;
+  - `force`;
+  - `pull_request_id` between 0 and 2147483647;
+  - then `queue_application_deployment()`: DP-131's `queueDeployment()`, with the new `isMcp` option, so the row is `is_mcp`.
+- **After the commit**, the started deployment is handed to its Workflow (`ApplicationDeploymentJob::dispatch()`). A job that cannot start fails the call with "Deployment could not be started: …".
+- **Queue outcomes:** a full queue and an already queued commit are answered as data (`ok: false`), as Coolify's `skipped` and `queue_full` are.
+
+**`cancel_deployment`** (`CancelDeployment::handle()`), in deploy-core:
+- The deployment is found by uuid. Row-level security hides other orgs' deployments, and its application is found even if deleted.
+- The status changes atomically: `queued`/`in_progress` → `cancelled-by-user`, with `finished_at`. Anything else answers "Deployment cannot be cancelled. Current status: …".
+- Then the console's `cancelDeployment()` runs, with Coolify's "Deployment cancelled by user via MCP." line. It removes the helper container and starts the next queued deployment. Its failures are swallowed, as Coolify's are.
+
+**What the engine cannot do** is the tool's error, as `/api/v1` answers it with a 501:
+- deploying without SSH_SESSION and DEPLOYMENT_WORKFLOW;
+- `cancel_previous` `queued` or `building`;
+- a preview that `queueDeployment()` refuses.
+
+**Audit.** A native tool can now answer its own `auditLog()` line, and api-edge writes it before `mcp.tool.called`: `mcp.deploy` and `mcp.deployment.cancelled`. A deploy by tag writes `mcp.deploy` at the edge. deploy-core's edge audit route accepts those lines and `mcp.control`, at `info`.
+
+**After the commit.** `NativeToolContext` gains `afterCommit()` and `sql()`. What a tool defers runs once its transaction has committed, and may replace the answer.
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-lifecycle.test.ts`, on real Postgres with the `/api/v1` fixture:
+  - McpDeployQueueTest: queues behind an in-progress deployment; skips a commit already in progress.
+  - McpDeployPullRequestIdRangeTest: `3000000000` and `-1`.
+  - The `is_mcp` row, and its Workflow started after the commit.
+  - The engine's refusals.
+  - `cancel_deployment`: cancels, logs, refuses a second cancel, and answers not found.
+- `tests/api-edge/src/mcp.test.ts`:
+  - McpOperationsToolsTest's deploy-by-tag cases: the REST route, a foreign tag, `confirm` / exactly one / `pull_request_id`, read-only and member tokens.
+  - Deploy by uuid through deploy-core.
+  - The audit lines, and only the tools' own.
+  - `cancel_deployment`, `rollback_application`, and the listing.
+- The goldens now compare `deploy`, `cancel_deployment` and `rollback_application` for every token shape.

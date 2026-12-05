@@ -5,7 +5,7 @@
 // check, the confirm check, and the `mcp.tool.called` audit line every tool call writes.
 import { errorResponse, tokenCan, type McpTokenFacts, type ToolResponse } from "@saas/contracts/coolify-mcp";
 import type { ApiV1Deps, ResolvedOk } from "../api-v1/index.js";
-import { writeEdgeAuditLine } from "../api-v1/audit.js";
+import { writeEdgeAuditLine, type McpToolAuditEvent } from "../api-v1/audit.js";
 import type { LimiterStore } from "../api-v1/limiters.js";
 import type { Env } from "../env.js";
 
@@ -31,6 +31,11 @@ export async function auditMcpTool(call: ToolCall, tool: string | null, outcome:
     orgId: call.token.orgId,
     userId: call.token.userId,
   });
+}
+
+/** auditLog($event, $context) from a tool's handle() (Deploy's mcp.deploy, …): the line's org is the team. */
+export async function auditTool(call: ToolCall, event: McpToolAuditEvent, context: Record<string, unknown>): Promise<void> {
+  await writeEdgeAuditLine(call.request, call.env, call.requestId, call.limiter, call.now, call.ip, { event, context, orgId: call.token.orgId, userId: call.token.userId });
 }
 
 /**

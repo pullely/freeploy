@@ -33,7 +33,12 @@ export type EdgeAuditEvent =
   | "mcp.auth.token_exceeds_access"
   | "mcp.auth.ability_denied"
   /** ResolvesTeam::auditMcpTool(): every MCP tool call (apps/api-edge/src/mcp/tool-context.ts). */
-  | "mcp.tool.called";
+  | "mcp.tool.called"
+  /** The lifecycle tools' own auditLog() lines (Deploy, CancelDeployment, Control). */
+  | McpToolAuditEvent;
+
+export const MCP_TOOL_AUDIT_EVENTS = ["mcp.deploy", "mcp.deployment.cancelled", "mcp.control"] as const;
+export type McpToolAuditEvent = (typeof MCP_TOOL_AUDIT_EVENTS)[number];
 
 export interface EdgeAuditLine {
   event: EdgeAuditEvent;
