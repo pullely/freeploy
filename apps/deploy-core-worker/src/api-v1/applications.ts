@@ -156,6 +156,27 @@ function loadedRelations(c: ApiV1Context, row: ApiRow, l: Loaded): { additionalS
   return { additionalServers, destination, serverStatus };
 }
 
+/**
+ * GetApplication (MCP): toArray() after setRelations([]) and makeHidden() of every relation — the columns in Coolify's
+ * order but $hidden (`visible` of them made visible), the accessors, the global scope's counts, then server_status.
+ */
+export async function applicationToArray(tx: SqlExecutor, row: ApiRow, visible: readonly string[]): Promise<PhpObject> {
+  const l = await loadRelations(rowsOf(tx), row);
+  const extra: Array<[string, PhpValue]> = [];
+  if (visible.includes("custom_nginx_configuration")) {
+    const nginx = rowValue(row, "custom_nginx_configuration");
+    extra.push(["custom_nginx_configuration", nginx === null || nginx === undefined ? null : base64Decode(String(nginx))]);
+  }
+  extra.push(
+    ["status", statusAccessor(rowValue(row, "status") as string | null, l.additional.map((a) => rowValue(a.pivot, "status") as string | null))],
+    ["custom_network_aliases", networkAliasesForForm(rowValue(row, "custom_network_aliases") as string | null)],
+    ["additional_servers_count", l.additional.length],
+    ["additional_networks_count", l.additional.length],
+    ["server_status", functional(l.server, l.serverSettings) && l.additional.every((a) => functional(a.server, a.settings))],
+  );
+  return toModel(inCoolifyOrder(row, "applications"), APPLICATION, { visible, extra });
+}
+
 /** Application's encrypted casts. */
 const APPLICATION_ENCRYPTED = [...APPLICATION_WEBHOOK_SECRETS, "http_basic_auth_password", "git_https_password"];
 

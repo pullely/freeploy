@@ -7,7 +7,7 @@ the code departed from `design.md`.
 |---|---|---|
 | MC0 — the spec | Merged; the Orunbase records are still to be created from `tasks/` (blocked on a token) | #239 |
 | MC1 — endpoint and protocol | Merged | #254 |
-| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255) and mc2-orientation (#256) merged; mc2-servers (this PR) | #255, #256 |
+| MC2 — read tools, prompts and resources | In progress: mc2-projects (#255), mc2-orientation (#256) and mc2-servers (#257) merged; mc2-applications part A (this PR) | #255, #256, #257 |
 | MC3 — lifecycle and write tools | Planned | |
 | MC4 — console, docs, certification | Planned | |
 
@@ -145,3 +145,25 @@ The following tools are ported, and their inventory rows are `ported`: `list_ser
   - McpEndpointTest's `get_server` scrubbing;
   - McpServerToolsTest's four `get_server_metrics` cases, with the SSH remote stubbed as Coolify stubs its client.
 - `tests/api-edge/src/mcp.test.ts`: `get_server` through the edge.
+
+### mc2-applications (part A)
+The following tools are ported, and their inventory rows are `ported`: `list_applications`, `get_application`, `list_application_previews`, `get_application_preview`, `list_rollback_images`. Part B ports `list_deployments`, `get_deployment`, `get_logs`, the two prompts and the application resource.
+
+**Native tools** (deploy-core, `apps/deploy-core-worker/src/mcp/tools/applications.ts`):
+- `list_applications` validates and applies Coolify's six filters. The tag filter goes through `taggables`. The server filter matches standalone and swarm destinations by type and id. Status and name use `LOWER(…) LIKE '%…%'`; as in Coolify, `%` and `_` in the value are not escaped. The list is ordered by name, then id. Each row's status is the status accessor (with additional servers).
+- `get_application` is the application's `toArray()` (`applicationToArray()` in `api-v1/applications.ts`, shared with the REST API's model), scrubbed. The commands and custom configuration are made visible only to a token that can read sensitive data. Its `_actions` are `actionsForApplication()`.
+- `list_application_previews` lists the previews that are not deleted, newest pull request first. `last_online_at` has no cast and is given as Eloquent reads it (`Y-m-d H:i:s`).
+
+**RestActionTool** (api-edge, `apps/api-edge/src/mcp/tools/rest-action.ts`):
+- This is the port of `RestActionTool::handle()`, which MC3's action tools also use.
+- The action is validated against the actions the token can see. The action's ability is checked before an unknown resource, data or path parameter. `confirm` is checked where the action asks for it.
+- The fixed route runs through the REST bridge. A REST error answers its message, plus `errors` and `conflict` as `json_encode()` writes them (`phpDefaultJson`).
+- `get_application_preview` and `list_rollback_images` are its first two tools (`REST_READ_TOOLS` in contracts).
+
+**Tests:**
+- `tests/deploy-core-worker/src/mcp-read-applications.test.ts` (PGlite, 14 cases) covers McpReadToolsTest's cases for these tools:
+  - the status, server (by destination type), project and pagination filters;
+  - `get_application`'s secrets, with and without `read:sensitive`;
+  - `list_application_previews`'s team scope;
+  - tag and name filters and validation.
+- `tests/api-edge/src/mcp.test.ts` covers McpApplicationToolsTest's `get_application_preview` and `list_rollback_images` cases (team scope, the `read:sensitive` gate for logs), plus `RestActionTool`'s validation and REST error message.

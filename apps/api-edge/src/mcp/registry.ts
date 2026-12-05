@@ -6,6 +6,7 @@
 // specs/epics/freeploy-mcp-server add them).
 import {
   NATIVE_READ_TOOLS,
+  REST_READ_TOOLS,
   availableActions,
   eligible,
   helpSummary,
@@ -19,6 +20,7 @@ import {
 import type { ToolCall } from "./tool-context.js";
 import { coolifyHelpTool } from "./tools/coolify-help.js";
 import { nativeTool } from "./tools/native.js";
+import { restActionTool } from "./tools/rest-action.js";
 
 export interface EdgeTool {
   def: McpToolDefinition;
@@ -29,6 +31,7 @@ export interface EdgeTool {
 export function edgeTools(): Record<string, EdgeTool> {
   const tools: Record<string, EdgeTool> = { [coolifyHelpTool.def.name]: coolifyHelpTool };
   for (const def of NATIVE_READ_TOOLS) tools[def.name] = nativeTool(def);
+  for (const def of REST_READ_TOOLS) tools[def.name] = restActionTool(def);
   return tools;
 }
 

@@ -1,7 +1,8 @@
 // Derived from coollabsio/coolify@91b7e3e:app/Mcp/Tools/{ListProjects,GetProject,GetEnvironment,ListResources,
 // ListResourceTags,ListTags,GetInfrastructureOverview,SearchResources,ListUnhealthyResources,GetCurrentTeam,
 // ListTeamMembers,ListServers,GetServer,GetServerDomains,GetServerResources,ListDestinations,GetDestination,
-// GetServerMetrics}.php and app/Mcp/Resources/InfrastructureOverviewResource.php (Apache-2.0), modified.
+// GetServerMetrics,ListApplications,GetApplication,ListApplicationPreviews,GetApplicationPreview,ListRollbackImages}.php
+// and app/Mcp/Resources/InfrastructureOverviewResource.php (Apache-2.0), modified.
 //
 // The read tools' definitions (freeploy-mcp-server MC2): name, description, annotations and schema() as Coolify's
 // classes declare them. Each runs in deploy-core-worker (kind native); api-edge serves the definition.
@@ -214,6 +215,77 @@ export const GET_SERVER_METRICS: McpToolDefinition = {
   }),
 };
 
+export const LIST_APPLICATIONS: McpToolDefinition = {
+  name: "list_applications",
+  title: "List Applications",
+  description: "List applications owned by the authenticated team. Filters: tag, project_uuid, environment_uuid, server_uuid, status, name.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    tag: s.string().description("Optional tag name filter."),
+    project_uuid: s.string().description("Optional project UUID filter."),
+    environment_uuid: s.string().description("Optional environment UUID filter."),
+    server_uuid: s.string().description("Optional server UUID filter (via destination)."),
+    status: s.string().description("Optional status substring filter (e.g. running, exited)."),
+    name: s.string().description("Optional name substring filter."),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_APPLICATION: McpToolDefinition = {
+  name: "get_application",
+  title: "Get Application",
+  description:
+    "Get full details for a single application by UUID. Commands and custom configuration (build, start, deployment, and healthcheck commands, docker run options, nginx configuration) need read:sensitive.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({ uuid: s.string().description("Application UUID.").required() }),
+};
+
+export const LIST_APPLICATION_PREVIEWS: McpToolDefinition = {
+  name: "list_application_previews",
+  title: "List Application Previews",
+  description: "List pull-request preview deployments for an application owned by the authenticated team.",
+  annotations: READ_ONLY,
+  kind: "native",
+  schema: (s) => ({
+    uuid: s.string().description("Application UUID.").required(),
+    ...pageSchema(s),
+  }),
+};
+
+export const GET_APPLICATION_PREVIEW: McpToolDefinition = {
+  name: "get_application_preview",
+  title: "Get Application Preview",
+  description:
+    "Get a pull request preview deployment of an application of the authenticated team, or its container logs. get requires read ability, logs require read:sensitive. Same validation and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: {
+      get: { method: "GET", path: "applications/{uuid}/previews/{pull_request_id}", ability: "read", description: "preview details" },
+      logs: { method: "GET", path: "applications/{uuid}/previews/{pull_request_id}/logs", ability: "read:sensitive", description: "preview container logs (data: lines, show_timestamps, service_name)" },
+    },
+    pathParams: { uuid: "Application UUID.", pull_request_id: "Pull request ID of the preview." },
+    dataDescription: "Query fields for logs, same as the REST API: lines, show_timestamps, service_name.",
+  },
+};
+
+export const LIST_ROLLBACK_IMAGES: McpToolDefinition = {
+  name: "list_rollback_images",
+  title: "List Rollback Images",
+  description: "List the Docker images on the server that an application of the authenticated team can be rolled back to. Requires read ability. Same validation and permissions as the REST API.",
+  annotations: READ_ONLY,
+  kind: "rest_action",
+  rest: {
+    actions: { list: { method: "GET", path: "applications/{uuid}/rollback-images", ability: "read", description: "list rollback images and the current tag" } },
+    pathParams: { uuid: "Application UUID." },
+  },
+};
+
+/** The REST action read tools ported so far: api-edge runs them through the REST bridge. */
+export const REST_READ_TOOLS: readonly McpToolDefinition[] = [GET_APPLICATION_PREVIEW, LIST_ROLLBACK_IMAGES];
+
 /** The native read tools ported so far. */
 export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   GET_INFRASTRUCTURE_OVERVIEW,
@@ -234,6 +306,9 @@ export const NATIVE_READ_TOOLS: readonly McpToolDefinition[] = [
   LIST_RESOURCES,
   LIST_RESOURCE_TAGS,
   LIST_TAGS,
+  LIST_APPLICATIONS,
+  GET_APPLICATION,
+  LIST_APPLICATION_PREVIEWS,
 ];
 
 /** A Resource as laravel/mcp's Resource::toArray() lists it. */

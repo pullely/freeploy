@@ -52,9 +52,17 @@ export function phpJson(value: unknown): string {
  * (no JSON_UNESCAPED_* flag), an empty PHP array as [].
  */
 export function phpPrettyJson(value: unknown): string {
-  return JSON.stringify(JSON.parse(phpJson(value)), null, 4)
-    .replace(/\//g, "\\/")
-    .replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return escapePhpJson(JSON.stringify(JSON.parse(phpJson(value)), null, 4));
+}
+
+/** json_encode($value) with no flags: slashes and every non-ASCII character (as UTF-16 units) escaped. */
+export function phpDefaultJson(value: unknown): string {
+  return escapePhpJson(phpJson(value));
+}
+
+/** JSON text with json_encode()'s default escaping: `/` only ever stands inside a string there. */
+function escapePhpJson(json: string): string {
+  return json.replace(/\//g, "\\/").replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 export const jsonResponse = (content: unknown): ToolResponse => ({ text: phpJson(content), isError: false });

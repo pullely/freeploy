@@ -10,6 +10,7 @@ import type { SqlRunner } from "../api-v1/context.js";
 import { runSql } from "../api-v1/handler.js";
 import { serverSettingsContextOf } from "../handlers/server-settings.js";
 import type { ServerSettingsContext } from "../servers/settings.js";
+import { APPLICATION_TOOLS } from "./tools/applications.js";
 import { ORIENTATION_TOOLS } from "./tools/orientation.js";
 import { PROJECT_TOOLS } from "./tools/projects.js";
 import { SERVER_TOOLS } from "./tools/servers.js";
@@ -39,7 +40,7 @@ export type NativeTool = (tx: SqlExecutor, c: NativeToolContext, args: Record<st
  * The native tools ported so far (specs/epics/freeploy-mcp-server/inventory/mcp-tools.json), and `overview_resource`:
  * the coolify://overview resource's document.
  */
-export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS };
+export const NATIVE_TOOLS: Record<string, NativeTool> = { ...ORIENTATION_TOOLS, ...SERVER_TOOLS, ...PROJECT_TOOLS, ...APPLICATION_TOOLS };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
