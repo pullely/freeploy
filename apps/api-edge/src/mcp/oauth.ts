@@ -88,6 +88,8 @@ export async function handleMcpOauthPublic(request: Request, env: Env, requestId
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none"],
+        // An https client_id names its Client ID Metadata Document (identity-worker mcp-oauth/rules.ts).
+        client_id_metadata_document_supported: true,
       }),
     );
   }

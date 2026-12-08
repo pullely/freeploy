@@ -5,7 +5,7 @@
 import type { Env } from "../../../apps/identity-worker/src/env";
 import { resolveApiToken } from "../../../apps/identity-worker/src/handlers/api-tokens";
 import { handleMcpOauthRegister, handleMcpOauthSession, handleMcpOauthToken, type McpOauthDeps } from "../../../apps/identity-worker/src/handlers/mcp-oauth";
-import { checkRedirectUri, checkRegistration, redirectUriMatches, s256 } from "../../../apps/identity-worker/src/mcp-oauth/rules";
+import { checkMetadataDocument, checkRedirectUri, checkRegistration, isMetadataDocumentClientId, redirectUriMatches, s256 } from "../../../apps/identity-worker/src/mcp-oauth/rules";
 import type { CoolifyRole } from "../../../apps/identity-worker/src/api-tokens/rules";
 import type { ApiTokenRow, ApiTokenStore, McpOauthClientRow, McpOauthCodeRow, McpOauthGrantRow, McpOauthStore, NewApiToken, NewMcpOauthGrant } from "@saas/db/identity";
 
@@ -29,6 +29,9 @@ class Memory {
   next = 1;
   seq = 0;
   roles: Record<string, CoolifyRole | null> = { [USER]: "owner", [OTHER]: "member" };
+  /** Client ID metadata documents by URL, and the URLs fetched. */
+  documents: Record<string, { status?: number; body: unknown }> = {};
+  fetched: Array<{ url: string; redirect: string | undefined }> = [];
 
   grantRow(id: string): McpOauthGrantRow | null {
     const g = this.grants.get(id);
@@ -106,6 +109,13 @@ class Memory {
       roleOf: async (userId) => this.roles[userId] ?? null,
       now: () => this.now,
       random: (n) => Uint8Array.from({ length: n }, () => (this.seq++ * 37 + 11) % 256),
+      fetchMetadata: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        this.fetched.push({ url, redirect: init?.redirect });
+        const doc = this.documents[url];
+        if (!doc) return new Response("not found", { status: 404 });
+        return new Response(typeof doc.body === "string" ? doc.body : JSON.stringify(doc.body), { status: doc.status ?? 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
     };
     return { ...base, mcpOauth: base };
   }
@@ -192,7 +202,7 @@ describe("MCP OAuth flow", () => {
       const r = await handleMcpOauthSession(new Request(`https://identity.internal/v1/mcp-oauth/clients/${id}?${q}`, { headers: asUser(USER) }), env, "req", m.deps());
       return (await r.json()) as { data: { clientName: string; redirectUriValid: boolean } };
     };
-    expect((await get(`redirect_uri=${encodeURIComponent(REDIRECT)}`)).data).toEqual({ clientId: id, clientName: "Claude", redirectUriValid: true });
+    expect((await get(`redirect_uri=${encodeURIComponent(REDIRECT)}`)).data).toEqual({ clientId: id, clientName: "Claude", redirectUriValid: true, verifiedHost: null });
     expect((await get("redirect_uri=https%3A%2F%2Fevil.example%2Fcb")).data.redirectUriValid).toBe(false);
   });
 
@@ -309,5 +319,73 @@ describe("MCP OAuth flow", () => {
     const m = new Memory();
     const r = await handleMcpOauthSession(new Request("https://identity.internal/v1/mcp-oauth/connections"), env, "req", m.deps());
     expect(r.status).toBe(401);
+  });
+});
+
+const CLAUDE_CIMD = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+const CLAUDE_DOCUMENT = {
+  client_id: CLAUDE_CIMD,
+  client_name: "Claude",
+  client_uri: "https://claude.ai",
+  redirect_uris: [REDIRECT],
+  grant_types: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+  response_types: ["code"],
+  token_endpoint_auth_method: "none",
+};
+
+describe("Client ID Metadata Documents (Claude's OAuth client)", () => {
+  it("an https client_id with a path is a metadata document URL; others are not", () => {
+    expect(isMetadataDocumentClientId(CLAUDE_CIMD)).toBe(true);
+    for (const id of ["dcr_abc", "http://claude.ai/x", "https://claude.ai", "https://claude.ai/", "https://claude.ai/a?b=1", "https://claude.ai/a#b", "https://u:p@claude.ai/a", "https://claude.ai/a/../b", "https://127.0.0.1/a", "https://[::1]/a", "https://localhost/a", "https://intranet/a"]) {
+      expect(isMetadataDocumentClientId(id)).toBe(false);
+    }
+  });
+
+  it("a document must name itself, be public, and list an allowed redirect URI", () => {
+    expect(checkMetadataDocument(CLAUDE_CIMD, CLAUDE_DOCUMENT)).toEqual({ ok: true, value: { clientId: CLAUDE_CIMD, clientName: "Claude", redirectUris: [REDIRECT] } });
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, client_id: "https://evil.example/doc" }).ok).toBe(false);
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, token_endpoint_auth_method: "private_key_jwt" }).ok).toBe(false);
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, client_secret: "x" }).ok).toBe(false);
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, redirect_uris: ["https://evil.example/cb"] }).ok).toBe(false);
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, grant_types: ["client_credentials"] }).ok).toBe(false);
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, client_name: undefined })).toMatchObject({ ok: true, value: { clientName: "claude.ai" } });
+    expect(checkMetadataDocument(CLAUDE_CIMD, { ...CLAUDE_DOCUMENT, redirect_uris: ["https://evil.example/cb", REDIRECT] })).toMatchObject({ ok: true, value: { redirectUris: [REDIRECT] } });
+  });
+
+  it("the consent page reads the client from its document, vouched for by its host, fetched without following redirects", async () => {
+    const m = new Memory();
+    m.documents[CLAUDE_CIMD] = { body: CLAUDE_DOCUMENT };
+    const r = await handleMcpOauthSession(new Request(`https://identity.internal/v1/mcp-oauth/clients/${encodeURIComponent(CLAUDE_CIMD)}?redirect_uri=${encodeURIComponent(REDIRECT)}`, { headers: asUser(USER) }), env, "req", m.deps());
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { data: unknown }).data).toEqual({ clientId: CLAUDE_CIMD, clientName: "Claude", redirectUriValid: true, verifiedHost: "claude.ai" });
+    expect(m.fetched).toEqual([{ url: CLAUDE_CIMD, redirect: "manual" }]);
+  });
+
+  it("a missing, redirected, oversized or invalid document is not a client", async () => {
+    const m = new Memory();
+    const get = async () => (await handleMcpOauthSession(new Request(`https://identity.internal/v1/mcp-oauth/clients/${encodeURIComponent(CLAUDE_CIMD)}`, { headers: asUser(USER) }), env, "req", m.deps())).status;
+    expect(await get()).toBe(404);
+    m.documents[CLAUDE_CIMD] = { status: 302, body: CLAUDE_DOCUMENT };
+    expect(await get()).toBe(404);
+    m.documents[CLAUDE_CIMD] = { body: { ...CLAUDE_DOCUMENT, client_name: "x".repeat(20_000) } };
+    expect(await get()).toBe(404);
+    m.documents[CLAUDE_CIMD] = { body: "not json" };
+    expect(await get()).toBe(404);
+  });
+
+  it("connects end to end: authorize, code for tokens, refresh, /mcp", async () => {
+    const m = new Memory();
+    m.documents[CLAUDE_CIMD] = { body: CLAUDE_DOCUMENT };
+    expect((await authorize(m, CLAUDE_CIMD, { redirectUri: "https://evil.example/cb" })).status).toBe(422);
+    const a = await authorize(m, CLAUDE_CIMD);
+    expect(a.status).toBe(201);
+    const t = await token(m, { grant_type: "authorization_code", client_id: CLAUDE_CIMD, code: a.body.data!.code, redirect_uri: REDIRECT, code_verifier: VERIFIER });
+    expect(t.status).toBe(200);
+    expect(m.tokens[0]).toMatchObject({ name: "MCP: Claude", abilities: ["deploy", "read"] });
+    expect((await token(m, { grant_type: "refresh_token", client_id: "dcr_other", refresh_token: String(t.body.refresh_token) })).body.error).toBe("invalid_grant");
+    const r = await token(m, { grant_type: "refresh_token", client_id: CLAUDE_CIMD, refresh_token: String(t.body.refresh_token) });
+    expect(r.status).toBe(200);
+    const resolved = await resolveApiToken(`Bearer ${r.body.access_token}`, env, "req", m.tokenDeps(), { mcp: true });
+    expect(resolved).toMatchObject({ status: "ok" });
   });
 });
