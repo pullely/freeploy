@@ -48,6 +48,8 @@ import { edgeResources } from "./resources.js";
 import { edgePrompts } from "./prompts.js";
 import type { ToolCall } from "./tool-context.js";
 
+import { protectedResourceMetadataUrl } from "./oauth.js";
+
 export const MCP_PATH = "/mcp";
 
 /** routes/ai.php: exactly /mcp. */
@@ -172,9 +174,12 @@ function validateMcpHeaders(request: Request, raw: string): Response | null {
   return message === null ? null : fail(JSONRPC_ERROR.HEADER_MISMATCH, message);
 }
 
-/** AddWwwAuthenticateHeader (no OAuth routes) */
-const withWwwAuthenticate = (r: Response): Response => {
-  if (r.status === 401) r.headers.set("www-authenticate", 'Bearer realm="mcp", error="invalid_token"');
+/**
+ * AddWwwAuthenticateHeader, with freeploy-mcp-oauth's resource_metadata (RFC 9728 §5.1): an MCP client that gets
+ * the 401 finds the authorization server there and signs the user in (mcp/oauth.ts).
+ */
+const withWwwAuthenticate = (r: Response, request: Request): Response => {
+  if (r.status === 401) r.headers.set("www-authenticate", `Bearer realm="mcp", error="invalid_token", resource_metadata="${protectedResourceMetadataUrl(request)}"`);
   return r;
 };
 
@@ -233,7 +238,7 @@ export async function handleMcp(request: Request, env: Env, requestId: string, d
   const headerError = validateMcpHeaders(request, raw);
   if (headerError) return headerError;
 
-  return withWwwAuthenticate(await authenticated(request, env, requestId, raw, deps));
+  return withWwwAuthenticate(await authenticated(request, env, requestId, raw, deps), request);
 }
 
 /** Steps 4–9. */

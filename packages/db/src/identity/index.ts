@@ -32,3 +32,4 @@ export { createPasskeyStore, type PasskeyRow } from "./passkeys.js";
 export { createEmailStore, type PendingEmailChange } from "./email.js";
 export { createAccountStore, createAvatarStore } from "./account.js";
 export { createApiTokenStore, type ApiTokenRow, type ApiTokenStore, type ApiUserRow, type NewApiToken } from "./api-tokens.js";
+export { createMcpOauthStore, type McpOauthClientRow, type McpOauthCodeRow, type McpOauthGrantRow, type McpOauthStore, type NewMcpOauthGrant } from "./mcp-oauth.js";

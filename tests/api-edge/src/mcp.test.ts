@@ -121,6 +121,9 @@ const callTool = (h: ReturnType<typeof harness>, token: string, name: string, ar
 const body = async (r: Response) => JSON.parse(await r.text()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const toolJson = async (r: Response) => JSON.parse((await body(r)).result.content[0].text) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** AddWwwAuthenticateHeader, with freeploy-mcp-oauth's protected-resource metadata. */
+const WWW_AUTHENTICATE = 'Bearer realm="mcp", error="invalid_token", resource_metadata="https://api.freeploy.io/.well-known/oauth-protected-resource/mcp"';
+
 describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
   it("routes exactly /mcp", () => {
     expect(isMcpRoute("/mcp")).toBe(true);
@@ -152,7 +155,7 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     const r = await h.post({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(r.status).toBe(401);
     expect(await r.text()).toBe('{"message":"Unauthenticated."}');
-    expect(r.headers.get("www-authenticate")).toBe('Bearer realm="mcp", error="invalid_token"');
+    expect(r.headers.get("www-authenticate")).toBe(WWW_AUTHENTICATE);
   });
 
   it("MCP endpoint works when the REST API is disabled", async () => {
@@ -426,7 +429,7 @@ describe("McpEndpointTest (coollabsio/coolify@91b7e3e)", () => {
     const r = await callTool(h, "gone", "coolify_help");
     expect(r.status).toBe(401);
     expect(await r.text()).toBe('{"message":"Invalid token."}');
-    expect(r.headers.get("www-authenticate")).toBe('Bearer realm="mcp", error="invalid_token"');
+    expect(r.headers.get("www-authenticate")).toBe(WWW_AUTHENTICATE);
   });
 });
 

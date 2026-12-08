@@ -34,6 +34,8 @@ import {
   validateTokenForm,
   type CoolifyRole,
 } from "../api-tokens/rules.js";
+import { resolveMcpAccessToken, type McpOauthDeps } from "./mcp-oauth.js";
+import { ACCESS_TOKEN_PREFIX } from "../mcp-oauth/rules.js";
 
 export const ORG_API_TOKENS_RE = /^\/v1\/organizations\/([^/]+)\/api-tokens(?:\/([^/]+))?$/;
 export const API_TOKEN_RESOLVE_PATH = "/v1/internal/api-tokens/resolve";
@@ -45,6 +47,8 @@ export interface ApiTokenDeps {
   roleOf?: (userPublicId: string, orgUuid: string, requestId: string) => Promise<CoolifyRole | null>;
   now?: () => Date;
   random?: (n: number) => Uint8Array;
+  /** freeploy-mcp-oauth: the stores behind an MCP OAuth access token. Replaceable in tests. */
+  mcpOauth?: McpOauthDeps;
 }
 
 function storeRunner(env: Env, deps?: ApiTokenDeps) {
@@ -59,7 +63,7 @@ function storeRunner(env: Env, deps?: ApiTokenDeps) {
   };
 }
 
-function roleResolver(env: Env, deps?: ApiTokenDeps) {
+export function roleResolver(env: Env, deps?: Pick<ApiTokenDeps, "roleOf">) {
   if (deps?.roleOf) return deps.roleOf;
   return async (userId: string, orgUuid: string, requestId: string): Promise<CoolifyRole | null> => {
     const ctx = await fetchAuthorizationContext(env.MEMBERSHIP_WORKER!, userId, "user", orgUuid, requestId);
@@ -182,11 +186,24 @@ export type ResolvedApiToken =
 export async function resolveApiToken(authorization: string | null, env: Env, requestId: string, deps?: ApiTokenDeps, options?: { mcp?: boolean }): Promise<ResolvedApiToken> {
   const token = bearerToken(authorization);
   if (!token) return { status: "unauthenticated" };
-  const { tokenNumber, secret } = splitToken(token);
   const withStore = storeRunner(env, deps);
   const now = (deps?.now ?? (() => new Date()))();
+  // freeploy-mcp-oauth: an MCP connection's access token authenticates /mcp only, as its backing API token.
+  const oauthTokenNumber = token.startsWith(ACCESS_TOKEN_PREFIX)
+    ? options?.mcp
+      ? await resolveMcpAccessToken(token, env, { ...(deps?.now ? { now: deps.now } : {}), ...deps?.mcpOauth })
+      : null
+    : undefined;
+  if (oauthTokenNumber === null) return { status: "unauthenticated" };
+  const { tokenNumber, secret } = splitToken(token);
   const hash = await sha256Hex(secret);
   const row = await withStore(async (s) => {
+    if (oauthTokenNumber !== undefined) {
+      const found = await s.findByNumber(oauthTokenNumber);
+      if (!found || found.status !== "active" || found.revokedAt || !(await s.userIsActive(found.userId))) return null;
+      await s.touch(found.id, now);
+      return found;
+    }
     const found = tokenNumber === null ? await s.findByHash(hash) : Number.isSafeInteger(tokenNumber) ? await s.findByNumber(tokenNumber) : null;
     if (!found || !timingSafeEqual(found.keyHash, hash)) return null;
     // Guard::isValidAccessToken: not expired (and Freeploy's: not revoked); the tokenable still exists.
