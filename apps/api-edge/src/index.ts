@@ -25,6 +25,7 @@ import {
 import { isSoloMode, isSoloSuppressed } from "./solo-mode";
 import { isApiV1Route, handleApiV1 } from "./api-v1/index";
 import { isMcpRoute, handleMcp } from "./mcp/index";
+import { handleMcpOauthPublic, handleMcpOauthSession, isMcpOauthPublicRoute, isMcpOauthSessionRoute } from "./mcp/oauth";
 import { isGitWebhookRoute, handleGitWebhookRoute } from "./git-webhooks-facade";
 import { isPlatformRoute, handlePlatformRoute } from "./platform-facade";
 import { isTerminalSocketRoute, handleTerminalSocketRoute } from "./terminal-socket-facade";
@@ -50,6 +51,9 @@ export default {
 
 const edge = {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // freeploy-mcp-oauth: discovery, registration and token answer any origin, without credentials (mcp/oauth.ts).
+    const pathname = new URL(request.url).pathname;
+    if (isMcpOauthPublicRoute(pathname)) return handleMcpOauthPublic(request, env, resolveRequestId(request));
     const preflight = handlePreflight(request, env);
     if (preflight) return preflight;
 
@@ -79,6 +83,9 @@ const edge = {
       response = notFound(requestId, url.pathname);
     } else if ((twoFactor = await timed("edge_2fa", () => twoFactorGate(request, env, requestId, url.pathname))) !== null) {
       response = twoFactor;
+    } else if (isMcpOauthSessionRoute(url.pathname)) {
+      // freeploy-mcp-oauth: the consent page and Keys & Tokens → MCP connections, as the signed-in user.
+      response = await handleMcpOauthSession(request, env, requestId, url.pathname);
     } else if (isAuthRoute(url.pathname)) {
       response = await handleAuthRoute(request, env, requestId, url.pathname);
     } else if (isAuditRoute(url.pathname)) {

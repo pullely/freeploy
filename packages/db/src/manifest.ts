@@ -480,5 +480,14 @@ export const manifest: MigrationManifest = {
       description:
         "A server's swap settings (freeploy-coolify-parity DP4, DP-333) — deploy.server_swap_settings, whether the Docker installation creates a swap file (opt-out) and the swap file's size, one row per server, confined to the org by forced row-level security",
     },
+    {
+      id: "994_identity_mcp_oauth",
+      context: "identity",
+      path: "994_identity_mcp_oauth/up.sql",
+      checksum:
+        "92a6709130cc7ecce70020e5210d81ef827af2951aef742c39c3415bd4ab4d67",
+      description:
+        "MCP OAuth (freeploy-mcp-oauth) — identity.mcp_oauth_clients (dynamic client registration), mcp_oauth_codes (PKCE authorization codes) and mcp_oauth_grants (a connection, backed by an API token row, with hashed rotating access and refresh tokens)",
+    },
   ],
 };

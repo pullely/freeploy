@@ -46,6 +46,7 @@ import { handleCreateApiKey, handleListApiKeys, handleRevokeApiKey } from "./han
 import { API_TOKEN_RESOLVE_PATH, ORG_API_TOKENS_RE, handleApiTokens, handleResolveApiToken } from "./handlers/api-tokens.js";
 import { API_V1_TEAMS_RE, handleApiV1Teams } from "./handlers/api-v1-teams.js";
 import { MCP_TOOL_INTERNAL_RE, handleMcpTool } from "./handlers/mcp-tools.js";
+import { MCP_OAUTH_REGISTER_PATH, MCP_OAUTH_SESSION_RE, MCP_OAUTH_TOKEN_PATH, handleMcpOauthRegister, handleMcpOauthSession, handleMcpOauthToken } from "./handlers/mcp-oauth.js";
 import { PASSWORD_CONFIRMATION_RE, SESSION_STATUS_RE, handlePasswordConfirmationStatus, handleSessionStatus } from "./handlers/session-status.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 
@@ -248,6 +249,10 @@ export async function route(request: Request, env: Env): Promise<Response> {
     if (API_V1_TEAMS_RE.test(url.pathname)) return handleApiV1Teams(request, env, requestId);
     // freeploy-mcp-server: get_current_team and list_team_members, from api-edge's /mcp.
     if (MCP_TOOL_INTERNAL_RE.test(url.pathname)) return handleMcpTool(request, env, requestId);
+    // freeploy-mcp-oauth: MCP clients' browser sign-in (registration and token from api-edge's /oauth/*, the rest from the console).
+    if (url.pathname === MCP_OAUTH_REGISTER_PATH) return handleMcpOauthRegister(request, env, requestId);
+    if (url.pathname === MCP_OAUTH_TOKEN_PATH) return handleMcpOauthToken(request, env, requestId);
+    if (MCP_OAUTH_SESSION_RE.test(url.pathname)) return handleMcpOauthSession(request, env, requestId);
     // DP-235: the terminal's session check (deploy-core-worker only, over the service binding).
     const sessionStatus = url.pathname.match(SESSION_STATUS_RE);
     if (sessionStatus) return handleSessionStatus(request, env, requestId, sessionStatus[1]!);
