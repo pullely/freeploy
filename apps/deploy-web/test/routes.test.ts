@@ -13,6 +13,9 @@ test("Laravel's validation summary: the first error and how many more", () => {
 
 test("routes/web.php paths map to ported pages; the rest are not ported", () => {
   assert.equal(pageFor("/login"), "login");
+  assert.equal(pageFor("/oauth/authorize"), "oauth.authorize");
+  assert.equal(pageFor("/security/mcp-connections"), "security.mcp-connections");
+  assert.equal(pageFor("/security/mcp-connections/x"), "not-ported");
   assert.equal(pageFor("/reset-password/abc"), "reset-password");
   assert.equal(pageFor("/profile/appearance"), "profile.appearance");
   assert.equal(pageFor("/profile/appearance/"), "profile.appearance");

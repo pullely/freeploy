@@ -728,6 +728,16 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                           </a>
                         </li>
                         {" "}
+                        <li>
+                          <a title="MCP Connections" href="/security/mcp-connections" {...props.nav("/security/mcp-connections")}>
+                            <svg className="size-4 menu-item-icon" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                              <path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.5 4l-3 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            {" "}
+                            <span className="menu-item-label">MCP Connections</span>
+                          </a>
+                        </li>
+                        {" "}
                         <li className="my-2 border-t border-neutral-200 dark:border-white/[0.06]" aria-hidden="true" />
                         {" "}
                         <li>
@@ -1455,6 +1465,16 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                         </svg>
                         {" "}
                         <span className="menu-item-label">API Tokens</span>
+                      </a>
+                    </li>
+                    {" "}
+                    <li>
+                      <a title="MCP Connections" href="/security/mcp-connections" {...props.nav("/security/mcp-connections")}>
+                        <svg className="size-4 menu-item-icon" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                          <path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.5 4l-3 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        {" "}
+                        <span className="menu-item-label">MCP Connections</span>
                       </a>
                     </li>
                     {" "}

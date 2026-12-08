@@ -56,6 +56,7 @@ test("the current page's submenu is marked, and so is its parent entry", () => {
   assert.equal(childActive("/security/cloud-init-scripts", "/security/cloud-tokens"), false);
   // DP-104: routeIs('security.integration-tokens'): the page itself only.
   assert.equal(childActive("/security/integration-tokens", "/security/integration-tokens"), true);
+  assert.equal(childActive("/security/mcp-connections", "/security/mcp-connections"), true);
   assert.equal(childActive("/security/integration-tokens/abc", "/security/integration-tokens"), false);
 });
 

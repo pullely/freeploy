@@ -7,7 +7,7 @@ so this is a Freeploy addition on top of the Coolify port (freeploy-mcp-server).
 | Milestone | State | PR |
 |---|---|---|
 | MO1 — the OAuth server | This PR | |
-| MO2 — the console: consent page, sign-in return, MCP connections page | Planned | |
+| MO2 — the console: consent page, sign-in return, MCP connections page | Done | see below |
 | MO3 — freeploy.io: "Dashboard" when signed in | Planned | |
 
 ## MO1 — as built
@@ -58,3 +58,34 @@ connections, and disconnecting one, which revokes the grant and its API token.
 - `tests/api-edge/src/mcp-oauth.test.ts`: discovery, CORS, forwarding, and the session routes.
 - `tests/db/src/identity-mcp-oauth.test.ts`: the store against the migration on PGlite.
 - `tests/api-edge/src/mcp.test.ts`: the new `WWW-Authenticate`.
+
+## MO2: the console
+
+**The consent page** (`/oauth/authorize`, `pages/McpAuthorize.tsx`, rules in `lib/mcp-oauth.ts`):
+- The authorization-server metadata names this page as its `authorization_endpoint`.
+- A request without `client_id` or `redirect_uri` is shown as an error. So is an unregistered client, or a redirect
+  URI the client did not register. None of these is ever redirected.
+- After the client and redirect URI check out, a wrong `response_type` or a missing or non-S256 PKCE challenge goes
+  back to the client as an RFC 6749 error.
+- A signed-out visitor is sent to `/login` and returns here afterwards.
+- The page shows:
+  - the client's self-asserted name, marked unverified, and where the answer will go;
+  - the signed-in account;
+  - a team picker, defaulting to the current team;
+  - the abilities. Read is the default. The others are limited by the team role, using the API Tokens page's
+    `canUse*` flags and `togglePermission`.
+- Allow posts `/v1/mcp-oauth/authorize` and sends the browser to `redirect_uri?code=…&state=…`.
+- Deny sends `error=access_denied`.
+
+**Returning after sign-in** (`lib/return-to.ts`):
+- Password, passkey, two-factor, provider sign-in and registration all finish at the kept path, else at `/`.
+- Only a same-origin path is kept.
+- `/login` while signed in goes on to the kept path, else to the dashboard.
+
+**MCP Connections** (`/security/mcp-connections`, `pages/McpConnections.tsx`):
+- The page is under Keys & Tokens in the sidebar and in settings search.
+- It shows the MCP server's address, with how to connect a client.
+- It lists the user's connections: client, team, abilities, when connected, last used.
+- Disconnect revokes the connection and its API token.
+
+**Tests:** `apps/deploy-web/test/mcp-oauth.test.ts`, and the route and sidebar tests.

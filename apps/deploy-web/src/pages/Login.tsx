@@ -7,10 +7,11 @@ import { browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, startAuthenti
 import { LoginMarkup } from "./generated/LoginMarkup";
 import { AuthAlert, ErrorList } from "../components/AuthAlert";
 import { takeOAuthError, takeStatus } from "../lib/flash";
-import { getJson, postJson, storeSession } from "../lib/api";
+import { getJson, postJson, sessionToken, storeSession } from "../lib/api";
 import { navigate } from "../lib/nav";
 import { loginLabel, type OAuthLoginProvider } from "../lib/oauth-login";
 import { CHALLENGE_KEY } from "./TwoFactorChallenge";
+import { takeReturnTo } from "../lib/return-to";
 
 type Options = Parameters<typeof startAuthentication>[0]["optionsJSON"];
 
@@ -26,7 +27,7 @@ function usePasskeySignIn() {
     const result = await postJson<{ token: string }>("/v1/auth/passkeys/login", { state: opts.data.state, response });
     if (!result.ok) throw new Error(result.error.messages[0] ?? "The passkey could not be verified.");
     storeSession(result.data.token);
-    window.location.assign("/");
+    window.location.assign(takeReturnTo());
   }
   useEffect(() => {
     if (!supported) return;
@@ -78,6 +79,10 @@ function OAuthButtons({ providers }: { providers: OAuthLoginProvider[] }) {
 }
 
 export function LoginPage() {
+  // freeploy-mcp-oauth MO2: a signed-in visitor goes on to where sign-in was asked for (the consent page), else the dashboard.
+  useEffect(() => {
+    if (sessionToken()) window.location.replace(takeReturnTo());
+  }, []);
   const passkey = usePasskeySignIn();
   // A failed provider sign-in comes back here with its message (DP-122).
   const [errors, setErrors] = useState<string[]>(() => {
@@ -109,7 +114,7 @@ export function LoginPage() {
       return;
     }
     if (result.data.token) storeSession(result.data.token);
-    window.location.assign("/");
+    window.location.assign(takeReturnTo());
   }
   const alert = (
     <>

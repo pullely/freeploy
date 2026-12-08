@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { RegisterMarkup } from "./generated/RegisterMarkup";
 import { ErrorList } from "../components/AuthAlert";
 import { postJson, storeSession } from "../lib/api";
+import { takeReturnTo } from "../lib/return-to";
 
 export function RegisterPage() {
   const [errors, setErrors] = useState<string[]>([]);
@@ -23,7 +24,7 @@ export function RegisterPage() {
       return;
     }
     storeSession(result.data.token);
-    window.location.assign("/");
+    window.location.assign(takeReturnTo());
   }
   return <RegisterMarkup alert={<ErrorList errors={errors} />} onSubmit={onSubmit} />;
 }
