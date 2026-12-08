@@ -12,6 +12,7 @@ function searchItems(): string {
   const pages: Array<[string, string]> = [
     ["Private Keys", "/security/private-key"],
     ["API Tokens", "/security/api-tokens"],
+    ["MCP Connections", "/security/mcp-connections"],
     ["Cloud Tokens", "/security/cloud-tokens"],
     ["Integration Tokens", "/security/integration-tokens"],
     ["Cloud-Init Scripts", "/security/cloud-init-scripts"],

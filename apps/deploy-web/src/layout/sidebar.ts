@@ -72,6 +72,7 @@ export const SUBMENUS: ReadonlyArray<{ label: string; children: SubmenuChild[] }
     children: [
       { href: "/security/private-key", is: ["security/private-key*"] },
       { href: "/security/api-tokens", is: ["security/api-tokens"] },
+      { href: "/security/mcp-connections", is: ["security/mcp-connections"] },
       { href: "/security/cloud-tokens", is: ["security/cloud-tokens*"] },
       { href: "/security/integration-tokens", is: ["security/integration-tokens"] },
       { href: "/security/cloud-init-scripts", is: ["security/cloud-init-scripts*"] },

@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { edgeBase, getJson, storeSession } from "../lib/api";
 import { redirect } from "../lib/nav";
+import { takeReturnTo } from "../lib/return-to";
 import { flashOAuthError } from "../lib/flash";
 import { oauthErrorMessage, parseCallbackFragment, startUrl, type OAuthLoginProvider } from "../lib/oauth-login";
 
@@ -40,7 +41,7 @@ export function OAuthCallbackPage() {
     window.history.replaceState(null, "", window.location.pathname);
     if ("token" in result) {
       storeSession(result.token);
-      window.location.replace("/");
+      window.location.replace(takeReturnTo());
       return;
     }
     flashOAuthError(oauthErrorMessage(result.error));

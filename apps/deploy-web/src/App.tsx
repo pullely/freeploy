@@ -79,6 +79,8 @@ const CloudTokensPage = lazyPage(() => import("./pages/CloudTokens").then((m) =>
 const CloudTokenShowPage = lazyPage(() => import("./pages/CloudTokenEditor").then((m) => ({ default: m.CloudTokenShowPage })));
 const IntegrationTokensPage = lazyPage(() => import("./pages/IntegrationTokens").then((m) => ({ default: m.IntegrationTokensPage })));
 const ApiTokensPage = lazyPage(() => import("./pages/ApiTokens").then((m) => ({ default: m.ApiTokensPage })));
+const McpConnectionsPage = lazyPage(() => import("./pages/McpConnections").then((m) => ({ default: m.McpConnectionsPage })));
+const McpAuthorizePage = lazyPage(() => import("./pages/McpAuthorize").then((m) => ({ default: m.McpAuthorizePage })));
 const CloudInitScriptsPage = lazyPage(() => import("./pages/CloudInitScripts").then((m) => ({ default: m.CloudInitScriptsPage })));
 const CloudInitScriptShowPage = lazyPage(() => import("./pages/CloudInitScriptEditor").then((m) => ({ default: m.CloudInitScriptShowPage })));
 const ServerCloudTokenPage = lazyPage(() => import("./pages/ServerCloudToken").then((m) => ({ default: m.ServerCloudTokenPage })));
@@ -192,6 +194,9 @@ function routeElement(page: PageKey, pathname: string): ReactNode {
   switch (page) {
     case "login":
       return <LoginPage />;
+    // freeploy-mcp-oauth MO2: an MCP client's authorization request.
+    case "oauth.authorize":
+      return <McpAuthorizePage />;
     // DP-122: sign in with GitHub or Google.
     case "auth.redirect":
       return <OAuthRedirectPage />;
@@ -462,6 +467,8 @@ function routeElement(page: PageKey, pathname: string): ReactNode {
       return (
           <ApiTokensPage />
       );
+    case "security.mcp-connections":
+      return <McpConnectionsPage />;
     case "security.cloud-init-scripts":
       return (
           <CloudInitScriptsPage />

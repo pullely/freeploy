@@ -2,6 +2,7 @@
 // /two-factor-challenge: the second sign-in step for a user with 2FA. Six
 // digit boxes over one hidden input that submits itself at six digits, or a
 // recovery code; Fortify's messages in Coolify's error alert.
+import { takeReturnTo } from "../lib/return-to";
 import { useRef, useState, type FormEvent } from "react";
 import { Reicon } from "../components/Reicon";
 import { ErrorList } from "../components/AuthAlert";
@@ -51,7 +52,7 @@ export function TwoFactorChallengePage() {
       /* storage blocked */
     }
     storeSession(result.data.token);
-    window.location.assign("/");
+    window.location.assign(takeReturnTo());
   }
 
   const digit = (i: number) =>
