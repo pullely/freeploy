@@ -29,7 +29,10 @@ import {
   CLIENT_TTL_MS,
   CODE_PREFIX,
   CODE_TTL_MS,
+  fetchMetadataDocument,
   isCodeChallenge,
+  isMetadataDocumentClientId,
+  type ResolvedClient,
   isCodeVerifier,
   randomHex,
   REFRESH_TOKEN_PREFIX,
@@ -52,6 +55,22 @@ export interface McpOauthDeps {
   roleOf?: (userPublicId: string, orgUuid: string, requestId: string) => Promise<CoolifyRole | null>;
   now?: () => Date;
   random?: (n: number) => Uint8Array;
+  /** Fetches a client ID metadata document (tests replace it). */
+  fetchMetadata?: typeof fetch;
+}
+
+/**
+ * The client a client_id names: a registered one (dcr_…, while not expired) or, for an https client_id, its
+ * metadata document's. Null when neither.
+ */
+async function resolveClient(clientId: string, env: Env, now: Date, deps?: McpOauthDeps): Promise<(ResolvedClient & { metadataDocument: boolean }) | null> {
+  if (isMetadataDocumentClientId(clientId)) {
+    const doc = await fetchMetadataDocument(clientId, deps?.fetchMetadata);
+    return doc ? { ...doc, metadataDocument: true } : null;
+  }
+  const client = await storesRunner(env, deps)(({ oauth }) => oauth.findClient(clientId));
+  if (!client || client.expiresAt.getTime() <= now.getTime()) return null;
+  return { clientId: client.clientId, clientName: client.clientName, redirectUris: client.redirectUris, metadataDocument: false };
 }
 
 function storesRunner(env: Env, deps?: McpOauthDeps) {
@@ -309,11 +328,17 @@ export async function handleMcpOauthSession(request: Request, env: Env, requestI
   try {
     if (resource === "clients") {
       if (method !== "GET" || !segment) return errorResponse("unsupported", "Method not allowed", 405, requestId);
-      const client = await withStores(({ oauth }) => oauth.findClient(decodeURIComponent(segment)));
-      if (!client || client.expiresAt.getTime() <= now.getTime()) return errorResponse("not_found", "This application is not registered.", 404, requestId);
+      const client = await resolveClient(decodeURIComponent(segment), env, now, deps);
+      if (!client) return errorResponse("not_found", "This application is not registered.", 404, requestId);
       const redirectUri = url.searchParams.get("redirect_uri");
       return successResponse(
-        { clientId: client.clientId, clientName: client.clientName, redirectUriValid: redirectUri !== null && allowedRedirect(client.redirectUris, redirectUri) },
+        {
+          clientId: client.clientId,
+          clientName: client.clientName,
+          redirectUriValid: redirectUri !== null && allowedRedirect(client.redirectUris, redirectUri),
+          // A metadata document's client is vouched for by the host that serves it.
+          verifiedHost: client.metadataDocument ? new URL(client.clientId).hostname : null,
+        },
         requestId,
       );
     }
@@ -329,8 +354,8 @@ export async function handleMcpOauthSession(request: Request, env: Env, requestI
         return errorResponse("validation_failed", "The application must use PKCE with S256.", 422, requestId);
       }
       if (!orgUuid) return errorResponse("validation_failed", "Choose a team.", 422, requestId);
-      const client = await withStores(({ oauth }) => oauth.findClient(clientId));
-      if (!client || client.expiresAt.getTime() <= now.getTime() || !allowedRedirect(client.redirectUris, redirectUri)) {
+      const client = await resolveClient(clientId, env, now, deps);
+      if (!client || !allowedRedirect(client.redirectUris, redirectUri)) {
         return errorResponse("validation_failed", "This application or its redirect URI is not registered.", 422, requestId);
       }
       const role = await roleResolver(env, deps)(subjectId, orgUuid, requestId);

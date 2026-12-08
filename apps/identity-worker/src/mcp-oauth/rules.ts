@@ -119,3 +119,69 @@ export async function s256(verifier: string): Promise<string> {
 export function randomHex(bytes: number, random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   return Array.from(random(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+// ── Client ID Metadata Documents ──────────────────────────────────────────
+// draft-ietf-oauth-client-id-metadata-document (the MCP authorization spec's preferred registration): the client_id
+// is an https URL whose document names the client and its redirect URIs. Claude's is
+// https://claude.ai/oauth/mcp-oauth-client-metadata. The document is fetched when needed, never stored; its redirect
+// URIs still have to meet checkRedirectUri, so a document can only send codes where a registered client could.
+
+export const METADATA_DOCUMENT_MAX_BYTES = 16 * 1024;
+export const METADATA_DOCUMENT_TIMEOUT_MS = 5000;
+const IP_HOST_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[.*\])$/;
+
+/** Whether a client_id is a metadata document URL (§3): https, a path, no credentials, query, fragment or dot segments. */
+export function isMetadataDocumentClientId(clientId: string): boolean {
+  if (!clientId.startsWith("https://") || clientId.length > 2048) return false;
+  let u: URL;
+  try {
+    u = new URL(clientId);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password || u.search || u.hash || clientId.includes("#")) return false;
+  if (u.pathname === "/" || /\/\.\.?(?:\/|$)/.test(clientId.slice(u.origin.length))) return false;
+  if (IP_HOST_RE.test(u.hostname) || u.hostname === "localhost" || !u.hostname.includes(".")) return false;
+  return true;
+}
+
+export interface ResolvedClient {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+}
+
+export type MetadataDocumentCheck = { ok: true; value: ResolvedClient } | { ok: false; reason: string };
+
+/** The document's rules (§4): it names itself, is a public client, and has a redirect URI this server allows. */
+export function checkMetadataDocument(clientId: string, doc: unknown): MetadataDocumentCheck {
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { ok: false, reason: "the document is not a JSON object" };
+  const d = doc as Record<string, unknown>;
+  if (d.client_id !== clientId) return { ok: false, reason: "the document's client_id is not its URL" };
+  if ("client_secret" in d || "client_secret_expires_at" in d) return { ok: false, reason: "a metadata document must not hold a secret" };
+  const auth = d.token_endpoint_auth_method;
+  if (auth !== undefined && auth !== "none") return { ok: false, reason: "token_endpoint_auth_method must be none" };
+  if (d.grant_types !== undefined && !(Array.isArray(d.grant_types) && d.grant_types.includes("authorization_code"))) return { ok: false, reason: "grant_types must include authorization_code" };
+  if (d.response_types !== undefined && !(Array.isArray(d.response_types) && d.response_types.includes("code"))) return { ok: false, reason: "response_types must include code" };
+  if (!Array.isArray(d.redirect_uris)) return { ok: false, reason: "redirect_uris is required" };
+  const redirectUris = (d.redirect_uris as unknown[]).slice(0, MAX_REDIRECT_URIS).filter((u): u is string => checkRedirectUri(u).ok);
+  if (redirectUris.length === 0) return { ok: false, reason: "no redirect_uri is allowed" };
+  const named = typeof d.client_name === "string" ? d.client_name.trim() : "";
+  const clientName = named !== "" && [...named].length <= MAX_CLIENT_NAME_LENGTH ? named : new URL(clientId).hostname;
+  return { ok: true, value: { clientId, clientName, redirectUris } };
+}
+
+/** Fetches and checks a metadata document: no redirects, a size and time limit, JSON only. Null when it fails. */
+export async function fetchMetadataDocument(clientId: string, fetcher: typeof fetch = fetch): Promise<ResolvedClient | null> {
+  if (!isMetadataDocumentClientId(clientId)) return null;
+  try {
+    const res = await fetcher(clientId, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(METADATA_DOCUMENT_TIMEOUT_MS) });
+    if (res.status !== 200) return null;
+    const text = await res.text();
+    if (new TextEncoder().encode(text).length > METADATA_DOCUMENT_MAX_BYTES) return null;
+    const check = checkMetadataDocument(clientId, JSON.parse(text));
+    return check.ok ? check.value : null;
+  } catch {
+    return null;
+  }
+}

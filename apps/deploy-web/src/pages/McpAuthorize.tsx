@@ -27,7 +27,7 @@ interface Permissions {
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; clientName: string; email: string; orgs: Org[] };
+  | { kind: "ready"; clientName: string; verifiedHost: string | null; email: string; orgs: Org[] };
 
 const NO_PERMISSIONS: Permissions = { canUseRootPermissions: false, canUseWritePermissions: false, canUseDeployPermissions: false, canUseSensitivePermissions: false, canUseDeletePermissions: false };
 
@@ -65,7 +65,7 @@ export function McpAuthorizePage() {
     };
     if (!sessionToken()) return signIn();
     void (async () => {
-      const client = await fetchJson<{ clientName: string; redirectUriValid: boolean }>(`/v1/mcp-oauth/clients/${encodeURIComponent(req.clientId)}?redirect_uri=${encodeURIComponent(req.redirectUri)}`);
+      const client = await fetchJson<{ clientName: string; redirectUriValid: boolean; verifiedHost?: string | null }>(`/v1/mcp-oauth/clients/${encodeURIComponent(req.clientId)}?redirect_uri=${encodeURIComponent(req.redirectUri)}`);
       if (client.status === 401) return signIn();
       if (!client.data) {
         setState({ kind: "error", message: client.status === 404 ? "This application is not registered with Freeploy. Connect it again from the application." : "The application could not be checked. Try again." });
@@ -90,7 +90,7 @@ export function McpAuthorizePage() {
       }
       const current = list.find((o) => o.slug === session.data!.user.lastOrgSlug) ?? list[0]!;
       setOrgId(current.id);
-      setState({ kind: "ready", clientName: client.data.clientName, email: session.data.user.email, orgs: list.map(({ id, name }) => ({ id, name })) });
+      setState({ kind: "ready", clientName: client.data.clientName, verifiedHost: client.data.verifiedHost ?? null, email: session.data.user.email, orgs: list.map(({ id, name }) => ({ id, name })) });
     })();
   }, [req]);
 
@@ -162,9 +162,15 @@ export function McpAuthorizePage() {
       </div>
       <div className="auth-card-body">
         <div className="flex flex-col gap-4">
-          <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-            Unverified application. It named itself &ldquo;{state.clientName}&rdquo; and will return to <strong className="break-words">{returnTarget(req.redirectUri)}</strong>. Only allow it if you started this connection.
-          </div>
+          {state.verifiedHost ? (
+            <div className="rounded-md border border-neutral-200 bg-neutral-100 p-3 text-xs text-neutral-600 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-fg-dim">
+              Published by <strong>{state.verifiedHost}</strong>. It will return to <strong className="break-words">{returnTarget(req.redirectUri)}</strong>. Only allow it if you started this connection.
+            </div>
+          ) : (
+            <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+              Unverified application. It named itself &ldquo;{state.clientName}&rdquo; and will return to <strong className="break-words">{returnTarget(req.redirectUri)}</strong>. Only allow it if you started this connection.
+            </div>
+          )}
           {error ? (
             <div className="rounded-md border border-error/30 bg-error/10 p-3 text-sm text-error" role="alert">
               {error}

@@ -101,3 +101,24 @@ freeploy.io cannot read the console's session, because it is held in app.freeplo
   pointing at `https://app.freeploy.io/`. The marketing page is never redirected.
 
 **Tests:** `apps/landing/test/pages.test.mjs` and `apps/deploy-web/test/edge-base.test.ts`.
+
+## MO4: Client ID Metadata Documents
+
+Claude's custom connector registers as "Claude's OAuth client (CIMD)". Its `client_id` is
+`https://claude.ai/oauth/mcp-oauth-client-metadata`, a URL to a document that names the client and its redirect URIs
+(draft-ietf-oauth-client-id-metadata-document, the MCP authorization spec's preferred registration).
+
+- The authorization-server metadata says `client_id_metadata_document_supported: true`.
+- **Which client IDs count:** an https URL with a path. It may not carry credentials, a query, a fragment or dot
+  segments, and its host may not be an IP address, localhost or a bare name.
+- **Fetching the document** (`fetchMetadataDocument`): never follows redirects, 5 seconds at most, 16 KiB at most,
+  never stored.
+- **Checking the document** (`checkMetadataDocument`):
+  - Its `client_id` must be its own URL.
+  - It must be a public client with no secret.
+  - Its grant and response types must include `authorization_code` and `code`.
+  - Only its redirect URIs that meet `checkRedirectUri` count, so a document can only send codes where a registered
+    client could.
+  - With no name, the client is named after the host.
+- The consent page shows such a client as "Published by <host>" instead of "Unverified application".
+- The token endpoint matches the code's stored `client_id` as for any client.
