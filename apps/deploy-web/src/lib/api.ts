@@ -13,6 +13,27 @@ export function edgeBase(host = window.location.host): string {
   return `https://api.${host}`;
 }
 
+/**
+ * freeploy-mcp-oauth MO3: freeploy.io cannot read the console's session, so the console leaves it a hint, a cookie
+ * on the parent domain that says only "signed in" (no token): its links then read Dashboard instead of Sign in. Only
+ * the app.<domain> console sets it (not stage, not workers.dev); null elsewhere.
+ */
+export function signedInHintCookie(host: string, signedIn: boolean): string | null {
+  if (!host.startsWith("app.") || host.includes(":")) return null;
+  const domain = host.slice(4);
+  if (!domain.includes(".")) return null;
+  return signedIn ? `fp_signed_in=1; Domain=${domain}; Path=/; Max-Age=2592000; Secure; SameSite=Lax` : `fp_signed_in=; Domain=${domain}; Path=/; Max-Age=0; Secure; SameSite=Lax`;
+}
+
+export function hintSignedIn(signedIn: boolean): void {
+  try {
+    const cookie = signedInHintCookie(window.location.host, signedIn);
+    if (cookie) document.cookie = cookie;
+  } catch {
+    /* no document (tests) or cookies blocked */
+  }
+}
+
 export function sessionToken(): string | null {
   try {
     return localStorage.getItem(SESSION_KEY);
@@ -27,6 +48,7 @@ export function storeSession(token: string): void {
   } catch {
     /* storage blocked: the session lasts this page only */
   }
+  hintSignedIn(true);
 }
 
 export function clearSession(): void {
@@ -35,6 +57,7 @@ export function clearSession(): void {
   } catch {
     /* storage blocked */
   }
+  hintSignedIn(false);
 }
 
 function authHeaders(): Record<string, string> {

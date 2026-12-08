@@ -6,9 +6,9 @@ so this is a Freeploy addition on top of the Coolify port (freeploy-mcp-server).
 
 | Milestone | State | PR |
 |---|---|---|
-| MO1 — the OAuth server | This PR | |
+| MO1 — the OAuth server | Done | see below |
 | MO2 — the console: consent page, sign-in return, MCP connections page | Done | see below |
-| MO3 — freeploy.io: "Dashboard" when signed in | Planned | |
+| MO3 — freeploy.io: "Dashboard" when signed in | Done | see below |
 
 ## MO1 — as built
 
@@ -89,3 +89,15 @@ connections, and disconnecting one, which revokes the grant and its API token.
 - Disconnect revokes the connection and its API token.
 
 **Tests:** `apps/deploy-web/test/mcp-oauth.test.ts`, and the route and sidebar tests.
+
+## MO3: freeploy.io when signed in
+
+freeploy.io cannot read the console's session, because it is held in app.freeploy.io's localStorage.
+- The console leaves a hint cookie on the parent domain: `fp_signed_in=1; Domain=freeploy.io; Secure; SameSite=Lax`,
+  for 30 days. It holds no token.
+- Only `app.<domain>` sets it, in `signedInHintCookie` in `lib/api.ts`. It is set when you sign in and when a session
+  is confirmed, and cleared on sign-out.
+- The landing pages' `/session.js` changes Sign in to **Dashboard** and Start for free to **Go to dashboard**, both
+  pointing at `https://app.freeploy.io/`. The marketing page is never redirected.
+
+**Tests:** `apps/landing/test/pages.test.mjs` and `apps/deploy-web/test/edge-base.test.ts`.
