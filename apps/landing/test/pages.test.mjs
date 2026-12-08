@@ -28,3 +28,34 @@ test("privacy and terms name the company", () => {
     assert.match(page(p), /Sourceplane Technologies Private Limited/);
   }
 });
+
+test("MO3: every page swaps Sign in for Dashboard when the console left the signed-in hint", () => {
+  for (const p of ["index.html", "404.html", "privacy/index.html", "terms/index.html"]) {
+    const html = page(p);
+    assert.match(html, /<script src="\/session\.js" defer><\/script>/);
+    assert.match(html, /href="https:\/\/app\.freeploy\.io\/login" data-signed-in-text="Dashboard">Sign in<\/a>/);
+    assert.doesNotMatch(html, /href="https:\/\/app\.freeploy\.io\/login">/);
+  }
+  assert.match(page("index.html"), /data-signed-in-text="Go to dashboard">Start for free</);
+});
+
+test("MO3: session.js swaps the links only with the hint, to the dashboard", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const src = page("session.js");
+  const run = (cookie) => {
+    const links = [{ text: "Sign in", href: "https://app.freeploy.io/login", attr: "Dashboard" }].map((l) => ({
+      ...l,
+      get textContent() { return l.text; },
+      set textContent(v) { l.text = v; },
+      getAttribute: () => l.attr,
+      setAttribute: (_k, v) => { l.href = v; },
+      l,
+    }));
+    runInNewContext(src, { document: { cookie, querySelectorAll: () => links } });
+    return links[0].l;
+  };
+  assert.deepEqual([run("a=b").text, run("a=b").href], ["Sign in", "https://app.freeploy.io/login"]);
+  assert.deepEqual([run("fp_signed_in=0").text], ["Sign in"]);
+  const on = run("x=1; fp_signed_in=1");
+  assert.deepEqual([on.text, on.href], ["Dashboard", "https://app.freeploy.io/"]);
+});
