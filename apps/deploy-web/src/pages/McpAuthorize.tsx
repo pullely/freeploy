@@ -163,7 +163,7 @@ export function McpAuthorizePage() {
       <div className="auth-card-body">
         <div className="flex flex-col gap-4">
           <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-            Unverified application. It named itself &ldquo;{state.clientName}&rdquo; and will return to <code className="break-all">{returnTarget(req.redirectUri)}</code>. Only allow it if you started this connection.
+            Unverified application. It named itself &ldquo;{state.clientName}&rdquo; and will return to <strong className="break-words">{returnTarget(req.redirectUri)}</strong>. Only allow it if you started this connection.
           </div>
           {error ? (
             <div className="rounded-md border border-error/30 bg-error/10 p-3 text-sm text-error" role="alert">
@@ -191,11 +191,11 @@ export function McpAuthorizePage() {
             ))}
             <p className="mt-1 text-xs text-neutral-500 dark:text-fg-dim">You can disconnect it at any time under Keys &amp; Tokens → MCP Connections.</p>
           </div>
-          <div className="flex gap-2">
-            <button type="button" className="button w-full justify-center" onClick={deny} disabled={busy}>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="button w-full min-w-0 justify-center" onClick={deny} disabled={busy}>
               Deny
             </button>
-            <button type="button" className="button button-highlighted w-full justify-center" onClick={() => void allow()} disabled={busy || !orgId}>
+            <button type="button" className="button button-highlighted w-full min-w-0 justify-center" onClick={() => void allow()} disabled={busy || !orgId}>
               Allow
             </button>
           </div>
