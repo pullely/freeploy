@@ -1,6 +1,14 @@
 # Freeploy
 
-**Freeploy**: free hosted deploys to your own servers.
+![Freeploy: Coolify, written in TypeScript. Free forever.](docs/images/freeploy-banner.png)
+
+**Freeploy**: free hosted deploys to your own servers. Coolify, rebuilt in
+TypeScript to run on the edge.
+
+[Try it at app.freeploy.io](https://app.freeploy.io/register) ·
+[freeploy.io](https://freeploy.io) ·
+[OpenProduct](https://openproduct.live/freeploy) ·
+Converted with [Orunbase Software Factory](https://orunbase.com/)
 
 Add a server by IP and SSH key, then deploy applications (Nixpacks, static,
 Dockerfile, Docker image, Docker Compose), databases (PostgreSQL, MySQL,
@@ -20,9 +28,75 @@ that reaches your servers exactly the way the original does. See
 [the epic](specs/epics/freeploy-coolify-parity/README.md) for the design and
 the parity plan.
 
-Status: **in development.** Progress, milestone by milestone, is in
+Status: **live and early.** The hosted console is at
+[app.freeploy.io](https://app.freeploy.io/register). Progress, milestone by
+milestone, is in
 [IMPLEMENTATION-STATUS.md](specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md)
 and the [parity report](specs/epics/freeploy-coolify-parity/parity/README.md).
+
+## Why it exists
+
+Coolify is a great self-hosted deploy panel, but you run a whole server just to
+host the panel itself. Freeploy keeps Coolify's screens and API and moves the
+panel to Cloudflare Workers and Supabase, so there is nothing idle to keep
+alive. Your apps, databases and one-click services still deploy to your own
+servers over SSH.
+
+- **Free.** The hosted panel at [app.freeploy.io](https://app.freeploy.io/register)
+  costs you nothing; you only pay for your own servers.
+- **Open source.** Apache-2.0. Fork it and deploy it to your own Cloudflare and
+  Supabase accounts.
+- **Multi-tenant.** Each team gets its own workspace: its servers, keys and
+  resources belong to that team alone. Sign up with email, GitHub or Google.
+- **Familiar.** The same screens and API as Coolify, checked screen by screen
+  against a running Coolify by a parity harness.
+
+| | Coolify, self-hosted | Freeploy |
+|---|---|---|
+| Language | PHP (Laravel) | TypeScript |
+| Panel runs on | A server you keep running | Cloudflare Workers, Supabase Postgres |
+| Minimum for the panel | 2 CPU cores, 2 GB RAM, 10 GB disk, always on | No server; Workers bill CPU time only and scale to zero |
+| Teams per install | One | Many, each with its own workspace |
+| Cold starts / reach | One region | No cold starts on Workers, 330+ cities |
+
+## What it costs to run
+
+![Control panel cost for 100 teams, per month](docs/images/cost-100-teams.png)
+
+The panel alone, per month, before your app servers (which cost the same either
+way). These are estimates from public pricing pages read on Dec 15, 2026.
+
+| Teams | Freeploy, one shared deployment | Coolify Cloud, $5 a team | Coolify on Hetzner, one server per team |
+|---:|---:|---:|---:|
+| 100 | about $35 ($0.35 a team) | $500 | €599 |
+| 1,000 | about $120 | $5,000 | €5,990 |
+| 5,000 | about $440 | $25,000 | €29,950 |
+| 10,000 | about $880 ($0.09 a team) | $50,000 | €59,900 |
+
+Assumptions: Cloudflare Workers Paid ($5 base plus usage) and Supabase Pro
+($25 base plus compute and usage), with compute sized up as teams grow. Egress
+is the biggest unknown. For one team forking it alone, the saving is small:
+the Workers and Supabase paid plans cost about $30 a month, against about €6
+for the smallest Hetzner server that runs Coolify. Use the hosted panel, or
+share one deployment across teams, to get the saving.
+
+Sources:
+[Coolify installation requirements](https://coolify.io/docs/get-started/installation),
+[Coolify Cloud pricing](https://coolify.io/pricing),
+[Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+[Supabase pricing](https://supabase.com/pricing),
+[Hetzner Cloud](https://www.hetzner.com/cloud/cost-optimized),
+[DigitalOcean droplets](https://www.digitalocean.com/pricing/droplets).
+
+## How it is built
+
+![How Freeploy is built](docs/images/how-it-works.png)
+
+Freeploy was converted from Coolify with
+[Orunbase Software Factory](https://orunbase.com/): agents rebuilt the PHP app
+as a multi-tenant TypeScript app on Cloudflare Workers and Supabase, and a
+parity harness checks each screen against the original. Orunbase is at
+[orunbase.com](https://orunbase.com/).
 
 ## Platform
 
