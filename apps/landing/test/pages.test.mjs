@@ -71,3 +71,24 @@ test("launch: banner, estimated costs with sources, rebuild story and Coolify cr
   assert.match(html, /Apache License 2\.0/);
   assert.match(html, /not affiliated with or endorsed by coollabs/);
 });
+
+test("blog: the rebuild post exists, credits Coolify and is linked from the home page", () => {
+  const post = page("blog/how-we-rebuilt-coolify-in-5-days/index.html");
+  assert.match(post, /How we rebuilt Coolify in TypeScript in 5 days/);
+  assert.match(post, /Apache-2\.0/);
+  assert.match(post, /not affiliated/i);
+  assert.match(post, /href="https:\/\/openproduct\.live\/freeploy"/);
+  assert.match(post, /href="https:\/\/github\.com\/pullely\/freeploy"/);
+  assert.match(post, /href="https:\/\/app\.freeploy\.io\/register"/);
+  assert.match(post, /src="\/session\.js"/);
+  assert.match(post, /data-signed-in-text="Dashboard"/);
+
+  const list = page("blog/index.html");
+  assert.match(list, /href="\/blog\/how-we-rebuilt-coolify-in-5-days\/"/);
+  assert.match(list, /src="\/session\.js"/);
+
+  const home = page("index.html");
+  assert.match(home, /href="\/blog\/how-we-rebuilt-coolify-in-5-days\/"/);
+  assert.match(home, /href="\/blog\/"/);
+  assert.match(page("sitemap.xml"), /freeploy\.io\/blog\/how-we-rebuilt-coolify-in-5-days\//);
+});
