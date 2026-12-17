@@ -19,6 +19,20 @@ repo is the source of truth.
 The deploy lane's own verify/smoke is the gate. End-to-end behavior is
 exercised through `api-edge` (this Worker has no public URL).
 
+## Sign-in alert
+
+Every successful sign-in (password, 2FA, passkey, magic link, OAuth, and the
+session a new registration starts) can email the operator: who signed in, the
+method, the time, the IP address and the browser. It is off until the
+`LOGIN_ALERT_EMAIL` orun secret holds one or more comma-separated addresses:
+
+    orun secrets set LOGIN_ALERT_EMAIL --workspace ws_65T3WPCP --env prod
+
+The next deploy pushes it to the Worker. It is a secret only so no address sits
+in this public repository. The send runs after the response (`waitUntil`) and
+never fails or slows a sign-in; a failed send is dropped. Unset the secret to
+stop the alerts.
+
 ## Common failures
 
 - **Missing `WIRING_*` / `SUPABASE_*` secret at deploy**: the

@@ -262,6 +262,36 @@ const renderTeamInvitationLink: TemplateRenderer = (data, opts) => {
   return { subject, html, text: htmlToText(html) };
 };
 
+/**
+ * Operator alert: someone signed in (identity-worker's ./login-alert.ts). Sent
+ * to the operator's own address, never to the user. Every value is escaped.
+ */
+const renderLoginAlert: TemplateRenderer = (data, opts) => {
+  const brand = opts.brandName ?? "Freeploy";
+  const email = str(data, "email");
+  const rows: Array<[string, string]> = [
+    ["Account", email],
+    ["Name", str(data, "displayName")],
+    ["User id", str(data, "userId")],
+    ["Sign-in method", str(data, "method")],
+    ["Time", formatTimestamp(str(data, "at"))],
+    ["IP address", str(data, "ip")],
+    ["Browser", str(data, "userAgent")],
+    ["Environment", str(data, "environment")],
+  ].filter(([, v]) => v !== "") as Array<[string, string]>;
+  const subject = `${brand}: new sign-in by ${email || "a user"}`;
+  const text = [`${email || "A user"} signed in to ${brand}.`, "", ...rows.map(([k, v]) => `${k}: ${v}`)].join("\n");
+  const table = rows
+    .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#6b6b80;white-space:nowrap;">${escapeHtml(k)}</td><td style="padding:4px 0;word-break:break-all;">${escapeHtml(v)}</td></tr>`)
+    .join("");
+  const html = htmlShell(
+    `${escapeHtml(brand)}: new sign-in`,
+    `<p>${escapeHtml(email || "A user")} signed in.</p><table style="border-collapse:collapse;font-size:14px;">${table}</table>`,
+    `${escapeHtml(brand)} sign-in alert`,
+  );
+  return { subject, html, text };
+};
+
 const TEMPLATES: Record<string, TemplateRenderer> = {
   [DEPLOY_TEAM_NOTIFICATION_TEMPLATE]: renderDeployTeamNotification,
   [TEAM_INVITATION_LINK_TEMPLATE]: renderTeamInvitationLink,
@@ -269,6 +299,7 @@ const TEMPLATES: Record<string, TemplateRenderer> = {
   "auth.password_reset": renderPasswordReset,
   "auth.email_verification": renderEmailVerification,
   "auth.email_change": renderEmailChange,
+  "auth.login_alert": renderLoginAlert,
   "invitation.created": renderInvitationCreated,
   "invitation.accepted": renderInvitationAccepted,
 };

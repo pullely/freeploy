@@ -7,6 +7,7 @@ import { createAuthService } from "../services/auth.js";
 import { successResponse, errorResponse, validationError } from "../http.js";
 import { extractRequestContext } from "../request-context.js";
 import { ensurePersonalOrg } from "../solo-mode.js";
+import { sendLoginAlert } from "../login-alert.js";
 
 const CODE_RE = /^\d{6}$/;
 
@@ -62,6 +63,7 @@ export async function handleLoginComplete(request: Request, env: Env, requestId:
     // A magic link or an OAuth provider proves the address.
     const verifiedId = hexToUuid(result.user.id.slice(4));
     if (verifiedId && executor) await createEmailStore(executor).markVerified(verifiedId);
+    void sendLoginAlert(env, request, requestId, result.user, "magic_link");
 
     return successResponse(
       {

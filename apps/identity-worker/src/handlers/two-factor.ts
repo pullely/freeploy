@@ -21,6 +21,7 @@ import { loadKey, seal, open } from "../secret-box.js";
 import { generateSecret, matchStep, otpauthUrl, recoveryCode } from "../totp.js";
 import { issueSession } from "./password-auth.js";
 import { __ } from "../laravel-messages.js";
+import { sendLoginAlert } from "../login-alert.js";
 
 /** config/auth.php password_timeout: a confirmed password lasts 3 hours. */
 export const PASSWORD_TIMEOUT_SECONDS = 10800;
@@ -198,6 +199,7 @@ export async function handleTwoFactorChallenge(request: Request, env: Env, reque
     }
     const session = await issueSession(db, request, requestId, user.value, "password+2fa");
     if (!session) return errorResponse("internal_error", "Failed to create session", 500, requestId);
+    void sendLoginAlert(env, request, requestId, session.user, "password+2fa");
     return successResponse(session, requestId, 200);
   } catch {
     return errorResponse("internal_error", "An unexpected error occurred", 500, requestId);

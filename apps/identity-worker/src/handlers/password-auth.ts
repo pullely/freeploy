@@ -20,6 +20,7 @@ import { hashPassword, verifyPassword, isCompromised } from "../password.js";
 import { validateRegistration } from "../password-rules.js";
 import { normalize_email_identity } from "../email-identity.js";
 import { __ } from "../laravel-messages.js";
+import { sendLoginAlert } from "../login-alert.js";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -110,6 +111,7 @@ export async function handlePasswordLogin(request: Request, env: Env, requestId:
     await ensurePersonalOrg(env, requestId, publicUser(found.value));
     const session = await issueSession(db, request, requestId, found.value, "password");
     if (!session) return errorResponse("internal_error", "Failed to create session", 500, requestId);
+    void sendLoginAlert(env, request, requestId, session.user, "password");
     return successResponse(session, requestId, 200);
   } catch {
     return errorResponse("internal_error", "An unexpected error occurred", 500, requestId);
@@ -161,6 +163,7 @@ export async function handlePasswordRegister(request: Request, env: Env, request
     }
     const session = await issueSession(db, request, requestId, created.value, "password");
     if (!session) return errorResponse("internal_error", "Failed to create session", 500, requestId);
+    void sendLoginAlert(env, request, requestId, session.user, "registration");
     return successResponse(session, requestId, 201);
   } catch {
     return errorResponse("internal_error", "An unexpected error occurred", 500, requestId);

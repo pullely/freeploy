@@ -17,6 +17,7 @@ import {
 import { getConfiguredProvider, type OAuthProvider } from "../oauth/providers.js";
 import { verifyState } from "../oauth/state.js";
 import { ensurePersonalOrg } from "../solo-mode.js";
+import { sendLoginAlert } from "../login-alert.js";
 
 const CALLBACK_RE = /^\/v1\/auth\/oauth\/([^/]+)\/callback$/;
 
@@ -142,6 +143,7 @@ export async function handleOAuthCallback(
     // A magic link or an OAuth provider proves the address.
     const verifiedId = hexToUuid(result.user.id.slice(4));
     if (verifiedId && executor) await createEmailStore(executor).markVerified(verifiedId);
+    void sendLoginAlert(env, request, requestId, result.user, `oauth:${providerId}`);
 
     const fragment =
       `token=${encodeURIComponent(result.token)}` +
