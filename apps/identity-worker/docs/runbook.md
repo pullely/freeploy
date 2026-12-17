@@ -26,7 +26,7 @@ session a new registration starts) can email the operator: who signed in, the
 method, the time, the IP address and the browser. It is off until the
 `LOGIN_ALERT_EMAIL` orun secret holds one or more comma-separated addresses:
 
-    orun secrets set LOGIN_ALERT_EMAIL --workspace ws_65T3WPCP --env prod
+    orun secrets set LOGIN_ALERT_EMAIL --org ws_65T3WPCP --env prod
 
 The next deploy pushes it to the Worker. It is a secret only so no address sits
 in this public repository. The send runs after the response (`waitUntil`) and
