@@ -80,6 +80,9 @@ test("blog: the rebuild post exists, credits Coolify and is linked from the home
   assert.match(post, /href="https:\/\/openproduct\.live\/freeploy"/);
   assert.match(post, /href="https:\/\/github\.com\/pullely\/freeploy"/);
   assert.match(post, /href="https:\/\/app\.freeploy\.io\/register"/);
+  assert.match(post, /id="contribute"/);
+  assert.match(post, /href="https:\/\/github\.com\/pullely\/freeploy\/blob\/main\/CONTRIBUTING\.md"/);
+  assert.match(post, /private reporting/);
   assert.match(post, /src="\/session\.js"/);
   assert.match(post, /data-signed-in-text="Dashboard"/);
 

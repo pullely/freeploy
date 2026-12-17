@@ -151,3 +151,5 @@ table.cost td.win { color: var(--free); font-weight: 700; }
 .post-list p { margin: 0; color: var(--muted); }
 .post-links li { margin: 10px 0; }
 .read-more { margin: 28px 0 0; color: var(--muted); }
+.post .open-box { margin-top: 22px; }
+.post .open-box p { margin-top: 0; }

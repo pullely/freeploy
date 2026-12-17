@@ -38,6 +38,14 @@
         <strong>Credit first.</strong> Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel built by Andras Bacsai and coollabs and released under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Every screen, flow and error message in Freeploy started as their work. Freeploy is Apache-2.0 too, and it is an independent project: it is not affiliated with or endorsed by coollabs. If you want to self-host a panel on one server, use Coolify. Thank you to everyone who builds it.
       </div>
 
+      <div class="source open-box">
+        <p><strong>The code and the build are both in the open.</strong> Every line of Freeploy, and every pull request the agents opened, is on GitHub under Apache-2.0. We post progress and launches on OpenProduct, where you can follow Freeploy and see what we ship next.</p>
+        <div class="links">
+          <a class="btn btn-primary" href="https://github.com/pullely/freeploy">GitHub: pullely/freeploy</a>
+          <a class="btn btn-ghost" href="https://openproduct.live/freeploy">openproduct.live/freeploy</a>
+        </div>
+      </div>
+
       <!-- Launch video goes here. When the file is ready, uncomment and set src and poster
            (the landing page uses the same paths):
       <figure class="launch-video">
@@ -173,11 +181,24 @@
       <!-- TODO(Rahul): once the free plan's usage limits are decided, add one line here saying what they are. -->
       <p>If something you rely on in Coolify is missing, <a href="https://github.com/pullely/freeploy/issues">open an issue</a>. That list decides what we port next.</p>
 
+      <h2 id="contribute">Build it with us</h2>
+      <p>Freeploy is open source, and help is welcome: porting a missing Coolify feature, fixing a bug, improving the docs or just telling us what broke for you. Here is how the repo works.</p>
+      <ul>
+        <li><strong>Start with an issue.</strong> <a href="https://github.com/pullely/freeploy/issues">Open an issue</a> for a bug, a missing Coolify feature or a question. The repo has <code>good first issue</code> and <code>help wanted</code> labels for places to start.</li>
+        <li><strong>Coolify is the spec.</strong> The goal is exact parity with Coolify at a pinned commit, so a feature is ported from Coolify's own code, not redesigned. The <a href="https://github.com/pullely/freeploy/tree/main/specs/epics/freeploy-coolify-parity/parity">parity inventory</a> lists every unit still to port.</li>
+        <li><strong>One task, one pull request.</strong> Each change is one task and one pull request, merged only when every check is green, including the parity tests and the byte-for-byte command goldens. Before you push, run <code>pnpm install &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test &amp;&amp; pnpm build</code>.</li>
+        <li><strong>Tenancy first.</strong> Every new table or route comes with a test that one team can't see another team's data.</li>
+        <li><strong>Credit Coolify.</strong> A file ported from Coolify starts with a line naming the Coolify file it came from, and user-facing copy says Freeploy, never Coolify's brand.</li>
+        <li><strong>Security issues go privately.</strong> Freeploy holds SSH keys for people's servers, so please report a vulnerability through GitHub's private reporting (Security, then Report a vulnerability), not in a public issue.</li>
+      </ul>
+      <p>The full rules are in <a href="https://github.com/pullely/freeploy/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> and <a href="https://github.com/pullely/freeploy/blob/main/SECURITY.md">SECURITY.md</a>. Contributions are licensed under Apache-2.0. To follow along without writing code, <a href="https://openproduct.live/freeploy">follow Freeploy on OpenProduct</a>.</p>
+      <!-- TODO(Rahul): CONTRIBUTING.md asks for an Orunbase task key (DP-<k>) on every branch and commit. Say here how an outside contributor gets one, or relax that rule for outside PRs. -->
+
       <h2>Try it, follow it, fork it</h2>
       <!-- After the Product Hunt launch, add a link to the Product Hunt page here. -->
       <ul class="post-links">
         <li><a href="https://app.freeploy.io/register">Try Freeploy at app.freeploy.io</a>, free</li>
-        <li><a href="https://github.com/pullely/freeploy">Read the code on GitHub</a>, Apache-2.0, every pull request public</li>
+        <li><a href="https://github.com/pullely/freeploy">Read the code on GitHub</a>, Apache-2.0, every pull request public, and <a href="#contribute">contribute</a></li>
         <li><a href="https://openproduct.live/freeploy">Follow Freeploy on OpenProduct</a>, where we post progress and launches</li>
         <li><a href="https://orunbase.com/">See Orunbase</a>, the software factory that ran the port</li>
         <li><a href="https://github.com/coollabsio/coolify">Star Coolify</a>, where all of this started</li>
