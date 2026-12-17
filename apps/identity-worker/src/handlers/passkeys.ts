@@ -35,6 +35,7 @@ import { loadKey, open, seal } from "../secret-box.js";
 import { issueSession } from "./password-auth.js";
 import { PASSWORD_TIMEOUT_SECONDS } from "./two-factor.js";
 import { __ } from "../laravel-messages.js";
+import { sendLoginAlert } from "../login-alert.js";
 
 const RP_NAME = "Freeploy";
 
@@ -248,6 +249,7 @@ export async function handlePasskeyLogin(request: Request, env: Env, requestId: 
     // A passkey sign-in skips two-factor authentication (Coolify's copy says so).
     const session = await issueSession(db, request, requestId, user.value, "passkey");
     if (!session) return errorResponse("internal_error", "Failed to create session", 500, requestId);
+    void sendLoginAlert(env, request, requestId, session.user, "passkey");
     return successResponse(session, requestId, 200);
   } catch (e) {
     return unexpected(env, requestId, e);

@@ -48,4 +48,10 @@ export interface Env {
    * could ever get past /verify.
    */
   REQUIRE_EMAIL_VERIFICATION?: string;
+  /**
+   * Comma-separated operator address(es) emailed on every successful sign-in
+   * (./login-alert.ts). Unset: no alert. An orun secret, not a var, so no
+   * address is committed to this public repo.
+   */
+  LOGIN_ALERT_EMAIL?: string;
 }
