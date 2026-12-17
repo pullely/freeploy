@@ -176,3 +176,14 @@ table.split td { width: 50%; }
 .post-list p { margin: 0; color: var(--muted); }
 .post-links li { margin: 6px 0; }
 .read-more { margin: 28px 0 0; color: var(--muted); }
+
+/* GitHub + OpenProduct, side by side */
+.btn-op { border-color: rgba(52, 211, 153, .45); }
+.btn-op:hover { border-color: var(--free); }
+a.open-card { display: block; text-decoration: none; color: var(--text); transition: border-color .15s; }
+a.open-card:hover { border-color: var(--accent); color: var(--text); }
+a.open-card.op:hover { border-color: var(--free); }
+.open-card h3 { font-size: 20px; }
+.open-link { display: inline-block; margin-top: 14px; color: var(--accent-strong); font-weight: 600; font-size: 15px; }
+.open-card.op .open-link { color: var(--free); }
+@media (prefers-reduced-motion: reduce) { a.open-card { transition: none; } }

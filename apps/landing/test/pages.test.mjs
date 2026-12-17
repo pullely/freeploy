@@ -95,3 +95,13 @@ test("blog: the rebuild post exists, credits Coolify and is linked from the home
   assert.match(home, /href="\/blog\/"/);
   assert.match(page("sitemap.xml"), /freeploy\.io\/blog\/how-we-rebuilt-coolify-in-5-days\//);
 });
+
+test("GitHub and OpenProduct are shown together in the hero and the open section", () => {
+  const html = page("index.html");
+  assert.match(html, /Star on GitHub<\/a>\s*<a class="btn btn-ghost btn-op" href="https:\/\/openproduct\.live\/freeploy">Follow on OpenProduct/);
+  assert.match(html, /GitHub: pullely\/freeploy[\s\S]*OpenProduct: Freeploy/);
+});
+
+test("open section links the blog's contribute section", () => {
+  assert.match(page("index.html"), /href="\/blog\/how-we-rebuilt-coolify-in-5-days\/#contribute"/);
+});
