@@ -59,3 +59,15 @@ test("MO3: session.js swaps the links only with the hint, to the dashboard", asy
   const on = run("x=1; fp_signed_in=1");
   assert.deepEqual([on.text, on.href], ["Dashboard", "https://app.freeploy.io/"]);
 });
+
+test("launch: banner, estimated costs with sources, rebuild story and Coolify credit", () => {
+  const html = page("index.html");
+  assert.match(html, /Launching on Product Hunt/);
+  assert.match(html, /id="cost"/);
+  assert.match(html, /These are estimates, not quotes/);
+  assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
+  assert.match(html, /id="rebuilt"/);
+  assert.match(html, /Orunbase Software Factory/);
+  assert.match(html, /Apache License 2\.0/);
+  assert.match(html, /not affiliated with or endorsed by coollabs/);
+});

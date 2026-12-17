@@ -101,3 +101,25 @@ footer .note { flex-basis: 100%; font-size: 13px; }
   .source { padding: 22px; }
   .legal table { display: block; overflow-x: auto; }
 }
+
+/* Launch banner */
+.launch-bar { background: linear-gradient(90deg, rgba(139, 92, 246, .22), rgba(34, 211, 238, .14)); border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.launch-bar .wrap { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; padding-top: 8px; padding-bottom: 8px; text-align: center; }
+.launch-bar strong { color: #fff; }
+.launch-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ff6154; box-shadow: 0 0 0 4px rgba(255, 97, 84, .2); }
+
+/* Cost table */
+.table-wrap { margin-top: 30px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+table.cost { width: 100%; border-collapse: collapse; font-size: 16px; min-width: 560px; }
+table.cost caption { caption-side: top; text-align: left; padding: 16px 20px 4px; color: var(--muted); font-size: 14px; }
+table.cost th, table.cost td { padding: 12px 20px; text-align: right; border-top: 1px solid var(--line); }
+table.cost thead th { color: var(--muted); font-weight: 600; font-size: 14px; }
+table.cost th[scope="row"], table.cost thead th:first-child { text-align: left; }
+table.cost td.win { color: var(--free); font-weight: 700; }
+.fine { color: var(--muted); font-size: 14px; max-width: 820px; margin: 16px 0 0; }
+.credit { color: var(--muted); margin: 28px 0 0; padding: 18px 20px; border-left: 3px solid var(--accent); background: var(--bg-raised); border-radius: 0 var(--radius) var(--radius) 0; }
+
+/* Launch video (filled in once the video file is ready) */
+.launch-video { margin: 40px auto 0; max-width: 860px; }
+.launch-video video { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg-raised); display: block; }
+.launch-video figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; }
