@@ -56,5 +56,7 @@ export interface Env {
   };
   /** The console's URL for links in notifications (base_url()); https://app.freeploy.io when unset (DP-67). */
   DEPLOY_CONSOLE_URL?: string;
+  /** The most servers one team may have (servers/limit.ts): 20 when unset, "0" or "unlimited" for none. */
+  SERVER_LIMIT?: string;
   ENVIRONMENT: string;
 }

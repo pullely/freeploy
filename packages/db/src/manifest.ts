@@ -489,5 +489,14 @@ export const manifest: MigrationManifest = {
       description:
         "MCP OAuth (freeploy-mcp-oauth) — identity.mcp_oauth_clients (dynamic client registration), mcp_oauth_codes (PKCE authorization codes) and mcp_oauth_grants (a connection, backed by an API token row, with hashed rotating access and refresh tokens)",
     },
+    {
+      id: "995_billing_free_plan_two_teams",
+      context: "billing",
+      path: "995_billing_free_plan_two_teams/up.sql",
+      checksum:
+        "b801735796c9738ea67fa90ce1ba9549a812a71a2f1fbe5043e0d1a61c4ae084",
+      description:
+        "Free plan: two teams — feature.multi_org on and limit.organizations 2 for every org already on plan_free (never lowers a value, leaves overrides alone)",
+    },
   ],
 };

@@ -17,12 +17,16 @@
   // SshSession (DP4) is a SQLite-backed Durable Object class with a container.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SshSession"] }],
   "vars": {
-    "ENVIRONMENT": "local"
+    "ENVIRONMENT": "local",
+    // The most servers one team may have (src/servers/limit.ts): 20 when unset. Vars are not inherited, so each
+    // environment below sets its own; "0" or "unlimited" turns the limit off, for a self-hosted install.
+    "SERVER_LIMIT": "20"
   },
   "env": {
     "dev": {
       "vars": {
-        "ENVIRONMENT": "dev"
+        "ENVIRONMENT": "dev",
+        "SERVER_LIMIT": "20"
       }
     },
     "stage": {
@@ -37,7 +41,8 @@
         "ENVIRONMENT": "stage",
         // The Freeploy console's URL for links in notifications and webhooks (base_url()), on the
         // custom domain infra/terraform/cloudflare-domain attaches (DP-120).
-        "DEPLOY_CONSOLE_URL": "https://stage.freeploy.io"
+        "DEPLOY_CONSOLE_URL": "https://stage.freeploy.io",
+        "SERVER_LIMIT": "20"
       },
       // DP4: ssh-executor as a Cloudflare Container behind the SshSession Durable
       // Object, stage first (WAITING W3: Workers Paid and the Containers scope on nexo).
@@ -113,7 +118,8 @@
       },
       "vars": {
         "ENVIRONMENT": "prod",
-        "DEPLOY_CONSOLE_URL": "https://app.freeploy.io"
+        "DEPLOY_CONSOLE_URL": "https://app.freeploy.io",
+        "SERVER_LIMIT": "20"
       },
       // DP-133: the SSH executor and its Workflows on prod, as on stage (verified there end to end against a
       // Hetzner server: validate, install Docker, start Traefik, deploy a Docker image and a Dockerfile repo).
