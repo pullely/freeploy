@@ -249,3 +249,11 @@ table.split td { width: 50%; }
   .post { padding: 40px 20px 72px; }
   .post p, .post li { font-size: 17px; }
 }
+
+/* Coolify mark beside the name, and highlighted claims */
+.coolify { white-space: nowrap; }
+.coolify-mark { display: inline-block; width: .82em; height: .82em; margin-right: .22em; vertical-align: -.06em; }
+a.coolify .coolify-mark { margin-right: .28em; }
+.hl { color: var(--ink); font-weight: 600; white-space: nowrap; background: rgba(124, 58, 237, .32); border-radius: 4px; padding: 0 .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.launch-bar a { color: #fff; font-weight: 600; white-space: nowrap; }
+[hidden] { display: none !important; }

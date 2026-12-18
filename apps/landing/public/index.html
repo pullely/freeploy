@@ -17,10 +17,11 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="home">
-  <!-- Launch banner. After the launch, link the Product Hunt page here and say "We're live on Product Hunt". -->
-  <aside class="launch-bar" aria-label="Launch news">
+  <!-- Launch banner. launch.js swaps the wording by date (India time): live on Dec 18-19,
+       "launched" from Dec 20 to Dec 29, then hides the bar. -->
+  <aside class="launch-bar" id="launch-bar" aria-label="Product Hunt launch">
     <div class="wrap">
-      <p><strong>Launching on Product Hunt on Friday, December 18.</strong> Come say hi, and tell us what to build next.</p>
+      <p><span data-launch="live"><strong>Freeploy is live on Product Hunt today.</strong> Come say hi, and tell us what to build next.</span><span data-launch="after" hidden><strong>Freeploy launched on Product Hunt on December 18.</strong> Thanks for the support, and tell us what to build next.</span> <a href="https://www.producthunt.com/products/freeploy">See Freeploy on Product Hunt</a></p>
     </div>
   </aside>
   <header class="top">
@@ -38,8 +39,8 @@
   <main>
     <div class="hero">
       <div class="wrap intro-block">
-        <h1>Coolify, written in TypeScript. <span class="free">Free forever.</span></h1>
-        <p class="lede">It works exactly like Coolify, every feature and every service. No paid plans, no card to sign up.</p>
+        <h1><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span>, written in TypeScript. <span class="free">Free forever.</span></h1>
+        <p class="lede">It works exactly like Coolify, <strong class="hl">every feature</strong> and <strong class="hl">every service</strong>. No paid plans, no card to sign up.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Start for free</a>
           <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Star on GitHub</a>
@@ -69,11 +70,11 @@
             <p>No trial, no paid tier. Bring your own servers.</p>
           </li>
           <li>
-            <h2>Every Coolify feature</h2>
+            <h2>Every <span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> feature</h2>
             <p>Apps, databases, servers, teams and the API.</p>
           </li>
           <li>
-            <h2>Every Coolify service, here too</h2>
+            <h2>Every <span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> service, here too</h2>
             <p>All 359 one-click services, from Supabase to n8n.</p>
           </li>
         </ul>
@@ -88,7 +89,7 @@
         <div class="table-wrap" role="region" aria-labelledby="cost-caption" tabindex="0">
           <table class="cost" aria-labelledby="cost-caption">
             <thead>
-              <tr><th scope="col">Teams</th><th scope="col" class="win">Freeploy</th><th scope="col">Coolify Cloud</th><th scope="col">Coolify on Hetzner</th></tr>
+              <tr><th scope="col">Teams</th><th scope="col" class="win">Freeploy</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> Cloud</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> on Hetzner</th></tr>
             </thead>
             <tbody>
               <tr><th scope="row">100</th><td class="win">about $35</td><td>$500</td><td>€599</td></tr>
@@ -105,7 +106,7 @@
       <div class="wrap">
         <h2>Rebuilt in 5 days</h2>
         <p class="intro">Coding agents on <a href="https://orunbase.com/">Orunbase Software Factory</a> converted Coolify from PHP to TypeScript. <a href="/blog/how-we-rebuilt-coolify-in-5-days/">Read how we did it</a>.</p>
-        <p class="credit">Built on <a href="https://github.com/coollabsio/coolify">Coolify</a> by coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Freeploy is Apache-2.0 too.</p>
+        <p class="credit">Built on <a class="coolify" href="https://github.com/coollabsio/coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</a> by coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Freeploy is Apache-2.0 too.</p>
       </div>
     </section>
 
@@ -141,6 +142,7 @@
       <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
     </div>
   </footer>
+  <script src="/launch.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>
