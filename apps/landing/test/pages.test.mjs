@@ -14,6 +14,9 @@ test("home page says free forever and Coolify in TypeScript", () => {
   assert.ok(existsSync(new URL("../public/coolify-logo.svg", import.meta.url)), "Coolify logo file");
   assert.match(html, /works exactly like Coolify/i);
   assert.match(html.replace(/<[^>]+>/g, ""), /Every Coolify service, here too/);
+  // The free plan always states its limits, so nobody reads "free forever" as unlimited.
+  assert.match(html.replace(/<[^>]+>/g, ""), /Free forever for up to 2 teams and 20 servers/);
+  assert.match(html, /\$0 forever, for 2&nbsp;teams and 20&nbsp;servers/);
 });
 
 test("home page links GitHub, openproduct.live and the console", () => {
