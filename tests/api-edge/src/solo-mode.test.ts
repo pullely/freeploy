@@ -103,7 +103,6 @@ describe("isSoloSuppressed — suppressed surfaces", () => {
     ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef/deliveries", "GET"],
     ["/v1/organizations/org_x/integrations/int_0123456789abcdef0123456789abcdef", "PATCH"],
     ["/v1/organizations/org_x/projects/prj_y/repo-links", "POST"],
-    ["/v1/organizations", "POST"], // creating a second org
   ];
   it.each(suppressed)("suppresses %s %s", (path, method) => {
     expect(isSoloSuppressed(path, method)).toBe(true);
@@ -113,6 +112,7 @@ describe("isSoloSuppressed — suppressed surfaces", () => {
 describe("isSoloSuppressed — kept (single-user) surfaces", () => {
   const kept: Array<[string, string]> = [
     ["/v1/organizations", "GET"], // list (resolve the personal org)
+    ["/v1/organizations", "POST"], // a new team (the switcher's "New team"); billing's multi-org gate still applies
     ["/v1/organizations/org_x", "GET"], // read the personal org
     ["/v1/auth/session", "GET"],
     ["/v1/auth/login/start", "POST"],
@@ -153,9 +153,9 @@ describe("worker.fetch with SOLO_MODE on", () => {
     expect(res.status).toBe(404);
   });
 
-  it("404s creating a second org (POST /v1/organizations)", async () => {
+  it("lets a new team be created (POST /v1/organizations); the plan's multi-org gate decides", async () => {
     const res = await worker.fetch(req("/v1/organizations", "POST"), env as never);
-    expect(res.status).toBe(404);
+    expect(res.status).not.toBe(404);
   });
 
   it("keeps the personal-org list reachable (GET /v1/organizations)", async () => {

@@ -26,6 +26,7 @@ import { onEdgeWrite } from "../lib/page-data";
 import { changesTeamAvatar, teamAvatarOf, teamAvatarPath, type TeamAvatarAnswer } from "../lib/team-avatar";
 import type { Me } from "../lib/me-store";
 import { ShellHostContext, type ShellProps } from "./ShellHost";
+import { NewTeamDialog, TeamOptions, useTeams } from "./TeamSwitcher";
 
 export type { Me } from "../lib/me-store";
 
@@ -203,6 +204,9 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
       if (changesTeamAvatar(p, teamId)) read(true);
     });
   }, [teamId]);
+  // The switcher's other teams and its "New team" dialog (TeamSwitcher.tsx).
+  const teams = useTeams(teamId);
+  const [newTeamOpen, setNewTeamOpen] = useState(false);
   if (!me) return null;
 
   const userName = me.user.displayName?.trim() || me.user.email;
@@ -249,10 +253,20 @@ function Shell({ slot, active, mainRef, portalRef }: ShellProps) {
       userEmail={me.user.email}
       avatarUrl={me.avatarUrl}
       onLogout={onLogout}
+      teamList={<TeamOptions teams={teams} currentTeamId={teamId} />}
+      onNewTeam={() => {
+        closeAll();
+        setNewTeamOpen(true);
+      }}
       // The reminder: no channel is on, and it was not dismissed this month.
       {...(reminderHidden || notificationsOn !== false ? { reminderStyle: { display: "none" as const } } : {})}
       onDismissReminder={dismissReminder}
-      portal={<div ref={portalRef} style={{ display: "contents" }} />}
+      portal={
+        <>
+          <div ref={portalRef} style={{ display: "contents" }} />
+          <NewTeamDialog open={newTeamOpen} onOpenChange={setNewTeamOpen} />
+        </>
+      }
       toasts={<Toasts />}
     >
       {/* The page's content is portalled in here; focus moves here after a navigation. */}
