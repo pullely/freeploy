@@ -95,7 +95,7 @@
 
       <h2>Five days, 129 pull requests</h2>
       <p>The counts below come from the repo's merge history, which is public.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="PRs merged each day" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Day</th><th scope="col">Merged PRs</th><th scope="col">What landed</th></tr></thead>
           <tbody>
@@ -140,7 +140,7 @@
       <p>By December 8 the repo had about 275 merged pull requests.</p>
 
       <h2>Who did what</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="What the agents did and what we did by hand" tabindex="0">
         <table class="split">
           <thead><tr><th scope="col">The agents</th><th scope="col">Us</th></tr></thead>
           <tbody>
@@ -167,7 +167,7 @@
 
       <h2>What it costs</h2>
       <p>This is why the hosted panel can be free. Workers bill for CPU time and scale to zero, so one shared deployment costs little per team. Control panel only, per month, before your own app servers:</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Monthly cost of the control panel" tabindex="0">
         <table class="cost">
           <thead>
             <tr><th scope="col">Teams</th><th scope="col">Freeploy, one shared deployment</th><th scope="col">Coolify Cloud, $5 a team</th></tr>
@@ -215,13 +215,13 @@
         <li>Report security issues through GitHub's private reporting (Security, then Report a vulnerability), not in a public issue. Freeploy holds SSH keys for people's servers. See <a href="https://github.com/pullely/freeploy/blob/main/SECURITY.md"><code>SECURITY.md</code></a>.</li>
       </ul>
       <p>Before pushing:</p>
-      <pre><code>pnpm install &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test &amp;&amp; pnpm build</code></pre>
+      <pre tabindex="0"><code>pnpm install &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test &amp;&amp; pnpm build</code></pre>
       <p>Contributions are licensed under Apache-2.0.</p>
       <!-- TODO(Rahul): CONTRIBUTING.md asks for an Orunbase task key (DP-<k>) on every branch and commit. Say here how an outside contributor gets one, or relax that rule for outside PRs. -->
 
       <h2>Links</h2>
-      <!-- After the Product Hunt launch, add a link to the Product Hunt page here. -->
       <ul class="post-links">
+        <li><a href="https://www.producthunt.com/products/freeploy">producthunt.com/products/freeploy</a>: our Product Hunt launch, December 18</li>
         <li><a href="https://app.freeploy.io/register">app.freeploy.io</a>: the hosted panel, free</li>
         <li><a href="https://github.com/pullely/freeploy">github.com/pullely/freeploy</a>: source, Apache-2.0</li>
         <li><a href="https://openproduct.live/freeploy">openproduct.live/freeploy</a>: progress and launches</li>

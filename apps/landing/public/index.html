@@ -12,26 +12,25 @@
   <meta property="og:title" content="Freeploy — Coolify in TypeScript, free forever">
   <meta property="og:description" content="Every Coolify feature, converted to TypeScript in 5 days with coding agents. Every Coolify service. Free forever.">
   <meta name="twitter:card" content="summary">
+  <link rel="preload" href="/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
-  <!-- Launch banner. After the launch, link the Product Hunt page here and say "We're live on Product Hunt". -->
-  <div class="launch-bar">
+<body class="home">
+  <!-- Launch banner. launch.js swaps the wording by date (India time): live on Dec 18-19,
+       "launched" from Dec 20 to Dec 29, then hides the bar. -->
+  <aside class="launch-bar" id="launch-bar" aria-label="Product Hunt launch">
     <div class="wrap">
-      <span class="launch-dot" aria-hidden="true"></span>
-      <span><strong>Launching on Product Hunt on Friday, December 18.</strong> Come say hi, and tell us what to build next.</span>
+      <p><span data-launch="live"><strong>Freeploy is live on Product Hunt today.</strong> Come say hi, and tell us what to build next.</span><span data-launch="after" hidden><strong>Freeploy launched on Product Hunt on December 18.</strong> Thanks for the support, and tell us what to build next.</span> <a href="https://www.producthunt.com/products/freeploy">See Freeploy on Product Hunt</a></p>
     </div>
-  </div>
+  </aside>
   <header class="top">
     <div class="wrap">
       <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
       <nav aria-label="Main">
-        <a class="hide-sm" href="#coolify">Coolify, in TypeScript</a>
-        <a class="hide-sm" href="#services">Services</a>
-        <a class="hide-sm" href="#cost">Why it's free</a>
-        <a class="hide-sm" href="#rebuilt">How we built it</a>
         <a class="hide-sm" href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="hide-sm" href="https://openproduct.live/freeploy">OpenProduct</a>
         <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
       </nav>
     </div>
@@ -39,106 +38,58 @@
 
   <main>
     <div class="hero">
-      <div class="wrap">
-        <span class="badge">Free forever</span>
-        <h1>Coolify, written in TypeScript. <span class="free">Free forever.</span></h1>
-        <p class="lede">Freeploy is Coolify converted to TypeScript. It works exactly like Coolify, every feature included, and every service you can deploy with Coolify you can deploy here too. No plans to upgrade to, no card to sign up.</p>
+      <div class="wrap intro-block">
+        <h1><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span>, written in TypeScript. <span class="free">Free forever.</span></h1>
+        <p class="lede">It works exactly like Coolify, <strong class="hl">every feature</strong> and <strong class="hl">every service</strong>. No paid plans, no card to sign up.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Start for free</a>
-          <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">View on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Star on GitHub</a>
+          <a class="btn btn-ghost btn-op" href="https://openproduct.live/freeploy">Follow on OpenProduct</a>
         </div>
-        <!-- Launch video goes here. When the file is ready, uncomment and set src and poster:
-        <figure class="launch-video">
-          <video controls playsinline preload="none" poster="/media/freeploy-launch-poster.png" src="/media/freeploy-launch.mp4"></video>
-          <figcaption>Freeploy in 60 seconds</figcaption>
+      </div>
+      <div class="wrap wrap-wide">
+        <!-- Launch video goes here, in place of the screenshot. When the file is ready, swap the figure for:
+        <figure class="shot">
+          <video controls playsinline preload="none" poster="/media/freeploy-launch-poster.png" src="/media/freeploy-launch.mp4" aria-label="Freeploy in 60 seconds"></video>
         </figure>
         -->
-        <p class="sub-cta">Open source under Apache-2.0. Follow the build at <a href="https://openproduct.live/freeploy">openproduct.live/freeploy</a>.</p>
+        <figure class="shot">
+          <picture>
+            <source type="image/webp" srcset="/blog/how-we-rebuilt-coolify-in-5-days/console-dashboard-800.webp 800w, /blog/how-we-rebuilt-coolify-in-5-days/console-dashboard.webp 1600w" sizes="(min-width: 1240px) 1200px, 100vw">
+            <img src="/blog/how-we-rebuilt-coolify-in-5-days/console-dashboard.webp" width="1600" height="900" alt="The Freeploy console dashboard, showing a team's projects, one server marked Ready, and a successful recent deployment.">
+          </picture>
+        </figure>
       </div>
     </div>
 
-    <section id="free">
+    <section id="free" aria-label="What you get">
       <div class="wrap">
-        <h2>Free. Not free for now. Free forever.</h2>
-        <p class="intro">Freeploy has no paid tiers. You bring your own servers, and Freeploy runs the panel that deploys to them, at no cost.</p>
-        <div class="grid">
-          <div class="card free-card">
-            <h3>$0, always</h3>
-            <p>No trial that runs out and no plan to upgrade to. Freeploy stays free.</p>
-          </div>
-          <div class="card free-card">
-            <h3>No card to sign up</h3>
-            <p>Create an account with your email, GitHub or Google and start deploying.</p>
-          </div>
-          <div class="card free-card">
-            <h3>Your servers, your apps</h3>
-            <p>Connect any server you can reach over SSH. Your apps and data run on hardware you control.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="coolify">
-      <div class="wrap">
-        <h2>Works exactly like Coolify, in TypeScript</h2>
-        <p class="intro">Freeploy is a feature-for-feature port of Coolify. Every screen, setting and flow was converted from Coolify's PHP and Laravel code to TypeScript. If you know Coolify, you already know Freeploy.</p>
-        <div class="grid">
-          <div class="card">
-            <h3>Applications</h3>
-            <p>Deploy from Git repositories, Dockerfiles, Docker Compose or images, with build packs, previews and rollbacks.</p>
-          </div>
-          <div class="card">
-            <h3>Databases</h3>
-            <p>PostgreSQL, MySQL, MariaDB, MongoDB, Redis and the rest, with scheduled backups.</p>
-          </div>
-          <div class="card">
-            <h3>Servers and proxies</h3>
-            <p>Add servers over SSH, manage keys, proxies, domains and certificates the way Coolify does.</p>
-          </div>
-          <div class="card">
-            <h3>Teams and API</h3>
-            <p>Teams, roles, notifications, API tokens and Coolify's API, so your scripts and tools keep working.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="services">
-      <div class="wrap">
-        <h2>Every Coolify service, here too</h2>
-        <p class="intro">Freeploy ships Coolify's whole one-click catalog: 359 services you can deploy in a click, the same templates Coolify uses.</p>
-        <div class="chips">
-          <span class="chip">Supabase</span>
-          <span class="chip">n8n</span>
-          <span class="chip">Ghost</span>
-          <span class="chip">Appwrite</span>
-          <span class="chip">Nextcloud</span>
-          <span class="chip">Gitea</span>
-          <span class="chip">Grafana</span>
-          <span class="chip">Metabase</span>
-          <span class="chip">Uptime Kuma</span>
-          <span class="chip">Umami</span>
-          <span class="chip">Directus</span>
-          <span class="chip">PocketBase</span>
-          <span class="chip">Strapi</span>
-          <span class="chip">Mattermost</span>
-          <span class="chip">Vaultwarden</span>
-          <span class="chip">Listmonk</span>
-          <span class="chip">NocoDB</span>
-          <span class="chip more">+ 342 more</span>
-        </div>
+        <ul class="facts">
+          <li>
+            <h2>$0, forever</h2>
+            <p>No trial, no paid tier. Bring your own servers.</p>
+          </li>
+          <li>
+            <h2>Every <span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> feature</h2>
+            <p>Apps, databases, servers, teams and the API.</p>
+          </li>
+          <li>
+            <h2>Every <span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> service, here too</h2>
+            <p>All 359 one-click services, from Supabase to n8n.</p>
+          </li>
+        </ul>
       </div>
     </section>
 
     <section id="cost">
       <div class="wrap">
-        <h2>Why we can keep it free</h2>
-        <p class="intro">A self-hosted Coolify panel needs a server that is always on, one per team. Freeploy runs one shared panel for every team on Cloudflare Workers and Postgres, which bill for what is used and scale to zero. So each extra team costs us cents, not a server.</p>
-        <div class="table-wrap">
-          <table class="cost">
-            <caption>Monthly cost of the control panel alone, before your own app servers</caption>
+        <h2>Why it can stay free</h2>
+        <p class="intro">One shared panel on Cloudflare Workers costs us cents per team, not a server each.</p>
+        <p class="table-caption" id="cost-caption">Monthly cost of the control panel</p>
+        <div class="table-wrap" role="region" aria-labelledby="cost-caption" tabindex="0">
+          <table class="cost" aria-labelledby="cost-caption">
             <thead>
-              <tr><th scope="col">Teams</th><th scope="col">Freeploy, one shared panel</th><th scope="col">Coolify Cloud, $5 a team</th><th scope="col">Coolify on Hetzner, one server a team</th></tr>
+              <tr><th scope="col">Teams</th><th scope="col" class="win">Freeploy</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> Cloud</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> on Hetzner</th></tr>
             </thead>
             <tbody>
               <tr><th scope="row">100</th><td class="win">about $35</td><td>$500</td><td>€599</td></tr>
@@ -147,47 +98,32 @@
             </tbody>
           </table>
         </div>
-        <p class="fine">These are estimates, not quotes. We worked them out from public pricing pages read on December 15, 2026: <a href="https://coolify.io/pricing">Coolify Cloud</a>, <a href="https://coolify.io/docs/get-started/installation">Coolify's server requirements</a>, <a href="https://www.hetzner.com/cloud/cost-optimized">Hetzner Cloud</a>, <a href="https://developers.cloudflare.com/workers/platform/pricing/">Cloudflare Workers</a> and <a href="https://supabase.com/pricing">Supabase</a>. Freeploy's figure is what running the shared panel costs us, and egress is the biggest unknown. You pay $0 for Freeploy; you still pay your own server provider for the servers your apps run on. <a href="https://github.com/pullely/freeploy#what-it-costs-to-run">Assumptions and the full table</a>.</p>
+        <p class="fine">These are estimates, not quotes, from public pricing on December 15, 2026 (<a href="https://coolify.io/pricing">Coolify Cloud</a>, <a href="https://www.hetzner.com/cloud/cost-optimized">Hetzner</a>, <a href="https://developers.cloudflare.com/workers/platform/pricing/">Cloudflare</a>, <a href="https://supabase.com/pricing">Supabase</a>). Your own app servers are billed by your provider. <a href="https://github.com/pullely/freeploy#what-it-costs-to-run">How we worked it out</a>.</p>
       </div>
     </section>
 
     <section id="rebuilt">
       <div class="wrap">
-        <h2>How we rebuilt Coolify in 5 days</h2>
-        <p class="intro">We gave coding agents Coolify's PHP and Laravel code and one goal: the same product, in TypeScript, for many teams at once. They ran on <a href="https://orunbase.com/">Orunbase Software Factory</a>, the same setup we use to build our other products.</p>
-        <div class="grid">
-          <div class="card">
-            <h3>PHP to TypeScript</h3>
-            <p>Every screen, setting and flow was converted from Coolify's Laravel app to TypeScript and React.</p>
-          </div>
-          <div class="card">
-            <h3>Onto Cloudflare</h3>
-            <p>The panel became separate Workers behind one API, with Postgres for data. No server to keep running for the panel.</p>
-          </div>
-          <div class="card">
-            <h3>One app, many teams</h3>
-            <p>Coolify serves one team per install. Freeploy gives each team its own workspace, servers and keys.</p>
-          </div>
-          <div class="card">
-            <h3>Checked against Coolify</h3>
-            <p>A parity harness compares each screen with a running Coolify. What is still missing is listed in the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">epic status</a>.</p>
-          </div>
-        </div>
-        <p class="read-more"><a href="/blog/how-we-rebuilt-coolify-in-5-days/">Read the full story: how we rebuilt Coolify in TypeScript in 5 days</a>, with what the agents did, what we did by hand, what broke and what still doesn't work.</p>
-        <p class="credit">Freeploy stands on <a href="https://github.com/coollabsio/coolify">Coolify</a>, built by coollabs and released under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Freeploy is Apache-2.0 too. Thank you to everyone who builds Coolify.</p>
+        <h2>Rebuilt in 5 days</h2>
+        <p class="intro">Coding agents on <a href="https://orunbase.com/">Orunbase Software Factory</a> converted Coolify from PHP to TypeScript. <a href="/blog/how-we-rebuilt-coolify-in-5-days/">Read how we did it</a>.</p>
+        <p class="credit">Built on <a class="coolify" href="https://github.com/coollabsio/coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</a> by coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Freeploy is Apache-2.0 too.</p>
       </div>
     </section>
 
     <section id="source">
       <div class="wrap">
-        <h2>Open source</h2>
-        <div class="source">
-          <p>Freeploy's code is public. Follow the port, open an issue, or run it yourself. We also build it in the open on OpenProduct, where we post progress and launches and where you can follow Freeploy for updates.</p>
-          <div class="links">
-            <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">GitHub</a>
-            <a class="btn btn-ghost" href="https://openproduct.live/freeploy">openproduct.live/freeploy</a>
-          </div>
+        <h2>Build it with us</h2>
+        <div class="open-grid">
+          <a class="open-card" href="https://github.com/pullely/freeploy">
+            <h3>GitHub: pullely/freeploy</h3>
+            <p>Read the code, open an issue or send a pull request.</p>
+          </a>
+          <a class="open-card" href="https://openproduct.live/freeploy">
+            <h3>OpenProduct: Freeploy</h3>
+            <p>Follow progress and launches, and ask questions.</p>
+          </a>
         </div>
+        <p class="read-more"><a href="/blog/how-we-rebuilt-coolify-in-5-days/#contribute">How to contribute</a></p>
       </div>
     </section>
   </main>
@@ -201,10 +137,12 @@
         <a href="/privacy/">Privacy</a>
         <a href="/terms/">Terms</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
       <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
     </div>
   </footer>
+  <script src="/launch.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>
