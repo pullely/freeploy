@@ -105,3 +105,19 @@ test("GitHub and OpenProduct are shown together in the hero and the open section
 test("open section links the blog's contribute section", () => {
   assert.match(page("index.html"), /href="\/blog\/how-we-rebuilt-coolify-in-5-days\/#contribute"/);
 });
+
+test("fonts are self-hosted: every @font-face file exists and no page loads a font from another site", () => {
+  const css = page("styles.css");
+  const files = [...css.matchAll(/url\("\/(fonts\/[^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(files.length >= 3);
+  for (const f of files) assert.ok(readFileSync(new URL(`../public/${f}`, import.meta.url)).length > 1000, f);
+  assert.ok(page("fonts/OFL.txt").includes("SIL Open Font License"));
+  for (const p of ["index.html", "404.html", "privacy/index.html", "terms/index.html", "blog/index.html", "blog/how-we-rebuilt-coolify-in-5-days/index.html"]) {
+    assert.doesNotMatch(page(p), /fonts\.googleapis|fonts\.gstatic|use\.typekit/);
+  }
+});
+
+test("home page keeps the console screenshot and its alt text", () => {
+  const html = page("index.html");
+  assert.match(html, /<figure class="shot">[\s\S]*console-dashboard\.webp[\s\S]*alt="The Freeploy console dashboard/);
+});
