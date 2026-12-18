@@ -15,8 +15,8 @@ test("home page says free forever and Coolify in TypeScript", () => {
   assert.match(html, /works exactly like Coolify/i);
   assert.match(html.replace(/<[^>]+>/g, ""), /Every Coolify service, here too/);
   // The free plan always states its limits, so nobody reads "free forever" as unlimited.
-  assert.match(html.replace(/<[^>]+>/g, ""), /Free forever for up to 2\u00a0teams and 20\u00a0servers|Free forever for up to 2&nbsp;teams and 20&nbsp;servers/);
-  assert.match(html, /Free forever<\/span> for up to 2&nbsp;teams and 20&nbsp;servers/);
+  assert.match(html.replace(/<[^>]+>/g, ""), /Free forever for up to 2(\u00a0|&nbsp;)teams, with 20(\u00a0|&nbsp;)servers in each/);
+  assert.match(html, /Free forever<\/span> for up to 2&nbsp;teams, with 20&nbsp;servers in each/);
 });
 
 test("home page links GitHub, openproduct.live and the console", () => {
