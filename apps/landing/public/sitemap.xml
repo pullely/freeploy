@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://freeploy.io/</loc></url>
-  <url><loc>https://freeploy.io/blog/</loc></url>
-  <url><loc>https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/</loc></url>
-  <url><loc>https://freeploy.io/privacy/</loc></url>
-  <url><loc>https://freeploy.io/terms/</loc></url>
+  <url><loc>https://freeploy.io/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://freeploy.io/blog/</loc><lastmod>2026-12-17</lastmod></url>
+  <url><loc>https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/</loc><lastmod>2026-12-18</lastmod></url>
+  <url><loc>https://freeploy.io/privacy/</loc><lastmod>2026-12-08</lastmod></url>
+  <url><loc>https://freeploy.io/terms/</loc><lastmod>2026-12-08</lastmod></url>
 </urlset>

@@ -129,3 +129,54 @@ test("home page keeps the console screenshot and its alt text", () => {
   const html = page("index.html");
   assert.match(html, /<figure class="shot">[\s\S]*console-dashboard\.webp[\s\S]*alt="The Freeploy console dashboard/);
 });
+
+// Search: every indexable page has a description, a canonical address and a
+// sitemap entry; shared links show a 1200x630 image; 404 stays out of the index.
+const indexable = {
+  "index.html": "https://freeploy.io/",
+  "blog/index.html": "https://freeploy.io/blog/",
+  "blog/how-we-rebuilt-coolify-in-5-days/index.html": "https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/",
+  "privacy/index.html": "https://freeploy.io/privacy/",
+  "terms/index.html": "https://freeploy.io/terms/",
+};
+
+test("SEO: each page has one title, a description, its canonical and a sitemap entry", () => {
+  const sitemap = page("sitemap.xml");
+  for (const [p, url] of Object.entries(indexable)) {
+    const html = page(p);
+    assert.equal(html.match(/<title>/g)?.length, 1, `${p} title`);
+    assert.equal(html.match(/<h1[\s>]/g)?.length, 1, `${p} h1`);
+    assert.match(html, /<meta name="description" content="[^"]{50,}">/, `${p} description`);
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`), `${p} canonical`);
+    assert.ok(sitemap.includes(`<loc>${url}</loc><lastmod>`), `${p} in sitemap`);
+  }
+  assert.match(page("robots.txt"), /Sitemap: https:\/\/freeploy\.io\/sitemap\.xml/);
+  assert.match(page("404.html"), /<meta name="robots" content="noindex">/);
+});
+
+test("SEO: share images exist and are named on the pages that use them", () => {
+  for (const [p, img] of [
+    ["index.html", "og/freeploy.png"],
+    ["blog/how-we-rebuilt-coolify-in-5-days/index.html", "og/how-we-rebuilt-coolify-in-5-days.png"],
+  ]) {
+    const html = page(p);
+    assert.ok(html.includes(`<meta property="og:image" content="https://freeploy.io/${img}">`), `${p} og:image`);
+    assert.ok(html.includes(`<meta name="twitter:image" content="https://freeploy.io/${img}">`), `${p} twitter:image`);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+    const png = readFileSync(new URL(`../public/${img}`, import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], `${img} is 1200x630`);
+  }
+  assert.ok(existsSync(new URL("../public/apple-touch-icon.png", import.meta.url)));
+});
+
+test("SEO: structured data parses and names the app and the post", () => {
+  const blocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const home = blocks(page("index.html"))[0]["@graph"];
+  const app = home.find((n) => n["@type"] === "SoftwareApplication");
+  assert.equal(app.name, "Freeploy");
+  assert.equal(app.offers.price, "0");
+  assert.ok(app.sameAs.includes("https://github.com/pullely/freeploy"));
+  const post = blocks(page("blog/how-we-rebuilt-coolify-in-5-days/index.html"))[0]["@graph"];
+  assert.equal(post.find((n) => n["@type"] === "BlogPosting").datePublished, "2026-12-17");
+  assert.equal(blocks(page("blog/index.html"))[0]["@type"], "Blog");
+});
