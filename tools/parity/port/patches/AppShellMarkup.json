@@ -204,5 +204,19 @@
   {
     "find": "(<span className=\"menu-item-label\">Image Scanning</span>\\s*</a>\\s*</li>)",
     "replace": "$1{props.platform?.teamAdminView}"
+  },
+  {
+    "find": "(<span className=\"min-w-0 flex-1 truncate\">\\{props\\.teamName\\}</span>\\s*</button>)",
+    "replace": "$1{props.teamList}",
+    "props": [
+      "teamList?: ReactNode"
+    ]
+  },
+  {
+    "find": "<button type=\"button\" className=\"listbox-option w-full\">(?=\\s*<svg[^>]*>\\s*<path d=\"M6 12H18\"[\\s\\S]{0,400}?New team</span>)",
+    "replace": "<button type=\"button\" className=\"listbox-option w-full\" onClick={props.onNewTeam}>",
+    "props": [
+      "onNewTeam?: () => void"
+    ]
   }
 ]

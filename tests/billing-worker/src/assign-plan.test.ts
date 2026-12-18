@@ -58,9 +58,9 @@ describe("plan catalog", () => {
     const orgLimit = (code: string) =>
       getPlanDefinition(code)!.entitlements.find((e) => e.entitlementKey === "limit.organizations")!;
 
-    // Multi-org unlocks at Business; free/pro stay single-org.
-    expect(multiOrg("free").enabled).toBe(false);
-    expect(orgLimit("free").limitValue).toBe(1);
+    // Free allows two teams; pro stays single-org; business allows five.
+    expect(multiOrg("free").enabled).toBe(true);
+    expect(orgLimit("free").limitValue).toBe(2);
     expect(multiOrg("pro").enabled).toBe(false);
     expect(orgLimit("pro").limitValue).toBe(1);
     expect(multiOrg("business").enabled).toBe(true);

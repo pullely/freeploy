@@ -12,8 +12,8 @@
 // ported. Marking a transfer complete changes rows only: the server's automations are disabled, its metadata says it is
 // transferred, its GitHub runners are released and its managed DNS records parked.
 //
-// Not ported: the Coolify host itself (server 0, which Freeploy has none of), Team::serverLimitReached() (Freeploy has no
-// server limit, as DP-78's POST /servers), Server::throttleValidation() (Coolify Cloud's limit; no validation runs), the audit
+// Not ported: the Coolify host itself (server 0, which Freeploy has none of), Team::serverLimitReached() (Freeploy's
+// server limit, servers/limit.ts, is checked where a server row is created), Server::throttleValidation() (Coolify Cloud's limit; no validation runs), the audit
 // log, and the local SSH key and mux files clearLocalSshArtifacts() removes (Freeploy keeps none). Whether another server has
 // the bundle's uuid, address and port is asked within the org (row-level security), where Coolify looks across every team.
 import type { SqlExecutor } from "@saas/db/hyperdrive";

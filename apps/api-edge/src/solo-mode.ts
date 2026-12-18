@@ -36,7 +36,6 @@ export function isSoloMode(env: Env): boolean {
 const ORG_MEMBERS_RE = /^\/v1\/organizations\/[^/]+\/members(?:\/[^/]+)?$/;
 const ORG_INVITATIONS_RE = /^\/v1\/organizations\/[^/]+\/invitations(?:\/[^/]+)?$/;
 const ORG_API_KEYS_RE = /^\/v1\/organizations\/[^/]+\/api-keys(?:\/[^/]+)?$/;
-const ORG_COLLECTION = "/v1/organizations";
 
 // DP-247: the Freeploy GitHub App's connection under Solo (see isSoloSuppressed).
 const GITHUB_CONNECT_RE = /^\/v1\/organizations\/[^/]+\/integrations\/github\/connect$/;
@@ -62,7 +61,6 @@ export function isSoloPlatformGithubRoute(pathname: string, method: string): boo
  *     Freeploy GitHub App's ingress and connect / read / disconnect (DP-247)
  *   - org members & invitations      — collaboration surface
  *   - org-scoped API keys            — credentials (M0-hidden; flag re-enables)
- *   - creating a *second* org        — POST /v1/organizations
  *
  * Kept (NOT suppressed — the single-user surfaces):
  *   - auth (magic-link + OAuth), account/profile
@@ -70,6 +68,9 @@ export function isSoloPlatformGithubRoute(pathname: string, method: string): boo
  *   - config: settings & feature flags
  *   - notifications, silent audit logging
  *   - reading and using the one personal org (GET /v1/organizations[/:id])
+ *   - creating a team (POST /v1/organizations): the team switcher's "New team".
+ *     membership-worker's multi-org gate (the billing parent's feature.multi_org
+ *     and limit.organizations) still decides whether the plan allows another.
  *
  * `isSoloMode` is checked separately by the caller, so this is a pure routing
  * predicate (no env) and trivially unit-testable for both profile states.
@@ -92,9 +93,6 @@ export function isSoloSuppressed(pathname: string, method: string): boolean {
   if (ORG_INVITATIONS_RE.test(pathname)) return true;
   if (ORG_API_KEYS_RE.test(pathname)) return true;
 
-  // The user is the tenant: never let them create a second org. Listing and
-  // reading the personal org stay open (GET), so the console can resolve it.
-  if (pathname === ORG_COLLECTION && method.toUpperCase() === "POST") return true;
 
   return false;
 }

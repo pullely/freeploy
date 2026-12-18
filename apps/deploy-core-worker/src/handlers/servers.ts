@@ -107,6 +107,7 @@ import { deleteFromPage, deletePage } from "../servers/delete-page.js";
 import { auditRecorder } from "../audit/action-lines.js";
 import { powerCycleServer, sqlPowerCycleDeps } from "../servers/power-cycle.js";
 import { rowsOf } from "../api-v1/context.js";
+import { serverLimitError } from "../servers/limit.js";
 
 const COLUMN = "private_keys.private_key";
 const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
@@ -118,11 +119,16 @@ const UUID_RE = /^[A-Za-z0-9-]{1,255}$/;
  */
 export type ServerRunner = <T>(env: Env, orgId: string, fn: (ctx: ServerContext) => Promise<T>, opts?: { perStatement?: boolean }) => Promise<T>;
 
-function sqlStore(tx: SqlExecutor, orgId: string): ServerStore {
+function sqlStore(tx: SqlExecutor, orgId: string, env: { SERVER_LIMIT?: string }): ServerStore {
   return {
     list: () => listServerRows(tx),
     findByUuid: (uuid) => findServerByUuid(tx, uuid),
-    insert: (server) => insertServer(tx, { ...server, orgId }),
+    // The server limit (servers/limit.ts) for every way a server is created: by IP, the cloud providers and /api/v1.
+    insert: async (server) => {
+      const limited = await serverLimitError(tx, orgId, env);
+      if (limited) throw new ServerError(limited);
+      return insertServer(tx, { ...server, orgId });
+    },
     update: (id, server, settings) => updateServerRows(tx, id, server, settings),
     updateRole: (id, role, disableSentinel) => updateServerRole(tx, id, role, disableSentinel),
     setPrivateKey: (id, keyId) => setServerPrivateKeyRow(tx, id, keyId),
@@ -150,10 +156,10 @@ function sqlCipher(tx: SqlExecutor, orgId: string, secret: string | undefined): 
 }
 
 /** The server service's context over one org's transaction (also /api/v1's, DP-78). */
-export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW">): ServerContext {
+export function serverContext(tx: SqlExecutor, orgId: string, env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SSH_SESSION" | "SERVER_INSTALL_WORKFLOW" | "DEPLOYMENT_WORKFLOW" | "SERVER_LIMIT">): ServerContext {
   const ssh = serverSshOf(tx, orgId, env);
   return {
-    store: sqlStore(tx, orgId),
+    store: sqlStore(tx, orgId, env),
     cipher: sqlCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY),
     variables: columnCipher(tx, orgId, env.DEPLOY_ENCRYPTION_KEY, "shared_environment_variables.value"),
     ...(ssh ? { ssh } : {}),

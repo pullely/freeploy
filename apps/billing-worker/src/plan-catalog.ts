@@ -51,7 +51,9 @@ export const DEFAULT_PLAN_CODE = "free";
  *   - `limit.organizations` (quantity) — how many orgs the account may own.
  * Per D3 (per-org inherited limits), every other key is a per-org limit that
  * applies to each org the account owns; only `limit.organizations` is
- * account-level. Multi-org unlocks at Business.
+ * account-level. Free allows two teams (feature.multi_org on, limit.organizations
+ * 2; migration 995 raised the rows of every org already on free); Pro stays
+ * single-org and Business allows five.
  *
  * These keys are materialized like any other entitlement, but **nothing reads
  * them yet** — the org-creation gate is MO2 — so adding them is behavior-neutral
@@ -82,8 +84,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "limit.environments", valueType: "quantity", enabled: true, limitValue: 3 },
       { entitlementKey: "limit.members", valueType: "quantity", enabled: true, limitValue: 5 },
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: false, limitValue: null },
-      { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: false, limitValue: null },
-      { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: 1 },
+      { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: true, limitValue: null },
+      { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: 2 },
     ],
   },
   {

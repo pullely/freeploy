@@ -27,6 +27,8 @@ export interface LayoutMarkupProps {
   mobileMenu: { panel: (label: string) => { style?: { display: "none" }; "data-active-submenu"?: string }; parent: (label: string) => { className: string; onClick: () => void }; back: () => void; list: string };
   desktopMenu: { panel: (label: string) => { style?: { display: "none" }; "data-active-submenu"?: string }; parent: (label: string) => { className: string; onClick: () => void }; back: () => void; list: string };
   platform?: { panel: (menu: LayoutMarkupProps["desktopMenu"]) => ReactNode; entry: (menu: LayoutMarkupProps["desktopMenu"]) => ReactNode; admin: (menu: LayoutMarkupProps["desktopMenu"]) => ReactNode; teamAdminView: ReactNode };
+  teamList?: ReactNode;
+  onNewTeam?: () => void;
 }
 
 export function LayoutMarkup(props: LayoutMarkupProps) {
@@ -233,14 +235,14 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                           {" "}
                           {" "}
                           <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
-                        </button>
+                        </button>{props.teamList}
                         {" "}
                         {" "}
                         <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-white/[0.08]">
                           <div className="relative h-auto w-auto">
                             {" "}
                             <div className="">
-                              <button type="button" className="listbox-option w-full">
+                              <button type="button" className="listbox-option w-full" onClick={props.onNewTeam}>
                                 <svg className="size-4 size-3.5 shrink-0" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                                   <path d="M6 12H18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                                   <path d="M12 18V6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -273,14 +275,14 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                           {" "}
                           {" "}
                           <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
-                        </button>
+                        </button>{props.teamList}
                         {" "}
                         {" "}
                         <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-white/[0.08]">
                           <div className="relative h-auto w-auto">
                             {" "}
                             <div className="">
-                              <button type="button" className="listbox-option w-full">
+                              <button type="button" className="listbox-option w-full" onClick={props.onNewTeam}>
                                 <svg className="size-4 size-3.5 shrink-0" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                                   <path d="M6 12H18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                                   <path d="M12 18V6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1845,14 +1847,14 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                       {" "}
                       {" "}
                       <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
-                    </button>
+                    </button>{props.teamList}
                     {" "}
                     {" "}
                     <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-white/[0.08]">
                       <div className="relative h-auto w-auto">
                         {" "}
                         <div className="">
-                          <button type="button" className="listbox-option w-full">
+                          <button type="button" className="listbox-option w-full" onClick={props.onNewTeam}>
                             <svg className="size-4 size-3.5 shrink-0" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                               <path d="M6 12H18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                               <path d="M12 18V6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1885,14 +1887,14 @@ export function LayoutMarkup(props: LayoutMarkupProps) {
                       {" "}
                       {" "}
                       <span className="min-w-0 flex-1 truncate">{props.teamName}</span>
-                    </button>
+                    </button>{props.teamList}
                     {" "}
                     {" "}
                     <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-white/[0.08]">
                       <div className="relative h-auto w-auto">
                         {" "}
                         <div className="">
-                          <button type="button" className="listbox-option w-full">
+                          <button type="button" className="listbox-option w-full" onClick={props.onNewTeam}>
                             <svg className="size-4 size-3.5 shrink-0" {...({ "viewBox": "0 0 24 24" } as object)} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                               <path d="M6 12H18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                               <path d="M12 18V6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

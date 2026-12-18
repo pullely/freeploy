@@ -17,7 +17,7 @@
 // on (a deploy token's default): the server's Workflow ("cloud", DP-160) once the row is committed, where SSH_SESSION and
 // SERVER_INSTALL_WORKFLOW are bound; else Freeploy answers 501 there, after the server was made and stored — what Coolify
 // commits before it queues the job — so that a server the provider already bills for is never left untracked.
-// Team::serverLimitReached() is not checked: Freeploy has no server limit (as DP-78's POST /servers and DP-93's Hostinger).
+// Team::serverLimitReached(): Freeploy's server limit (servers/limit.ts), checked before the provider is called.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
 import { fingerprintMd5, publicKeyOpenSSH } from "../keys/ssh-keys.js";
@@ -30,6 +30,7 @@ import { validateRules, type Rules } from "./rules.js";
 import { cloudProviderApiAnswer, providerToken, rateLimitAnswer, tokenRules, type CloudProvider } from "./cloud-catalogs.js";
 import { at, blank, CloudProviderApiError, dataGet, digitalOceanClient, digitalOcean, hetzner, hetznerClient, isPhpArray, phpValues, RateLimitError, vultr, vultrClient } from "./cloud-providers.js";
 import { cloudInitYamlRule } from "./cloud-init-scripts.js";
+import { serverLimitError } from "../servers/limit.js";
 import { HOSTINGER_SERVER_MESSAGES, PLACEHOLDER_IP, filled, phpTruthy, requestBool, storeCloudServer, withCloudValidation } from "./hostinger-servers.js";
 
 export const CLOUD_SERVER_MESSAGES = {
@@ -251,6 +252,9 @@ export async function createHetznerServer(c: ApiV1Context): Promise<CoolifyAnswe
     return coolifyJson(obj({ message: "Validation failed.", errors: obj({ enable_ipv4: [CLOUD_SERVER_MESSAGES.protocols], enable_ipv6: [CLOUD_SERVER_MESSAGES.protocols] }) }), 422);
   }
   return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
+    // Freeploy's server limit (servers/limit.ts), before anything is bought from the provider.
+    const limited = await serverLimitError(tx, c.orgId, c.env);
+    if (limited) return message(limited, 422);
     const ready = await prepare(tx, c, "hetzner", all);
     if ("answer" in ready) return ready.answer;
     const client = hetznerClient(c.providers, ready.token.token);
@@ -385,6 +389,9 @@ export async function createVultrServer(c: ApiV1Context): Promise<CoolifyAnswer>
     return coolifyJson(obj({ message: "Validation failed.", errors: obj({ enable_ipv6: [CLOUD_SERVER_MESSAGES.vultrIpv6] }) }), 422);
   }
   return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
+    // Freeploy's server limit (servers/limit.ts), before anything is bought from the provider.
+    const limited = await serverLimitError(tx, c.orgId, c.env);
+    if (limited) return message(limited, 422);
     const ready = await prepare(tx, c, "vultr", all);
     if ("answer" in ready) return ready.answer;
     const client = vultrClient(c.providers, ready.token.token);
@@ -523,6 +530,9 @@ export async function createDigitalOceanServer(c: ApiV1Context): Promise<Coolify
   const enableIpv6 = requestBoolOr(all, "enable_ipv6", true);
   const monitoring = requestBoolOr(all, "monitoring", true);
   return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
+    // Freeploy's server limit (servers/limit.ts), before anything is bought from the provider.
+    const limited = await serverLimitError(tx, c.orgId, c.env);
+    if (limited) return message(limited, 422);
     const ready = await prepare(tx, c, "digitalocean", all);
     if ("answer" in ready) return ready.answer;
     const client = digitalOceanClient(c.providers, ready.token.token);

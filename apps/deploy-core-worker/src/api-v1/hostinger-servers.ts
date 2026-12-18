@@ -10,7 +10,7 @@
 // public key. The server is stored as Server::create() stores it (the created hook's settings, default destination and
 // predefined variables, then the proxy's status and type). Coolify then queues ValidateNewCloudServerJob, which works over
 // SSH: Freeploy answers 501 in Coolify's envelope there, after the same purchase and the same rows (DP-70's convention).
-// Server::serverLimitReached() is not checked: Freeploy has no server limit (as DP-78's POST /servers).
+// Server::serverLimitReached(): Freeploy's server limit (servers/limit.ts), checked before Hostinger is called.
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { COOLIFY_API, coolifyJson, obj, type CoolifyAnswer, type PhpValue } from "@saas/contracts/coolify-api";
 import { serverContext } from "../handlers/servers.js";
@@ -24,6 +24,7 @@ import { rowValue } from "./models.js";
 import { addError, readApiBody, validationFailed, type Errors } from "./request.js";
 import { validateRules } from "./rules.js";
 import { providerToken, tokenRules } from "./cloud-catalogs.js";
+import { serverLimitError } from "../servers/limit.js";
 import { at, blank, hostingerClient, HostingerApiError, phpValues, RateLimitError, type ProviderClient } from "./cloud-providers.js";
 
 /** Server::PLACEHOLDER_IP */
@@ -151,7 +152,7 @@ export async function waitForPublicIp(c: Pick<ApiV1Context, "providers">, client
  */
 export async function storeCloudServer(
   tx: SqlExecutor,
-  c: { orgId: string; env: Pick<ApiV1Context["env"], "DEPLOY_ENCRYPTION_KEY"> },
+  c: { orgId: string; env: Pick<ApiV1Context["env"], "DEPLOY_ENCRYPTION_KEY" | "SERVER_LIMIT"> },
   input: { name: string; ip: string; privateKeyId: string | number; columns: Array<[string, unknown]>; imageScanEnabled?: boolean },
 ) {
   const ctx = serverContext(tx, c.orgId, c.env);
@@ -221,6 +222,9 @@ export async function createHostingerServer(c: ApiV1Context): Promise<CoolifyAns
   const instantValidate = filled(all.instant_validate) ? requestBool(all.instant_validate) : hasDeployAbility(c);
   if (instantValidate && !hasDeployAbility(c)) return message(HOSTINGER_SERVER_MESSAGES.validateNeedsDeploy, 403);
   return withCloudValidation(c, (validate) => c.sql(c.env, c.orgId, async (tx) => {
+    // Freeploy's server limit (servers/limit.ts), before anything is bought from Hostinger.
+    const limited = await serverLimitError(tx, c.orgId, c.env);
+    if (limited) return message(limited, 422);
     const token = await providerToken(tx, c, "hostinger", all);
     if ("answer" in token) return token.answer;
     const key = (await rowsOf(tx)("private_keys", "t.uuid = $1", [String(all.private_key_uuid)]))[0];

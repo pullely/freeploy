@@ -19,7 +19,7 @@
 // The component's state lives in the browser here: submit() asks Hetzner for its server types again for the out of stock
 // check and Hostinger for its lists again (providerSelectionsAreValid() does that in Coolify too). Ids the console shows
 // are uuids where Coolify's are integer ids (the token, the private key, a saved script), so their `integer` rules are
-// not checked. Team::serverLimitReached() is not ported (Freeploy has no server limit, as DP-78's POST /servers), nor
+// not checked. Team::serverLimitReached() is Freeploy's server limit (servers/limit.ts), checked before the provider; nor
 // the audit log line of a saved script, nor from_onboarding (Boarding has its own flow, DP-75).
 import type { SqlExecutor } from "@saas/db/hyperdrive";
 import { phpJsonEncode, type PhpValue } from "@saas/contracts/coolify-api";
@@ -75,6 +75,7 @@ import {
   vultrPublicIp,
 } from "../api-v1/cloud-servers.js";
 import { PLACEHOLDER_IP, publicIpOf, purchase, requestInt, storeCloudServer, waitForPublicIp } from "../api-v1/hostinger-servers.js";
+import { serverLimitError } from "./limit.js";
 
 /** routes/web.php's {type} of server.create.type / server.create.token (manual is ByIp's, DP-37). */
 export const CLOUD_TYPES = ["hetzner", "vultr", "digital-ocean", "hostinger"] as const;
@@ -109,7 +110,7 @@ export const hostingerUnsavedMessage = (id: number): string => `Hostinger VPS ${
 export interface CloudNewContext {
   tx: SqlExecutor;
   orgId: string;
-  env: Pick<Env, "DEPLOY_ENCRYPTION_KEY">;
+  env: Pick<Env, "DEPLOY_ENCRYPTION_KEY" | "SERVER_LIMIT">;
   providers: ProviderNetwork;
   /** generate_random_name(); replaceable for tests. */
   randomName?: () => string;
@@ -439,6 +440,9 @@ export async function cloudNewSubmit(ctx: CloudNewContext, type: CloudType, toke
   const token = await routeToken(ctx, type, tokenUuid);
   const errors = await validateCloudNew(ctx, type, token, body);
   if (errors.length) return { fields: Object.fromEntries(errors) };
+  // Freeploy's server limit (servers/limit.ts), before anything is bought from the provider.
+  const limited = await serverLimitError(ctx.tx, ctx.orgId, ctx.env);
+  if (limited) return { toasts: [limited] };
   const secret = await decryptToken(ctx, token!);
   const client = clientFor(ctx, type, secret);
   const scanImages = body.scan_images === "on";
