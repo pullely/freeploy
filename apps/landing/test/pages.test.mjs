@@ -138,6 +138,10 @@ const indexable = {
   "blog/how-we-rebuilt-coolify-in-5-days/index.html": "https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/",
   "privacy/index.html": "https://freeploy.io/privacy/",
   "terms/index.html": "https://freeploy.io/terms/",
+  "alternatives/coolify/index.html": "https://freeploy.io/alternatives/coolify/",
+  "compare/freeploy-vs-coolify/index.html": "https://freeploy.io/compare/freeploy-vs-coolify/",
+  "compare/coolify-vs-dokploy/index.html": "https://freeploy.io/compare/coolify-vs-dokploy/",
+  "coolify-cloud-alternative/index.html": "https://freeploy.io/coolify-cloud-alternative/",
 };
 
 test("SEO: each page has one title, a description, its canonical and a sitemap entry", () => {
@@ -179,4 +183,53 @@ test("SEO: structured data parses and names the app and the post", () => {
   const post = blocks(page("blog/how-we-rebuilt-coolify-in-5-days/index.html"))[0]["@graph"];
   assert.equal(post.find((n) => n["@type"] === "BlogPosting").datePublished, "2026-12-17");
   assert.equal(blocks(page("blog/index.html"))[0]["@type"], "Blog");
+});
+
+// Comparison pages: found from every page's footer, linked to each other,
+// honest about Freeploy's age, sourced, and clear that Freeploy isn't coollabs.
+const comparisons = [
+  "alternatives/coolify/index.html",
+  "compare/freeploy-vs-coolify/index.html",
+  "compare/coolify-vs-dokploy/index.html",
+  "coolify-cloud-alternative/index.html",
+];
+
+test("comparisons: linked from the site, from each other, with sources and the credit", () => {
+  for (const p of ["index.html", "blog/index.html", "blog/how-we-rebuilt-coolify-in-5-days/index.html", ...comparisons]) {
+    assert.match(page(p), /href="\/alternatives\/coolify\/"/, `${p} links the alternatives page`);
+  }
+  for (const p of comparisons) {
+    const html = page(p);
+    for (const other of comparisons.filter((o) => o !== p && o !== "alternatives/coolify/index.html")) {
+      assert.ok(html.includes(`href="/${other.replace("index.html", "")}"`), `${p} links ${other}`);
+    }
+    assert.match(html, /not affiliated with or endorsed by coollabs/);
+    assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
+    assert.match(html, /href="https:\/\/coolify\.io\/docs\/get-started\/installation"/);
+    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the free plan limits`);
+    assert.match(html, /src="\/session\.js"/);
+    assert.ok(html.includes('<meta property="og:image" content="https://freeploy.io/og/freeploy.png">'));
+  }
+});
+
+test("comparisons: structured data parses, with a FAQ that matches the page", () => {
+  for (const p of comparisons) {
+    const html = page(p);
+    const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+    assert.ok(graph.find((n) => n["@type"] === "WebPage"));
+    assert.ok(graph.find((n) => n["@type"] === "BreadcrumbList"));
+    const faq = graph.find((n) => n["@type"] === "FAQPage");
+    assert.ok(faq?.mainEntity.length >= 2, `${p} FAQ`);
+    for (const q of faq.mainEntity) assert.ok(html.includes(`<h3>${q.name}</h3>`), `${p}: ${q.name} shown on the page`);
+  }
+});
+
+test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after)", () => {
+  const cloud = (n) => 5 + Math.max(0, n - 2) * 3;
+  const html = page("coolify-cloud-alternative/index.html");
+  for (const n of [2, 5, 10, 20]) {
+    const dokploy = String(4.5 * n).replace(".5", ".50");
+    assert.ok(html.includes(`<th scope="row">${n}</th><td class="win">$0</td><td>$${cloud(n)}</td><td>$${dokploy}</td>`), `${n} servers`);
+  }
 });
