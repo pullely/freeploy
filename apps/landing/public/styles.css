@@ -258,3 +258,12 @@ a.coolify .coolify-mark { margin-right: .28em; }
 .launch-bar a { color: #fff; font-weight: 600; white-space: nowrap; }
 [hidden] { display: none !important; }
 .hero .lede .limit { color: var(--ink); font-weight: 600; white-space: nowrap; }
+
+/* Free plan block, its own beat right after the screenshot */
+.free-plan { text-align: center; padding-top: 72px; }
+.free-plan h2 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.12; letter-spacing: -.022em; margin: 0 auto; max-width: 22ch; text-wrap: balance; }
+.free-plan h2 .free { color: var(--free); }
+.free-plan p { color: var(--muted); font-size: 19px; line-height: 1.55; max-width: 46ch; margin: 16px auto 0; }
+.free-plan a { color: var(--ink); }
+#free .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .free-plan { padding-top: 48px; } .free-plan p { font-size: 17px; } #free .facts { grid-template-columns: 1fr; } }
