@@ -7,8 +7,13 @@ TypeScript to run on the edge.
 
 [Try it at app.freeploy.io](https://app.freeploy.io/register) ·
 [freeploy.io](https://freeploy.io) ·
-[OpenProduct](https://openproduct.live/freeploy) ·
+[Follow on OpenProduct](https://openproduct.live/freeploy) ·
 Converted with [Orunbase Software Factory](https://orunbase.com/)
+
+**Free forever on app.freeploy.io: up to 2 teams, and up to 20 servers in each
+team.** You pay only for your own servers. Need more? [Host it
+yourself](#host-it-on-your-own-cloudflare-and-supabase) on your own Cloudflare
+and Supabase, where you set the limits.
 
 Add a server by IP and SSH key, then deploy applications (Nixpacks, static,
 Dockerfile, Docker image, Docker Compose), databases (PostgreSQL, MySQL,
@@ -42,10 +47,12 @@ panel to Cloudflare Workers and Supabase, so there is nothing idle to keep
 alive. Your apps, databases and one-click services still deploy to your own
 servers over SSH.
 
-- **Free.** The hosted panel at [app.freeploy.io](https://app.freeploy.io/register)
-  costs you nothing; you only pay for your own servers.
-- **Open source.** Apache-2.0. Fork it and deploy it to your own Cloudflare and
-  Supabase accounts.
+- **Free forever, within clear limits.** The hosted panel at
+  [app.freeploy.io](https://app.freeploy.io/register) costs you nothing for up
+  to 2 teams and up to 20 servers in each team; you only pay for your own
+  servers. See [Free plan limits](#free-plan-limits).
+- **Open source.** Apache-2.0. Fork it and [deploy it to your own Cloudflare
+  and Supabase accounts](#host-it-on-your-own-cloudflare-and-supabase).
 - **Multi-tenant.** Each team gets its own workspace: its servers, keys and
   resources belong to that team alone. Sign up with email, GitHub or Google.
 - **Familiar.** The same screens and API as Coolify, checked screen by screen
@@ -88,15 +95,102 @@ Sources:
 [Hetzner Cloud](https://www.hetzner.com/cloud/cost-optimized),
 [DigitalOcean droplets](https://www.digitalocean.com/pricing/droplets).
 
-## How it is built
+## How it was converted from Coolify
 
 ![How Freeploy is built](docs/images/how-it-works.png)
 
-Freeploy was converted from Coolify with
-[Orunbase Software Factory](https://orunbase.com/): agents rebuilt the PHP app
-as a multi-tenant TypeScript app on Cloudflare Workers and Supabase, and a
-parity harness checks each screen against the original. Orunbase is at
-[orunbase.com](https://orunbase.com/).
+Freeploy was converted from [Coolify](https://github.com/coollabsio/coolify),
+the open-source deploy panel by Andras Bacsai and coollabs, with
+[Orunbase Software Factory](https://orunbase.com/). The full story is in
+[How we rebuilt Coolify in TypeScript in 5 days](https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/).
+In short:
+
+1. **Pin the original.** Coolify was pinned at commit `91b7e3e`, and an
+   inventory was generated from its source: 295 web routes, 349 API routes,
+   291 Livewire components, 84 jobs, 531 migration files, 390 service
+   templates and about 9,300 UI strings.
+2. **Build the checks before the code.** A reference Coolify runs in CI, and
+   each Freeploy screen is screenshotted and diffed against it. API contract
+   tests come from Coolify's `openapi.json`, and the shell commands Coolify
+   runs on your servers are compared byte for byte with the TypeScript port.
+3. **Start from a working baseline.** The repo began as a multi-tenant SaaS on
+   Cloudflare Workers and Supabase, with sign-in, organizations, roles, audit,
+   billing and a deploy pipeline already in place.
+4. **One task, one pull request.** An epic of 14 milestones was split into
+   tasks small enough for one pull request each. Agents ported the code,
+   opened every pull request and fixed CI; people handled account limits,
+   tokens, the domain and product calls, tracked in [WAITING.md](WAITING.md).
+5. **Ship and verify.** Every merge deploys to stage, then prod. Every screen
+   and API operation existed after 5 days and 129 merged pull requests; real
+   deploys to servers followed once the SSH executor ran as a Cloudflare
+   Container.
+
+Progress on the port is in
+[IMPLEMENTATION-STATUS.md](specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md),
+and updates and launches are posted on
+[openproduct.live/freeploy](https://openproduct.live/freeploy). Orunbase, the
+platform it was built and deployed with, is at [orunbase.com](https://orunbase.com/).
+
+## Free plan limits
+
+The hosted panel at [app.freeploy.io](https://app.freeploy.io/register) is free
+forever for:
+
+- **Up to 2 teams** per account. Each team is its own workspace.
+- **Up to 20 servers in each team.** The 21st server is refused, whichever way
+  it is added.
+
+Both limits are set in this repository, so a self-hosted install can change
+them:
+
+| Limit | Where it is set | How to change it |
+|---|---|---|
+| Servers per team | `SERVER_LIMIT` in [`apps/deploy-core-worker/wrangler.template.jsonc`](apps/deploy-core-worker/wrangler.template.jsonc), one value per environment | Any whole number; `"0"` or `"unlimited"` turns the limit off. Unset means 20 |
+| Teams per account | `limit.organizations` on the free plan in [`apps/billing-worker/src/plan-catalog.ts`](apps/billing-worker/src/plan-catalog.ts) | Any whole number |
+
+## Host it on your own Cloudflare and Supabase
+
+For enterprises and big teams that want the panel in their own accounts, with
+their own limits, domain and data. Everything is Apache-2.0, so you can run it
+for your company without asking.
+
+What you need:
+
+- A **Cloudflare** account on Workers Paid (about $5 a month, plus usage). The
+  SSH executor runs as a Cloudflare Container, which needs the paid plan.
+- A **Supabase** organization. The cost estimates above assume the Pro plan
+  (from $25 a month); each environment gets its own project.
+- A **GitHub** organization to hold your fork.
+- An **Orunbase workspace** at [orunbase.com](https://orunbase.com/), with your
+  Cloudflare and Supabase accounts connected. Orun runs the deploys and hands
+  each run short-lived Cloudflare and Supabase credentials, so no provider key
+  is stored in your repository or in GitHub.
+
+Steps:
+
+1. **Fork** `pullely/freeploy` into your GitHub organization.
+2. **Point it at your workspace.** Set `execution.state.workspace` in
+   [`intent.yaml`](intent.yaml) to your Orunbase workspace, and update
+   `.rebrand/values.json` with your repository, product name, GitHub
+   organization and workspace.
+3. **Choose a region.** `placement.region` in
+   [`apps/deploy-core-worker/wrangler.template.jsonc`](apps/deploy-core-worker/wrangler.template.jsonc)
+   should match the region of your Supabase projects.
+4. **Set your limits.** Change `SERVER_LIMIT` and `limit.organizations` as in
+   [Free plan limits](#free-plan-limits), or turn the server limit off.
+5. **Merge to `main`.** CI plans every component, then deploys `stage`, and
+   `prod` once `stage` has converged. Check each environment's `/health`, as
+   [the operating contract](ai/context/operations.md#verifying-the-system-do-this-not-vibes)
+   shows.
+6. **Add your domain and sign-in.** Follow
+   [Setting the domain later](ai/context/operations.md#setting-the-domain-later)
+   for your own domain and mail, and seed OAuth keys and other runtime secrets
+   with `orun secrets set`.
+
+The [operating contract](ai/context/operations.md) has the full detail on
+deploys, secrets and verification. For help with a self-hosted install, open
+an issue or reach the team through
+[openproduct.live/freeploy](https://openproduct.live/freeploy).
 
 ## Platform
 
