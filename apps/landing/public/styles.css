@@ -257,3 +257,4 @@ a.coolify .coolify-mark { margin-right: .28em; }
 .hl { color: var(--ink); font-weight: 600; white-space: nowrap; background: rgba(124, 58, 237, .32); border-radius: 4px; padding: 0 .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .launch-bar a { color: #fff; font-weight: 600; white-space: nowrap; }
 [hidden] { display: none !important; }
+.hero .lede .limit { color: var(--ink); font-weight: 600; white-space: nowrap; }
