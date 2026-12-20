@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coolify Too Many Redirects with Cloudflare: how to fix it</title>
+  <meta name="description" content="Fix ERR_TOO_MANY_REDIRECTS for a Coolify or Freeploy app behind Cloudflare: the SSL mode, HTTPS domains, tunnels, www and trusted proxies.">
+  <link rel="canonical" href="https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/">
+  <meta property="og:title" content="Coolify Too Many Redirects with Cloudflare: how to fix it">
+  <meta property="og:description" content="Fix ERR_TOO_MANY_REDIRECTS for a Coolify or Freeploy app behind Cloudflare: the SSL mode, HTTPS domains, tunnels, www and trusted proxies.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/#page",
+      "url": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/",
+      "name": "Coolify Too Many Redirects with Cloudflare: how to fix it",
+      "description": "Fix ERR_TOO_MANY_REDIRECTS for a Coolify or Freeploy app behind Cloudflare: the SSL mode, HTTPS domains, tunnels, www and trusted proxies.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Fix Too Many Redirects",
+          "item": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Which Cloudflare SSL mode should I use with Coolify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Full (strict) when the server has a valid certificate for the domain, otherwise Full. Flexible causes redirect loops when the server also redirects to HTTPS."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does a Cloudflare Tunnel cause a redirect loop?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A tunnel that reaches the server over HTTP, with Redirect HTTP to HTTPS still on, sends every request back to HTTPS. Turn the redirect off, or tunnel to port 443 with a certificate."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does this apply to Freeploy too?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy runs Coolify's proxy setup on your server, so the same settings and fixes apply."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>Fix Too Many Redirects behind Cloudflare</h1>
+        <p class="post-dek">A redirect loop behind Cloudflare almost always means Cloudflare and your server disagree about HTTP and HTTPS. Here is how to make them agree, for a proxied domain and for a Cloudflare Tunnel.</p>
+      </header>
+
+      <p>Freeploy is a TypeScript port of Coolify and runs the same proxy on your server, in a container named <code>coolify-proxy</code> (Traefik by default, or Caddy), so these steps apply to both. Where a setting's name differs, the Freeploy name is given.</p>
+
+      <h2>A domain proxied through Cloudflare</h2>
+      <ol>
+        <li>In Cloudflare, open <strong>SSL/TLS → Overview</strong> and set the mode to <strong>Full</strong>, or <strong>Full (strict)</strong> when your server has a valid certificate for the domain. <strong>Flexible</strong> is the usual cause: Cloudflare talks to your server over HTTP, the server redirects to HTTPS, and the loop starts.</li>
+        <li>In the panel, make sure the app's domain starts with <code>https://</code>, so the proxy serves port 443 with a certificate.</li>
+        <li>Leave <strong>Redirect HTTP to HTTPS</strong> on.</li>
+        <li>Remove Cloudflare Redirect Rules or Page Rules that redirect between HTTP and HTTPS or between <code>www</code> and the bare domain.</li>
+        <li>Use one hostname, either <code>www</code> or the bare domain, in Cloudflare, the panel and the app's own settings.</li>
+      </ol>
+
+      <h2>A Cloudflare Tunnel</h2>
+      <ul>
+        <li>If the tunnel sends traffic to <code>http://localhost:80</code>, turn <strong>Redirect HTTP to HTTPS</strong> off for the app, because Cloudflare already handles HTTPS.</li>
+        <li>For HTTPS all the way, point the tunnel at <code>https://localhost:443</code>, put a Cloudflare Origin Certificate on the server's proxy, set the mode to <strong>Full (strict)</strong>, and change the app's domains to <code>https://</code>.</li>
+        <li>If that gives a 502, set the tunnel route's <strong>Origin Server Name</strong> to a hostname the certificate covers, because <code>localhost</code> doesn't match it.</li>
+      </ul>
+
+      <h2>The app itself</h2>
+      <p>Frameworks that force HTTPS, like Laravel and Django, need to trust the proxy so they see the visitor's original scheme. Without that they think every request is HTTP and redirect again.</p>
+
+      <h2>Find the loop</h2>
+      <p>Run <code>curl -sS -L -D - -o /dev/null --max-redirs 10 https://app.example.com</code> with your domain. The <code>Location</code> headers show which layer sends the visitor back, and test in a private window so the browser doesn't replay an old redirect.</p>
+
+      <h2>About Freeploy</h2>
+      <p>Freeploy hosts the panel for you and deploys to your own servers over SSH, free for up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://coolify.io/docs/troubleshoot/applications/too-many-redirects">Coolify: Too Many Redirects</a></li>
+        <li><a href="https://coolify.io/docs/integrations/cloudflare/tunnels/full-tls">Coolify: full TLS with Cloudflare Tunnels</a></li>
+        <li><a href="https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/">Cloudflare: encryption modes</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Which Cloudflare SSL mode should I use with Coolify?</h3>
+      <p>Full (strict) when the server has a valid certificate for the domain, otherwise Full. Flexible causes redirect loops when the server also redirects to HTTPS.</p>
+      <h3>Why does a Cloudflare Tunnel cause a redirect loop?</h3>
+      <p>A tunnel that reaches the server over HTTP, with Redirect HTTP to HTTPS still on, sends every request back to HTTPS. Turn the redirect off, or tunnel to port 443 with a certificate.</p>
+      <h3>Does this apply to Freeploy too?</h3>
+      <p>Yes. Freeploy runs Coolify's proxy setup on your server, so the same settings and fixes apply.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/coolify-502-bad-gateway/">Fix 502 Bad Gateway and 503 No Available Server</a></li>
+        <li><a href="/guides/coolify-server-requirements/">Coolify server requirements</a></li>
+        <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
+        <li><a href="/guides/deploy-docker-compose/">Deploy a Docker Compose app</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
