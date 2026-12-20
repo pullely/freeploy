@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deploy a Docker Compose app to your server | Freeploy</title>
+  <meta name="description" content="Deploy a docker-compose.yml from Git to your own server with Freeploy, using Coolify's Compose parser: domains per service, generated passwords, volumes and health checks.">
+  <link rel="canonical" href="https://freeploy.io/guides/deploy-docker-compose/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/deploy-docker-compose/">
+  <meta property="og:title" content="Deploy a Docker Compose app to your own server with Freeploy">
+  <meta property="og:description" content="Deploy a docker-compose.yml from Git to your own server with Freeploy, using Coolify's Compose parser: domains per service, generated passwords, volumes and health checks.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/deploy-docker-compose/#page",
+      "url": "https://freeploy.io/guides/deploy-docker-compose/",
+      "name": "Deploy a Docker Compose app to your own server with Freeploy",
+      "description": "Deploy a docker-compose.yml from Git to your own server with Freeploy, using Coolify's Compose parser: domains per service, generated passwords, volumes and health checks.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Deploy Docker Compose",
+          "item": "https://freeploy.io/guides/deploy-docker-compose/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is this the same as Coolify's Docker Compose build pack?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It is a TypeScript port of it: the same parser, the same special variables and the same per-service domains, held to Coolify's code by tests."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I deploy any docker-compose.yml?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Most files work as they are. Bind mounts need their source to exist on the server, and services that publish ports bypass the proxy, as in Coolify."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does it cost?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>Deploy a Docker Compose app to your own server</h1>
+        <p class="post-dek">If your app already runs with a docker-compose.yml, Freeploy can deploy that file from Git to your own server, give each service its own domain, and fill in passwords and URLs for you. It reads Compose files with Coolify's own parser, ported to TypeScript.</p>
+      </header>
+
+      <h2>Deploy it in four steps</h2>
+      <ol>
+        <li>Add a new resource and pick <strong>Public Git Repository</strong>, or <strong>Git Repository (with GitHub App)</strong> or <strong>Private Git Repository (with Deploy Key)</strong> for a private one.</li>
+        <li>Set the build pack to <strong>Docker Compose</strong> and point it at your Compose file (<code>/docker-compose.yaml</code> by default).</li>
+        <li>Freeploy reads the file and lists its services. Give a domain to each service that should be public.</li>
+        <li>Press <strong>Deploy</strong>. Pushes to the branch can redeploy it through the Git host's webhook.</li>
+      </ol>
+
+      <h2>Let Freeploy fill in the values</h2>
+      <p>Coolify's Compose parser fills in special variables, and Freeploy's port does the same. Use them in your file instead of hard-coded secrets:</p>
+      <ul>
+        <li><code>SERVICE_URL_APP</code> and <code>SERVICE_FQDN_APP</code>: the URL and the bare domain of the <code>app</code> service. <code>SERVICE_URL_API_3000</code> routes the domain to port 3000 of the <code>api</code> service.</li>
+        <li><code>SERVICE_PASSWORD_DB</code>: a random 32-character password, made once and kept. <code>SERVICE_PASSWORD_64_DB</code> makes a 64-character one.</li>
+        <li><code>SERVICE_USER_DB</code>: a random 16-character user name.</li>
+      </ul>
+      <p>Keep the name after the prefix as one word, like <code>DBPASSWORD</code>, because the underscores split it into parts.</p>
+
+      <h2>Volumes, restarts and health checks</h2>
+      <ul>
+        <li>Declare volumes in the Compose file. The panel shows them, but you change them in the file.</li>
+        <li>A service without a <code>restart</code> key gets <code>unless-stopped</code>. Set <code>restart: "no"</code> for a one-off job such as a migration, and add <code>exclude_from_hc: true</code> so it doesn't make the whole app look unhealthy.</li>
+        <li>Put health checks in the Compose file or the Dockerfile.</li>
+        <li>Leave out <code>ports:</code> unless you need direct access from outside, because published ports go around the proxy and its HTTPS.</li>
+      </ul>
+
+      <h2>Before you start</h2>
+      <p>Freeploy is new: it launched in December 2026. Its application engine and build packs are ported from Coolify and held to Coolify's own code by tests, and applications deploy, stop, restart and delete on your server over SSH, but most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://coolify.io/docs/knowledge-base/docker/compose">Coolify's Docker Compose guide</a></li>
+        <li><a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/applications/catalogue.ts">Freeploy's application types, in its source</a></li>
+        <li><a href="https://github.com/pullely/freeploy/tree/main/apps/deploy-core-worker/src/services">Freeploy's Compose parser, ported from Coolify</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Is this the same as Coolify's Docker Compose build pack?</h3>
+      <p>It is a TypeScript port of it: the same parser, the same special variables and the same per-service domains, held to Coolify's code by tests.</p>
+      <h3>Can I deploy any docker-compose.yml?</h3>
+      <p>Most files work as they are. Bind mounts need their source to exist on the server, and services that publish ports bypass the proxy, as in Coolify.</p>
+      <h3>What does it cost?</h3>
+      <p>Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
+        <li><a href="/guides/deploy-laravel/">Deploy Laravel to your own server</a></li>
+        <li><a href="/services/">All 359 one-click services</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/guides/">Guides</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>

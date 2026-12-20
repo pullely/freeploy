@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deploy Next.js to your own server with Freeploy</title>
+  <meta name="description" content="Deploy a Next.js app from GitHub to your own VPS with Freeploy, the hosted Coolify port: Railpack, a Dockerfile or a static export, with a domain and HTTPS.">
+  <link rel="canonical" href="https://freeploy.io/guides/deploy-nextjs/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/deploy-nextjs/">
+  <meta property="og:title" content="Deploy Next.js to your own server with Freeploy">
+  <meta property="og:description" content="Deploy a Next.js app from GitHub to your own VPS with Freeploy, the hosted Coolify port: Railpack, a Dockerfile or a static export, with a domain and HTTPS.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/deploy-nextjs/#page",
+      "url": "https://freeploy.io/guides/deploy-nextjs/",
+      "name": "Deploy Next.js to your own server with Freeploy",
+      "description": "Deploy a Next.js app from GitHub to your own VPS with Freeploy, the hosted Coolify port: Railpack, a Dockerfile or a static export, with a domain and HTTPS.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Deploy Next.js",
+          "item": "https://freeploy.io/guides/deploy-nextjs/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Can I deploy Next.js with Coolify's build packs without running Coolify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy ports Coolify's application engine, with Railpack, Nixpacks, Static, Dockerfile and Docker Compose build packs, and builds on your own server over SSH. The panel is hosted for you, so you only run the server the app runs on."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Freeploy support Next.js server features like API routes and middleware?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, when it runs as a Node app with next start, which is the default with Railpack. A static export has no server, so API routes and middleware don't run there."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What does it cost?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>Deploy Next.js to your own server</h1>
+        <p class="post-dek">Freeploy builds a Next.js app from your Git repository on your own server and puts it behind a domain with HTTPS. It uses the same build packs as Coolify, and the panel itself is hosted for you.</p>
+      </header>
+
+      <h2>Deploy it in five steps</h2>
+      <ol>
+        <li>Sign up at app.freeploy.io and add your server by its IP address and an SSH key.</li>
+        <li>Open a project, add a new resource, and pick <strong>Public Git Repository</strong>, or <strong>Git Repository (with GitHub App)</strong> for a private repository.</li>
+        <li>Choose the branch. Keep the build pack on <strong>Railpack</strong>, which Freeploy picks by default, and the output type on <strong>Web application</strong>. The port is 3000, which is where <code>next start</code> listens.</li>
+        <li>Add your environment variables, then set the domain the app should answer on.</li>
+        <li>Press <strong>Deploy</strong> and follow the build in the deployment log.</li>
+      </ol>
+      <p>Railpack sees the <code>next</code> dependency, installs with the package manager your lock file names, runs your <code>build</code> script and starts the app with your <code>start</code> script. It picks the Node version from <code>engines.node</code>, <code>.nvmrc</code> or <code>.node-version</code>, and keeps <code>.next/cache</code> between builds.</p>
+
+      <h2>A static export</h2>
+      <p>If <code>next.config</code> sets <code>output: 'export'</code>, Railpack builds the site and serves the <code>out</code> folder with Caddy, so there is no Node server at all. You can also set the output type to <strong>Static site</strong> yourself: Freeploy then fills in <code>/dist</code> as the publish directory, so change it to <code>/out</code>.</p>
+
+      <h2>With a Dockerfile</h2>
+      <p>For full control, put the Dockerfile from Next.js's own Docker example in your repository, which builds with <code>output: 'standalone'</code>. Pick the <strong>Dockerfile</strong> build pack and keep the port at 3000.</p>
+
+      <h2>Environment variables</h2>
+      <p>Next.js writes <code>NEXT_PUBLIC_</code> variables into the browser bundle when it builds. Set them before the first deploy, and redeploy after you change one, because a restart alone keeps the old value.</p>
+
+      <h2>Nixpacks</h2>
+      <p>Coolify's older Next.js guide uses Nixpacks. Freeploy still offers it, but marks it deprecated, as Coolify does: Nixpacks is in maintenance mode upstream and Railpack is its successor.</p>
+
+      <h2>Before you start</h2>
+      <p>Freeploy is new: it launched in December 2026. Its application engine and build packs are ported from Coolify and held to Coolify's own code by tests, and applications deploy, stop, restart and delete on your server over SSH, but most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://railpack.com/languages/node">Railpack: how it builds Node and Next.js apps</a></li>
+        <li><a href="https://coolify.io/docs/applications/nextjs">Coolify's Next.js guide</a></li>
+        <li><a href="https://nextjs.org/docs/app/guides/static-exports">Next.js: static exports</a></li>
+        <li><a href="https://nextjs.org/docs/app/guides/environment-variables">Next.js: environment variables</a></li>
+        <li><a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/applications/catalogue.ts">Freeploy's application types, in its source</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Can I deploy Next.js with Coolify's build packs without running Coolify?</h3>
+      <p>Yes. Freeploy ports Coolify's application engine, with Railpack, Nixpacks, Static, Dockerfile and Docker Compose build packs, and builds on your own server over SSH. The panel is hosted for you, so you only run the server the app runs on.</p>
+      <h3>Does Freeploy support Next.js server features like API routes and middleware?</h3>
+      <p>Yes, when it runs as a Node app with <code>next start</code>, which is the default with Railpack. A static export has no server, so API routes and middleware don't run there.</p>
+      <h3>What does it cost?</h3>
+      <p>Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/deploy-laravel/">Deploy Laravel to your own server</a></li>
+        <li><a href="/guides/deploy-docker-compose/">Deploy a Docker Compose app</a></li>
+        <li><a href="/services/">All 359 one-click services</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/guides/">Guides</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
