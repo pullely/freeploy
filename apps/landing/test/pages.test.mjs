@@ -142,6 +142,9 @@ const indexable = {
   "compare/freeploy-vs-coolify/index.html": "https://freeploy.io/compare/freeploy-vs-coolify/",
   "compare/coolify-vs-dokploy/index.html": "https://freeploy.io/compare/coolify-vs-dokploy/",
   "coolify-cloud-alternative/index.html": "https://freeploy.io/coolify-cloud-alternative/",
+  "compare/coolify-vs-easypanel/index.html": "https://freeploy.io/compare/coolify-vs-easypanel/",
+  "alternatives/vercel/index.html": "https://freeploy.io/alternatives/vercel/",
+  "alternatives/heroku/index.html": "https://freeploy.io/alternatives/heroku/",
   "guides/index.html": "https://freeploy.io/guides/",
   "guides/deploy-nextjs/index.html": "https://freeploy.io/guides/deploy-nextjs/",
   "guides/deploy-laravel/index.html": "https://freeploy.io/guides/deploy-laravel/",
@@ -206,6 +209,9 @@ const comparisons = [
   "compare/freeploy-vs-coolify/index.html",
   "compare/coolify-vs-dokploy/index.html",
   "coolify-cloud-alternative/index.html",
+  "compare/coolify-vs-easypanel/index.html",
+  "alternatives/vercel/index.html",
+  "alternatives/heroku/index.html",
 ];
 
 test("comparisons: linked from the site, from each other, with sources and the credit", () => {
@@ -292,4 +298,13 @@ test("guides: troubleshooting pages cite Coolify's docs and are listed on the hu
     assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
   }
   assert.match(page("guides/coolify-server-requirements/index.html"), /2 CPU cores, 2 GB RAM and 10 GB/);
+});
+
+test("comparisons: Coolify Cloud's yearly prices are 20% off the monthly ones", () => {
+  const html = page("coolify-cloud-alternative/index.html");
+  for (const n of [2, 5, 10, 20]) {
+    const year = (5 + Math.max(0, n - 2) * 3) * 12;
+    const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
+    assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(Math.round(year * 0.8 * 100) / 100)} a year</td>`), `${n} servers yearly`);
+  }
 });
