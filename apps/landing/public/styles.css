@@ -267,3 +267,12 @@ a.coolify .coolify-mark { margin-right: .28em; }
 .free-plan a { color: var(--ink); }
 #free .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 640px) { .free-plan { padding-top: 48px; } .free-plan p { font-size: 17px; } #free .facts { grid-template-columns: 1fr; } }
+
+/* Home: how it works, what you can deploy, fit, questions */
+#deploy .features { margin-top: 40px; }
+.features dd code { font-family: var(--mono); font-size: .86em; }
+.facts.fit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.faq h3 { font-size: 19px; line-height: 1.35; margin: 36px 0 0; }
+.faq h2 + h3 { margin-top: 40px; }
+.faq p { color: var(--body); max-width: var(--measure); margin-top: 8px; }
+@media (max-width: 900px) { .facts.fit { grid-template-columns: 1fr; } }

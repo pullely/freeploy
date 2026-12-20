@@ -159,6 +159,9 @@ const indexable = {
   "services/ollama-open-webui/index.html": "https://freeploy.io/services/ollama-open-webui/",
   "services/umami/index.html": "https://freeploy.io/services/umami/",
   "services/uptime-kuma/index.html": "https://freeploy.io/services/uptime-kuma/",
+  "blog/deploy-app-to-your-own-vps-free/index.html": "https://freeploy.io/blog/deploy-app-to-your-own-vps-free/",
+  "blog/coolify-cloud-vs-self-hosted/index.html": "https://freeploy.io/blog/coolify-cloud-vs-self-hosted/",
+  "blog/what-is-a-self-hosted-paas/index.html": "https://freeploy.io/blog/what-is-a-self-hosted-paas/",
 };
 
 test("SEO: each page has one title, a description, its canonical and a sitemap entry", () => {
@@ -307,4 +310,103 @@ test("comparisons: Coolify Cloud's yearly prices are 20% off the monthly ones", 
     const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
     assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(Math.round(year * 0.8 * 100) / 100)} a year</td>`), `${n} servers yearly`);
   }
+});
+
+// Search snippets: titles and descriptions fit what search results show, and
+// every indexable page carries the tags a shared link is drawn from.
+const unescape = (s) => s.replace(/&amp;/g, "&").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+test("SEO: titles are at most 60 characters and descriptions at most 158", () => {
+  for (const p of Object.keys(indexable)) {
+    const html = page(p);
+    const title = unescape(html.match(/<title>([^<]*)<\/title>/)[1]);
+    const description = unescape(html.match(/<meta name="description" content="([^"]*)">/)[1]);
+    assert.ok(title.length <= 60, `${p} title is ${title.length} characters`);
+    assert.ok(description.length <= 158, `${p} description is ${description.length} characters`);
+  }
+});
+
+test("SEO: every indexable page has Open Graph and Twitter tags", () => {
+  for (const [p, url] of Object.entries(indexable)) {
+    const html = page(p);
+    assert.ok(html.includes(`<meta property="og:url" content="${url}">`), `${p} og:url`);
+    for (const tag of ["og:title", "og:description", "og:image", "og:type"]) {
+      assert.match(html, new RegExp(`<meta property="${tag}" content="[^"]+">`), `${p} ${tag}`);
+    }
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, `${p} twitter:card`);
+  }
+});
+
+test("llms.txt names the product, its free plan and the main pages, all in the sitemap", () => {
+  const txt = page("llms.txt");
+  assert.match(txt, /^# Freeploy\n\n> /);
+  assert.match(txt, /up to 2 teams, with up to 20 servers in each team/);
+  assert.match(txt, /not affiliated with or endorsed by coollabs/);
+  const sitemap = page("sitemap.xml");
+  for (const [, url] of txt.matchAll(/\]\((https:\/\/freeploy\.io\/[^)]*)\)/g)) {
+    assert.ok(sitemap.includes(`<loc>${url}</loc>`), `${url} is in the sitemap`);
+  }
+});
+
+test("home page explains how it works, what it deploys, and answers questions in its FAQ data", () => {
+  const html = page("index.html");
+  for (const id of ["how", "deploy", "fit", "learn", "faq"]) assert.match(html, new RegExp(`<section id="${id}">`), id);
+  const text = html.replace(/<(script|style|head)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ");
+  const words = text.split(/\s+/).filter(Boolean).length;
+  assert.ok(words >= 700, `home page has ${words} words`);
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  const faq = graph.find((n) => n["@type"] === "FAQPage");
+  assert.ok(faq.mainEntity.length >= 4);
+  for (const q of faq.mainEntity) assert.ok(html.includes(`<h3>${q.name}</h3>`), `home FAQ: ${q.name}`);
+  for (const a of articles) assert.ok(html.includes(`href="/${a.replace("index.html", "")}"`), `home links ${a}`);
+});
+
+// Articles: listed on the blog, linked from the comparisons, honest about
+// Freeploy's age, sourced, and clear that Freeploy isn't coollabs.
+const articles = [
+  "blog/deploy-app-to-your-own-vps-free/index.html",
+  "blog/coolify-cloud-vs-self-hosted/index.html",
+  "blog/what-is-a-self-hosted-paas/index.html",
+];
+
+test("articles: BlogPosting and FAQ data that match the page, sources and the credit", () => {
+  const list = page("blog/index.html");
+  const blog = JSON.parse(list.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  for (const p of articles) {
+    const html = page(p);
+    const href = `/${p.replace("index.html", "")}`;
+    const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+    const post = graph.find((n) => n["@type"] === "BlogPosting");
+    assert.equal(post.url, `https://freeploy.io${href}`);
+    assert.match(post.datePublished, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(html.includes(`<h1>${post.headline}</h1>`), `${p} headline is the h1`);
+    assert.ok(graph.find((n) => n["@type"] === "BreadcrumbList"));
+    for (const q of graph.find((n) => n["@type"] === "FAQPage").mainEntity) {
+      assert.ok(html.includes(`<h3>${q.name}</h3>`), `${p}: ${q.name} shown on the page`);
+    }
+    assert.match(html, /<h2>Sources<\/h2>/);
+    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
+    assert.match(html, /not affiliated with or endorsed by coollabs/);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the free plan limits`);
+    assert.match(html, /src="\/session\.js"/);
+    assert.ok(list.includes(`href="${href}"`), `blog lists ${p}`);
+    assert.ok(blog.blogPost.some((b) => b.url === post.url), `blog data lists ${p}`);
+    const words = html.split("<h2>Sources</h2>")[0].replace(/<(script|style|head)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
+    assert.ok(words >= 900 && words <= 1900, `${p} has ${words} words`);
+  }
+  for (const p of comparisons) {
+    assert.ok(articles.some((a) => page(p).includes(`href="/${a.replace("index.html", "")}"`)), `${p} links an article`);
+  }
+});
+
+test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after, 20% off yearly)", () => {
+  const html = page("blog/coolify-cloud-vs-self-hosted/index.html");
+  const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
+  for (const n of [2, 5, 10, 20]) {
+    const month = 5 + Math.max(0, n - 2) * 3;
+    const row = `<tr><th scope="row">${n}</th><td>$${month}</td><td>$${month * 12}</td><td>${fmt(Math.round(month * 12 * 0.8 * 100) / 100)}</td></tr>`;
+    assert.ok(html.includes(row), `${n} servers`);
+  }
+  assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
+  assert.match(html, /href="https:\/\/coolify\.io\/docs\/core\/selfhosted-cloud-comparison"/);
 });

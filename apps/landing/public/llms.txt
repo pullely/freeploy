@@ -1,0 +1,49 @@
+# Freeploy
+
+> Freeploy is free hosted deploys to your own servers: Coolify, rebuilt in TypeScript to run on Cloudflare Workers and Supabase Postgres. The panel is hosted for you; your apps, databases and one-click services run on servers you add by IP address and SSH key. The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. It is open source under Apache-2.0.
+
+Freeploy is an independent port of Coolify, the open-source deploy panel by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs. It launched in December 2026; what is verified end to end is listed on its status page.
+
+## Product
+
+- [Home](https://freeploy.io/): what Freeploy is, how it works, what you can deploy, and why it can stay free
+- [Sign up](https://app.freeploy.io/register): the hosted console
+- [Source code](https://github.com/pullely/freeploy): the repository, with the free plan limits and how to host your own copy
+- [Status](https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md): what is ported and what is verified
+
+## Comparisons
+
+- [Freeploy vs Coolify](https://freeploy.io/compare/freeploy-vs-coolify/)
+- [Coolify alternatives in 2026](https://freeploy.io/alternatives/coolify/)
+- [A free alternative to Coolify Cloud](https://freeploy.io/coolify-cloud-alternative/)
+- [Coolify vs Dokploy vs Freeploy](https://freeploy.io/compare/coolify-vs-dokploy/)
+- [Coolify vs Easypanel vs Freeploy](https://freeploy.io/compare/coolify-vs-easypanel/)
+- [Self-hosted Vercel alternatives](https://freeploy.io/alternatives/vercel/)
+- [Self-hosted Heroku alternatives](https://freeploy.io/alternatives/heroku/)
+
+## Articles
+
+- [How to deploy an app to your own VPS for free](https://freeploy.io/blog/deploy-app-to-your-own-vps-free/)
+- [Coolify Cloud vs self-hosted Coolify](https://freeploy.io/blog/coolify-cloud-vs-self-hosted/)
+- [What is a self-hosted PaaS?](https://freeploy.io/blog/what-is-a-self-hosted-paas/)
+- [How we rebuilt Coolify in TypeScript in 5 days](https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/)
+
+## Guides
+
+- [All guides](https://freeploy.io/guides/)
+- [Deploy Next.js to your own server](https://freeploy.io/guides/deploy-nextjs/)
+- [Deploy Laravel to your own server](https://freeploy.io/guides/deploy-laravel/)
+- [Deploy a Docker Compose app](https://freeploy.io/guides/deploy-docker-compose/)
+- [Coolify server requirements, and what Freeploy needs](https://freeploy.io/guides/coolify-server-requirements/)
+- [Fix 502 Bad Gateway and 503 No Available Server](https://freeploy.io/guides/coolify-502-bad-gateway/)
+- [Fix Too Many Redirects behind Cloudflare](https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/)
+
+## One-click services
+
+- [All 359 one-click services](https://freeploy.io/services/)
+- [n8n](https://freeploy.io/services/n8n/), [Supabase](https://freeploy.io/services/supabase/), [Appwrite](https://freeploy.io/services/appwrite/), [Ollama with Open WebUI](https://freeploy.io/services/ollama-open-webui/), [Umami](https://freeploy.io/services/umami/), [Uptime Kuma](https://freeploy.io/services/uptime-kuma/)
+
+## Optional
+
+- [Privacy policy](https://freeploy.io/privacy/)
+- [Terms of service](https://freeploy.io/terms/)
