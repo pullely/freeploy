@@ -142,6 +142,13 @@ const indexable = {
   "compare/freeploy-vs-coolify/index.html": "https://freeploy.io/compare/freeploy-vs-coolify/",
   "compare/coolify-vs-dokploy/index.html": "https://freeploy.io/compare/coolify-vs-dokploy/",
   "coolify-cloud-alternative/index.html": "https://freeploy.io/coolify-cloud-alternative/",
+  "services/index.html": "https://freeploy.io/services/",
+  "services/n8n/index.html": "https://freeploy.io/services/n8n/",
+  "services/supabase/index.html": "https://freeploy.io/services/supabase/",
+  "services/appwrite/index.html": "https://freeploy.io/services/appwrite/",
+  "services/ollama-open-webui/index.html": "https://freeploy.io/services/ollama-open-webui/",
+  "services/umami/index.html": "https://freeploy.io/services/umami/",
+  "services/uptime-kuma/index.html": "https://freeploy.io/services/uptime-kuma/",
 };
 
 test("SEO: each page has one title, a description, its canonical and a sitemap entry", () => {
@@ -232,4 +239,24 @@ test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 server
     const dokploy = String(4.5 * n).replace(".5", ".50");
     assert.ok(html.includes(`<th scope="row">${n}</th><td class="win">$0</td><td>$${cloud(n)}</td><td>$${dokploy}</td>`), `${n} servers`);
   }
+});
+
+// Service guides: each names Coolify's template it ships, links it at the pinned commit,
+// says what is verified, and the hub lists exactly the catalogue's 359 services.
+const guides = ["n8n", "supabase", "appwrite", "ollama-open-webui", "umami", "uptime-kuma"];
+
+test("services: guides link their Coolify template, the status page and the hub", () => {
+  for (const g of guides) {
+    const html = page(`services/${g}/index.html`);
+    assert.match(html, /href="https:\/\/github\.com\/coollabsio\/coolify\/blob\/91b7e3e\/templates\/compose\/[a-z0-9-]+\.yaml"/, `${g} template link`);
+    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
+    assert.match(html, /not affiliated with or endorsed by coollabs/);
+    assert.match(html, /href="\/services\/"/);
+    assert.match(html, /<table class="days">/, `${g} container table`);
+  }
+  const hub = page("services/index.html");
+  assert.equal(hub.match(/<li><(?:a href="\/services\/[a-z0-9-]+\/"><)?strong>/g)?.length, 359, "hub lists 359 services");
+  for (const g of guides) assert.ok(hub.includes(`href="/services/${g}/"`), `hub links ${g}`);
+  assert.doesNotMatch(hub, /<strong>plausible<\/strong>/, "disabled templates stay out");
+  for (const p of ["index.html", "blog/index.html", ...comparisons]) assert.match(page(p), /href="\/services\/"/, `${p} links the hub`);
 });
