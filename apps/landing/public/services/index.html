@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>359 one-click services you can self-host with Freeploy · Freeploy</title>
+  <meta name="description" content="Every one-click service in Freeploy's catalogue, the same 359 templates as Coolify: n8n, Supabase, Appwrite, Ollama, Umami, Uptime Kuma, WordPress, Ghost and more, deployed to your own server.">
+  <link rel="canonical" href="https://freeploy.io/services/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/services/">
+  <meta property="og:title" content="One-click services on Freeploy">
+  <meta property="og:description" content="Every one-click service in Freeploy's catalogue, the same 359 templates as Coolify: n8n, Supabase, Appwrite, Ollama, Umami, Uptime Kuma, WordPress, Ghost and more, deployed to your own server.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/services/#page",
+      "url": "https://freeploy.io/services/",
+      "name": "One-click services on Freeploy",
+      "description": "Every one-click service in Freeploy's catalogue, the same 359 templates as Coolify: n8n, Supabase, Appwrite, Ollama, Umami, Uptime Kuma, WordPress, Ghost and more, deployed to your own server.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "One-click services",
+          "item": "https://freeploy.io/services/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Are these the same one-click services as Coolify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy builds its catalogue from Coolify's templates at commit 91b7e3e: 359 services, leaving out the templates Coolify itself marks as disabled."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need my own server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy hosts the panel, and each service runs on a server you add by IP address and SSH key."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/services/">One-click services</a> · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>One-click services you can self-host</h1>
+        <p class="post-dek">Freeploy ships Coolify's one-click service catalogue: 359 self-hostable apps you can deploy to your own server in a few clicks, with passwords, URLs and volumes set up for you.</p>
+      </header>
+
+      <p>Guides so far: <a href="/services/n8n/">n8n on your own server</a>, <a href="/services/supabase/">Supabase</a>, <a href="/services/appwrite/">Appwrite</a>, <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>, <a href="/services/umami/">Umami analytics</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a>. Each one says which containers the template runs and what it generates for you.</p>
+      <p>Freeploy is new: it launched in December 2026. Its service catalogue and Compose parser are checked against Coolify's own code for every template, and services start, stop and restart on your server over SSH, but not every template has been deployed end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2 id="productivity">Productivity (72)</h2>
+      <ul>
+        <li><strong>affine</strong>: Affine is an open-source, all-in-one workspace and OS for knowledge management, a Notion/Miro alternative.</li>
+        <li><strong>alexandrie</strong>: A powerful Markdown workspace designed for speed, clarity, and creativity.</li>
+        <li><strong>appflowy</strong>: AppFlowy is the AI collaborative workspace where you achieve more without losing control of your data.</li>
+        <li><strong>appsmith</strong>: A low-code application platform for building internal tools.</li>
+        <li><strong>babybuddy</strong>: It helps parents track their baby's daily activities, growth, and health with ease.</li>
+        <li><strong>bento-pdf</strong>: Process PDFs entirely in your browser. No uploads. No servers. Complete privacy.</li>
+        <li><strong>codimd</strong>: Realtime collaborative markdown notes on all platforms</li>
+        <li><strong>dashy</strong>: A self-hostable personal dashboard built for you. Includes status-checking, widgets, themes, icon packs, a UI editor and tons more!</li>
+        <li><strong>docmost</strong>: Open-source collaborative wiki and documentation software</li>
+        <li><strong>documenso</strong>: Document signing, finally open source</li>
+        <li><strong>docuseal</strong>: Document Signing for Everyone free forever for individuals, extensible for businesses and developers. Open Source Alternative to DocuSign, PandaDoc and more.</li>
+        <li><strong>docuseal-with-postgres</strong>: Document Signing for Everyone free forever for individuals, extensible for businesses and developers. Open Source Alternative to DocuSign, PandaDoc and more.</li>
+        <li><strong>dolibarr</strong>: Dolibarr is a modern software package to manage your organization's activity (contacts, quotes, invoices, orders, stocks, agenda, hr, expense reports, accountancy, ecm, manufacturing, ...).</li>
+        <li><strong>easyappointments</strong>: Schedule Anything. Let's start with easy! Get the best free online appointment scheduler on your server, today.</li>
+        <li><strong>espocrm</strong>: EspoCRM is a free and open-source CRM platform.</li>
+        <li><strong>excalidraw</strong>: Virtual whiteboard for sketching hand-drawn like diagrams</li>
+        <li><strong>fider</strong>: Fider is a feedback platform for collecting and managing user feedback.</li>
+        <li><strong>firefox</strong>: Fast, private, and self-hosted secure browser for browsing without limits.</li>
+        <li><strong>fizzy</strong>: Kanban tracking tool for issues and ideas by 37signals</li>
+        <li><strong>formbricks</strong>: Open Source Survey Platform</li>
+        <li><strong>getoutline</strong>: Your team’s knowledge base</li>
+        <li><strong>glance</strong>: A self-hosted dashboard that puts all your feeds in one place.</li>
+        <li><strong>grist</strong>: Grist is a modern relational spreadsheet. It combines the flexibility of a spreadsheet with the robustness of a database.</li>
+        <li><strong>grocy</strong>: Grocy is a web-based household management and grocery list application.</li>
+        <li><strong>heimdall</strong>: Heimdall is a dashboard for managing and organizing your server applications.</li>
+        <li><strong>heyform</strong>: Allows anyone to create engaging conversational forms for surveys, questionnaires, quizzes, and polls. No coding skills required.</li>
+        <li><strong>hi-events</strong>: Open-source event management and ticketing platform.</li>
+        <li><strong>homarr</strong>: Homarr is a self-hosted homepage for your services.</li>
+        <li><strong>homebox</strong>: Homebox is the inventory and organization system built for the Home User.</li>
+        <li><strong>homepage</strong>: A modern, fully static, fast, secure fully proxied, highly customizable application dashboard</li>
+        <li><strong>jitsi</strong>: Self-hosted Jitsi Meet — open-source video conferencing platform</li>
+        <li><strong>joplin</strong>: Self-hosted sync server for Joplin</li>
+        <li><strong>karakeep</strong>: A self-hostable bookmark-everything app (links, notes and images) with AI-based automatic tagging and full text search</li>
+        <li><strong>kimai</strong>: Open source time-tracking app.</li>
+        <li><strong>leantime</strong>: Leantime is a goals focused project management system for non-project managers.</li>
+        <li><strong>libreoffice</strong>: LibreOffice is a free and powerful office suite.</li>
+        <li><strong>limesurvey</strong>: Simple, quick and anonymous online survey tool that's bursting with juicy insights.</li>
+        <li><strong>linkwarden</strong>: A self-hostable collaborative bookmark manager to collect, organize, and preserve web pages.</li>
+        <li><strong>lowcoder</strong>: Lowcoder (forked from OpenBlocks) is a self-hosted, open-source, low-code platform for building internal tools.</li>
+        <li><strong>mealie</strong>: A recipe manager and meal planner.</li>
+        <li><strong>memos</strong>: An open-source, lightweight note-taking solution. The pain-less way to create your meaningful notes. Your Notes, Your Way.</li>
+        <li><strong>nocodb</strong>: NocoDB is an open source Airtable alternative. Turns any MySQL, PostgreSQL, SQL Server, SQLite &amp; MariaDB into a smart-spreadsheet.</li>
+        <li><strong>obsidian</strong>: Note-taking app with linking, organizing, and hundreds of plugins - runs in your browser via remote desktop</li>
+        <li><strong>odoo</strong>: Odoo is a suite of open-source business apps that cover all your company needs.</li>
+        <li><strong>opnform</strong>: OpnForm is an open-source form builder that lets you create beautiful forms and share them anywhere. It's super fast, you don't need to know how to code</li>
+        <li><strong>orbit</strong>: Self-hosted workspace for teams with tasks, docs, chat, and an MCP server for AI clients.</li>
+        <li><strong>organizr</strong>: Homelab Services Organizer</li>
+        <li><strong>pairdrop</strong>: Pairdrop is a self-hosted file sharing and collaboration platform, offering secure file sharing and collaboration capabilities for efficient teamwork.</li>
+        <li><strong>paperless</strong>: Paperless-ngx is a community-supported open-source document management system that transforms your physical documents into a searchable online archive so you can keep, well, less paper.</li>
+        <li><strong>penpot</strong>: Penpot is the first Open Source design and prototyping platform for product teams.</li>
+        <li><strong>penpot-with-s3</strong>: Penpot is the first Open Source design and prototyping platform for product teams.</li>
+        <li><strong>plane</strong>: The open source project management tool</li>
+        <li><strong>rallly</strong>: Rallly is an open-source scheduling and collaboration tool designed to make organizing events and meetings easier.</li>
+        <li><strong>reactive-resume</strong>: A one-of-a-kind resume builder that keeps your privacy in mind.</li>
+        <li><strong>readeck</strong>: Simple web application that lets you save the precious readable content of web pages you like and want to keep forever.</li>
+        <li><strong>redlib</strong>: An alternative private front-end to Reddit, with its origins in Libreddit.</li>
+        <li><strong>redmine</strong>: Redmine is a flexible project management web application.</li>
+        <li><strong>ryot</strong>: Roll your own tracker! Ryot is a self-hosted platform for tracking various aspects of life such as media consumption, fitness activities, and more.</li>
+        <li><strong>shlink</strong>: The definitive self-hosted URL shortener</li>
+        <li><strong>silverbullet</strong>: SilverBullet is a tool to develop, organize, and structure your personal knowledge and to make it universally accessible across all your devices.</li>
+        <li><strong>slash</strong>: An open source, self-hosted links shortener and sharing platform.</li>
+        <li><strong>snipe-it</strong>: Snipe-IT is an open-source asset management platform built for IT departments.</li>
+        <li><strong>stirling-pdf</strong>: Stirling is a powerful web based PDF manipulation tool</li>
+        <li><strong>teable</strong>: Teable is a powerful visual interface built on relational databases (PostgreSQL).</li>
+        <li><strong>tolgee</strong>: Tolgee is a localization management platform for developers and translators.</li>
+        <li><strong>triliumnext</strong>: Build your personal knowledge base with TriliumNext Notes.</li>
+        <li><strong>twenty</strong>: Twenty is a CRM designed to fit your unique business needs.</li>
+        <li><strong>vikunja</strong>: The open-source, self-hostable to-do app. Organize everything, on all platforms.</li>
+        <li><strong>vikunja-with-postgresql</strong>: The open-source, self-hostable to-do app. Organize everything, on all platforms.</li>
+        <li><strong>weblate</strong>: Weblate is a libre software web-based continuous localization system.</li>
+        <li><strong>yamtrack</strong>: Yamtrack is a self hosted media tracker for movies, tv shows, anime, manga, video games and books.</li>
+        <li><strong>yamtrack-with-postgresql</strong>: Yamtrack is a self hosted media tracker for movies, tv shows, anime, manga, video games and books.</li>
+      </ul>
+
+      <h2 id="devtools">Developer tools (29)</h2>
+      <ul>
+        <li><strong>browserless</strong>: A headless Chrome browser as a service.</li>
+        <li><strong>cloudbeaver</strong>: CloudBeaver is a lightweight web application designed for comprehensive data management.</li>
+        <li><strong>code-server</strong>: Code-Server is a web-based code editor that enables remote coding and collaboration from any device, anywhere.</li>
+        <li><strong>databasus</strong>: Databasus is a free, open source and self-hosted tool to backup PostgreSQL, MySQL, and MongoDB.</li>
+        <li><strong>docker-registry</strong>: The Docker Registry lets you distribute Docker images.</li>
+        <li><strong>dozzle</strong>: Dozzle is a simple and lightweight web UI for Docker logs.</li>
+        <li><strong>dozzle-with-auth</strong>: Dozzle is a simple and lightweight web UI for Docker logs.</li>
+        <li><strong>drizzle-gateway</strong>: Free self-hosted Drizzle Studio on steroids</li>
+        <li><strong>executor</strong>: Self-hosted AI agent integrations and code execution server.</li>
+        <li><strong>gitea-runner</strong>: Gitea Actions runner for docker</li>
+        <li><strong>github-runner</strong>: A GitHub Actions runner for Docker</li>
+        <li><strong>gotenberg</strong>: Gotenberg is a Docker-powered stateless API for PDF files.</li>
+        <li><strong>hoppscotch</strong>: The Open Source API Development Platform</li>
+        <li><strong>it-tools</strong>: IT Tools is a self-hosted solution for managing various IT tasks.</li>
+        <li><strong>jean</strong>: Open-source desktop and server client for orchestrating AI coding agents.</li>
+        <li><strong>jupyter-notebook-python</strong>: Jupyter Notebook is an open-source web application that allows you to create and share documents that contain live code, equations, visualizations, and narrative text.</li>
+        <li><strong>librespeed</strong>: Self-hosted lightweight Speed Test.</li>
+        <li><strong>marim</strong>: An open-source reactive notebook for Python — reproducible, git-friendly, SQL built-in, executable as a script, and shareable as an app.</li>
+        <li><strong>nexus</strong>: Open source Universal Repository Manager (x86_64 version, official), default credentials: admin/admin123</li>
+        <li><strong>nexus-arm</strong>: Open source Universal Repository Manager (ARM version, community edition), default credentials: admin/admin123</li>
+        <li><strong>nocobase</strong>: NocoBase is the most extensible AI-powered no-code/low-code platform.</li>
+        <li><strong>pgbackweb</strong>: Effortless PostgreSQL backups with a user-friendly web interface!</li>
+        <li><strong>portainer</strong>: Portainer is a lightweight management UI for Docker</li>
+        <li><strong>rivet-engine</strong>: Build and scale stateful workloads with long-lived processes</li>
+        <li><strong>termix</strong>: All-in-One SSH &amp; Remote Desktop management app.</li>
+        <li><strong>unleash-with-postgresql</strong>: Open source feature flag management for enterprises.</li>
+        <li><strong>unleash-without-database</strong>: Open source feature flag management for enterprises.</li>
+        <li><strong>vert</strong>: The next-generation file converter. Open source, fully local and free forever.</li>
+        <li><strong>wings</strong>: The server control plane for Pterodactyl Panel. Written from the ground-up with security, speed, and stability in mind.</li>
+      </ul>
+
+      <h2 id="media">Media (27)</h2>
+      <ul>
+        <li><strong>audiobookshelf</strong>: Self-hosted audiobook, ebook, and podcast server</li>
+        <li><strong>calibre-web</strong>: Calibre-web is a web app providing a clean interface for browsing, reading and downloading eBooks.</li>
+        <li><strong>calibre-web-automated-book-downloader</strong>: An intuitive web interface for searching and requesting book downloads, designed to work seamlessly with Calibre-Web-Automated.</li>
+        <li><strong>cap</strong>: Cap is the open source alternative to Loom. Lightweight, powerful, and cross-platform. Record and share in seconds.</li>
+        <li><strong>castopod</strong>: Castopod is a free &amp; open-source hosting platform made for podcasters who want engage and interact with their audience.</li>
+        <li><strong>emby</strong>: A media server software that allows you to organize, stream, and access your multimedia content effortlessly.</li>
+        <li><strong>ente-photos</strong>: Ente Photos is a fully open source, End to End Encrypted alternative to Google Photos and Apple Photos.</li>
+        <li><strong>ente-photos-with-s3</strong>: Ente Photos is a fully open source, End to End Encrypted alternative to Google Photos and Apple Photos.</li>
+        <li><strong>fileflows</strong>: FileFlows can drastically reduce your files, up to 90%, saving you space and money. No need to buy more hard drives, just shrink your files and start saving.</li>
+        <li><strong>imgcompress</strong>: Offline image compression, conversion, and AI background removal for Docker homelabs.</li>
+        <li><strong>immich</strong>: Self-hosted photo and video management solution.</li>
+        <li><strong>jellyfin</strong>: Jellyfin is a media server for hosting and streaming your media collection.</li>
+        <li><strong>lidar</strong>: Lidarr - a music collection manager for Usenet and BitTorrent users</li>
+        <li><strong>metube</strong>: A web GUI for youtube-dl with playlist support. It enables you to effortlessly download videos from YouTube and dozens of other sites.</li>
+        <li><strong>navidrome</strong>: Standalone server, that allows you to browse and listen to your music collection using a web browser or any Subsonic-compatible client.</li>
+        <li><strong>next-image-transformation</strong>: Drop-in replacement for Vercel's Nextjs image optimization service.</li>
+        <li><strong>overseerr</strong>: Seerr (formerly Overseerr) is a request management and media discovery tool for Jellyfin, Plex, and Emby.</li>
+        <li><strong>peertube</strong>: Free, open-source and decentralized video platform.</li>
+        <li><strong>plex</strong>: Plex organizes video, music and photos from personal media libraries and streams them to smart TVs, streaming boxes and mobile devices.</li>
+        <li><strong>prowlarr</strong>: Prowlarr⁠ is a indexer manager/proxy built on the popular arr .net/reactjs base stack to integrate with your various PVR apps.</li>
+        <li><strong>pterodactyl-panel</strong>: Pterodactyl is a free, open-source game server management panel</li>
+        <li><strong>pterodactyl-with-wings</strong>: Pterodactyl is a free, open-source game server management panel</li>
+        <li><strong>qbittorrent</strong>: The qBittorrent project aims to provide an open-source software alternative to μTorrent.</li>
+        <li><strong>radarr</strong>: Radarr⁠ - A fork of Sonarr to work with movies à la Couchpotato.</li>
+        <li><strong>sonarr</strong>: Sonarr⁠ (formerly NZBdrone) is a PVR for usenet and bittorrent users. It can monitor multiple RSS feeds for new episodes of your favorite shows and will grab, sort and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available.</li>
+        <li><strong>transmission</strong>: Fast, easy, and free BitTorrent client.</li>
+        <li><strong>zipline</strong>: A ShareX/file upload server that is easy to use, packed with features, and with an easy setup!</li>
+      </ul>
+
+      <h2 id="ai">AI (26)</h2>
+      <ul>
+        <li><strong>9router</strong>: Free AI coding gateway. Routes Claude Code, Codex, Cursor, Cline, Copilot requests to 40+ LLM providers with auto-fallback and token savings.</li>
+        <li><strong>anythingllm</strong>: AnythingLLM is the easiest to use, all-in-one AI application that can do RAG, AI Agents, and much more with no code or infrastructure headaches.</li>
+        <li><strong>argilla</strong>: Argilla is a collaboration tool for AI engineers and domain experts who need to build high-quality datasets for their projects.</li>
+        <li><strong>chroma</strong>: Chroma is the open-source search and retrieval database for AI applications.</li>
+        <li><strong>dify</strong>: Dify is an open-source LLM app development platform. Dify's intuitive interface combines AI workflow, RAG pipeline, agent capabilities, model management, observability features and more, letting you quickly go from prototype to production.</li>
+        <li><strong>docling</strong>: Convert documents (PDF, DOCX, PPTX, images, HTML) to Markdown, JSON, and more using AI-powered document processing.</li>
+        <li><strong>engram</strong>: Persistent memory sync server for AI coding agents (MCP).</li>
+        <li><strong>flowise</strong>: Flowise is an open source low-code tool for developers to build customized LLM orchestration flows &amp; AI agents.</li>
+        <li><strong>flowise-with-databases</strong>: Flowise is an open source low-code tool for developers to build customized LLM orchestration flows &amp; AI agents. Also deploys Redis, Postgres and other services.</li>
+        <li><strong>hermes-agent</strong>: Hermes Agent - autonomous AI agent with persistent memory, scheduling, and built-in web dashboard.</li>
+        <li><strong>hermes-agent-with-webui</strong>: Hermes Agent - autonomous AI agent with persistent memory, scheduling, and a self-hosted web chat UI.</li>
+        <li><strong>honcho</strong>: Honcho is a developer tool to build personalized AI agents with production-ready memory, dialectic reasoning, and stateful dialogue.</li>
+        <li><strong>labelstudio</strong>: Label Studio is a multi-type data labeling and annotation tool with standardized output format</li>
+        <li><strong>langflow</strong>: Langflow is an open-source, Python-based, customizable framework for building AI applications.</li>
+        <li><strong>langfuse</strong>: Langfuse is an open-source LLM engineering platform that helps teams collaboratively debug, analyze, and iterate on their LLM applications.</li>
+        <li><strong>librechat</strong>: Self-hosted, powerful, and privacy-focused chat UI for multiple AI models</li>
+        <li><strong>libretranslate</strong>: Free and open-source machine translation API, entirely self-hosted.</li>
+        <li><strong>litellm</strong>: Call all LLM APIs using the OpenAI format. Use Bedrock, Azure, OpenAI, Cohere, Anthropic, Ollama, Sagemaker, HuggingFace, Replicate, Groq (100+ LLMs)</li>
+        <li><strong>lobe-chat</strong>: LobeHub (formerly Lobe Chat) is an open-source AI chat and agent workspace for many model providers.</li>
+        <li><strong>mindsdb</strong>: MindsDB is the platform for building AI from enterprise data, enabling smarter organizations.</li>
+        <li><a href="/services/ollama-open-webui/"><strong>ollama-with-open-webui</strong></a>: Ollama with Open Web UI integrates AI model deployment with a user-friendly interface.</li>
+        <li><strong>open-webui</strong>: User-friendly AI Interface (Supports Ollama, OpenAI API, ...)</li>
+        <li><strong>openclaw</strong>: AI-powered coding assistant with multi-provider support and browser automation.</li>
+        <li><strong>spacebot</strong>: An agentic AI system with specialized processes for thinking, working, and remembering.</li>
+        <li><strong>unstructured</strong>: Unstructured provides a platform and tools to ingest and process unstructured documents for Retrieval Augmented Generation (RAG) and model fine-tuning.</li>
+        <li><strong>weaviate</strong>: Weaviate is an open-source vector database that stores both objects and vectors, allowing for combining vector search with structured filtering.</li>
+      </ul>
+
+      <h2 id="monitoring">Monitoring (20)</h2>
+      <ul>
+        <li><strong>beszel</strong>: A lightweight server resource monitoring hub with historical data, docker stats, and alerts.</li>
+        <li><strong>beszel-agent</strong>: Monitoring agent for Beszel</li>
+        <li><strong>bugsink</strong>: Self-hosted Error Tracking.</li>
+        <li><strong>changedetection</strong>: Website change detection monitor and notifications.</li>
+        <li><strong>checkmate</strong>: An open source server and websites monitoring application</li>
+        <li><strong>elasticsearch-with-kibana</strong>: Elastic + Kibana is a Free and Open Source Search, Monitoring, and Visualization Stack</li>
+        <li><strong>glances</strong>: An Eye on your system</li>
+        <li><strong>glitchtip</strong>: GlitchTip is a error tracking system.</li>
+        <li><strong>grafana</strong>: Grafana is the open source analytics &amp; monitoring solution for every database.</li>
+        <li><strong>grafana-with-postgresql</strong>: Grafana is the open source analytics &amp; monitoring solution for every database.</li>
+        <li><strong>healthchecks</strong>: Healthchecks is a cron job monitoring service. It listens for HTTP requests and email messages from your cron jobs and scheduled tasks.</li>
+        <li><strong>openobserve</strong>: Cloud-native observability platform for logs, metrics, traces, RUM, errors and session replays — a 140x cheaper alternative to Elasticsearch, Splunk and Datadog.</li>
+        <li><strong>sessy</strong>: Email observability platform for monitoring and analyzing email systems.</li>
+        <li><strong>signoz</strong>: An observability platform native to OpenTelemetry with logs, traces and metrics.</li>
+        <li><strong>statusnook</strong>: Effortlessly deploy a status page and start monitoring endpoints in minutes</li>
+        <li><strong>traccar</strong>: Traccar is a free and open source modern GPS tracking system.</li>
+        <li><a href="/services/uptime-kuma/"><strong>uptime-kuma</strong></a>: Uptime Kuma is a monitoring tool for tracking the status and performance of your applications in real-time.</li>
+        <li><strong>uptime-kuma-with-mariadb</strong>: Uptime Kuma is a monitoring tool for tracking the status and performance of your applications in real-time.</li>
+        <li><strong>uptime-kuma-with-mysql</strong>: Uptime Kuma is a monitoring tool for tracking the status and performance of your applications in real-time.</li>
+        <li><strong>web-check</strong>: All-in-one OSINT tool for analysing any website</li>
+      </ul>
+
+      <h2 id="cms">CMS (19)</h2>
+      <ul>
+        <li><strong>bookstack</strong>: BookStack is a simple, self-hosted, easy-to-use platform for organising and storing information</li>
+        <li><strong>classicpress-with-mariadb</strong>: A lightweight, stable, instantly familiar free open-source content management system, based on WordPress without the block editor (Gutenberg).</li>
+        <li><strong>classicpress-with-mysql</strong>: A lightweight, stable, instantly familiar free open-source content management system, based on WordPress without the block editor (Gutenberg).</li>
+        <li><strong>classicpress-without-database</strong>: A lightweight, stable, instantly familiar free open-source content management system, based on WordPress without the block editor (Gutenberg).</li>
+        <li><strong>cockpit</strong>: Cockpit is a headless content platform that is lightweight, fast and ready for takeoff.</li>
+        <li><strong>directus</strong>: Directus wraps databases with a dynamic API, and provides an intuitive app for managing its content.</li>
+        <li><strong>directus-with-postgresql</strong>: Directus wraps databases with a dynamic API, and provides an intuitive app for managing its content.</li>
+        <li><strong>dokuwiki</strong>: A lightweight and easy-to-use wiki platform for creating and managing documentation and knowledge bases.</li>
+        <li><strong>drupal-with-postgresql</strong>: Drupal is a free and open-source web content management system written in PHP and distributed under the GNU General Public License.</li>
+        <li><strong>ghost</strong>: Ghost is a content management system (CMS) and blogging platform.</li>
+        <li><strong>joomla-with-mariadb</strong>: Joomla! is the mobile-ready and user-friendly way to build your website. Choose from thousands of features and designs. Joomla! is free and open source.</li>
+        <li><strong>mediawiki</strong>: MediaWiki is a collaboration and documentation platform brought to you by a vibrant community.</li>
+        <li><strong>nitropage</strong>: Nitropage is an extensible, visual website builder, offering a growing library of versatile building blocks, focal-point image cropping and sovereign font management.</li>
+        <li><strong>nitropage-with-postgresql</strong>: Nitropage is an extensible, visual website builder, offering a growing library of versatile building blocks, focal-point image cropping and sovereign font management.</li>
+        <li><strong>wikijs</strong>: The most powerful and extensible open source Wiki software.</li>
+        <li><strong>wordpress-with-mariadb</strong>: WordPress is open source software you can use to create a beautiful website, blog, or app.</li>
+        <li><strong>wordpress-with-mysql</strong>: WordPress is open source software you can use to create a beautiful website, blog, or app.</li>
+        <li><strong>wordpress-with-openlitespeed</strong>: WordPress served by OpenLiteSpeed, a high-performance web server with built-in LSPHP and HTTP/3.</li>
+        <li><strong>wordpress-without-database</strong>: WordPress is open source software you can use to create a beautiful website, blog, or app.</li>
+      </ul>
+
+      <h2 id="automation">Automation (17)</h2>
+      <ul>
+        <li><strong>activepieces</strong>: Open source no-code business automation.</li>
+        <li><strong>apprise-api</strong>: Push Notifications API</li>
+        <li><strong>budibase</strong>: Low code platform for building business apps and workflows in minutes. Supports PostgreSQL, MySQL, MSSQL, MongoDB, Rest API, Docker, K8s, and more.</li>
+        <li><strong>cloudflare-ddns</strong>: A small, feature-rich, and robust Cloudflare DDNS updater.</li>
+        <li><strong>diun</strong>: Docker Image Update Notifier is a CLI application to receive notifications when a Docker image is updated on a Docker registry.</li>
+        <li><strong>esphome</strong>: Smart Home Made Simple.</li>
+        <li><strong>hatchet</strong>: Hatchet allows you to run background tasks at scale with a high-throughput, low-latency computing service built on an open-source, fault-tolerant queue.</li>
+        <li><strong>home-assistant</strong>: Open source home automation that puts local control and privacy first.</li>
+        <li><strong>inngest</strong>: Durable workflow engine for background jobs, queues and scheduled tasks.</li>
+        <li><strong>mage-ai</strong>: Build, run, and manage data pipelines for integrating and transforming data.</li>
+        <li><a href="/services/n8n/"><strong>n8n</strong></a>: n8n is an extendable workflow automation tool.</li>
+        <li><strong>n8n-with-postgres-and-worker</strong>: n8n is an extendable workflow automation tool with queue mode and workers.</li>
+        <li><strong>n8n-with-postgres-worker-and-ai-assistant</strong>: n8n with queue mode, workers, and n8n Assistant.</li>
+        <li><strong>n8n-with-postgresql</strong>: n8n is an extendable workflow automation tool.</li>
+        <li><strong>prefect</strong>: Prefect is an orchestration and observability platform that empowers developers to build and scale workflows quickly.</li>
+        <li><strong>trigger</strong>: The open source background jobs platform for developers</li>
+        <li><strong>windmill</strong>: Windmill is a developer platform to build production-grade multi-steps automations and internal apps.</li>
+      </ul>
+
+      <h2 id="backend">Backend (16)</h2>
+      <ul>
+        <li><a href="/services/appwrite/"><strong>appwrite</strong></a>: A backend-as-a-service platform that simplifies the web &amp; mobile app development.</li>
+        <li><strong>bitcoin-core</strong>: A self-hosted Bitcoin Core full node.</li>
+        <li><strong>bluesky-pds</strong>: Bluesky PDS (Personal Data Server)</li>
+        <li><strong>celld</strong>: Self-hosted, distributed Durable Objects powered by Deno.</li>
+        <li><strong>convert</strong>: A self-hosted online file converter. Supports over a thousand different formats.</li>
+        <li><strong>convex</strong>: Convex is the open-source reactive database for app developers.</li>
+        <li><strong>electricsql</strong>: Sync shape-based subsets of your Postgres data over HTTP.</li>
+        <li><strong>evolution-api</strong>: Multi-platform messaging (whatsapp and more) integration API</li>
+        <li><strong>flipt</strong>: Flipt is a fully managed feature flag solution that enables you to keep your feature flags and remote config next to your code in Git.</li>
+        <li><strong>kuzzle</strong>: Kuzzle is a generic backend offering the basic building blocks common to every application.</li>
+        <li><strong>martin</strong>: Martin is a tile server able to generate and serve vector tiles on the fly from large PostGIS databases, PMTiles (local or remote), and MBTiles files, allowing multiple tile sources to be dynamically combined into one.</li>
+        <li><strong>pocketbase</strong>: Open Source backend for your next SaaS and Mobile app in 1 file</li>
+        <li><strong>strapi</strong>: Open-source headless CMS to build powerful APIs with built-in content management.</li>
+        <li><a href="/services/supabase/"><strong>supabase</strong></a>: The open source Firebase alternative.</li>
+        <li><strong>trailbase</strong>: A blazingly fast Rust/SQLite/Wasmtime app server with type-safe APIs</li>
+        <li><strong>zero</strong>: Query-driven sync engine for TypeScript apps backed by Postgres.</li>
+      </ul>
+
+      <h2 id="messaging">Messaging (15)</h2>
+      <ul>
+        <li><strong>buzz</strong>: Self-hostable workspace where humans and AI agents collaborate on a Nostr relay you own.</li>
+        <li><strong>gotify</strong>: Gotify is an open-source self-hosted notification server.</li>
+        <li><strong>gowa</strong>: Golang WhatsApp - Built with Go for efficient memory use</li>
+        <li><strong>matrix-synapse-with-postgresql</strong>: Chat securely with your family, friends, community, or build great apps with Matrix!</li>
+        <li><strong>matrix-synapse-with-sqlite</strong>: Chat securely with your family, friends, community, or build great apps with Matrix!</li>
+        <li><strong>mattermost</strong>: Mattermost is an open source, self-hosted Slack-alternative.</li>
+        <li><strong>mosquitto</strong>: Mosquitto is lightweight and suitable for use on all devices, from low-power single-board computers to full servers.</li>
+        <li><strong>nodebb</strong>: A next-generation discussion platform.</li>
+        <li><strong>ntfy</strong>: ntfy is a simple HTTP-based pub-sub notification service. It allows you to send notifications to your phone or desktop via scripts from any computer, and/or using a REST API.</li>
+        <li><strong>once-campfire</strong>: Super simple group chat, without a subscription.</li>
+        <li><strong>openwa</strong>: Free, open source, self-hosted WhatsApp API gateway with bundled dashboard.</li>
+        <li><strong>openwa-with-postgresql-and-redis</strong>: Production OpenWA with PostgreSQL, Redis, and bundled dashboard.</li>
+        <li><strong>rabbitmq</strong>: With tens of thousands of users, RabbitMQ is one of the most popular open source message brokers.</li>
+        <li><strong>rocketchat</strong>: Self-hosted, secure and highly customizable open-source communication platform for organizations with sophisticated security and privacy concerns.</li>
+        <li><strong>soketi</strong>: Soketi is your simple, fast, and resilient open-source WebSockets server.</li>
+      </ul>
+
+      <h2 id="storage">Storage (15)</h2>
+      <ul>
+        <li><strong>chibisafe</strong>: A beautiful and performant vault to save all your files in the cloud.</li>
+        <li><strong>cloudreve</strong>: A self-hosted file management and sharing system.</li>
+        <li><strong>duplicati</strong>: Duplicati is a backup solution, allowing you to make scheduled backups with encryption.</li>
+        <li><strong>filebrowser</strong>: FileBrowser is a web-based file manager and file explorer with a user-friendly interface.</li>
+        <li><strong>garage</strong>: Garage is an S3-compatible distributed object storage service designed for self-hosting.</li>
+        <li><strong>nextcloud</strong>: NextCloud is a self-hosted, open-source platform that provides file storage, collaboration, and communication tools for seamless data management.</li>
+        <li><strong>nextcloud-with-mariadb</strong>: NextCloud is a self-hosted, open-source platform that provides file storage, collaboration, and communication tools for seamless data management.</li>
+        <li><strong>nextcloud-with-mysql</strong>: NextCloud is a self-hosted, open-source platform that provides file storage, collaboration, and communication tools for seamless data management.</li>
+        <li><strong>nextcloud-with-postgres</strong>: NextCloud is a self-hosted, open-source platform that provides file storage, collaboration, and communication tools for seamless data management.</li>
+        <li><strong>obsidian-livesync</strong>: Self-hosted sync backend for Obsidian LiveSync plugin using CouchDB</li>
+        <li><strong>pydio-cell</strong>: High-performance large file sharing, native no-code automation, and a collaboration-centric architecture that simplifies access control without compromising security or compliance.</li>
+        <li><strong>seafile</strong>: Open source cloud storage system for file sync, share and document collaboration</li>
+        <li><strong>seaweedfs</strong>: SeaweedFS is a simple and highly scalable distributed file system. Compatible with S3, with an admin web interface.</li>
+        <li><strong>sftpgo</strong>: SFTPGo is an event-driven SFTP, FTP/S, HTTP/S and WebDAV server.</li>
+        <li><strong>syncthing</strong>: Syncthing synchronizes files between two or more computers in real time.</li>
+      </ul>
+
+      <h2 id="git">Git (14)</h2>
+      <ul>
+        <li><strong>forgejo</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-mariadb</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-mysql</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-postgresql</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-runner</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-runner-with-mariadb</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-runner-with-mysql</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>forgejo-with-runner-with-postgresql</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
+        <li><strong>gitea</strong>: Gitea is a self-hosted, lightweight Git service, offering version control, collaboration, and code hosting.</li>
+        <li><strong>gitea-with-mariadb</strong>: Gitea is a self-hosted, lightweight Git service, offering version control, collaboration, and code hosting.</li>
+        <li><strong>gitea-with-mysql</strong>: Gitea is a self-hosted, lightweight Git service, offering version control, collaboration, and code hosting.</li>
+        <li><strong>gitea-with-postgresql</strong>: Gitea is a self-hosted, lightweight Git service, offering version control, collaboration, and code hosting.</li>
+        <li><strong>gitlab</strong>: The all-in-one DevOps platform for seamless collaboration and continuous delivery.</li>
+        <li><strong>onedev</strong>: Git server with CI/CD, kanban, and packages. Seamless integration. Unparalleled experience.</li>
+      </ul>
+
+      <h2 id="analytics">Analytics (12)</h2>
+      <ul>
+        <li><strong>embystat</strong>: EmbyStat is a web analytics tool, designed to provide insight into website traffic and user behavior.</li>
+        <li><strong>goatcounter</strong>: Lightweight web analytics platform.</li>
+        <li><strong>metabase</strong>: Fast analytics with the friendly UX and integrated tooling to let your company explore data on their own.</li>
+        <li><strong>mixpost</strong>: Mixpost is a robust and versatile social media management software, designed to streamline social media operations and enhance content marketing strategies.</li>
+        <li><strong>openpanel</strong>: Open source alternative to Mixpanel and Plausible for product analytics</li>
+        <li><strong>postiz</strong>: Open source social media scheduling tool.</li>
+        <li><strong>rybbit</strong>: Open-source, privacy-first web analytics.</li>
+        <li><strong>sequin</strong>: The fastest Postgres change data capture</li>
+        <li><strong>superset-with-postgresql</strong>: Modern data exploration and visualization platform (unofficial community docker image)</li>
+        <li><strong>swetrix</strong>: Privacy-friendly and cookieless European web analytics alternative to Google Analytics.</li>
+        <li><a href="/services/umami/"><strong>umami</strong></a>: Umami is web analytics platform which provides insights into visitor behavior without compromising user privacy.</li>
+        <li><strong>wakapi</strong>: A minimalist, self-hosted WakaTime-compatible backend for coding statistics</li>
+      </ul>
+
+      <h2 id="auth">Auth (10)</h2>
+      <ul>
+        <li><strong>authentik</strong>: An open-source Identity Provider, focused on flexibility and versatility.</li>
+        <li><strong>keycloak</strong>: Keycloak is an open-source Identity and Access Management tool.</li>
+        <li><strong>keycloak-with-postgres</strong>: Keycloak is an open-source Identity and Access Management tool.</li>
+        <li><strong>logto</strong>: A comprehensive identity solution covering both the front and backend, complete with pre-built infrastructure and enterprise-grade solutions.</li>
+        <li><strong>passbolt</strong>: Passbolt Community Edition (CE) API. The JSON API for the open source password manager for teams!</li>
+        <li><strong>pocket-id</strong>: A simple and secure OIDC provider with passkey authentication</li>
+        <li><strong>pocket-id-with-postgresql</strong>: A simple and secure OIDC provider with passkey authentication</li>
+        <li><strong>supertokens-with-mysql</strong>: An open-source authentication solution that simplifies the implementation of secure user authentication and session management for web and mobile applications.</li>
+        <li><strong>supertokens-with-postgresql</strong>: An open-source authentication solution that simplifies the implementation of secure user authentication and session management for web and mobile applications.</li>
+        <li><strong>vaultwarden</strong>: Vaultwarden is a password manager that allows you to securely store and manage your passwords.</li>
+      </ul>
+
+      <h2 id="security">Security (8)</h2>
+      <ul>
+        <li><strong>cap-captcha</strong>: The self-hosted CAPTCHA for the modern web.</li>
+        <li><strong>cryptgeon</strong>: Secure note / file sharing service inspired by PrivNote.</li>
+        <li><strong>cyberchef</strong>: The Cyber Swiss Army Knife - a web app for encryption, encoding, compression and data analysis</li>
+        <li><strong>faraday</strong>: Faraday is a powerful, open-source, web-based vulnerability management tool.</li>
+        <li><strong>infisical</strong>: Infisical is the open source secret management platform that developers use to centralize their application configuration and secrets like API keys and database credentials.</li>
+        <li><strong>onetimesecret</strong>: Share sensitive information securely with self-destructing links that are only viewable once.</li>
+        <li><strong>privatebin</strong>: PrivateBin is a minimalist, open source online pastebin where the server has zero knowledge of pasted data.</li>
+        <li><strong>vault</strong>: HashiCorp Vault securely stores and controls access to secrets.</li>
+      </ul>
+
+      <h2 id="database">Database (7)</h2>
+      <ul>
+        <li><strong>autobase</strong>: Autobase for PostgreSQL® is an open-source alternative to cloud-managed databases (self-hosted DBaaS).</li>
+        <li><strong>deno-kv</strong>: The Denoland key-value database</li>
+        <li><strong>influxdb</strong>: Open source time series database for metrics, events, and analytics.</li>
+        <li><strong>pgadmin</strong>: pgAdmin is a web-based database management tool for administering your PostgreSQL databases through a user-friendly interface.</li>
+        <li><strong>phpmyadmin</strong>: phpMyAdmin is a web-based database management tool for administering your MySQL and MariaDB databases through a user-friendly interface.</li>
+        <li><strong>qdrant</strong>: Qdrant is a vector similarity search engine that provides a production-ready service with a convenient API to store, search, and manage points (i.e. vectors) with an additional payload.</li>
+        <li><strong>redis-insight</strong>: Redis Insight lets you do both GUI- and CLI-based interactions in a fully-featured desktop GUI client.</li>
+      </ul>
+
+      <h2 id="email">Email (7)</h2>
+      <ul>
+        <li><strong>bulwark</strong>: Modern webmail platform</li>
+        <li><strong>listmonk</strong>: Self-hosted newsletter and mailing list manager</li>
+        <li><strong>mailpit</strong>: Email &amp; SMTP testing tool with API for developers</li>
+        <li><strong>open-archiver</strong>: A self-hosted, open-source email archiving solution with full-text search capability.</li>
+        <li><strong>plunk</strong>: Plunk, The Open-Source Email Platform for AWS</li>
+        <li><strong>stalwart</strong>: Modern mail server platform</li>
+        <li><strong>usesend</strong>: Usesend is an open-source alternative to Resend, Sendgrid, Mailgun and Postmark etc.</li>
+      </ul>
+
+      <h2 id="rss">RSS (7)</h2>
+      <ul>
+        <li><strong>freshrss</strong>: A free, self-hostable feed aggregator.</li>
+        <li><strong>freshrss-with-mariadb</strong>: A free, self-hostable feed aggregator.</li>
+        <li><strong>freshrss-with-mysql</strong>: A free, self-hostable feed aggregator.</li>
+        <li><strong>freshrss-with-postgresql</strong>: A free, self-hostable feed aggregator.</li>
+        <li><strong>linkding</strong>: A self-hosted bookmark manager designed to be minimal, fast, and easy to set up.</li>
+        <li><strong>linkding-plus</strong>: A self-hosted bookmark manager designed to be minimal, fast, and easy to set up. (Includes feature for archiving websites as HTML snapshots)</li>
+        <li><strong>miniflux</strong>: Miniflux is a minimalist and opinionated feed reader.</li>
+      </ul>
+
+      <h2 id="finance">Finance (5)</h2>
+      <ul>
+        <li><strong>actualbudget</strong>: A local-first personal finance app.</li>
+        <li><strong>firefly</strong>: A personal finances manager that can help you save money.</li>
+        <li><strong>invoice-ninja</strong>: The leading open-source invoicing platform</li>
+        <li><strong>paymenter</strong>: Open-Source Billing, Built for Hosting</li>
+        <li><strong>sure</strong>: An all-in-one personal finance platform.</li>
+      </ul>
+
+      <h2 id="games">Games (5)</h2>
+      <ul>
+        <li><strong>foundryvtt</strong>: Foundry Virtual Tabletop is a self-hosted &amp; modern roleplaying platform</li>
+        <li><strong>minecraft</strong>: Minecraft Server that will automatically download selected version at startup.</li>
+        <li><strong>palworld</strong>: </li>
+        <li><strong>satisfactory</strong>: Satisfactory Dedicated Server for hosting your own Satisfactory game sessions.</li>
+        <li><strong>terraria-server</strong>: Docker multi-arch Image for Terraria Server.</li>
+      </ul>
+
+      <h2 id="proxy">Proxy (5)</h2>
+      <ul>
+        <li><strong>cloudflared</strong>: Client for Cloudflare Tunnel, a daemon that exposes private services through the Cloudflare edge.</li>
+        <li><strong>neon-ws-proxy</strong>: The database you love, on a serverless platform designed to help you build reliable and scalable applications faster.</li>
+        <li><strong>newt-pangolin</strong>: Pangolin tunnels your services to the internet so you can access anything from anywhere.</li>
+        <li><strong>pi-hole</strong>: Network-wide Ad Blocking</li>
+        <li><strong>proxyscotch</strong>: A simple proxy server created for https://hoppscotch.io - CORS proxy</li>
+      </ul>
+
+      <h2 id="search">Search (5)</h2>
+      <ul>
+        <li><strong>elasticsearch</strong>: Elasticsearch is free and Open Source, Distributed, RESTful Search Engine.</li>
+        <li><strong>meilisearch</strong>: MeiliSearch is a powerful, fast, easy to use and deploy search engine.</li>
+        <li><strong>searxng</strong>: SearXNG is a free internet metasearch engine which aggregates results from more than 70 search services.</li>
+        <li><strong>typesense</strong>: Cutting-edge, in-memory search engine for mere mortals. Knowledge of rocket science optional.</li>
+        <li><strong>whoogle</strong>: Whoogle is a self-hosted, privacy-focused search engine front-end for accessing Google search results without tracking and data collection.</li>
+      </ul>
+
+      <h2 id="vpn">VPN (4)</h2>
+      <ul>
+        <li><strong>netbird</strong>: Self-hosted NetBird control plane: management, signal, relay, STUN and the web dashboard for your WireGuard®-based overlay network.</li>
+        <li><strong>netbird-client</strong>: Connect your devices into a secure WireGuard®-based overlay network with SSO, MFA and granular access controls.</li>
+        <li><strong>netbird-proxy</strong>: NetBird reverse proxy. Expose services of your NetBird network to the internet, with automatic TLS certificates.</li>
+        <li><strong>wireguard-easy</strong>: The easiest way to run WireGuard VPN + Web-based Admin UI.</li>
+      </ul>
+
+      <h2 id="helpdesk">Helpdesk (3)</h2>
+      <ul>
+        <li><strong>chatwoot</strong>: Delightful customer relationships at scale.</li>
+        <li><strong>freescout</strong>: FreeScout is the super lightweight and powerful free open source help desk and shared inbox written in PHP (Laravel framework).</li>
+        <li><strong>glpi</strong>: GLPI (Gestionnaire Libre de Parc Informatique) is a free, open-source IT Service Management (ITSM) platform used for IT asset management, helpdesk, and service desk operations.</li>
+      </ul>
+
+      <h2 id="networking">Networking (2)</h2>
+      <ul>
+        <li><strong>emqx-enterprise</strong>: Open-source MQTT broker for IoT, IIoT, and connected vehicles.</li>
+        <li><strong>tailscale-client</strong>: Tailscale securely connects your devices over the internet using WireGuard.</li>
+      </ul>
+
+      <h2 id="other">Other (2)</h2>
+      <ul>
+        <li><strong>grimmory</strong>: Grimmory is a self-hosted application for managing your entire book collection in one place. Organize, read, annotate, sync across devices, and share without relying on third-party services.</li>
+        <li><strong>portabase</strong>: Self-hosted database backup &amp; monitoring platform</li>
+      </ul>
+
+      <h2 id="api">Api (1)</h2>
+      <ul>
+        <li><strong>newapi</strong>: The next-generation LLM gateway and AI asset management system supports multiple languages.</li>
+      </ul>
+
+      <h2 id="ci">CI (1)</h2>
+      <ul>
+        <li><strong>jenkins</strong>: Jenkins is an open source automation server, Jenkins provides hundreds of plugins to support building, deploying and automating any project.</li>
+      </ul>
+
+      <h2 id="communication">Communication (1)</h2>
+      <ul>
+        <li><strong>soju</strong>: A user-friendly IRC bouncer with a modern web interface</li>
+      </ul>
+
+      <h2 id="documentation">Documentation (1)</h2>
+      <ul>
+        <li><strong>siyuan</strong>: A privacy-first, self-hosted, fully open source personal knowledge management software, written in typescript and golang.</li>
+      </ul>
+
+      <h2 id="family">Family (1)</h2>
+      <ul>
+        <li><strong>gramps-web</strong>: Open Source Online Genealogy System.</li>
+      </ul>
+
+      <h2 id="health">Health (1)</h2>
+      <ul>
+        <li><strong>sparkyfitness</strong>: SparkyFitness is a comprehensive fitness tracking and management application designed to help users monitor their nutrition, exercise, and body measurements. It provides tools for daily progress tracking, goal setting, and insightful reports to support a healthy lifestyle.</li>
+      </ul>
+
+      <h2 id="mcp">Mcp (1)</h2>
+      <ul>
+        <li><strong>metamcp</strong>: MCP Aggregator, Orchestrator, Middleware, Gateway in one app</li>
+      </ul>
+
+      <h2 id="sources">Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://github.com/coollabsio/coolify/tree/91b7e3e/templates/compose">Coolify's service templates</a> (Apache-2.0); the descriptions above are the templates' own</li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Are these the same one-click services as Coolify?</h3>
+      <p>Yes. Freeploy builds its catalogue from Coolify's templates at commit 91b7e3e: 359 services, leaving out the templates Coolify itself marks as disabled.</p>
+      <h3>Do I need my own server?</h3>
+      <p>Yes. Freeploy hosts the panel, and each service runs on a server you add by IP address and SSH key.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/services/n8n/">Deploy n8n on your own server</a></li>
+        <li><a href="/services/supabase/">Self-host Supabase</a></li>
+        <li><a href="/services/appwrite/">Self-host Appwrite</a></li>
+        <li><a href="/services/ollama-open-webui/">Run Ollama with Open WebUI</a></li>
+        <li><a href="/services/umami/">Self-host Umami analytics</a></li>
+        <li><a href="/services/uptime-kuma/">Self-host Uptime Kuma</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>

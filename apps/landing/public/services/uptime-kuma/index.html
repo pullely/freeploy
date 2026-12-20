@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Self-host Uptime Kuma on your own server with Freeploy · Freeploy</title>
+  <meta name="description" content="Deploy Uptime Kuma, the open-source uptime monitor with status pages, to your own server with Freeploy's one-click service, the same template Coolify uses.">
+  <link rel="canonical" href="https://freeploy.io/services/uptime-kuma/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/services/uptime-kuma/">
+  <meta property="og:title" content="Self-host Uptime Kuma on your own server">
+  <meta property="og:description" content="Deploy Uptime Kuma, the open-source uptime monitor with status pages, to your own server with Freeploy's one-click service, the same template Coolify uses.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/services/uptime-kuma/#page",
+      "url": "https://freeploy.io/services/uptime-kuma/",
+      "name": "Self-host Uptime Kuma on your own server",
+      "description": "Deploy Uptime Kuma, the open-source uptime monitor with status pages, to your own server with Freeploy's one-click service, the same template Coolify uses.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "One-click services",
+          "item": "https://freeploy.io/services/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Uptime Kuma",
+          "item": "https://freeploy.io/services/uptime-kuma/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Should Uptime Kuma run on the same server as my apps?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It's better on a separate server, so an outage on your app server doesn't take the monitor down with it. Freeploy's free plan covers up to 20 servers per team."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/services/">One-click services</a> · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>Self-host Uptime Kuma on your own server</h1>
+        <p class="post-dek">Uptime Kuma checks your sites and services and alerts you when they go down. Freeploy deploys it to your own server from Coolify's template.</p>
+      </header>
+
+      <h2>What it is</h2>
+      <p>Uptime Kuma monitors HTTP endpoints, TCP ports, DNS records and more, sends alerts to many notification services, and can publish status pages. Self-hosting it is simple: one container with its data in one volume. Run it on a different server from the apps it watches, so it can still tell you when that server goes down.</p>
+
+      <h2>Deploy it in four steps</h2>
+      <ol>
+        <li>Sign up at <a href="https://app.freeploy.io/register">app.freeploy.io</a> and add your server by its IP address and an SSH key.</li>
+        <li>Open a project, add a new resource, and search the one-click services for <strong>Uptime Kuma</strong>.</li>
+        <li>Pick the server to run it on. Freeploy creates the service from the template and fills in the generated passwords and URLs.</li>
+        <li>On the service's General page, set the domain for the dashboard, then press <strong>Deploy</strong>.</li>
+      </ol>
+
+      <h2>What the template runs</h2>
+      <p>Freeploy uses Coolify's own Uptime Kuma template, unchanged (<a href="https://github.com/coollabsio/coolify/blob/91b7e3e/templates/compose/uptime-kuma.yaml">uptime-kuma.yaml</a> at Coolify commit 91b7e3e). These containers run on your server:</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Container</th><th scope="col">Image</th><th scope="col">Data kept in</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">uptime-kuma</th><td><code>louislam/uptime-kuma:2</code></td><td><code>uptime-kuma-data</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+
+      <h2>Before you start</h2>
+      <p>Freeploy is new: it launched in December 2026. Its service catalogue and Compose parser are checked against Coolify's own code for every template, and services start, stop and restart on your server over SSH, but not every template has been deployed end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2 id="sources">Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://github.com/coollabsio/coolify/blob/91b7e3e/templates/compose/uptime-kuma.yaml">Coolify's Uptime Kuma template</a> (Apache-2.0), which Freeploy ships unchanged</li>
+        <li><a href="https://github.com/louislam/uptime-kuma/wiki">Uptime Kuma documentation</a></li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its free plan limits</li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Should Uptime Kuma run on the same server as my apps?</h3>
+      <p>It's better on a separate server, so an outage on your app server doesn't take the monitor down with it. Freeploy's free plan covers up to 20 servers per team.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/services/">All one-click services</a></li>
+        <li><a href="/services/n8n/">Deploy n8n on your own server</a></li>
+        <li><a href="/services/supabase/">Self-host Supabase</a></li>
+        <li><a href="/services/appwrite/">Self-host Appwrite</a></li>
+        <li><a href="/services/ollama-open-webui/">Run Ollama with Open WebUI</a></li>
+        <li><a href="/services/umami/">Self-host Umami analytics</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
