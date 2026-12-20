@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeploy — Coolify in TypeScript, free forever</title>
-  <meta name="description" content="Freeploy is Coolify rewritten in TypeScript: every feature and every one-click service, on your own servers. Free forever for up to 2 teams, with 20 servers in each.">
+  <meta name="description" content="Coolify rewritten in TypeScript and hosted for you: every feature and one-click service, on your own servers. Free forever for 2 teams, 20 servers each.">
   <link rel="canonical" href="https://freeploy.io/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
@@ -25,50 +25,105 @@
   <meta name="theme-color" content="#0b0a10">
   <script type="application/ld+json">
 {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": "https://freeploy.io/#org",
-        "name": "Sourceplane Technologies Private Limited",
-        "url": "https://sourceplane.ai/"
-      },
-      {
-        "@type": "WebSite",
-        "@id": "https://freeploy.io/#website",
-        "url": "https://freeploy.io/",
-        "name": "Freeploy",
-        "publisher": {
-          "@id": "https://freeploy.io/#org"
-        }
-      },
-      {
-        "@type": "SoftwareApplication",
-        "@id": "https://freeploy.io/#app",
-        "name": "Freeploy",
-        "description": "Coolify rewritten in TypeScript on Cloudflare Workers and Supabase: an open-source deploy panel for apps, databases and one-click services on your own servers.",
-        "url": "https://freeploy.io/",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Web",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        },
-        "license": "https://www.apache.org/licenses/LICENSE-2.0",
-        "isAccessibleForFree": true,
-        "image": "https://freeploy.io/og/freeploy.png",
-        "sameAs": [
-          "https://github.com/pullely/freeploy",
-          "https://openproduct.live/freeploy",
-          "https://www.producthunt.com/products/freeploy"
-        ],
-        "publisher": {
-          "@id": "https://freeploy.io/#org"
-        }
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://freeploy.io/#org",
+      "name": "Sourceplane Technologies Private Limited",
+      "url": "https://sourceplane.ai/"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://freeploy.io/#website",
+      "url": "https://freeploy.io/",
+      "name": "Freeploy",
+      "publisher": {
+        "@id": "https://freeploy.io/#org"
       }
-    ]
-  }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://freeploy.io/#app",
+      "name": "Freeploy",
+      "description": "Coolify rewritten in TypeScript on Cloudflare Workers and Supabase: an open-source deploy panel for apps, databases and one-click services on your own servers.",
+      "url": "https://freeploy.io/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Web",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "isAccessibleForFree": true,
+      "image": "https://freeploy.io/og/freeploy.png",
+      "sameAs": [
+        "https://github.com/pullely/freeploy",
+        "https://openproduct.live/freeploy",
+        "https://www.producthunt.com/products/freeploy"
+      ],
+      "publisher": {
+        "@id": "https://freeploy.io/#org"
+      },
+      "featureList": [
+        "Deploy applications from Git with Railpack, Nixpacks, a Dockerfile or as a static site",
+        "Docker image and Docker Compose deployments",
+        "PostgreSQL, MySQL, MariaDB, MongoDB, Redis, KeyDB, Dragonfly and ClickHouse databases with backups to S3",
+        "359 one-click services",
+        "Preview deployments, scheduled tasks and notifications",
+        "Many teams, each with its own workspace",
+        "Coolify's /api/v1 REST API"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://freeploy.io/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is Freeploy really free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. There is no trial and no card. You pay your own provider for the servers you add."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need my own server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy hosts the panel only. Your apps, databases and services run on servers you add by IP address and SSH key, from any provider."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How is Freeploy different from Coolify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Freeploy is a TypeScript port of Coolify that keeps its screens, flows and API. The difference is where the panel runs: on Cloudflare Workers and Supabase instead of a server of yours, with many teams on one install."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I run Freeploy myself?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. It is open source under Apache-2.0. Fork the repository and deploy it to your own Cloudflare (Workers Paid) and Supabase accounts, where you set your own limits."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Freeploy made by the Coolify team?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Freeploy is an independent project by Sourceplane, built on Coolify's open-source code. It is not affiliated with or endorsed by coollabs."
+          }
+        }
+      ]
+    }
+  ]
+}
   </script>
 </head>
 <body class="home">
@@ -136,6 +191,75 @@
       </div>
     </section>
 
+    <section id="how">
+      <div class="wrap">
+        <h2>How Freeploy works</h2>
+        <p class="intro">A deploy panel has two halves. The panel, where you click and where the API answers, runs on Cloudflare Workers with its data in Supabase Postgres, so we host it and you never patch it. The work runs on your own servers: Freeploy reaches them over SSH, the way Coolify does, and runs Docker there.</p>
+        <ol class="facts steps">
+          <li>
+            <h3>1. Add a server</h3>
+            <p>Sign up with email, GitHub or Google. Add any Linux server by its IP address and an SSH key. Freeploy checks it, installs Docker if it's missing and starts the proxy that serves your domains.</p>
+          </li>
+          <li>
+            <h3>2. Deploy your app</h3>
+            <p>Point a resource at a public Git repository, a private one through a GitHub App, a Docker image or a Compose file. It builds on your server with Railpack, Nixpacks or your Dockerfile, behind your domain with HTTPS.</p>
+          </li>
+          <li>
+            <h3>3. Run it</h3>
+            <p>Add databases and one-click services next to it. Backups to S3, scheduled tasks, preview deployments, notifications and logs work as they do in Coolify.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="deploy">
+      <div class="wrap">
+        <h2>What you can deploy</h2>
+        <dl class="features">
+          <div>
+            <dt>Applications</dt>
+            <dd>From Git with Railpack, Nixpacks, a Dockerfile or as a static site, or from a Docker image or Docker Compose. Guides for <a href="/guides/deploy-nextjs/">Next.js</a>, <a href="/guides/deploy-laravel/">Laravel</a> and <a href="/guides/deploy-docker-compose/">Compose</a>.</dd>
+          </div>
+          <div>
+            <dt>Databases</dt>
+            <dd>PostgreSQL, MySQL, MariaDB, MongoDB, Redis, KeyDB, Dragonfly and ClickHouse, with scheduled backups to S3.</dd>
+          </div>
+          <div>
+            <dt>One-click services</dt>
+            <dd>The same 359 templates as Coolify, such as <a href="/services/umami/">Umami</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a> and <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>.</dd>
+          </div>
+          <div>
+            <dt>Servers</dt>
+            <dd>Any Linux server you can reach over SSH: Ubuntu, Debian, the Red Hat family, SUSE, Arch or Alpine, with Docker 24 or newer. <a href="/guides/coolify-server-requirements/">What a server needs</a>.</dd>
+          </div>
+          <div>
+            <dt>Teams</dt>
+            <dd>Each team is its own workspace. Its servers, SSH keys and resources belong to that team alone, so an agency can keep clients apart.</dd>
+          </div>
+          <div>
+            <dt>API</dt>
+            <dd>Coolify's <code>/api/v1</code> REST API with API tokens, so scripts written for Coolify have somewhere to point.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="fit">
+      <div class="wrap">
+        <h2>Is Freeploy right for you?</h2>
+        <ul class="facts fit">
+          <li>
+            <h3>Freeploy fits if</h3>
+            <p>You like Coolify but don't want to run, size and update a server just for its panel. You have more than one team or client to keep apart. Or you want a free alternative to <a href="/coolify-cloud-alternative/">Coolify Cloud</a>, <a href="/alternatives/heroku/">Heroku</a> or <a href="/alternatives/vercel/">Vercel</a> that deploys to servers you already pay for.</p>
+          </li>
+          <li>
+            <h3>Coolify fits better if</h3>
+            <p>You want everything on hardware you own with nothing hosted, or you depend on a feature Freeploy hasn't checked end to end yet. Freeploy launched in December 2026; its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> goes through the differences.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <section id="cost">
       <div class="wrap">
         <h2>Why it can stay free</h2>
@@ -179,6 +303,47 @@
           </a>
         </div>
         <p class="read-more"><a href="/blog/how-we-rebuilt-coolify-in-5-days/#contribute">How to contribute</a></p>
+      </div>
+    </section>
+
+    <section id="learn">
+      <div class="wrap">
+        <h2>Learn more</h2>
+        <div class="open-grid">
+          <a class="open-card" href="/blog/deploy-app-to-your-own-vps-free/">
+            <h3>Deploy an app to your own VPS for free</h3>
+            <p>Where to get a server, what it needs, and how to go from a Git repository to a live domain.</p>
+          </a>
+          <a class="open-card" href="/blog/coolify-cloud-vs-self-hosted/">
+            <h3>Coolify Cloud vs self-hosted Coolify</h3>
+            <p>What each costs, who looks after what, and a third way with a hosted panel for free.</p>
+          </a>
+          <a class="open-card" href="/blog/what-is-a-self-hosted-paas/">
+            <h3>What is a self-hosted PaaS?</h3>
+            <p>How a deploy panel on your own servers works, what it saves you, and what it leaves to you.</p>
+          </a>
+          <a class="open-card" href="/alternatives/coolify/">
+            <h3>Coolify alternatives in 2026</h3>
+            <p>Freeploy, Dokploy, CapRover and Dokku compared, with requirements and prices from their own pages.</p>
+          </a>
+        </div>
+        <p class="read-more">More: <a href="/guides/">all guides</a>, <a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a>, <a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a> and the <a href="/blog/">blog</a>.</p>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap faq">
+        <h2>Questions people ask</h2>
+        <h3>Is Freeploy really free?</h3>
+        <p>Yes. The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. There is no trial and no card. You pay your own provider for the servers you add.</p>
+        <h3>Do I need my own server?</h3>
+        <p>Yes. Freeploy hosts the panel only. Your apps, databases and services run on servers you add by IP address and SSH key, from any provider.</p>
+        <h3>How is Freeploy different from Coolify?</h3>
+        <p>Freeploy is a TypeScript port of Coolify that keeps its screens, flows and API. The difference is where the panel runs: on Cloudflare Workers and Supabase instead of a server of yours, with many teams on one install.</p>
+        <h3>Can I run Freeploy myself?</h3>
+        <p>Yes. It is open source under Apache-2.0. Fork the repository and deploy it to your own Cloudflare (Workers Paid) and Supabase accounts, where you set your own limits.</p>
+        <h3>Is Freeploy made by the Coolify team?</h3>
+        <p>No. Freeploy is an independent project by Sourceplane, built on Coolify's open-source code. It is not affiliated with or endorsed by coollabs.</p>
       </div>
     </section>
   </main>
