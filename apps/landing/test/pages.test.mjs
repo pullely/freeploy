@@ -146,6 +146,9 @@ const indexable = {
   "guides/deploy-nextjs/index.html": "https://freeploy.io/guides/deploy-nextjs/",
   "guides/deploy-laravel/index.html": "https://freeploy.io/guides/deploy-laravel/",
   "guides/deploy-docker-compose/index.html": "https://freeploy.io/guides/deploy-docker-compose/",
+  "guides/coolify-502-bad-gateway/index.html": "https://freeploy.io/guides/coolify-502-bad-gateway/",
+  "guides/coolify-too-many-redirects-cloudflare/index.html": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/",
+  "guides/coolify-server-requirements/index.html": "https://freeploy.io/guides/coolify-server-requirements/",
   "services/index.html": "https://freeploy.io/services/",
   "services/n8n/index.html": "https://freeploy.io/services/n8n/",
   "services/supabase/index.html": "https://freeploy.io/services/supabase/",
@@ -274,4 +277,19 @@ test("guides: each framework guide names a creatable source, says what is verifi
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
   }
+});
+
+test("guides: troubleshooting pages cite Coolify's docs and are listed on the hub", () => {
+  for (const [g, doc] of [
+    ["coolify-502-bad-gateway", "troubleshoot/applications/bad-gateway"],
+    ["coolify-too-many-redirects-cloudflare", "troubleshoot/applications/too-many-redirects"],
+    ["coolify-server-requirements", "get-started/installation"],
+  ]) {
+    const html = page(`guides/${g}/index.html`);
+    assert.ok(html.includes(`https://coolify.io/docs/${doc}`), `${g} cites Coolify's docs`);
+    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
+    assert.match(html, /not affiliated with or endorsed by coollabs/);
+    assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
+  }
+  assert.match(page("guides/coolify-server-requirements/index.html"), /2 CPU cores, 2 GB RAM and 10 GB/);
 });

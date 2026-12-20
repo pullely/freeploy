@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coolify 502 Bad Gateway and 503 No Available Server: fixes</title>
+  <meta name="description" content="Why a Coolify or Freeploy app shows 502 Bad Gateway or 503 No Available Server, and how to fix each cause: the port, 0.0.0.0, health checks, domains and the proxy.">
+  <link rel="canonical" href="https://freeploy.io/guides/coolify-502-bad-gateway/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/coolify-502-bad-gateway/">
+  <meta property="og:title" content="Coolify 502 Bad Gateway and 503 No Available Server: causes and fixes">
+  <meta property="og:description" content="Why a Coolify or Freeploy app shows 502 Bad Gateway or 503 No Available Server, and how to fix each cause: the port, 0.0.0.0, health checks, domains and the proxy.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/coolify-502-bad-gateway/#page",
+      "url": "https://freeploy.io/guides/coolify-502-bad-gateway/",
+      "name": "Coolify 502 Bad Gateway and 503 No Available Server: causes and fixes",
+      "description": "Why a Coolify or Freeploy app shows 502 Bad Gateway or 503 No Available Server, and how to fix each cause: the port, 0.0.0.0, health checks, domains and the proxy.",
+      "dateModified": "2026-12-20",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Fix 502 and 503",
+          "item": "https://freeploy.io/guides/coolify-502-bad-gateway/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Why does my app work on the server but show 502 through the domain?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Usually the app listens on localhost inside the container, or on another port than the one set in Ports exposes. The proxy can only reach 0.0.0.0 on the exposed port."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the difference between 502 and 503 here?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A 502 means the proxy reached the container and got no answer. A 503 \"No available server\" means the proxy found no healthy container for the domain at all."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Freeploy use the same proxy as Coolify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. It runs Coolify's proxy setup on your server, Traefik by default or Caddy, in a container named coolify-proxy."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <h1>Fix 502 Bad Gateway and 503 No Available Server</h1>
+        <p class="post-dek">Both errors come from the proxy in front of your app. A 502 means the proxy reached the container but got no answer, and a 503 "No available server" means the proxy has no healthy container to send the request to.</p>
+      </header>
+
+      <p>Freeploy is a TypeScript port of Coolify and runs the same proxy on your server, in a container named <code>coolify-proxy</code> (Traefik by default, or Caddy), so these steps apply to both. Where a setting's name differs, the Freeploy name is given.</p>
+
+      <h2>502 Bad Gateway: check these in order</h2>
+      <ol>
+        <li><strong>The port.</strong> The port in <strong>Ports exposes</strong> must be the port your app listens on inside the container, such as 3000 for <code>next start</code>. Change it and redeploy.</li>
+        <li><strong>Listening on 0.0.0.0.</strong> An app that listens only on <code>localhost</code> or <code>127.0.0.1</code> can't be reached by the proxy. Make it listen on all interfaces, <code>0.0.0.0</code>.</li>
+        <li><strong>Host port mappings.</strong> Remove entries from <strong>Port mappings</strong>, or <code>ports:</code> in a Compose file, unless you need direct access. The proxy reaches the container over Docker's network.</li>
+        <li><strong>A port in the domain.</strong> When an app or a Compose service listens on a port other than the one set for it, add it to the end of the domain, as in <code>https://app.example.com:3000</code>.</li>
+        <li><strong>An unhealthy container.</strong> If the container keeps restarting or is stuck starting, its logs say why. Fix that first, then redeploy.</li>
+      </ol>
+
+      <h2>503 No Available Server</h2>
+      <ul>
+        <li><strong>A failing health check.</strong> The proxy only sends traffic to healthy containers. Make sure the health check's path answers, and that the image has <code>curl</code> or <code>wget</code> for the check to run.</li>
+        <li><strong>The domain.</strong> Check the domain is spelled the same in the panel and in DNS, that DNS points at this server, and that you set both <code>www</code> and the bare domain if visitors use both.</li>
+        <li><strong>A port mismatch.</strong> Same as for a 502: the exposed port must be the one the app listens on.</li>
+        <li><strong>Maintenance mode or a deploy in progress.</strong> A resource in maintenance mode, or one restarting during a deploy, answers 503 for a moment.</li>
+        <li><strong>The proxy itself.</strong> Read its logs with <code>docker logs coolify-proxy --tail 50</code>. A line like <code>client version 1.24 is too old</code> means Traefik is older than your Docker and needs updating.</li>
+      </ul>
+
+      <h2>Still stuck</h2>
+      <p>Run <code>docker ps</code> on the server and look for <code>(unhealthy)</code> next to your container, then compare the container's logs with the proxy's. Most cases come down to the port or the address the app listens on.</p>
+
+      <h2>About Freeploy</h2>
+      <p>Freeploy hosts the panel for you and deploys to your own servers over SSH, free for up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://coolify.io/docs/troubleshoot/applications/bad-gateway">Coolify: Bad Gateway (502)</a></li>
+        <li><a href="https://coolify.io/docs/troubleshoot/applications/no-available-server">Coolify: No Available Server (503)</a></li>
+        <li><a href="https://coolify.io/docs/troubleshoot/applications/gateway-timeout">Coolify: Gateway Timeout (504)</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Why does my app work on the server but show 502 through the domain?</h3>
+      <p>Usually the app listens on <code>localhost</code> inside the container, or on another port than the one set in Ports exposes. The proxy can only reach <code>0.0.0.0</code> on the exposed port.</p>
+      <h3>What is the difference between 502 and 503 here?</h3>
+      <p>A 502 means the proxy reached the container and got no answer. A 503 "No available server" means the proxy found no healthy container for the domain at all.</p>
+      <h3>Does Freeploy use the same proxy as Coolify?</h3>
+      <p>Yes. It runs Coolify's proxy setup on your server, Traefik by default or Caddy, in a container named <code>coolify-proxy</code>.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/coolify-too-many-redirects-cloudflare/">Fix Too Many Redirects behind Cloudflare</a></li>
+        <li><a href="/guides/coolify-server-requirements/">Coolify server requirements</a></li>
+        <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
+        <li><a href="/guides/deploy-docker-compose/">Deploy a Docker Compose app</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
