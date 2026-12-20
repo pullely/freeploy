@@ -142,6 +142,10 @@ const indexable = {
   "compare/freeploy-vs-coolify/index.html": "https://freeploy.io/compare/freeploy-vs-coolify/",
   "compare/coolify-vs-dokploy/index.html": "https://freeploy.io/compare/coolify-vs-dokploy/",
   "coolify-cloud-alternative/index.html": "https://freeploy.io/coolify-cloud-alternative/",
+  "guides/index.html": "https://freeploy.io/guides/",
+  "guides/deploy-nextjs/index.html": "https://freeploy.io/guides/deploy-nextjs/",
+  "guides/deploy-laravel/index.html": "https://freeploy.io/guides/deploy-laravel/",
+  "guides/deploy-docker-compose/index.html": "https://freeploy.io/guides/deploy-docker-compose/",
   "services/index.html": "https://freeploy.io/services/",
   "services/n8n/index.html": "https://freeploy.io/services/n8n/",
   "services/supabase/index.html": "https://freeploy.io/services/supabase/",
@@ -259,4 +263,15 @@ test("services: guides link their Coolify template, the status page and the hub"
   for (const g of guides) assert.ok(hub.includes(`href="/services/${g}/"`), `hub links ${g}`);
   assert.doesNotMatch(hub, /<strong>plausible<\/strong>/, "disabled templates stay out");
   for (const p of ["index.html", "blog/index.html", ...comparisons]) assert.match(page(p), /href="\/services\/"/, `${p} links the hub`);
+});
+
+test("guides: each framework guide names a creatable source, says what is verified and links the hub", () => {
+  for (const g of ["deploy-nextjs", "deploy-laravel", "deploy-docker-compose"]) {
+    const html = page(`guides/${g}/index.html`);
+    assert.match(html, /Public Git Repository/, `${g} names the source`);
+    assert.doesNotMatch(html, /GitLab App|Gitea/, `${g} offers only sources that can be created`);
+    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
+    assert.match(html, /not affiliated with or endorsed by coollabs/);
+    assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
+  }
 });
