@@ -180,7 +180,7 @@
       <p>For PostgreSQL, leave <strong>Keep owners and privileges</strong> off unless the same roles exist on the new database. In our test the restored tables then belonged to the new database's own user, which is what the app needs.</p>
       <p>Backup schedules don't move. Add your S3 storage in Freeploy, set the schedule again, and run it once.</p>
 
-      <h2>4. Copy files in volumes</h2>
+      <h2 id="volumes">4. Copy files in volumes</h2>
       <p>Don't copy a running database's volume; use the backup above. For uploads and other files, stop the app on both sides, find the two volume names with <code>docker volume ls</code>, and run this from a machine that can reach both servers:</p>
       <pre><code>ssh old-server "docker run --rm -v OLD_VOLUME:/data:ro alpine tar -czf - -C /data ." \
   | ssh new-server "docker run --rm -i -v NEW_VOLUME:/data alpine tar -xzf - -C /data"</code></pre>

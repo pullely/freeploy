@@ -15,6 +15,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 
 - [Freeploy vs Coolify](https://freeploy.io/compare/freeploy-vs-coolify/)
 - [Coolify alternatives in 2026](https://freeploy.io/alternatives/coolify/)
+- [Dokploy alternatives in 2026](https://freeploy.io/alternatives/dokploy/)
 - [A free alternative to Coolify Cloud](https://freeploy.io/coolify-cloud-alternative/)
 - [Coolify vs Dokploy vs Freeploy](https://freeploy.io/compare/coolify-vs-dokploy/)
 - [Coolify vs Easypanel vs Freeploy](https://freeploy.io/compare/coolify-vs-easypanel/)

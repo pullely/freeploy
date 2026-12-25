@@ -143,6 +143,7 @@ const indexable = {
   "compare/coolify-vs-dokploy/index.html": "https://freeploy.io/compare/coolify-vs-dokploy/",
   "coolify-cloud-alternative/index.html": "https://freeploy.io/coolify-cloud-alternative/",
   "compare/coolify-vs-easypanel/index.html": "https://freeploy.io/compare/coolify-vs-easypanel/",
+  "alternatives/dokploy/index.html": "https://freeploy.io/alternatives/dokploy/",
   "alternatives/vercel/index.html": "https://freeploy.io/alternatives/vercel/",
   "alternatives/heroku/index.html": "https://freeploy.io/alternatives/heroku/",
   "guides/index.html": "https://freeploy.io/guides/",
@@ -214,6 +215,7 @@ const comparisons = [
   "compare/coolify-vs-dokploy/index.html",
   "coolify-cloud-alternative/index.html",
   "compare/coolify-vs-easypanel/index.html",
+  "alternatives/dokploy/index.html",
   "alternatives/vercel/index.html",
   "alternatives/heroku/index.html",
 ];
@@ -247,6 +249,23 @@ test("comparisons: structured data parses, with a FAQ that matches the page", ()
     assert.ok(faq?.mainEntity.length >= 2, `${p} FAQ`);
     for (const q of faq.mainEntity) assert.ok(html.includes(`<h3>${q.name}</h3>`), `${p}: ${q.name} shown on the page`);
   }
+});
+
+test("Dokploy alternatives: says who makes Freeploy, where each panel runs, Freeploy's gaps and when to stay", () => {
+  const html = page("alternatives/dokploy/index.html");
+  const text = html.replace(/<[^>]+>/g, "");
+  assert.match(text, /We make Freeploy/);
+  assert.match(text, /checked December 25, 2026/);
+  for (const tool of ["Freeploy", "Dokploy", "Coolify", "Dokku", "CapRover"]) {
+    assert.match(html, new RegExp(`<tr><th scope="row">(<a href="#[a-z]+">)?${tool}(</a>)?</th>`), `${tool} in the table`);
+  }
+  assert.match(text, /Arm servers are untested/);
+  assert.match(text, /There is no import from Dokploy/);
+  assert.match(text, /We haven't tested a move from Dokploy/);
+  assert.match(html, /<h2 id="stay">/);
+  assert.match(html, /href="https:\/\/docs\.dokploy\.com\/docs\/core\/cloud"/);
+  assert.match(page("guides/move-from-coolify/index.html"), /id="volumes"/);
+  assert.ok(page("blog/what-is-a-self-hosted-paas/index.html").includes('href="/alternatives/dokploy/"'));
 });
 
 test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after)", () => {
