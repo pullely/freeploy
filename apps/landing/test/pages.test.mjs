@@ -146,6 +146,7 @@ const indexable = {
   "alternatives/vercel/index.html": "https://freeploy.io/alternatives/vercel/",
   "alternatives/heroku/index.html": "https://freeploy.io/alternatives/heroku/",
   "guides/index.html": "https://freeploy.io/guides/",
+  "guides/move-from-coolify/index.html": "https://freeploy.io/guides/move-from-coolify/",
   "guides/deploy-nextjs/index.html": "https://freeploy.io/guides/deploy-nextjs/",
   "guides/deploy-laravel/index.html": "https://freeploy.io/guides/deploy-laravel/",
   "guides/deploy-docker-compose/index.html": "https://freeploy.io/guides/deploy-docker-compose/",
@@ -409,4 +410,21 @@ test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, 
   }
   assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
   assert.match(html, /href="https:\/\/coolify\.io\/docs\/core\/selfhosted-cloud-comparison"/);
+});
+
+test("guides: the move from Coolify says what was tested, how to go back, and is linked both ways", () => {
+  const html = page("guides/move-from-coolify/index.html");
+  const text = html.replace(/<[^>]+>/g, "");
+  assert.match(text, /What we tested/);
+  assert.match(text, /haven't yet run a full move through both panels on live servers/);
+  assert.match(text, /How to go back/);
+  assert.match(html, /IMPLEMENTATION-STATUS\.md/);
+  assert.match(html, /coolify\.io\/docs\/applications\/operations\/migrate-between-instances/);
+  const parsed = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.equal(parsed[0]["@graph"].find((n) => n["@type"] === "FAQPage").mainEntity.length, 3);
+  for (const p of ["alternatives/coolify/index.html", "compare/freeploy-vs-coolify/index.html"]) {
+    assert.ok(page(p).includes('href="/guides/move-from-coolify/"'), `${p} links the guide`);
+    assert.ok(html.includes(`href="/${p.replace("index.html", "")}"`), `the guide links ${p}`);
+  }
+  assert.ok(page("guides/index.html").includes('href="/guides/move-from-coolify/"'));
 });
