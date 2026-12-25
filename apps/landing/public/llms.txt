@@ -36,6 +36,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 - [Deploy Laravel to your own server](https://freeploy.io/guides/deploy-laravel/)
 - [Deploy a Docker Compose app](https://freeploy.io/guides/deploy-docker-compose/)
 - [Coolify server requirements, and what Freeploy needs](https://freeploy.io/guides/coolify-server-requirements/)
+- [Free VPS for Docker apps in 2026: what the free tiers can really run](https://freeploy.io/guides/free-vps-docker/)
 - [Fix 502 Bad Gateway and 503 No Available Server](https://freeploy.io/guides/coolify-502-bad-gateway/)
 - [Fix Too Many Redirects behind Cloudflare](https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/)
 

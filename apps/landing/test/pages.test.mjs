@@ -153,6 +153,7 @@ const indexable = {
   "guides/coolify-502-bad-gateway/index.html": "https://freeploy.io/guides/coolify-502-bad-gateway/",
   "guides/coolify-too-many-redirects-cloudflare/index.html": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/",
   "guides/coolify-server-requirements/index.html": "https://freeploy.io/guides/coolify-server-requirements/",
+  "guides/free-vps-docker/index.html": "https://freeploy.io/guides/free-vps-docker/",
   "services/index.html": "https://freeploy.io/services/",
   "services/n8n/index.html": "https://freeploy.io/services/n8n/",
   "services/supabase/index.html": "https://freeploy.io/services/supabase/",
@@ -427,4 +428,26 @@ test("guides: the move from Coolify says what was tested, how to go back, and is
     assert.ok(html.includes(`href="/${p.replace("index.html", "")}"`), `the guide links ${p}`);
   }
   assert.ok(page("guides/index.html").includes('href="/guides/move-from-coolify/"'));
+});
+
+test("guides: free VPS says what was not tested, cites the providers, and is linked both ways", () => {
+  const html = page("guides/free-vps-docker/index.html");
+  const text = html.replace(/<[^>]+>/g, "");
+  assert.match(text, /We have not run Freeploy, or anything else, on these free servers/);
+  assert.match(text, /Freeploy on Arm servers is untested/);
+  assert.match(text, /How we measured/);
+  assert.match(text, /checked December 25, 2026/);
+  assert.match(html, /docs\.oracle\.com\/en-us\/iaas\/Content\/FreeTier\/freetier_topic-Always_Free_Resources\.htm/);
+  assert.match(html, /docs\.cloud\.google\.com\/free\/docs\/free-cloud-features/);
+  assert.match(html, /cloud\.google\.com\/vpc\/network-pricing/);
+  assert.match(html, /IMPLEMENTATION-STATUS\.md/);
+  assert.match(html, /not affiliated with or endorsed by coollabs/);
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  const faq = graph.find((n) => n["@type"] === "FAQPage").mainEntity;
+  assert.equal(faq.length, 4);
+  for (const q of faq) assert.ok(html.includes(`<h3>${q.name}</h3>`), `${q.name} shown on the page`);
+  for (const p of ["blog/deploy-app-to-your-own-vps-free/index.html", "guides/coolify-server-requirements/index.html", "guides/index.html"]) {
+    assert.ok(page(p).includes('href="/guides/free-vps-docker/"'), `${p} links the guide`);
+    assert.ok(html.includes(`href="/${p.replace("index.html", "")}"`), `the guide links ${p}`);
+  }
 });

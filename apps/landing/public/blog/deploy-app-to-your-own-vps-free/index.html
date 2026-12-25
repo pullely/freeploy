@@ -161,8 +161,8 @@
       <h2>Step 1: Get a server</h2>
       <h3>Free tiers</h3>
       <p><strong>Oracle Cloud's Always Free tier</strong> includes Arm-based Ampere A1 compute equal to 2 OCPUs and 12 GB of memory in total, which you can split across instances, plus up to two small AMD instances with 1 GB of memory each. The instances must be in your home region, and Oracle may reclaim an Always Free instance that stays idle: low CPU, network and (on A1) memory use over a 7-day period. A1 servers are Arm, so the images you run need arm64 builds.</p>
-      <p><strong>Google Cloud's free tier</strong> includes one <code>e2-micro</code> VM a month in <code>us-west1</code>, <code>us-central1</code> or <code>us-east1</code>, with 30 GB-months of standard persistent disk and 1 GB of outbound data from North America a month. It is a small machine: enough for a tiny app or a bot, not for building large projects.</p>
-      <p>Free tiers are good for trying things and for small side projects. Read the limits before you put anything important on one.</p>
+      <p><strong>Google Cloud's free tier</strong> includes one <code>e2-micro</code> VM a month in <code>us-west1</code>, <code>us-central1</code> or <code>us-east1</code>, with 30 GB-months of standard persistent disk and 1 GB of outbound data from North America a month. It is a small machine: enough for a tiny app or a bot, not for building large projects. The public IPv4 address isn't part of the free tier: Google charges $0.005 an hour for one in use, about $3.65 a month.</p>
+      <p>Free tiers are good for trying things and for small side projects. Read the limits before you put anything important on one. <a href="/guides/free-vps-docker/">Free VPS for Docker apps in 2026</a> goes through them, with the memory common containers use.</p>
       <h3>A small paid VPS</h3>
       <p>For anything you care about, a paid VPS is simpler. As an example, Hetzner lists its smallest cost-optimized server, the CX23 with 2 vCPUs, 4 GB of RAM and 40 GB of disk, at €5.99 a month before VAT. Availability varies by location. Any provider works, as long as you get:</p>
       <ul>
@@ -227,6 +227,7 @@
       <ul class="post-links">
         <li><a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm">Oracle Cloud: Always Free resources</a></li>
         <li><a href="https://docs.cloud.google.com/free/docs/free-cloud-features">Google Cloud: free features and Free Tier limits</a></li>
+        <li><a href="https://cloud.google.com/vpc/network-pricing">Google Cloud: network pricing</a>, read on December 25, 2026</li>
         <li><a href="https://www.hetzner.com/cloud/cost-optimized">Hetzner: cost-optimized cloud servers</a></li>
         <li><a href="https://railpack.com/languages/node">Railpack: supported languages</a></li>
         <li><a href="https://coolify.io/docs/get-started/installation">Coolify: installation and requirements</a></li>
@@ -249,6 +250,7 @@
       <ul class="post-links">
         <li><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify Cloud vs self-hosted Coolify</a></li>
         <li><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></li>
+        <li><a href="/guides/free-vps-docker/">Free VPS for Docker apps in 2026</a>: what the free tiers can really run</li>
         <li><a href="/guides/coolify-server-requirements/">Coolify server requirements, and what Freeploy needs</a></li>
         <li><a href="/alternatives/heroku/">Self-hosted Heroku alternatives</a></li>
         <li><a href="/alternatives/vercel/">Self-hosted Vercel alternatives</a></li>

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free VPS for Docker apps in 2026: what really fits</title>
+  <meta name="description" content="Oracle Always Free and Google's e2-micro, compared for Docker: memory, CPU, disk, idle rules and hidden costs, with container memory use that we measured.">
+  <link rel="canonical" href="https://freeploy.io/guides/free-vps-docker/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/free-vps-docker/">
+  <meta property="og:title" content="Free VPS for Docker apps in 2026: what the free tiers can really run">
+  <meta property="og:description" content="Oracle Always Free and Google's e2-micro, compared for Docker: memory, CPU, disk, idle rules and hidden costs, with container memory use that we measured.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/free-vps-docker/#page",
+      "url": "https://freeploy.io/guides/free-vps-docker/",
+      "name": "Free VPS for Docker apps in 2026: what the free tiers can really run",
+      "description": "Oracle Always Free and Google's e2-micro, compared for Docker: memory, CPU, disk, idle rules and hidden costs, with container memory use that we measured.",
+      "dateModified": "2026-12-25",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Free VPS for Docker apps",
+          "item": "https://freeploy.io/guides/free-vps-docker/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is there a VPS that is free forever?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Oracle Cloud and Google Cloud both offer small servers with no end date. Both can change the terms, and Oracle halved its Arm allowance in 2026. On Google, the public IPv4 address is billed separately, at about $3.65 a month."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I run Coolify or Dokploy on a free 1 GB server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Their docs ask for 2 GB of RAM for the panel, so not comfortably. Coolify's docs say smaller machines can work but aren't recommended. On a 1 GB server, use a hosted panel, or a lighter tool such as Dokku, which lists 1 GB."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Freeploy work on Oracle's Arm servers?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "We don't know yet. Nobody on our side has checked an Arm server end to end. The images Freeploy uses on a server have arm64 versions, but that isn't a test."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will Oracle delete my free server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It may, if the server counts as idle for 7 days: CPU, network and, on Arm servers, memory all under 20%. Keep backups on another provider."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/guides/">Guides</a> · Updated <time datetime="2026-12-25">December 25, 2026</time></p>
+        <h1>Free VPS for Docker apps in 2026: what the free tiers can really run</h1>
+        <p class="post-dek">Two big clouds give away a small server with no end date. A 1 GB one should hold a small app and its database, if you build the image elsewhere. Oracle's Arm server has room for much more, if your images support Arm and Oracle lets you keep it.</p>
+      </header>
+
+      <aside class="note">
+        <strong>What we tested, and what we didn't.</strong> We have not run Freeploy, or anything else, on these free servers. The limits below come from Oracle's and Google's own pages, checked December 25, 2026. The memory numbers are ours, measured on an ordinary x86 Linux machine as described below. Freeploy on Arm servers is untested.
+      </aside>
+
+      <h2 id="offers">What each free tier gives you</h2>
+      <p>These are the free offers with no end date, not trial credits.</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col"></th><th scope="col">Oracle A1 (Arm)</th><th scope="col">Oracle AMD micro</th><th scope="col">Google e2-micro</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Memory</th><td>12 GB in total</td><td>1 GB each, up to 2 servers</td><td>1 GB</td></tr>
+            <tr><th scope="row">CPU</th><td>2 Arm cores in total, as one or two servers</td><td>1/8 of a core, with short bursts</td><td>1/4 of a vCPU sustained, shown as 2 vCPUs</td></tr>
+            <tr><th scope="row">Disk</th><td colspan="2">200 GB in total for all your servers, about 50 GB minimum each</td><td>30 GB standard persistent disk</td></tr>
+            <tr><th scope="row">Outbound data</th><td colspan="2">10 TB a month</td><td>1 GB a month, from North America</td></tr>
+            <tr><th scope="row">Regions</th><td colspan="2">Your home region only</td><td>us-west1, us-central1 or us-east1</td></tr>
+            <tr><th scope="row">Idle servers</th><td colspan="2">Oracle may take them back</td><td>No such rule on its free tier page</td></tr>
+            <tr><th scope="row">Card at signup</th><td colspan="2">Yes, to verify your identity</td><td>Yes, or another payment method</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="oracle">Oracle Cloud: the big one, with conditions</h2>
+      <ul>
+        <li><strong>The A1 allowance was cut in half.</strong> Older guides may still say 4 cores and 24 GB. Oracle's page now says 1,500 OCPU hours and 9,000 GB hours a month, which it equates to 2 OCPUs and 12 GB. <a href="https://infoq.com/news/2026/07/oracle-cloud-free-tier-limits/">InfoQ dates the change to June 15, 2026</a>, with no announcement.</li>
+        <li><strong>A quiet server can be reclaimed.</strong> Oracle calls a server idle when, over 7 days, its CPU use stays under 20% at the 95th percentile, its network use is under 20% and, on A1 only, its memory use is under 20%. On a 12 GB server, 20% is 2.4 GB. A small side project can meet all three, so keep backups somewhere else.</li>
+        <li><strong>You may not get a server at once.</strong> Oracle documents an "out of host capacity" error, and suggests another availability domain or trying later.</li>
+        <li><strong>Web ports are closed twice.</strong> Oracle's own <a href="https://docs.oracle.com/en-us/iaas/developer-tutorials/tutorials/apache-on-ubuntu/01oci-ubuntu-apache-summary.htm">Ubuntu tutorial</a> opens port 80 in the network's security list and again in <code>iptables</code> on the server.</li>
+        <li><strong>One account each.</strong> Oracle allows one free account per person, and may suspend accounts left idle for 30 days or more.</li>
+      </ul>
+
+      <h2 id="google">Google Cloud: predictable, but not quite free</h2>
+      <ul>
+        <li><strong>The public address costs money.</strong> The free tier page lists the server, the disk and the data, and no IP address. Google's <a href="https://cloud.google.com/vpc/network-pricing">network pricing</a> charges $0.005 an hour for an IPv4 address in use on a VM, with one free hour a month. That is about $3.65 a month. Freeploy, and most visitors, need that address.</li>
+        <li><strong>Outbound data is small.</strong> After the first 1 GB, traffic from <code>us-central1</code> to North America is $0.12 per GiB. Put images and downloads behind a CDN.</li>
+        <li><strong>Long builds will be slow.</strong> Google's docs say an e2-micro can use its full CPU for about 30 seconds, then falls back to a quarter of a vCPU.</li>
+        <li><strong>Pick the right disk.</strong> Only the standard persistent disk type is in the free tier.</li>
+      </ul>
+
+      <h2 id="memory">What containers really use</h2>
+      <p>On a 1 GB server, memory runs out first. We started these images with their default settings and read their memory a minute after each one answered. Nothing was sending them traffic, so treat the numbers as a floor.</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Container</th><th scope="col">Memory at rest</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Docker itself (dockerd and containerd)</th><td>171 MB</td></tr>
+            <tr><th scope="row">Traefik 3.7, the proxy Freeploy starts</th><td>88 MB</td></tr>
+            <tr><th scope="row">nginx</th><td>8 MB</td></tr>
+            <tr><th scope="row">Redis 7</th><td>8 MB</td></tr>
+            <tr><th scope="row">PostgreSQL 17</th><td>29 MB</td></tr>
+            <tr><th scope="row">A one-file Node.js 22 server</th><td>49 MB</td></tr>
+            <tr><th scope="row">Next.js 16 starter app, built</th><td>114 MB</td></tr>
+            <tr><th scope="row">MariaDB 11</th><td>115 MB</td></tr>
+            <tr><th scope="row">Uptime Kuma 2</th><td>148 MB</td></tr>
+            <tr><th scope="row">n8n 3.7</th><td>440 MB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>So Docker and the proxy take about 260 MB before your first app, and the operating system needs its share too. A Next.js app with PostgreSQL adds about 143 MB. On paper that fits in 1 GB. n8n on the same server would leave little to spare.</p>
+      <p><strong>How we measured:</strong> Docker 29.10 on x86-64 Linux with 4 vCPUs and 16 GB of RAM, three runs each, middle value shown. The number is the proportional set size (PSS) of the container's processes, from <code>/proc/PID/smaps_rollup</code>. <code>docker stats</code> often shows less, because it leaves out much of the file-backed memory. Docker's own figure is one reading, with no containers running. 1 MB here means 1 MiB.</p>
+
+      <h3>Builds need far more than running</h3>
+      <p>We also built the Next.js starter app in a container with 2 CPUs, a hard memory limit and no swap, three times per limit. The packages were already in the npm cache.</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Memory limit</th><th scope="col"><code>npm ci</code>, then <code>next build</code></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">512 MB</th><td>Killed for memory during <code>npm ci</code>, 3 of 3</td></tr>
+            <tr><th scope="row">768 MB</th><td>Finished, 3 of 3</td></tr>
+            <tr><th scope="row">1 GB</th><td>Finished, 3 of 3</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>That is an empty app, and the build had that memory to itself. On a 1 GB server it shares with Docker, the proxy and whatever is already running. A real project needs more.</p>
+
+      <h2 id="fits">What fits where</h2>
+      <p>This is our reading of the limits and the numbers above, not a test on those servers.</p>
+      <ul>
+        <li><strong>Either 1 GB server:</strong> a static site, a bot, an uptime monitor, or one small app with PostgreSQL, if the image is built somewhere else.</li>
+        <li><strong>Oracle A1:</strong> several apps with databases, and their builds. Every image must have an arm64 version.</li>
+        <li><strong>Not on 1 GB:</strong> Supabase, or a self-hosted Coolify or Dokploy panel. Both panels ask for 2 GB of RAM for themselves. Our own notes record one case: a Supabase service on a paid 1 GB server without swap used up its memory, and the server stopped answering SSH.</li>
+      </ul>
+
+      <h2 id="tips">Making a small server work</h2>
+      <ol>
+        <li><strong>Build elsewhere.</strong> Build the image in your CI, push it to a registry, and deploy it as a Docker image. The server then only pulls and runs it.</li>
+        <li><strong>Keep the panel off the server.</strong> A hosted panel such as Freeploy or Coolify Cloud works over SSH and leaves the memory to your app. <a href="/guides/coolify-server-requirements/">What each needs from a server</a> is in our requirements guide.</li>
+        <li><strong>Have swap.</strong> When Freeploy installs Docker on a server without swap, it adds a swap file the size of the server's memory, up to 2 GB. Swap is slow, but slow beats a server that needs a reboot.</li>
+        <li><strong>For A1, check the image first.</strong> Look for <code>linux/arm64</code> in the output:
+          <pre><code>docker buildx imagetools inspect postgres:17-alpine</code></pre>
+          For your own image, build with <code>docker buildx build --platform linux/arm64</code>.</li>
+        <li><strong>Set a budget alert</strong> on Google Cloud, so a busy month doesn't surprise you.</li>
+      </ol>
+
+      <h2 id="arm">Freeploy on Oracle's Arm servers</h2>
+      <p>We haven't checked an Arm server end to end. The images that Freeploy itself puts on a server (Traefik, Coolify's build helper and the metrics agent) all publish arm64 versions, and Freeploy accepts the same Linux families there. That removes one obstacle. It doesn't prove that deploys work.</p>
+      <p>Freeploy is also new. It launched in December 2026, and most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. If you try it on an A1 server, start with an app you can afford to lose, and <a href="https://github.com/pullely/freeploy/issues">tell us what happens</a>.</p>
+      <p>For the steps from an empty server to a live domain, follow <a href="/blog/deploy-app-to-your-own-vps-free/">How to deploy an app to your own VPS for free</a>.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li>Oracle: <a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm">Always Free resources</a>, <a href="https://www.oracle.com/cloud/free/faq/">Free Tier FAQ</a> and <a href="https://docs.oracle.com/iaas/Content/Compute/References/computeshapes.htm">compute shapes</a></li>
+        <li>Google Cloud: <a href="https://docs.cloud.google.com/free/docs/free-cloud-features">free features</a>, <a href="https://docs.cloud.google.com/compute/docs/general-purpose-machines#sharedcore">shared-core VMs</a> and <a href="https://cloud.google.com/vpc/network-pricing">network pricing</a></li>
+        <li>Panels: <a href="https://coolify.io/docs/get-started/installation">Coolify installation</a> and <a href="https://docs.dokploy.com/docs/core/installation">Dokploy installation</a></li>
+        <li>Freeploy: <a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/servers/install.ts">Docker installation and swap, in its source</a>, and the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Is there a VPS that is free forever?</h3>
+      <p>Oracle Cloud and Google Cloud both offer small servers with no end date. Both can change the terms, and Oracle halved its Arm allowance in 2026. On Google, the public IPv4 address is billed separately, at about $3.65 a month.</p>
+      <h3>Can I run Coolify or Dokploy on a free 1 GB server?</h3>
+      <p>Their docs ask for 2 GB of RAM for the panel, so not comfortably. Coolify's docs say smaller machines can work but aren't recommended. On a 1 GB server, use a hosted panel, or a lighter tool such as Dokku, which lists 1 GB.</p>
+      <h3>Does Freeploy work on Oracle's Arm servers?</h3>
+      <p>We don't know yet. Nobody on our side has checked an Arm server end to end. The images Freeploy uses on a server have arm64 versions, but that isn't a test.</p>
+      <h3>Will Oracle delete my free server?</h3>
+      <p>It may, if the server counts as idle for 7 days: CPU, network and, on Arm servers, memory all under 20%. Keep backups on another provider.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/blog/deploy-app-to-your-own-vps-free/">How to deploy an app to your own VPS for free</a></li>
+        <li><a href="/guides/coolify-server-requirements/">Coolify server requirements, and what Freeploy needs</a></li>
+        <li><a href="/guides/deploy-docker-compose/">Deploy a Docker Compose app</a></li>
+        <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
+        <li><a href="/services/uptime-kuma/">Self-host Uptime Kuma</a></li>
+        <li><a href="/services/n8n/">Self-host n8n</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/guides/">All guides</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/guides/">Guides</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
