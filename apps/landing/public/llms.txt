@@ -31,6 +31,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 ## Guides
 
 - [All guides](https://freeploy.io/guides/)
+- [How to move from Coolify to Freeploy](https://freeploy.io/guides/move-from-coolify/)
 - [Deploy Next.js to your own server](https://freeploy.io/guides/deploy-nextjs/)
 - [Deploy Laravel to your own server](https://freeploy.io/guides/deploy-laravel/)
 - [Deploy a Docker Compose app](https://freeploy.io/guides/deploy-docker-compose/)
