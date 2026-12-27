@@ -31,7 +31,7 @@
       "url": "https://freeploy.io/guides/coolify-502-bad-gateway/",
       "name": "Coolify 502 Bad Gateway and 503 No Available Server: causes and fixes",
       "description": "Why a Coolify or Freeploy app shows 502 Bad Gateway or 503 No Available Server, and how to fix it: the port, 0.0.0.0, health checks, domains, the proxy.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2026-12-27",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -121,7 +121,7 @@
   <main class="post">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-27">December 27, 2026</time></p>
         <h1>Fix 502 Bad Gateway and 503 No Available Server</h1>
         <p class="post-dek">Both errors come from the proxy in front of your app. A 502 means the proxy reached the container but got no answer, and a 503 "No available server" means the proxy has no healthy container to send the request to.</p>
       </header>
@@ -134,7 +134,7 @@
         <li><strong>Listening on 0.0.0.0.</strong> An app that listens only on <code>localhost</code> or <code>127.0.0.1</code> can't be reached by the proxy. Make it listen on all interfaces, <code>0.0.0.0</code>.</li>
         <li><strong>Host port mappings.</strong> Remove entries from <strong>Port mappings</strong>, or <code>ports:</code> in a Compose file, unless you need direct access. The proxy reaches the container over Docker's network.</li>
         <li><strong>A port in the domain.</strong> When an app or a Compose service listens on a port other than the one set for it, add it to the end of the domain, as in <code>https://app.example.com:3000</code>.</li>
-        <li><strong>An unhealthy container.</strong> If the container keeps restarting or is stuck starting, its logs say why. Fix that first, then redeploy.</li>
+        <li><strong>An unhealthy container.</strong> If the container keeps restarting or is stuck starting, its logs say why. Fix that first, then redeploy. If it was killed for memory, often during a build, see <a href="/guides/coolify-server-crash-during-build/">server crashes during a build</a>.</li>
       </ol>
 
       <h2>503 No Available Server</h2>
@@ -171,6 +171,7 @@
       <h2>Related</h2>
       <ul class="post-links">
         <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/coolify-server-crash-during-build/">Fix a server that crashes during a build</a></li>
         <li><a href="/guides/coolify-too-many-redirects-cloudflare/">Fix Too Many Redirects behind Cloudflare</a></li>
         <li><a href="/guides/coolify-server-requirements/">Coolify server requirements</a></li>
         <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>

@@ -31,7 +31,7 @@
       "url": "https://freeploy.io/guides/coolify-server-requirements/",
       "name": "Coolify server requirements, and what Freeploy needs instead",
       "description": "Coolify's panel needs 2 CPU cores, 2 GB RAM and 10 GB of disk on Linux. Freeploy hosts the panel, so your servers only run your apps: here is what they need.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2026-12-27",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -121,7 +121,7 @@
   <main class="post">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-27">December 27, 2026</time></p>
         <h1>Coolify server requirements, and what Freeploy needs instead</h1>
         <p class="post-dek">Self-hosted Coolify runs its panel on a server of yours, so that server needs room for the panel and your apps. Freeploy hosts the panel, so your servers only need SSH, Docker and room for what you deploy.</p>
       </header>
@@ -135,7 +135,7 @@
         <li><strong>System:</strong> 64-bit Linux on amd64 or arm64: Debian and Ubuntu, Red Hat family, SUSE, Arch, Alpine, or 64-bit Raspberry Pi OS.</li>
         <li><strong>Access:</strong> a root shell to run the install script.</li>
       </ul>
-      <p>The docs say 1 core, 512 MB and 4 GB of disk can work but aren't recommended. Builds run on the same machine unless you add a build server, so leave room for them on top of the panel.</p>
+      <p>The docs say 1 core, 512 MB and 4 GB of disk can work but aren't recommended. Builds run on the same machine unless you add a build server, so leave room for them on top of the panel. If a build has already taken the server down, see <a href="/guides/coolify-server-crash-during-build/">how to fix it</a>.</p>
 
       <h2>What Freeploy needs</h2>
       <p>Freeploy's panel runs on Cloudflare Workers and Supabase, so there's nothing to install for it. Each server you add needs:</p>
@@ -181,6 +181,7 @@
       <ul class="post-links">
         <li><a href="/guides/">All guides</a></li>
         <li><a href="/guides/coolify-502-bad-gateway/">Fix 502 Bad Gateway and 503 No Available Server</a></li>
+        <li><a href="/guides/coolify-server-crash-during-build/">Fix a server that crashes during a build</a></li>
         <li><a href="/guides/coolify-too-many-redirects-cloudflare/">Fix Too Many Redirects behind Cloudflare</a></li>
         <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
         <li><a href="/guides/deploy-docker-compose/">Deploy a Docker Compose app</a></li>

@@ -152,6 +152,7 @@ const indexable = {
   "guides/deploy-laravel/index.html": "https://freeploy.io/guides/deploy-laravel/",
   "guides/deploy-docker-compose/index.html": "https://freeploy.io/guides/deploy-docker-compose/",
   "guides/coolify-502-bad-gateway/index.html": "https://freeploy.io/guides/coolify-502-bad-gateway/",
+  "guides/coolify-server-crash-during-build/index.html": "https://freeploy.io/guides/coolify-server-crash-during-build/",
   "guides/coolify-too-many-redirects-cloudflare/index.html": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/",
   "guides/coolify-server-requirements/index.html": "https://freeploy.io/guides/coolify-server-requirements/",
   "guides/free-vps-docker/index.html": "https://freeploy.io/guides/free-vps-docker/",
@@ -312,6 +313,7 @@ test("guides: each framework guide names a creatable source, says what is verifi
 test("guides: troubleshooting pages cite Coolify's docs and are listed on the hub", () => {
   for (const [g, doc] of [
     ["coolify-502-bad-gateway", "troubleshoot/applications/bad-gateway"],
+    ["coolify-server-crash-during-build", "troubleshoot/server/crash-during-build"],
     ["coolify-too-many-redirects-cloudflare", "troubleshoot/applications/too-many-redirects"],
     ["coolify-server-requirements", "get-started/installation"],
   ]) {
