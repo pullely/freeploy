@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coolify server crashes during a build: how to fix it</title>
+  <meta name="description" content="Why a Coolify server freezes or crashes during a build, how to confirm that memory ran out, and four fixes, three of them tested on a 2 GB limit.">
+  <link rel="canonical" href="https://freeploy.io/guides/coolify-server-crash-during-build/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/guides/coolify-server-crash-during-build/">
+  <meta property="og:title" content="Coolify server crashes or freezes during a build: how to fix it">
+  <meta property="og:description" content="Why a Coolify server freezes or crashes during a build, how to confirm that memory ran out, and four fixes, three of them tested on a 2 GB limit.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/guides/coolify-server-crash-during-build/#page",
+      "url": "https://freeploy.io/guides/coolify-server-crash-during-build/",
+      "name": "Coolify server crashes or freezes during a build: how to fix it",
+      "description": "Why a Coolify server freezes or crashes during a build, how to confirm that memory ran out, and four fixes, three of them tested on a 2 GB limit.",
+      "dateModified": "2026-12-27",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Guides",
+          "item": "https://freeploy.io/guides/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Fix build crashes",
+          "item": "https://freeploy.io/guides/coolify-server-crash-during-build/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Why does the build fail with exit code 1 and not 137?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Exit code 137 means the build's main process was killed. Build tools often run workers: when Linux kills a worker, the main process stays up long enough to report the failure and exits with 1. In our test Next.js did that, and its log line ended in signal: SIGKILL."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How much memory should I give Node.js?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Coolify's docs suggest about 35 to 40% of the server's RAM for NODE_OPTIONS=--max-old-space-size, for example 768 on a 2 GB server and 1536 on a 4 GB server. Too low a number fails with JavaScript heap out of memory."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does this happen in Freeploy too?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Freeploy hosts the panel, but it builds on your own server unless you add a build server, so a build can use up that server's memory in the same way."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker">Guides · Updated <time datetime="2026-12-27">December 27, 2026</time></p>
+        <h1>Coolify server crashes or freezes during a build: how to fix it</h1>
+        <p class="post-dek">The usual cause is memory. The build and everything already running need more than the server has, so Linux starts killing processes, or the server slows down until it stops answering. Add swap first, then cap Node.js for the build, or build on another machine.</p>
+      </header>
+
+      <p>Coolify builds on the server that runs your app, unless you give it a build server. <a href="https://coolify.io/docs/troubleshoot/server/crash-during-build">Its docs</a> warn that a build from source can overload that server. We reproduced it with a Next.js build and a 2 GB limit, and tried the fixes below. <a href="#test">What we ran</a> is further down.</p>
+
+      <h2 id="confirm">1. Confirm that it is memory</h2>
+      <p>If the server no longer answers, restart it from your provider's console first. Then look for one of these:</p>
+      <ul>
+        <li><strong>In the kernel log.</strong> This prints a line for each process that Linux killed for memory:
+          <pre><code>sudo dmesg -T | grep -i "killed process"</code></pre>
+          The log starts again at each boot. On a server that keeps its journal, <code>sudo journalctl -k -b -1 | grep -i "killed process"</code> reads the boot before.</li>
+        <li><strong>In the deployment log.</strong> Look for <code>SIGKILL</code>, <code>Killed</code> or exit code 137, which is what a killed process returns. The code can also be plain 1. Our failed builds ended like this:
+          <pre><code>Next.js webpack worker (server) exited with code: null and signal: SIGKILL
+… did not complete successfully: exit code: 1</code></pre></li>
+        <li><strong>While a build runs.</strong> Watch <code>free -m</code> and <code>docker stats</code> in a second terminal. Memory is the cause if <code>available</code> falls to almost nothing just before the failure.</li>
+      </ul>
+      <p>If the log says <code>JavaScript heap out of memory</code> instead, Node.js reached its own limit, not the server's. Raise the number in step 3.</p>
+
+      <h2 id="swap">2. Add swap</h2>
+      <p>Swap is disk space that Linux uses when memory is full. It is slower, but the build can finish. Check whether you have any:</p>
+      <pre><code>swapon --show</code></pre>
+      <p>If that prints nothing, these commands from Coolify's docs add 2 GB and keep it after a restart:</p>
+      <pre><code>sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab</code></pre>
+      <p>In our test, 2 GB of swap fixed both builds that had failed, and the other container on the server kept running.</p>
+
+      <h2 id="node">3. Cap Node.js for the build only</h2>
+      <p>In Coolify, open the application's environment variables and add:</p>
+      <pre><code>NODE_OPTIONS=--max-old-space-size=768</code></pre>
+      <p>Set <strong>Build time</strong> to "Available during build" and <strong>Runtime</strong> to "Not available in the container", so that the limit doesn't follow the app into production. Coolify's docs suggest about 35 to 40% of the server's RAM: 768 on 2 GB, 1536 on 4 GB.</p>
+      <p>This limits JavaScript memory and nothing else. It fixed our webpack build. It didn't help the same app built with Turbopack, the default in Next.js 16, on a fuller server: a cap of 512 still ended in SIGKILL. Too low a cap fails as well. Webpack with 300 stopped with <code>JavaScript heap out of memory</code>.</p>
+
+      <h2 id="elsewhere">4. Build on another machine</h2>
+      <p>If the server is full most of the time, take the build off it. The server then only pulls the finished image and runs it. There are two ways:</p>
+      <ul>
+        <li><strong>A build server in Coolify.</strong> Add a second server with the role "Builds only", set the application's Docker image name, and turn on <strong>Use a Build Server?</strong>. It needs a container registry that both servers are signed in to, and the same CPU architecture on both. <a href="https://coolify.io/docs/core/infrastructure/servers/build-servers">Coolify's build server page</a> has the steps. It doesn't cover Docker Compose apps.</li>
+        <li><strong>Your CI.</strong> Build the image in GitHub Actions or similar, push it to a registry, and deploy it as a Docker image.</li>
+      </ul>
+      <p>We tested the idea with plain Docker, not with Coolify's build server feature: one machine built and pushed the image, and the full 2 GB one pulled and ran it without a problem.</p>
+
+      <h2 id="ram">5. Or add memory</h2>
+      <p>If builds still fail with swap, or take too long because of it, the server is too small for what it runs. Our <a href="/guides/coolify-server-requirements/">requirements guide</a> has what Coolify asks for before your apps and builds are added.</p>
+
+      <h2 id="test">What we ran</h2>
+      <p>We built a Next.js 16.5 app with 300 generated routes inside a Docker container limited to 2 GB of RAM and 2 CPUs. A second container inside it held a fixed amount of memory, in place of Coolify and running apps.</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Build</th><th scope="col">Memory already in use</th><th scope="col">Fix</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">webpack</th><td>700 MB</td><td>None</td><td>Killed, 2 of 2 runs</td></tr>
+            <tr><th scope="row">webpack</th><td>700 MB</td><td>2 GB swap</td><td>Finished in 107 seconds</td></tr>
+            <tr><th scope="row">webpack</th><td>700 MB</td><td>Node.js cap 768</td><td>Finished in 117 seconds</td></tr>
+            <tr><th scope="row">webpack</th><td>700 MB</td><td>Node.js cap 300</td><td>Heap out of memory</td></tr>
+            <tr><th scope="row">Turbopack</th><td>1,400 MB</td><td>None</td><td>Killed</td></tr>
+            <tr><th scope="row">Turbopack</th><td>1,400 MB</td><td>Node.js cap 512</td><td>Killed</td></tr>
+            <tr><th scope="row">Turbopack</th><td>1,400 MB</td><td>2 GB swap</td><td>Finished in 53 seconds</td></tr>
+            <tr><th scope="row">Turbopack</th><td>1,400 MB</td><td>Built elsewhere</td><td>Pulled, and the app answered</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The build isn't the only thing at risk. Without a fix, Linux killed the other container too: once in the webpack runs, and over and over in the Turbopack one. On a real server that container could be your database or Coolify itself.</p>
+      <p><strong>What this doesn't show:</strong> we didn't run Coolify in this test, or a rented server, and we didn't reproduce a whole server freezing. Except for the first row, each result is one run. Given 12 GB, this app's build peaked at about 2 GB with webpack and 1.3 GB with Turbopack. Yours will differ.</p>
+
+      <h2 id="freeploy">Does this apply to Freeploy?</h2>
+      <p>Yes. We make Freeploy, a TypeScript port of Coolify. It hosts the panel, so the panel takes no memory on your server, but builds still run there unless you add a build server. The same limits and fixes apply:</p>
+      <ul>
+        <li><strong>Swap:</strong> when Freeploy installs Docker on a server without swap, it adds a swap file the size of the server's memory, up to 2 GB. If Docker was already there, check with <code>swapon --show</code>.</li>
+        <li><strong>Node.js cap:</strong> each environment variable has the same Build time and Runtime settings.</li>
+        <li><strong>Build servers:</strong> they are ported from Coolify. We haven't tested one for this guide.</li>
+      </ul>
+      <p>Freeploy is free for up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>Sources</h2>
+      <ul class="post-links">
+        <li><a href="https://coolify.io/docs/troubleshoot/server/crash-during-build">Coolify: server crash during build</a></li>
+        <li><a href="https://coolify.io/docs/applications/configuration/environment-variables">Coolify: environment variables, with the build and runtime settings</a></li>
+        <li><a href="https://coolify.io/docs/core/infrastructure/servers/build-servers">Coolify: build servers</a></li>
+        <li><a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/servers/install.ts">Freeploy: Docker installation and swap, in its source</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Why does the build fail with exit code 1 and not 137?</h3>
+      <p>Exit code 137 means the build's main process was killed. Build tools often run workers: when Linux kills a worker, the main process stays up long enough to report the failure and exits with 1. In our test Next.js did that, and its log line ended in <code>signal: SIGKILL</code>.</p>
+      <h3>How much memory should I give Node.js?</h3>
+      <p>Coolify's docs suggest about 35 to 40% of the server's RAM for <code>NODE_OPTIONS=--max-old-space-size</code>, for example 768 on a 2 GB server and 1536 on a 4 GB server. Too low a number fails with <code>JavaScript heap out of memory</code>.</p>
+      <h3>Does this happen in Freeploy too?</h3>
+      <p>Yes. Freeploy hosts the panel, but it builds on your own server unless you add a build server, so a build can use up that server's memory in the same way.</p>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/guides/">All guides</a></li>
+        <li><a href="/guides/coolify-502-bad-gateway/">Fix 502 Bad Gateway and 503 No Available Server</a></li>
+        <li><a href="/guides/coolify-server-requirements/">Coolify server requirements</a></li>
+        <li><a href="/guides/free-vps-docker/">Free VPS for Docker apps in 2026</a></li>
+        <li><a href="/guides/deploy-nextjs/">Deploy Next.js to your own server</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
