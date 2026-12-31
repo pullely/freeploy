@@ -45,7 +45,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 ## One-click services
 
 - [All 359 one-click services](https://freeploy.io/services/)
-- [n8n](https://freeploy.io/services/n8n/), [Supabase](https://freeploy.io/services/supabase/), [Appwrite](https://freeploy.io/services/appwrite/), [Ollama with Open WebUI](https://freeploy.io/services/ollama-open-webui/), [Umami](https://freeploy.io/services/umami/), [Uptime Kuma](https://freeploy.io/services/uptime-kuma/)
+- [n8n](https://freeploy.io/services/n8n/), [Supabase](https://freeploy.io/services/supabase/), [Appwrite](https://freeploy.io/services/appwrite/), [Ollama with Open WebUI](https://freeploy.io/services/ollama-open-webui/), [Umami](https://freeploy.io/services/umami/), [Uptime Kuma](https://freeploy.io/services/uptime-kuma/), [Dify](https://freeploy.io/services/dify/), [PocketBase](https://freeploy.io/services/pocketbase/), [NocoDB](https://freeploy.io/services/nocodb/)
 
 ## Optional
 

@@ -31,7 +31,7 @@
       "url": "https://freeploy.io/services/",
       "name": "One-click services on Freeploy",
       "description": "All 359 one-click services in Freeploy, the same templates as Coolify: n8n, Supabase, Appwrite, Ollama, Umami, Uptime Kuma, WordPress and more on your server.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2027-01-04",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -108,12 +108,18 @@
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a> · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <a href="/services/">One-click services</a> · Updated <time datetime="2027-01-04">January 4, 2027</time></p>
         <h1>One-click services you can self-host</h1>
         <p class="post-dek">Freeploy ships Coolify's one-click service catalogue: 359 self-hostable apps you can deploy to your own server in a few clicks, with passwords, URLs and volumes set up for you.</p>
       </header>
 
-      <p>Guides so far: <a href="/services/n8n/">n8n on your own server</a>, <a href="/services/supabase/">Supabase</a>, <a href="/services/appwrite/">Appwrite</a>, <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>, <a href="/services/umami/">Umami analytics</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a>. Each one says which containers the template runs and what it generates for you.</p>
+      <h2 id="guides">Guides, app by app</h2>
+      <p>Each one says which containers the template runs and what it sets up for you. The guides from January 2027 on also cover first sign-in, backups and updates, and end with what we tested.</p>
+      <ul>
+        <li>AI tools: <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>, <a href="/services/dify/">Dify</a></li>
+        <li>For developers: <a href="/services/supabase/">Supabase</a>, <a href="/services/appwrite/">Appwrite</a>, <a href="/services/pocketbase/">PocketBase</a>, <a href="/services/nocodb/">NocoDB</a>, <a href="/services/umami/">Umami</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a></li>
+        <li>For websites and teams: <a href="/services/n8n/">n8n</a></li>
+      </ul>
       <p>Freeploy is new: it launched in December 2026. Its service catalogue and Compose parser are checked against Coolify's own code for every template, and services start, stop and restart on your server over SSH, but not every template has been deployed end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
@@ -160,7 +166,7 @@
         <li><strong>lowcoder</strong>: Lowcoder (forked from OpenBlocks) is a self-hosted, open-source, low-code platform for building internal tools.</li>
         <li><strong>mealie</strong>: A recipe manager and meal planner.</li>
         <li><strong>memos</strong>: An open-source, lightweight note-taking solution. The pain-less way to create your meaningful notes. Your Notes, Your Way.</li>
-        <li><strong>nocodb</strong>: NocoDB is an open source Airtable alternative. Turns any MySQL, PostgreSQL, SQL Server, SQLite &amp; MariaDB into a smart-spreadsheet.</li>
+        <li><a href="/services/nocodb/"><strong>nocodb</strong></a>: NocoDB is an open source Airtable alternative. Turns any MySQL, PostgreSQL, SQL Server, SQLite &amp; MariaDB into a smart-spreadsheet.</li>
         <li><strong>obsidian</strong>: Note-taking app with linking, organizing, and hundreds of plugins - runs in your browser via remote desktop</li>
         <li><strong>odoo</strong>: Odoo is a suite of open-source business apps that cover all your company needs.</li>
         <li><strong>opnform</strong>: OpnForm is an open-source form builder that lets you create beautiful forms and share them anywhere. It's super fast, you don't need to know how to code</li>
@@ -263,7 +269,7 @@
         <li><strong>anythingllm</strong>: AnythingLLM is the easiest to use, all-in-one AI application that can do RAG, AI Agents, and much more with no code or infrastructure headaches.</li>
         <li><strong>argilla</strong>: Argilla is a collaboration tool for AI engineers and domain experts who need to build high-quality datasets for their projects.</li>
         <li><strong>chroma</strong>: Chroma is the open-source search and retrieval database for AI applications.</li>
-        <li><strong>dify</strong>: Dify is an open-source LLM app development platform. Dify's intuitive interface combines AI workflow, RAG pipeline, agent capabilities, model management, observability features and more, letting you quickly go from prototype to production.</li>
+        <li><a href="/services/dify/"><strong>dify</strong></a>: Dify is an open-source LLM app development platform. Dify's intuitive interface combines AI workflow, RAG pipeline, agent capabilities, model management, observability features and more, letting you quickly go from prototype to production.</li>
         <li><strong>docling</strong>: Convert documents (PDF, DOCX, PPTX, images, HTML) to Markdown, JSON, and more using AI-powered document processing.</li>
         <li><strong>engram</strong>: Persistent memory sync server for AI coding agents (MCP).</li>
         <li><strong>flowise</strong>: Flowise is an open source low-code tool for developers to build customized LLM orchestration flows &amp; AI agents.</li>
@@ -368,7 +374,7 @@
         <li><strong>flipt</strong>: Flipt is a fully managed feature flag solution that enables you to keep your feature flags and remote config next to your code in Git.</li>
         <li><strong>kuzzle</strong>: Kuzzle is a generic backend offering the basic building blocks common to every application.</li>
         <li><strong>martin</strong>: Martin is a tile server able to generate and serve vector tiles on the fly from large PostGIS databases, PMTiles (local or remote), and MBTiles files, allowing multiple tile sources to be dynamically combined into one.</li>
-        <li><strong>pocketbase</strong>: Open Source backend for your next SaaS and Mobile app in 1 file</li>
+        <li><a href="/services/pocketbase/"><strong>pocketbase</strong></a>: Open Source backend for your next SaaS and Mobile app in 1 file</li>
         <li><strong>strapi</strong>: Open-source headless CMS to build powerful APIs with built-in content management.</li>
         <li><a href="/services/supabase/"><strong>supabase</strong></a>: The open source Firebase alternative.</li>
         <li><strong>trailbase</strong>: A blazingly fast Rust/SQLite/Wasmtime app server with type-safe APIs</li>

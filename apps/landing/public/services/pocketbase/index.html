@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Self-host PocketBase: setup, first superuser, backups</title>
+  <meta name="description" content="Run PocketBase on your own server: how to create the first superuser from the logs, which folders survive a redeploy, and how to back up, restore and update.">
+  <link rel="canonical" href="https://freeploy.io/services/pocketbase/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/services/pocketbase/">
+  <meta property="og:title" content="Self-host PocketBase on your own server">
+  <meta property="og:description" content="Run PocketBase on your own server: how to create the first superuser from the logs, which folders survive a redeploy, and how to back up, restore and update.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/services/pocketbase/#page",
+      "url": "https://freeploy.io/services/pocketbase/",
+      "name": "Self-host PocketBase on your own server",
+      "description": "Run PocketBase on your own server: how to create the first superuser from the logs, which folders survive a redeploy, and how to back up, restore and update.",
+      "datePublished": "2027-01-04",
+      "dateModified": "2027-01-04",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "PocketBase",
+        "url": "https://pocketbase.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "One-click services",
+          "item": "https://freeploy.io/services/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "PocketBase",
+          "item": "https://freeploy.io/services/pocketbase/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is PocketBase free to self-host?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. PocketBase is open source under the MIT license, and it is self-hosted only: there is no paid version. You pay for the server it runs on."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I use PostgreSQL with PocketBase?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. It has SQLite built in, and its makers say they don't plan to support other databases. If you need Postgres, look at Supabase or Directus instead."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I reset a PocketBase superuser password?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Open the service's Terminal page in Freeploy and run /app/pocketbase superuser upsert with your email and a new password. It updates the account if it exists and creates it if it doesn't."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/guides/">Guides</a> · <a href="/services/">One-click services</a> · Updated <time datetime="2027-01-04">January 4, 2027</time></p>
+        <h1>Self-host PocketBase on your own server</h1>
+        <p class="post-dek">PocketBase is a whole backend in one small program: a SQLite database, sign-in, file storage, a realtime API and an admin dashboard. The part that trips people up in a container is the first superuser, because the setup link it prints points at the wrong address.</p>
+      </header>
+
+      <h2 id="needs">What it needs</h2>
+      <p>Very little. In our test the container used 14 MB of memory with a small collection in it, and the image is 61 MB. PocketBase's own FAQ says it can serve more than 10,000 open realtime connections on a $4 a month server. The limit is a different one: it runs on one server only, and SQLite is the only database it supports.</p>
+      <p>One warning from its makers matters more than hardware. PocketBase hasn't reached version 1.0, and until it does they don't promise that updates stay backward compatible.</p>
+
+      <h2 id="deploy">Deploy it</h2>
+      <ol>
+        <li>In Freeploy, open a project, add a resource and search the one-click services for <strong>PocketBase</strong>.</li>
+        <li>Pick your server. On the service's <strong>Domains</strong> page, set the address you want, such as <code>https://api.example.com</code>.</li>
+        <li>Press <strong>Deploy</strong>, then create the superuser straight away, as below.</li>
+      </ol>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Container</th><th scope="col">Image</th><th scope="col">Data kept in</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">pocketbase</th><td><code>ghcr.io/coollabsio/pocketbase:0.42.2</code></td><td><code>pocketbase-data</code>, <code>pocketbase-hooks</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="superuser">Create the first superuser</h2>
+      <p>On its first start PocketBase prints a one-time setup link in its log. You'll find it on the service's <strong>Runtime Logs</strong> page, and it looks like this:</p>
+      <pre><code>http://0.0.0.0:8080/_/#/pbinstall/eyJhbGciOiJIUzI1NiIs...</code></pre>
+      <p>That address only makes sense inside the container. Replace <code>http://0.0.0.0:8080</code> with your own domain, keep everything from <code>/_/</code> on, and open it.</p>
+      <p>If the link has expired, skip it. Open the service's <strong>Terminal</strong> page and run this instead:</p>
+      <pre><code>/app/pocketbase superuser upsert you@example.com 'a-long-password'</code></pre>
+      <p>We used the command, and the new account could sign in at once. The same command resets a forgotten superuser password. The dashboard is at <code>/_/</code> on your domain.</p>
+
+      <h2 id="data">What survives a redeploy, and what doesn't</h2>
+      <p>The template keeps two folders on volumes. A third one, which PocketBase creates by itself, isn't on a volume:</p>
+      <ul>
+        <li><strong><code>pb_data</code> is kept.</strong> It holds the database, uploaded files and local backups. After a redeploy our records, file and superuser were all still there.</li>
+        <li><strong><code>pb_hooks</code> is kept.</strong> Put your <code>.pb.js</code> files here. We added one while PocketBase was running: it restarted by itself, and the new route answered three seconds later.</li>
+        <li><strong><code>pb_migrations</code> is lost.</strong> Each time you change a collection in the dashboard, PocketBase writes a migration file here. Our redeploy deleted it. The collection itself was fine, because the change was already in the database.</li>
+      </ul>
+      <p>If you keep migrations in Git, copy the files out before you redeploy. Or open <strong>Edit Compose file</strong> on the General page and add one more volume line: <code>pocketbase-migrations:/app/pb_migrations</code>. With that line in place, our next migration file survived a redeploy.</p>
+
+      <h2 id="settings">Settings to change on day one</h2>
+      <ul>
+        <li><strong>Client IP address.</strong> Your visitors reach PocketBase through Freeploy's proxy, and the list of trusted headers is empty at first. Every request in our log had the proxy's address until we changed that, and the rate limiter counts by address. Under Settings, Application, add <code>X-Forwarded-For</code> to the user IP proxy headers.</li>
+        <li><strong>Rate limiter.</strong> It comes with sensible rules, such as two sign-in tries in three seconds, but it is switched off.</li>
+        <li><strong>Mail.</strong> PocketBase falls back to the server's <code>sendmail</code>, which its docs call unfit for production. Set an SMTP server before you rely on verification or password reset emails.</li>
+      </ul>
+
+      <h2 id="backups">Backups and restore</h2>
+      <p>PocketBase has its own backups, under Settings, Backups. Each one is a ZIP of <code>pb_data</code>, saved in the same folder unless you give it S3 storage. Scheduled backups are off until you set a schedule.</p>
+      <p>We tested the round trip: make a backup, add a second record, restore. PocketBase restarted itself, the second record was gone and the first was back.</p>
+      <p>A backup on the same disk as the data won't help when the disk fails, so send it to S3. For more than about 5 GB of data, PocketBase's docs suggest <code>sqlite3 .backup</code> with <code>rsync</code> instead of ZIP files.</p>
+
+      <h2 id="update">Updating</h2>
+      <p>The template pins version 0.42.2, and 0.44.0 was out when we wrote this. To move, make a backup, read the changelog, change the tag in <strong>Edit Compose file</strong> and deploy again. We went from 0.42.2 to 0.44.0 this way: the superuser and records carried over with no other step.</p>
+
+      <h2 id="test">What we tested, and what we didn't</h2>
+      <p>On December 31, 2026 we ran the template on a Docker server of our own, using the Compose file, proxy and start commands that Freeploy's code produces for it. We didn't deploy it through the hosted panel at app.freeploy.io, and we didn't test an HTTPS certificate, sending mail or S3. Freeploy is new: its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what has been verified.</p>
+
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Is PocketBase free to self-host?</h3>
+      <p>Yes. PocketBase is open source under the MIT license, and it is self-hosted only: there is no paid version. You pay for the server it runs on.</p>
+      <h3>Can I use PostgreSQL with PocketBase?</h3>
+      <p>No. It has SQLite built in, and its makers say they don't plan to support other databases. If you need Postgres, look at <a href="/services/supabase/">Supabase</a> or Directus instead.</p>
+      <h3>How do I reset a PocketBase superuser password?</h3>
+      <p>Open the service's Terminal page in Freeploy and run <code>/app/pocketbase superuser upsert</code> with your email and a new password. It updates the account if it exists and creates it if it doesn't.</p>
+
+      <h2 id="sources">Sources</h2>
+      <p>Read on December 31, 2026.</p>
+      <ul class="post-links">
+        <li><a href="https://github.com/coollabsio/coolify/blob/91b7e3e/templates/compose/pocketbase.yaml">Coolify's PocketBase template</a> (Apache-2.0), which Freeploy ships unchanged</li>
+        <li><a href="https://pocketbase.io/docs/going-to-production/">PocketBase: going to production</a></li>
+        <li><a href="https://pocketbase.io/faq/">PocketBase FAQ, for limits and support</a></li>
+        <li><a href="https://github.com/pocketbase/pocketbase">PocketBase on GitHub, for the licence and the version 1.0 warning</a></li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its free plan limits</li>
+      </ul>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/services/supabase/">Self-host Supabase</a></li>
+        <li><a href="/services/appwrite/">Self-host Appwrite</a></li>
+        <li><a href="/services/nocodb/">Self-host NocoDB</a></li>
+        <li><a href="/services/">All one-click services</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs or by the makers of PocketBase. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>

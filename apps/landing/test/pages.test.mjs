@@ -163,6 +163,9 @@ const indexable = {
   "services/ollama-open-webui/index.html": "https://freeploy.io/services/ollama-open-webui/",
   "services/umami/index.html": "https://freeploy.io/services/umami/",
   "services/uptime-kuma/index.html": "https://freeploy.io/services/uptime-kuma/",
+  "services/dify/index.html": "https://freeploy.io/services/dify/",
+  "services/pocketbase/index.html": "https://freeploy.io/services/pocketbase/",
+  "services/nocodb/index.html": "https://freeploy.io/services/nocodb/",
   "blog/deploy-app-to-your-own-vps-free/index.html": "https://freeploy.io/blog/deploy-app-to-your-own-vps-free/",
   "blog/coolify-cloud-vs-self-hosted/index.html": "https://freeploy.io/blog/coolify-cloud-vs-self-hosted/",
   "blog/what-is-a-self-hosted-paas/index.html": "https://freeploy.io/blog/what-is-a-self-hosted-paas/",
@@ -281,7 +284,17 @@ test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 server
 
 // Service guides: each names Coolify's template it ships, links it at the pinned commit,
 // says what is verified, and the hub lists exactly the catalogue's 359 services.
-const guides = ["n8n", "supabase", "appwrite", "ollama-open-webui", "umami", "uptime-kuma"];
+const guides = [
+  "n8n",
+  "supabase",
+  "appwrite",
+  "ollama-open-webui",
+  "umami",
+  "uptime-kuma",
+  "dify",
+  "pocketbase",
+  "nocodb",
+];
 
 test("services: guides link their Coolify template, the status page and the hub", () => {
   for (const g of guides) {
@@ -297,6 +310,15 @@ test("services: guides link their Coolify template, the status page and the hub"
   for (const g of guides) assert.ok(hub.includes(`href="/services/${g}/"`), `hub links ${g}`);
   assert.doesNotMatch(hub, /<strong>plausible<\/strong>/, "disabled templates stay out");
   for (const p of ["index.html", "blog/index.html", ...comparisons]) assert.match(page(p), /href="\/services\/"/, `${p} links the hub`);
+});
+
+test("services: guides link only to pages that exist, and say what was and wasn't tested", () => {
+  for (const g of ["../services", "../guides", ...guides]) {
+    for (const [, slug] of page(`services/${g}/index.html`).matchAll(/href="\/services\/([a-z0-9-]+)\/"/g)) {
+      assert.ok(existsSync(new URL(`../public/services/${slug}/index.html`, import.meta.url)), `${g} links ${slug}`);
+    }
+  }
+  for (const g of guides.slice(6)) assert.match(page(`services/${g}/index.html`), /<h2[^>]*>What we tested, and what we didn't<\/h2>/, g);
 });
 
 test("guides: each framework guide names a creatable source, says what is verified and links the hub", () => {
