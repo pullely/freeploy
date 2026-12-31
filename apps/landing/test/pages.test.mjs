@@ -146,6 +146,7 @@ const indexable = {
   "alternatives/dokploy/index.html": "https://freeploy.io/alternatives/dokploy/",
   "alternatives/vercel/index.html": "https://freeploy.io/alternatives/vercel/",
   "alternatives/heroku/index.html": "https://freeploy.io/alternatives/heroku/",
+  "compare/freeploy-vs-heroku/index.html": "https://freeploy.io/compare/freeploy-vs-heroku/",
   "guides/index.html": "https://freeploy.io/guides/",
   "guides/move-from-coolify/index.html": "https://freeploy.io/guides/move-from-coolify/",
   "guides/deploy-nextjs/index.html": "https://freeploy.io/guides/deploy-nextjs/",
@@ -220,6 +221,7 @@ const comparisons = [
   "alternatives/dokploy/index.html",
   "alternatives/vercel/index.html",
   "alternatives/heroku/index.html",
+  "compare/freeploy-vs-heroku/index.html",
 ];
 
 test("comparisons: linked from the site, from each other, with sources and the credit", () => {
@@ -268,6 +270,26 @@ test("Dokploy alternatives: says who makes Freeploy, where each panel runs, Free
   assert.match(html, /href="https:\/\/docs\.dokploy\.com\/docs\/core\/cloud"/);
   assert.match(page("guides/move-from-coolify/index.html"), /id="volumes"/);
   assert.ok(page("blog/what-is-a-self-hosted-paas/index.html").includes('href="/alternatives/dokploy/"'));
+});
+
+test("Freeploy vs Heroku: totals add up from Heroku's list prices, and it says what was tested and when to stay", () => {
+  const html = page("compare/freeploy-vs-heroku/index.html");
+  const text = html.replace(/<[^>]+>/g, "");
+  const price = { eco: 5, basic: 7, standard1x: 25, essential0: 5, standard0: 50, mini: 3 };
+  for (const [plans, total] of [
+    ["Basic, Essential-0", price.basic + price.essential0],
+    ["2 Basic, Essential-0, Key-Value Mini", 2 * price.basic + price.essential0 + price.mini],
+    ["5 Basic, 5 Essential-0", 5 * (price.basic + price.essential0)],
+    ["3 Standard-1X, Standard-0", 3 * price.standard1x + price.standard0],
+  ]) assert.match(html, new RegExp(`<td>${plans}</td><td>[^<]*</td><td>\\$${total}</td>`), plans);
+  assert.match(text, /We make Freeploy/);
+  assert.match(text, /checked December 31, 2026/);
+  assert.match(text, /Where Heroku is the better choice/);
+  assert.match(text, /we haven't moved a live Heroku app yet/);
+  assert.match(text, /It was not a real Heroku backup/);
+  assert.match(html, /href="https:\/\/www\.heroku\.com\/pricing"/);
+  assert.match(html, /href="https:\/\/heroku\.com\/blog\/an-update-on-heroku"/);
+  assert.ok(page("alternatives/heroku/index.html").includes('href="/compare/freeploy-vs-heroku/"'));
 });
 
 test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after)", () => {
