@@ -205,6 +205,18 @@ table.days, table.split { width: 100%; border-collapse: collapse; font-size: 16p
 table.days { min-width: 600px; }
 table.days th, table.days td, table.split th, table.split td { text-align: left; vertical-align: top; padding: 12px 16px; border-top: 1px solid var(--line); color: var(--body); }
 table.days thead th, table.split thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 14px; }
+/* Two things side by side: on a phone the row's name goes above, so both columns fit without scrolling. */
+@media (max-width: 640px) {
+  table.versus { min-width: 0; display: block; font-size: 15px; }
+  table.versus thead, table.versus tbody { display: block; }
+  table.versus tr { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+  table.versus thead tr { border-top: 0; }
+  table.versus thead th:first-child { display: none; }
+  table.versus tbody th { grid-column: 1 / -1; padding: 12px 12px 0; border-top: 0; }
+  table.versus thead th, table.versus td { padding: 6px 12px 12px; border-top: 0; }
+  table.versus thead th { padding-top: 12px; }
+  .post p .btn { margin-top: 8px; }
+}
 .d-day { white-space: nowrap; font-weight: 600; color: var(--ink) !important; }
 .d-day span { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
 .d-prs { width: 150px; }

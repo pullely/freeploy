@@ -281,7 +281,7 @@ test("Freeploy vs Heroku: totals add up from Heroku's list prices, and it says w
     ["2 Basic, Essential-0, Key-Value Mini", 2 * price.basic + price.essential0 + price.mini],
     ["5 Basic, 5 Essential-0", 5 * (price.basic + price.essential0)],
     ["3 Standard-1X, Standard-0", 3 * price.standard1x + price.standard0],
-  ]) assert.match(html, new RegExp(`<td>${plans}</td><td>[^<]*</td><td>\\$${total}</td>`), plans);
+  ]) assert.match(html, new RegExp(`<td>\\$${total}</td><td>${plans}</td>`), plans);
   assert.match(text, /We make Freeploy/);
   assert.match(text, /checked December 31, 2026/);
   assert.match(text, /Where Heroku is the better choice/);

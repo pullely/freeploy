@@ -138,7 +138,7 @@
 
       <h2>Side by side</h2>
       <div class="table-wrap">
-        <table class="days">
+        <table class="days versus">
           <thead><tr><th scope="col"></th><th scope="col">Heroku</th><th scope="col">Freeploy</th></tr></thead>
           <tbody>
             <tr><th scope="row">Where apps run</th><td>Heroku's dynos</td><td>Your own Linux server, over SSH</td></tr>
@@ -162,13 +162,13 @@
       <p>Heroku bills each process and each database. These totals add up the list prices on its pricing page. The memory column is what the dynos give your code, not counting the database.</p>
       <div class="table-wrap">
         <table class="days">
-          <thead><tr><th scope="col">What you run</th><th scope="col">Heroku plans</th><th scope="col">Dyno memory</th><th scope="col">Heroku, a month</th></tr></thead>
+          <thead><tr><th scope="col">What you run</th><th scope="col">Heroku, a month</th><th scope="col">Heroku plans</th><th scope="col">Dyno memory</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Several small apps that may sleep</th><td>Eco: one pool of 1,000 hours for the whole account</td><td>0.5 GB each</td><td>$5</td></tr>
-            <tr><th scope="row">One app that stays on, with a database</th><td>Basic, Essential-0</td><td>0.5 GB</td><td>$12</td></tr>
-            <tr><th scope="row">The same, with a worker and a small Redis-style store</th><td>2 Basic, Essential-0, Key-Value Mini</td><td>1 GB</td><td>$22</td></tr>
-            <tr><th scope="row">Five apps that stay on, each with its own database</th><td>5 Basic, 5 Essential-0</td><td>2.5 GB</td><td>$60</td></tr>
-            <tr><th scope="row">Two web dynos, a worker and a bigger database</th><td>3 Standard-1X, Standard-0</td><td>1.5 GB</td><td>$125</td></tr>
+            <tr><th scope="row">Several small apps that may sleep</th><td>$5</td><td>Eco: one pool of 1,000 hours for the whole account</td><td>0.5 GB each</td></tr>
+            <tr><th scope="row">One app that stays on, with a database</th><td>$12</td><td>Basic, Essential-0</td><td>0.5 GB</td></tr>
+            <tr><th scope="row">The same, with a worker and a small Redis-style store</th><td>$22</td><td>2 Basic, Essential-0, Key-Value Mini</td><td>1 GB</td></tr>
+            <tr><th scope="row">Five apps that stay on, each with its own database</th><td>$60</td><td>5 Basic, 5 Essential-0</td><td>2.5 GB</td></tr>
+            <tr><th scope="row">Two web dynos, a worker and a bigger database</th><td>$125</td><td>3 Standard-1X, Standard-0</td><td>1.5 GB</td></tr>
           </tbody>
         </table>
       </div>
