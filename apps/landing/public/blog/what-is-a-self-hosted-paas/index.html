@@ -17,7 +17,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="What is a self-hosted PaaS? Free options compared">
   <meta name="twitter:description" content="Heroku-style git deploys on your own servers: how it works, and what is free in Coolify, Dokploy, CapRover, Dokku and Freeploy.">
@@ -103,7 +103,7 @@
           "name": "Is a self-hosted PaaS free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The software usually is: Coolify, Dokploy, CapRover and Dokku are free to self-host, and Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You still pay for the servers."
+            "text": "The software usually is: Coolify, Dokploy, CapRover and Dokku are free to self-host, and Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. You still pay for the servers."
           }
         },
         {
@@ -148,6 +148,11 @@
         <p class="post-dek">Heroku-style git deploys, on servers you rent or own. How these platforms work under the hood, where the panel can run, and when one is worth it.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <p>A platform as a service (PaaS) lets you deploy code without thinking about servers: you connect a Git repository, and the platform builds it, runs it and gives it a URL with HTTPS. Heroku made the idea popular, and Vercel, Render and others followed. A self-hosted PaaS is the same workflow as software you run on servers you rent or own. You keep the push-to-deploy experience, and you pay for servers instead of a platform's per-app or per-seat prices.</p>
 
       <h2>How a self-hosted PaaS works</h2>
@@ -168,7 +173,7 @@
       <ul>
         <li><strong>On the same server as your apps.</strong> The simplest setup, and the most common. The panel takes some of the server's memory and disk. Coolify's docs, for example, ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk for it.</li>
         <li><strong>On a server of its own.</strong> The panel manages other servers over SSH. Your apps get their servers to themselves, but you pay for and look after one more machine.</li>
-        <li><strong>Hosted for you.</strong> Someone else runs the panel, and only your apps live on your servers. <a href="https://coolify.io/docs/get-started/cloud">Coolify Cloud</a> and <a href="https://docs.dokploy.com/docs/core/cloud">Dokploy Cloud</a> are paid versions of this. <a href="/">Freeploy</a> hosts a port of Coolify's panel for free, for up to 2 teams with 20 servers each.</li>
+        <li><strong>Hosted for you.</strong> Someone else runs the panel, and only your apps live on your servers. <a href="https://coolify.io/docs/get-started/cloud">Coolify Cloud</a> and <a href="https://docs.dokploy.com/docs/core/cloud">Dokploy Cloud</a> are paid versions of this. <a href="/">Freeploy</a> hosts a port of Coolify's panel, free for hobby use up to 2 teams with 20 servers each.</li>
       </ul>
 
       <h2>What it saves you</h2>
@@ -224,18 +229,18 @@
             <tr><th scope="row">Dokploy</th><td>Self-hosting it, apart from its paid enterprise features</td><td>Your server; Dokploy Cloud is paid</td><td>2 GB RAM, 30 GB disk to build and run a few apps; 1 GB with swap, 20 GB disk if you only deploy prebuilt images</td><td>Apache 2.0, except its enterprise code</td></tr>
             <tr><th scope="row">CapRover</th><td>Self-hosting it</td><td>Your server</td><td>1 GiB RAM, 5 GiB disk</td><td>Apache 2.0</td></tr>
             <tr><th scope="row">Dokku</th><td>The command-line tool; the web dashboard is part of Dokku Pro</td><td>No panel; commands run on your server</td><td>1 GB RAM, or swap to make it up</td><td>MIT</td></tr>
-            <tr><th scope="row">Freeploy (ours)</th><td>The hosted panel, for up to 2 teams with 20 servers each</td><td>Our Cloudflare Workers and Supabase</td><td>None for the panel; your apps still need a server</td><td>Apache 2.0</td></tr>
+            <tr><th scope="row">Freeploy (ours)</th><td>The hosted panel for hobby use, up to 2 teams with 20 servers each</td><td>Our Cloudflare Workers and Supabase</td><td>None for the panel; your apps still need a server</td><td>Apache 2.0</td></tr>
           </tbody>
         </table>
       </div>
       <p>These are the figures for the tool itself. Your apps, their databases and their builds need room on top, so treat the smallest server as a place to try a tool, not to run a business on.</p>
       <p>The best-known open-source choices are <a href="https://coolify.io/">Coolify</a>, a full-featured web panel; Dokploy, built around Docker Compose and Swarm; CapRover, a lighter panel on Docker Swarm; and Dokku, a Heroku-style tool you drive from the command line. <a href="/alternatives/coolify/">Coolify alternatives in 2026</a> compares them with their requirements and prices, and <a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a> goes deeper on the two most popular. If where the panel runs is your main question, <a href="/alternatives/dokploy/">Dokploy alternatives in 2026</a> compares them on that.</p>
-      <p>Freeploy is one more option: Coolify's screens and API, rebuilt in TypeScript so the panel can run on Cloudflare Workers and Supabase instead of your server. It is free on app.freeploy.io for up to 2 teams with 20 servers each, and open source if you'd rather run your own copy. It launched in December 2026, so check its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> for what is verified before you depend on a feature.</p>
+      <p>Freeploy is one more option: Coolify's screens and API, rebuilt in TypeScript so the panel can run on Cloudflare Workers and Supabase instead of your server. It is free for hobby use on app.freeploy.io, up to 2 teams with 20 servers each, and you can <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to your own Cloudflare</a> if you'd rather run your own copy. It launched in December 2026, so check its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> for what is verified before you depend on a feature.</p>
 
       <h2>Your first deploy</h2>
       <p>Whichever platform you pick, the first deploy goes the same way: get a Linux server with a public IP, point a domain at it, connect the server to the panel, add your Git repository and press deploy. <a href="/blog/deploy-app-to-your-own-vps-free/">How to deploy an app to your own VPS for free</a> walks through every step, including free and cheap servers.</p>
 
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <p>Prices, limits and requirements come from each provider's own pages, read on December 20 and 31, 2026. They change, so check them before you decide.</p>
@@ -254,7 +259,7 @@
       <h3>What is a self-hosted PaaS?</h3>
       <p>It is software that gives you a platform-as-a-service workflow, where you connect a Git repository and get a running app with a URL and HTTPS, on servers you rent or own instead of a provider's platform.</p>
       <h3>Is a self-hosted PaaS free?</h3>
-      <p>The software usually is: Coolify, Dokploy, CapRover and Dokku are free to self-host, and Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You still pay for the servers.</p>
+      <p>The software usually is: Coolify, Dokploy, CapRover and Dokku are free to self-host, and Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. You still pay for the servers.</p>
       <h3>Do I need Kubernetes for a self-hosted PaaS?</h3>
       <p>No. Panels such as Coolify, Dokploy, CapRover and Dokku run apps with Docker on ordinary Linux servers. Kubernetes is a different, heavier approach.</p>
       <h3>What is the difference between a self-hosted PaaS and a VPS?</h3>

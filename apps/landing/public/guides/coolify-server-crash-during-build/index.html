@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -126,6 +126,11 @@
         <p class="post-dek">The usual cause is memory. The build and everything already running need more than the server has, so Linux starts killing processes, or the server slows down until it stops answering. Add swap first, then cap Node.js for the build, or build on another machine.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <p>Coolify builds on the server that runs your app, unless you give it a build server. <a href="https://coolify.io/docs/troubleshoot/server/crash-during-build">Its docs</a> warn that a build from source can overload that server. We reproduced it with a Next.js build and a 2 GB limit, and tried the fixes below. <a href="#test">What we ran</a> is further down.</p>
 
       <h2 id="confirm">1. Confirm that it is memory</h2>
@@ -196,8 +201,8 @@ grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee
         <li><strong>Node.js cap:</strong> each environment variable has the same Build time and Runtime settings.</li>
         <li><strong>Build servers:</strong> they are ported from Coolify. We haven't tested one for this guide.</li>
       </ul>
-      <p>Freeploy is free for up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p>Freeploy is free for hobby use, up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <ul class="post-links">

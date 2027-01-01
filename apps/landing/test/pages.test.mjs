@@ -2,21 +2,42 @@
 // legal pages the Google OAuth consent screen points at exist.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const page = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), "utf8");
 
-test("home page says free forever and Coolify in TypeScript", () => {
+test("home page says what Freeploy is, why it exists and the two ways to run it", () => {
   const html = page("index.html");
-  assert.match(html, /Free forever/);
-  assert.match(html, /Coolify<\/span>, written in TypeScript/);
+  const text = html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+  assert.match(html, /Coolify<\/span>, rewritten for the edge\. <span class="free">No server just for the panel\.<\/span><\/h1>/);
   assert.match(html, /class="coolify-mark" src="\/coolify-logo.svg"/);
   assert.ok(existsSync(new URL("../public/coolify-logo.svg", import.meta.url)), "Coolify logo file");
-  assert.match(html, /works exactly like Coolify/i);
-  assert.match(html.replace(/<[^>]+>/g, ""), /Every Coolify service, here too/);
-  // The free plan always states its limits, so nobody reads "free forever" as unlimited.
-  assert.match(html.replace(/<[^>]+>/g, ""), /Free forever for up to 2(\u00a0|&nbsp;)teams, with 20(\u00a0|&nbsp;)servers in each/);
-  assert.match(html, /Free forever<\/span> for up to 2&nbsp;teams, with 20&nbsp;servers in each/);
+  assert.match(text, /edge-native rewrite of Coolify in TypeScript/);
+  assert.match(html, /<section id="cost">[\s\S]*Why we built it/);
+  assert.match(text, /Managed by us, for hobby use\s+Up to 2 teams, with 20 servers in each/);
+  assert.match(text, /On your own Cloudflare\s+Deploy the same code to your own Cloudflare and Supabase accounts/);
+  assert.match(html, /href="https:\/\/github\.com\/pullely\/freeploy#host-it-on-your-own-cloudflare-and-supabase"/);
+});
+
+// The managed version is offered within limits, not for good. Two pages quote other
+// products: Coolify's own template slogans, and a question about free cloud servers.
+test("no page, nor the README, says Freeploy is free forever", () => {
+  const claim = /free[\s-]*for[\s-]*ever|forever[\s-]+free|can stay free/i;
+  const publicDir = new URL("../public/", import.meta.url);
+  const pages = readdirSync(publicDir, { recursive: true }).filter((p) => /\.(html|txt|js)$/.test(p));
+  assert.ok(pages.length > 30);
+  for (const p of pages) {
+    const lines = page(p).split("\n").filter((l) => claim.test(l));
+    const quoted = { "services/index.html": /<strong>(docuseal|docuseal-with-postgres|vert)<\/strong>/, "guides/free-vps-docker/index.html": /Is there a VPS that is free forever\?/ }[p];
+    assert.deepEqual(lines.filter((l) => !quoted?.test(l)), [], p);
+  }
+  assert.doesNotMatch(readFileSync(new URL("../../../README.md", import.meta.url), "utf8"), claim);
+});
+
+test("the server limit on the pages is the one the managed version enforces", () => {
+  const config = readFileSync(new URL("../../deploy-core-worker/wrangler.template.jsonc", import.meta.url), "utf8");
+  const limits = [...config.matchAll(/"SERVER_LIMIT": "(\w+)"/g)].map((m) => m[1]);
+  assert.ok(limits.length > 0 && limits.every((l) => l === "20"), limits.join());
 });
 
 test("home page links GitHub, openproduct.live and the console", () => {
@@ -41,7 +62,7 @@ test("MO3: every page swaps Sign in for Dashboard when the console left the sign
     assert.match(html, /href="https:\/\/app\.freeploy\.io\/login" data-signed-in-text="Dashboard">Sign in<\/a>/);
     assert.doesNotMatch(html, /href="https:\/\/app\.freeploy\.io\/login">/);
   }
-  assert.match(page("index.html"), /data-signed-in-text="Go to dashboard">Start for free</);
+  assert.match(page("index.html"), /data-signed-in-text="Go to dashboard">Use the managed version</);
 });
 
 test("MO3: session.js swaps the links only with the hint, to the dashboard", async () => {
@@ -238,7 +259,7 @@ test("comparisons: linked from the site, from each other, with sources and the c
     assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
     assert.match(html, /href="https:\/\/coolify\.io\/docs\/get-started\/installation"/);
     assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
-    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the free plan limits`);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
     assert.ok(html.includes('<meta property="og:image" content="https://freeploy.io/og/freeploy.png">'));
   }
@@ -348,12 +369,16 @@ test("guides: troubleshooting pages cite Coolify's docs and are listed on the hu
   assert.match(page("guides/coolify-server-requirements/index.html"), /2 CPU cores, 2 GB RAM and 10 GB/);
 });
 
-test("comparisons: Coolify Cloud's yearly prices are 20% off the monthly ones", () => {
+// Paid yearly, Coolify lists $4 a month with 2 servers and $2.70 for each extra one:
+// 20% off the base price, but only 10% off extra servers.
+const cloudYearly = (n) => Math.round((4 + Math.max(0, n - 2) * 2.7) * 12 * 100) / 100;
+
+test("comparisons: Coolify Cloud's yearly prices follow its pricing page ($4 for 2 servers, $2.70 each after)", () => {
   const html = page("coolify-cloud-alternative/index.html");
   for (const n of [2, 5, 10, 20]) {
     const year = (5 + Math.max(0, n - 2) * 3) * 12;
     const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
-    assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(Math.round(year * 0.8 * 100) / 100)} a year</td>`), `${n} servers yearly`);
+    assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(cloudYearly(n))} a year</td>`), `${n} servers yearly`);
   }
 });
 
@@ -382,7 +407,7 @@ test("SEO: every indexable page has Open Graph and Twitter tags", () => {
   }
 });
 
-test("llms.txt names the product, its free plan and the main pages, all in the sitemap", () => {
+test("llms.txt names the product, its limits and the main pages, all in the sitemap", () => {
   const txt = page("llms.txt");
   assert.match(txt, /^# Freeploy\n\n> /);
   assert.match(txt, /up to 2 teams, with up to 20 servers in each team/);
@@ -432,7 +457,7 @@ test("articles: BlogPosting and FAQ data that match the page, sources and the cr
     assert.match(html, /<h2>Sources<\/h2>/);
     assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
-    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the free plan limits`);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
     assert.ok(list.includes(`href="${href}"`), `blog lists ${p}`);
     assert.ok(blog.blogPost.some((b) => b.url === post.url), `blog data lists ${p}`);
@@ -444,16 +469,33 @@ test("articles: BlogPosting and FAQ data that match the page, sources and the cr
   }
 });
 
-test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after, 20% off yearly)", () => {
+test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after; yearly $4 and $2.70)", () => {
   const html = page("blog/coolify-cloud-vs-self-hosted/index.html");
   const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
-  for (const n of [2, 5, 10, 20]) {
+  for (const n of [2, 3, 5, 10, 20]) {
     const month = 5 + Math.max(0, n - 2) * 3;
-    const row = `<tr><th scope="row">${n}</th><td>$${month}</td><td>$${month * 12}</td><td>${fmt(Math.round(month * 12 * 0.8 * 100) / 100)}</td></tr>`;
+    const row = `<tr><th scope="row">${n}</th><td>$${month}</td><td>$${month * 12}</td><td>${fmt(cloudYearly(n))}</td></tr>`;
     assert.ok(html.includes(row), `${n} servers`);
   }
   assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
   assert.match(html, /href="https:\/\/coolify\.io\/docs\/core\/selfhosted-cloud-comparison"/);
+});
+
+test("Coolify pricing: totals add up from the server prices on the page, which are dated and sourced", () => {
+  const html = page("blog/coolify-cloud-vs-self-hosted/index.html");
+  const [panel, app] = [18, 24];
+  const fee = (n) => 5 + Math.max(0, n - 2) * 3;
+  assert.ok(html.includes(`<td>DigitalOcean</td><td>2 vCPU, 2 GB RAM, 60 GB disk</td><td>$${panel}</td>`));
+  assert.ok(html.includes(`<td>DigitalOcean</td><td>2 vCPU, 4 GB RAM, 80 GB disk</td><td>$${app}</td>`));
+  assert.ok(html.includes(`<th scope="row">1, shared with the panel</th><td>$${app}</td><td>$${app + fee(1)}</td><td>$${app}</td>`));
+  for (const n of [1, 5, 7, 10]) {
+    const row = `<th scope="row">${n}${n === 1 ? ", panel kept apart" : ""}</th><td>$${n * app + panel}</td><td>$${n * app + fee(n)}</td><td>$${n * app}</td>`;
+    assert.ok(html.includes(row), `${n} servers: ${row}`);
+  }
+  assert.ok(fee(6) < panel && fee(7) > panel, "Cloud's fee passes the panel server's price at 7 servers");
+  assert.match(html, /read on January 1, 2027/);
+  assert.match(html, /href="https:\/\/www\.digitalocean\.com\/pricing\/droplets"/);
+  assert.match(html, /href="https:\/\/coollabs\.io\/refund-policy\/"/);
 });
 
 test("guides: the move from Coolify says what was tested, how to go back, and is linked both ways", () => {
@@ -492,5 +534,26 @@ test("guides: free VPS says what was not tested, cites the providers, and is lin
   for (const p of ["blog/deploy-app-to-your-own-vps-free/index.html", "guides/coolify-server-requirements/index.html", "guides/index.html"]) {
     assert.ok(page(p).includes('href="/guides/free-vps-docker/"'), `${p} links the guide`);
     assert.ok(html.includes(`href="/${p.replace("index.html", "")}"`), `the guide links ${p}`);
+  }
+});
+
+// Sign-up: every post, guide and comparison offers the same button under its heading and again where it ends.
+// Not here yet: services/ (written by a generator), and freeploy-vs-heroku, in its own pull request when this was written.
+const noButtonYet = ["compare/freeploy-vs-heroku/index.html"];
+
+test("sign-up: every post, guide and comparison has the button at the top and at the end", () => {
+  const root = new URL("../public/", import.meta.url);
+  const posts = readdirSync(root, { recursive: true })
+    .map((p) => p.replaceAll("\\", "/"))
+    .filter((p) => /^((blog|guides|alternatives|compare)\/[^/]+|coolify-cloud-alternative)\/index\.html$/.test(p) && !noButtonYet.includes(p));
+  assert.ok(posts.length >= 21);
+  const button = '<a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>';
+  for (const p of posts) {
+    const html = page(p);
+    const firstSection = html.indexOf("<h2");
+    const [top, end, more] = [...html.matchAll(new RegExp(button, "g"))].map((m) => m.index);
+    assert.ok(top > html.indexOf("<h1") && top < firstSection, `${p}: a button under the heading`);
+    assert.ok(end > firstSection && more === undefined, `${p}: one more where it ends`);
+    assert.match(html, /<div class="start">\s*<p>[^\n]*for hobby use, up to 2 teams with 20 servers in each/, `${p}: the limits beside the button`);
   }
 });

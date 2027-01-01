@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -97,7 +97,7 @@
           "name": "What does it cost?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server."
+            "text": "Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. You pay your own provider for the server."
           }
         }
       ]
@@ -126,6 +126,11 @@
         <p class="post-dek">If your app already runs with a docker-compose.yml, Freeploy can deploy that file from Git to your own server, give each service its own domain, and fill in passwords and URLs for you. It reads Compose files with Coolify's own parser, ported to TypeScript.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <h2>Deploy it in four steps</h2>
       <ol>
         <li>Add a new resource and pick <strong>Public Git Repository</strong>, or <strong>Git Repository (with GitHub App)</strong> or <strong>Private Git Repository (with Deploy Key)</strong> for a private one.</li>
@@ -153,7 +158,7 @@
 
       <h2>Before you start</h2>
       <p>Freeploy is new: it launched in December 2026. Its application engine and build packs are ported from Coolify and held to Coolify's own code by tests, and applications deploy, stop, restart and delete on your server over SSH, but most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <ul class="post-links">
@@ -168,7 +173,7 @@
       <h3>Can I deploy any docker-compose.yml?</h3>
       <p>Most files work as they are. Bind mounts need their source to exist on the server, and services that publish ports bypass the proxy, as in Coolify.</p>
       <h3>What does it cost?</h3>
-      <p>Freeploy's hosted panel is free for up to 2 teams with 20 servers each. You pay your own provider for the server.</p>
+      <p>Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. You pay your own provider for the server.</p>
 
       <h2>Related</h2>
       <ul class="post-links">
