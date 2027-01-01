@@ -326,12 +326,16 @@ test("guides: troubleshooting pages cite Coolify's docs and are listed on the hu
   assert.match(page("guides/coolify-server-requirements/index.html"), /2 CPU cores, 2 GB RAM and 10 GB/);
 });
 
-test("comparisons: Coolify Cloud's yearly prices are 20% off the monthly ones", () => {
+// Paid yearly, Coolify lists $4 a month with 2 servers and $2.70 for each extra one:
+// 20% off the base price, but only 10% off extra servers.
+const cloudYearly = (n) => Math.round((4 + Math.max(0, n - 2) * 2.7) * 12 * 100) / 100;
+
+test("comparisons: Coolify Cloud's yearly prices follow its pricing page ($4 for 2 servers, $2.70 each after)", () => {
   const html = page("coolify-cloud-alternative/index.html");
   for (const n of [2, 5, 10, 20]) {
     const year = (5 + Math.max(0, n - 2) * 3) * 12;
     const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
-    assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(Math.round(year * 0.8 * 100) / 100)} a year</td>`), `${n} servers yearly`);
+    assert.ok(html.includes(`<th scope="row">${n}</th><td>${fmt(year)} a year</td><td>${fmt(cloudYearly(n))} a year</td>`), `${n} servers yearly`);
   }
 });
 
@@ -422,16 +426,33 @@ test("articles: BlogPosting and FAQ data that match the page, sources and the cr
   }
 });
 
-test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after, 20% off yearly)", () => {
+test("articles: Coolify Cloud prices follow its pricing page ($5 for 2 servers, $3 each after; yearly $4 and $2.70)", () => {
   const html = page("blog/coolify-cloud-vs-self-hosted/index.html");
   const fmt = (x) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
-  for (const n of [2, 5, 10, 20]) {
+  for (const n of [2, 3, 5, 10, 20]) {
     const month = 5 + Math.max(0, n - 2) * 3;
-    const row = `<tr><th scope="row">${n}</th><td>$${month}</td><td>$${month * 12}</td><td>${fmt(Math.round(month * 12 * 0.8 * 100) / 100)}</td></tr>`;
+    const row = `<tr><th scope="row">${n}</th><td>$${month}</td><td>$${month * 12}</td><td>${fmt(cloudYearly(n))}</td></tr>`;
     assert.ok(html.includes(row), `${n} servers`);
   }
   assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
   assert.match(html, /href="https:\/\/coolify\.io\/docs\/core\/selfhosted-cloud-comparison"/);
+});
+
+test("Coolify pricing: totals add up from the server prices on the page, which are dated and sourced", () => {
+  const html = page("blog/coolify-cloud-vs-self-hosted/index.html");
+  const [panel, app] = [18, 24];
+  const fee = (n) => 5 + Math.max(0, n - 2) * 3;
+  assert.ok(html.includes(`<td>DigitalOcean</td><td>2 vCPU, 2 GB RAM, 60 GB disk</td><td>$${panel}</td>`));
+  assert.ok(html.includes(`<td>DigitalOcean</td><td>2 vCPU, 4 GB RAM, 80 GB disk</td><td>$${app}</td>`));
+  assert.ok(html.includes(`<th scope="row">1, shared with the panel</th><td>$${app}</td><td>$${app + fee(1)}</td><td>$${app}</td>`));
+  for (const n of [1, 5, 7, 10]) {
+    const row = `<th scope="row">${n}${n === 1 ? ", panel kept apart" : ""}</th><td>$${n * app + panel}</td><td>$${n * app + fee(n)}</td><td>$${n * app}</td>`;
+    assert.ok(html.includes(row), `${n} servers: ${row}`);
+  }
+  assert.ok(fee(6) < panel && fee(7) > panel, "Cloud's fee passes the panel server's price at 7 servers");
+  assert.match(html, /read on January 1, 2027/);
+  assert.match(html, /href="https:\/\/www\.digitalocean\.com\/pricing\/droplets"/);
+  assert.match(html, /href="https:\/\/coollabs\.io\/refund-policy\/"/);
 });
 
 test("guides: the move from Coolify says what was tested, how to go back, and is linked both ways", () => {
