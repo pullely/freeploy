@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/guides/coolify-too-many-redirects-cloudflare/",
       "name": "Coolify Too Many Redirects with Cloudflare: how to fix it",
       "description": "Fix ERR_TOO_MANY_REDIRECTS for a Coolify or Freeploy app behind Cloudflare: the SSL mode, HTTPS domains, tunnels, www and trusted proxies.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -107,25 +108,46 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/" aria-current="true">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Guides · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <p class="post-kicker">Guides · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Fix Too Many Redirects behind Cloudflare</h1>
         <p class="post-dek">A redirect loop behind Cloudflare almost always means Cloudflare and your server disagree about HTTP and HTTPS. Here is how to make them agree, for a proxied domain and for a Cloudflare Tunnel.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#a-domain-proxied-through-cloudflare">A domain proxied through Cloudflare</a>
+        <a href="#a-cloudflare-tunnel">A Cloudflare Tunnel</a>
+        <a href="#the-app-itself">The app itself</a>
+        <a href="#find-the-loop">Find the loop</a>
+        <a href="#about-freeploy">About Freeploy</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
@@ -133,7 +155,7 @@
 
       <p>Freeploy is a TypeScript port of Coolify and runs the same proxy on your server, in a container named <code>coolify-proxy</code> (Traefik by default, or Caddy), so these steps apply to both. Where a setting's name differs, the Freeploy name is given.</p>
 
-      <h2>A domain proxied through Cloudflare</h2>
+      <h2 id="a-domain-proxied-through-cloudflare">A domain proxied through Cloudflare</h2>
       <ol>
         <li>In Cloudflare, open <strong>SSL/TLS → Overview</strong> and set the mode to <strong>Full</strong>, or <strong>Full (strict)</strong> when your server has a valid certificate for the domain. <strong>Flexible</strong> is the usual cause: Cloudflare talks to your server over HTTP, the server redirects to HTTPS, and the loop starts.</li>
         <li>In the panel, make sure the app's domain starts with <code>https://</code>, so the proxy serves port 443 with a certificate.</li>
@@ -142,21 +164,21 @@
         <li>Use one hostname, either <code>www</code> or the bare domain, in Cloudflare, the panel and the app's own settings.</li>
       </ol>
 
-      <h2>A Cloudflare Tunnel</h2>
+      <h2 id="a-cloudflare-tunnel">A Cloudflare Tunnel</h2>
       <ul>
         <li>If the tunnel sends traffic to <code>http://localhost:80</code>, turn <strong>Redirect HTTP to HTTPS</strong> off for the app, because Cloudflare already handles HTTPS.</li>
         <li>For HTTPS all the way, point the tunnel at <code>https://localhost:443</code>, put a Cloudflare Origin Certificate on the server's proxy, set the mode to <strong>Full (strict)</strong>, and change the app's domains to <code>https://</code>.</li>
         <li>If that gives a 502, set the tunnel route's <strong>Origin Server Name</strong> to a hostname the certificate covers, because <code>localhost</code> doesn't match it.</li>
       </ul>
 
-      <h2>The app itself</h2>
+      <h2 id="the-app-itself">The app itself</h2>
       <p>Frameworks that force HTTPS, like Laravel and Django, need to trust the proxy so they see the visitor's original scheme. Without that they think every request is HTTP and redirect again.</p>
 
-      <h2>Find the loop</h2>
+      <h2 id="find-the-loop">Find the loop</h2>
       <p>Run <code>curl -sS -L -D - -o /dev/null --max-redirs 10 https://app.example.com</code> with your domain. The <code>Location</code> headers show which layer sends the visitor back, and test in a private window so the browser doesn't replay an old redirect.</p>
 
-      <h2>About Freeploy</h2>
-      <p>Freeploy hosts the panel for you and deploys to your own servers over SSH, free for hobby use, up to 2 teams with 20 servers each. It launched in December 2026, and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says which parts are checked on a live server.</p>
+      <h2 id="about-freeploy">About Freeploy</h2>
+      <p>Freeploy hosts the panel for you and deploys to your own servers over SSH, with the screens you know from Coolify. It is free for hobby use, up to 2 teams with 20 servers each.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
@@ -187,25 +209,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

@@ -23,7 +23,8 @@
   <meta name="twitter:description" content="Heroku-style git deploys on your own servers: how it works, and what is free in Coolify, Dokploy, CapRover, Dokku and Freeploy.">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -35,7 +36,7 @@
       "headline": "What is a self-hosted PaaS?",
       "description": "A self-hosted PaaS gives you Heroku-style git deploys on your own servers. How it works, and what is free in Coolify, Dokploy, CapRover, Dokku and Freeploy.",
       "datePublished": "2026-12-20",
-      "dateModified": "2026-12-31",
+      "dateModified": "2027-01-01",
       "mainEntityOfPage": "https://freeploy.io/blog/what-is-a-self-hosted-paas/",
       "url": "https://freeploy.io/blog/what-is-a-self-hosted-paas/",
       "image": "https://freeploy.io/og/freeploy.png",
@@ -129,25 +130,49 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/" aria-current="true">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker"><a href="/blog/">Blog</a> · <time datetime="2026-12-20">December 20, 2026</time> · Updated <time datetime="2026-12-31">December 31, 2026</time></p>
+        <p class="post-kicker"><a href="/blog/">Blog</a> · <time datetime="2026-12-20">December 20, 2026</time> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>What is a self-hosted PaaS?</h1>
         <p class="post-dek">Heroku-style git deploys, on servers you rent or own. How these platforms work under the hood, where the panel can run, and when one is worth it.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#how-a-self-hosted-paas-works">How a self-hosted PaaS works</a>
+        <a href="#where-the-panel-runs">Where the panel runs</a>
+        <a href="#what-it-saves-you">What it saves you</a>
+        <a href="#what-it-leaves-to-you">What it leaves to you</a>
+        <a href="#managed-and-self-hosted-side-by-side">Managed and self-hosted, side by side</a>
+        <a href="#when-a-self-hosted-paas-makes-sense">When a self-hosted PaaS makes sense</a>
+        <a href="#free-options">The options: what is free in each</a>
+        <a href="#your-first-deploy">Your first deploy</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
@@ -155,7 +180,7 @@
 
       <p>A platform as a service (PaaS) lets you deploy code without thinking about servers: you connect a Git repository, and the platform builds it, runs it and gives it a URL with HTTPS. Heroku made the idea popular, and Vercel, Render and others followed. A self-hosted PaaS is the same workflow as software you run on servers you rent or own. You keep the push-to-deploy experience, and you pay for servers instead of a platform's per-app or per-seat prices.</p>
 
-      <h2>How a self-hosted PaaS works</h2>
+      <h2 id="how-a-self-hosted-paas-works">How a self-hosted PaaS works</h2>
       <p>Under the friendly screens, most self-hosted platforms are made of the same parts.</p>
       <h3>The panel</h3>
       <p>A web dashboard and an API where you define projects, apps, databases, domains and environment variables. It stores your settings and tells your servers what to do, usually over SSH.</p>
@@ -168,7 +193,7 @@
       <h3>The extras</h3>
       <p>Databases as containers with scheduled backups, one-click templates for common open-source apps, webhooks that redeploy on every push, preview deployments for pull requests, and notifications when something fails.</p>
 
-      <h2>Where the panel runs</h2>
+      <h2 id="where-the-panel-runs">Where the panel runs</h2>
       <p>This is the biggest difference between self-hosted platforms, and it decides how much server you need.</p>
       <ul>
         <li><strong>On the same server as your apps.</strong> The simplest setup, and the most common. The panel takes some of the server's memory and disk. Coolify's docs, for example, ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk for it.</li>
@@ -176,7 +201,7 @@
         <li><strong>Hosted for you.</strong> Someone else runs the panel, and only your apps live on your servers. <a href="https://coolify.io/docs/get-started/cloud">Coolify Cloud</a> and <a href="https://docs.dokploy.com/docs/core/cloud">Dokploy Cloud</a> are paid versions of this. <a href="/">Freeploy</a> hosts a port of Coolify's panel, free for hobby use up to 2 teams with 20 servers each.</li>
       </ul>
 
-      <h2>What it saves you</h2>
+      <h2 id="what-it-saves-you">What it saves you</h2>
       <ul>
         <li><strong>A predictable bill.</strong> You pay for servers, not for each app, seat or build minute. Ten small apps can share one server.</li>
         <li><strong>No platform limits</strong> on build time, request duration, function size or background jobs. A long-running worker or a WebSocket server is just another container.</li>
@@ -185,7 +210,7 @@
         <li><strong>Open source.</strong> Most of these panels are open source, so you can read what they do on your servers.</li>
       </ul>
 
-      <h2>What it leaves to you</h2>
+      <h2 id="what-it-leaves-to-you">What it leaves to you</h2>
       <p>A managed platform also runs the servers. With a self-hosted one, that part is yours:</p>
       <ul>
         <li>Security updates for the operating system, and a firewall that only opens the ports you need.</li>
@@ -196,8 +221,8 @@
       </ul>
       <p>For most small teams this is a few hours a month. For teams that need guaranteed uptime with nobody on call, a managed platform can still be the better deal.</p>
 
-      <h2>Managed and self-hosted, side by side</h2>
-      <div class="table-wrap">
+      <h2 id="managed-and-self-hosted-side-by-side">Managed and self-hosted, side by side</h2>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col"></th><th scope="col">Managed PaaS</th><th scope="col">Self-hosted PaaS</th></tr></thead>
           <tbody>
@@ -210,7 +235,7 @@
         </table>
       </div>
 
-      <h2>When a self-hosted PaaS makes sense</h2>
+      <h2 id="when-a-self-hosted-paas-makes-sense">When a self-hosted PaaS makes sense</h2>
       <ul>
         <li>You run several small apps, side projects or client sites, and per-app pricing adds up.</li>
         <li>You need things serverless platforms make awkward: long jobs, WebSockets, a database next to the app, or a self-hosted tool such as n8n or Supabase.</li>
@@ -220,8 +245,8 @@
       <p>It makes less sense if nobody wants to look after a server, or if your traffic needs automatic scaling across many machines from day one.</p>
 
       <h2 id="free-options">The options: what is free in each</h2>
-      <p>All five tools below can be used without paying. What differs is where the panel runs, and so how much of your server it takes. We make Freeploy, so read that row with that in mind.</p>
-      <div class="table-wrap">
+      <p>All five tools below can be used without paying. What differs is where the panel runs, and so how much of your server it takes. We make Freeploy.</p>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Tool</th><th scope="col">What is free</th><th scope="col">Where the panel runs</th><th scope="col">Smallest server it asks for</th><th scope="col">Licence</th></tr></thead>
           <tbody>
@@ -235,9 +260,9 @@
       </div>
       <p>These are the figures for the tool itself. Your apps, their databases and their builds need room on top, so treat the smallest server as a place to try a tool, not to run a business on.</p>
       <p>The best-known open-source choices are <a href="https://coolify.io/">Coolify</a>, a full-featured web panel; Dokploy, built around Docker Compose and Swarm; CapRover, a lighter panel on Docker Swarm; and Dokku, a Heroku-style tool you drive from the command line. <a href="/alternatives/coolify/">Coolify alternatives in 2026</a> compares them with their requirements and prices, and <a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a> goes deeper on the two most popular. If where the panel runs is your main question, <a href="/alternatives/dokploy/">Dokploy alternatives in 2026</a> compares them on that.</p>
-      <p>Freeploy is one more option: Coolify's screens and API, rebuilt in TypeScript so the panel can run on Cloudflare Workers and Supabase instead of your server. It is free for hobby use on app.freeploy.io, up to 2 teams with 20 servers each, and you can <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to your own Cloudflare</a> if you'd rather run your own copy. It launched in December 2026, so check its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> for what is verified before you depend on a feature.</p>
+      <p>Freeploy takes the panel off your server altogether: it is Coolify's screens and API, rebuilt in TypeScript so the panel can run on Cloudflare Workers and Supabase instead of your server. It is free for hobby use on app.freeploy.io, up to 2 teams with 20 servers each, and you can <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to your own Cloudflare</a> if you'd rather run your own copy.</p>
 
-      <h2>Your first deploy</h2>
+      <h2 id="your-first-deploy">Your first deploy</h2>
       <p>Whichever platform you pick, the first deploy goes the same way: get a Linux server with a public IP, point a domain at it, connect the server to the panel, add your Git repository and press deploy. <a href="/blog/deploy-app-to-your-own-vps-free/">How to deploy an app to your own VPS for free</a> walks through every step, including free and cheap servers.</p>
 
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
@@ -252,7 +277,6 @@
         <li><a href="https://dokku.com/docs/getting-started/installation/">Dokku: installation</a>, <a href="https://dokku.com/docs/enterprise/pro/">Dokku Pro</a> and <a href="https://github.com/dokku/dokku/blob/master/LICENSE">its licence</a></li>
         <li><a href="https://railpack.com/languages/node">Railpack: supported languages</a></li>
         <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub, with its free plan limits</a></li>
-        <li><a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">Freeploy's status page</a></li>
       </ul>
 
       <h2 id="faq">Questions people ask</h2>
@@ -279,26 +303,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

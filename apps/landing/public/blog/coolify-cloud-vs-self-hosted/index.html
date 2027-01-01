@@ -23,7 +23,8 @@
   <meta name="twitter:description" content="What Coolify Cloud and self-hosted Coolify cost in 2027, what the servers add on top, and how many servers it takes before one is cheaper than the other.">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -145,18 +146,28 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/" aria-current="true">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/blog/">Blog</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
@@ -164,6 +175,19 @@
         <p class="post-dek">Coolify is free if you run it yourself. Coolify Cloud starts at $5 a month. Either way the servers are yours to pay for, and in our examples they cost more than the panel does.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#coolify-pricing-at-a-glance">Coolify pricing at a glance</a>
+        <a href="#coolify-cloud-pricing-by-number-of-servers">Coolify Cloud pricing by number of servers</a>
+        <a href="#what-the-servers-cost-on-top">What the servers cost on top</a>
+        <a href="#which-costs-less-in-total">Which costs less in total?</a>
+        <a href="#what-you-get-for-the-money">What you get for the money</a>
+        <a href="#which-coolify-option-to-pick">Which Coolify option to pick</a>
+        <a href="#a-hosted-option-for-hobby-use-freeploy">A hosted option for hobby use: Freeploy</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
@@ -171,8 +195,8 @@
 
       <p><strong>Self-hosted Coolify costs $0.</strong> It has no license fee and no paid features. <strong>Coolify Cloud costs $5 a month with 2 servers included, then $3 a month for each extra server.</strong> Paid yearly, that drops to $4 and $2.70 a month. Tax comes on top, and so do the servers: neither price includes one.</p>
 
-      <h2>Coolify pricing at a glance</h2>
-      <div class="table-wrap">
+      <h2 id="coolify-pricing-at-a-glance">Coolify pricing at a glance</h2>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col"></th><th scope="col">Self-hosted Coolify</th><th scope="col">Coolify Cloud</th><th scope="col">Freeploy</th></tr></thead>
           <tbody>
@@ -188,9 +212,9 @@
       </div>
       <p>We make Freeploy, an edge-native port of Coolify, so it has a column here. Coolify's own two options come first because they are what most people asking about Coolify's price want to know.</p>
 
-      <h2>Coolify Cloud pricing by number of servers</h2>
+      <h2 id="coolify-cloud-pricing-by-number-of-servers">Coolify Cloud pricing by number of servers</h2>
       <p>The price depends only on how many servers you connect. Apps, deployments and team members are unlimited. For one team, before tax:</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Servers</th><th scope="col">Monthly</th><th scope="col">Per year, paid monthly</th><th scope="col">Per year, paid yearly</th></tr></thead>
           <tbody>
@@ -212,9 +236,9 @@
       <h3>Trial, refunds and cancelling</h3>
       <p>Coolify Cloud has no free trial. Coolify suggests self-hosting to try it, and its refund policy lets you ask for your money back within 30 days of buying, minus payment processor fees. If you cancel, your servers and apps keep running, but you can't deploy through Cloud once the billing period ends. To connect more servers than you pay for, you raise the plan first.</p>
 
-      <h2>What the servers cost on top</h2>
+      <h2 id="what-the-servers-cost-on-top">What the servers cost on top</h2>
       <p>In every example below, the servers cost more than the panel. Coolify's docs ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk for the panel. Your apps need room as well, and builds can make a small server unresponsive, so 4 GB is a more comfortable start if everything shares one machine. That is our advice, not Coolify's minimum.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Provider</th><th scope="col">Server</th><th scope="col">Per month, before tax</th></tr></thead>
           <tbody>
@@ -227,9 +251,9 @@
       </div>
       <p>Be careful with older articles that put Coolify on a Hetzner server for about €4. Hetzner raised its cloud prices in 2026, and on January 1, 2027 its page marked every cost-optimized plan, the CX and CAX servers, as not available. Our guide to <a href="/guides/free-vps-docker/">free servers for Docker apps</a> covers what you can run for nothing.</p>
 
-      <h2>Which costs less in total?</h2>
+      <h2 id="which-costs-less-in-total">Which costs less in total?</h2>
       <p>Here is the whole monthly bill, using DigitalOcean's prices above: $24 for each app server, and $18 for a separate server when the self-hosted panel doesn't share one.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">App servers</th><th scope="col">Self-hosted Coolify</th><th scope="col">Coolify Cloud</th><th scope="col">Freeploy</th></tr></thead>
           <tbody>
@@ -249,23 +273,23 @@
       </ul>
       <p>A cheaper panel server moves that point, so put your own provider's price in. Your time matters too: self-hosting means you install and watch over Coolify yourself, and fix it if an update or the server goes wrong.</p>
 
-      <h2>What you get for the money</h2>
+      <h2 id="what-you-get-for-the-money">What you get for the money</h2>
       <p>Not extra features. Coolify's docs say self-hosted and Cloud have the same ones, with nothing kept back. Cloud pays for someone else running the panel: setup, updates, backups of the panel's database and working email alerts.</p>
       <p>It doesn't cover your servers. With either one, you still look after system updates, firewalls, DNS, and backups of your own apps' databases and files.</p>
 
-      <h2>When Coolify is the better choice</h2>
+      <h2 id="which-coolify-option-to-pick">Which Coolify option to pick</h2>
       <ul>
         <li><strong>Self-hosted Coolify</strong> if you want everything on machines you control, need many teams on one install, or already have a server with room to spare.</li>
-        <li><strong>Coolify Cloud</strong> if you want the panel run by the people who build Coolify, with years of use behind it. $5 a month is a small price for that, and it funds the project.</li>
+        <li><strong>Coolify Cloud</strong> if you want the panel run by the people who build Coolify. Your payment funds the project.</li>
       </ul>
 
-      <h2>A hosted option for hobby use: Freeploy</h2>
+      <h2 id="a-hosted-option-for-hobby-use-freeploy">A hosted option for hobby use: Freeploy</h2>
       <p>Freeploy is our port of Coolify to TypeScript. It keeps Coolify's screens, flows and API, and runs the panel on Cloudflare Workers with Supabase Postgres. The hosted panel at app.freeploy.io is free for hobby use, up to 2 teams with up to 20 servers in each. You bring your own servers, as with Coolify Cloud. It is open source under Apache-2.0, so you can also <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to your own Cloudflare and Supabase accounts</a>.</p>
-      <p>The price isn't the only difference:</p>
+      <p>What you get beyond the price:</p>
       <ul>
-        <li><strong>It is new.</strong> Freeploy launched in December 2026, and not every path has been checked end to end on a live server. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists what is verified. Check it for anything you depend on.</li>
-        <li><strong>It isn't made by the Coolify team.</strong> Using it doesn't fund Coolify.</li>
-        <li><strong>It has limits.</strong> Self-hosted Coolify has none on teams or servers.</li>
+        <li><strong>No panel server.</strong> The panel runs on Cloudflare's network, so every server you pay for runs your apps.</li>
+        <li><strong>The workflow you know.</strong> Freeploy's tests compare each screen with a running Coolify.</li>
+        <li><strong>Room to grow.</strong> Past 2 teams or 20 servers each, run the same code in your own Cloudflare account and set your own limits.</li>
       </ul>
       <p><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> goes through the differences, and <a href="/guides/move-from-coolify/">how to move from Coolify</a> covers switching and going back.</p>
 
@@ -311,26 +335,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

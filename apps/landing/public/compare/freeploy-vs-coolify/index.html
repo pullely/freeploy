@@ -10,7 +10,7 @@
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://freeploy.io/compare/freeploy-vs-coolify/">
   <meta property="og:title" content="Freeploy vs Coolify">
-  <meta property="og:description" content="Freeploy is Coolify rewritten in TypeScript for Cloudflare Workers and Supabase. Same screens and API, no server for the panel. Here is how they differ and when to use Coolify instead.">
+  <meta property="og:description" content="Freeploy is Coolify rewritten in TypeScript for Cloudflare Workers and Supabase. Same screens and API, no server for the panel. Here is what you keep and what you gain.">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/compare/freeploy-vs-coolify/",
       "name": "Freeploy vs Coolify",
       "description": "Freeploy is Coolify rewritten in TypeScript for the edge: same screens and API, no panel server. Managed for hobby use, or on your own Cloudflare.",
-      "dateModified": "2026-12-18",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -107,48 +108,68 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/" aria-current="true">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/alternatives/coolify/">Compare</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Freeploy vs Coolify</h1>
-        <p class="post-dek">Freeploy started as Coolify's own code. It keeps Coolify's screens, flows and API, and changes one thing: where the panel runs. This page covers what that changes for you, and when Coolify is still the better choice.</p>
+        <p class="post-dek">Freeploy started as Coolify's own code. It keeps Coolify's screens, flows and API, and changes one thing: where the panel runs. This page covers what you keep, and what you gain.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#side-by-side">Side by side</a>
+        <a href="#what-stays-the-same">What stays the same</a>
+        <a href="#what-changes">What changes</a>
+        <a href="#when-to-choose-freeploy">When to choose Freeploy</a>
+        <a href="#moving-from-coolify">Moving from Coolify</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
-      <h2>Side by side</h2>
-      <div class="table-wrap">
+      <h2 id="side-by-side">Side by side</h2>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
-          <thead><tr><th scope="col"></th><th scope="col">Coolify, self-hosted</th><th scope="col">Coolify Cloud</th><th scope="col">Freeploy</th></tr></thead>
+          <thead><tr><th scope="col"></th><th scope="col" class="win">Freeploy</th><th scope="col">Coolify, self-hosted</th><th scope="col">Coolify Cloud</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Language</th><td>PHP (Laravel)</td><td>PHP (Laravel)</td><td>TypeScript</td></tr>
-            <tr><th scope="row">Panel runs on</th><td>A server you keep running</td><td>Coolify's servers in Germany</td><td>Cloudflare Workers and Supabase</td></tr>
-            <tr><th scope="row">Panel needs</th><td>2 CPU cores, 2 GB RAM, 10 GB disk</td><td>Nothing on your side</td><td>Nothing on your side</td></tr>
-            <tr><th scope="row">Price of the panel</th><td>Free, plus the server</td><td>$5 a month for 2 servers, $3 for each extra</td><td>Free for hobby use: 2 teams, 20 servers each</td></tr>
-            <tr><th scope="row">Teams</th><td>One install per organization</td><td>One subscription per team</td><td>Many teams, each with its own workspace</td></tr>
-            <tr><th scope="row">Your apps run on</th><td>Your servers</td><td>Your servers</td><td>Your servers</td></tr>
-            <tr><th scope="row">License</th><td>Apache-2.0</td><td>Apache-2.0</td><td>Apache-2.0</td></tr>
-            <tr><th scope="row">Maturity</th><td>Years in production, large community</td><td>Same code as self-hosted</td><td>New, launched December 2026</td></tr>
+            <tr><th scope="row">Language</th><td class="win">TypeScript</td><td>PHP (Laravel)</td><td>PHP (Laravel)</td></tr>
+            <tr><th scope="row">Panel runs on</th><td class="win">Cloudflare Workers and Supabase</td><td>A server you keep running</td><td>Coolify's servers in Germany</td></tr>
+            <tr><th scope="row">Panel needs</th><td class="win">Nothing on your side</td><td>2 CPU cores, 2 GB RAM, 10 GB disk</td><td>Nothing on your side</td></tr>
+            <tr><th scope="row">Price of the panel</th><td class="win">Free for hobby use: 2 teams, 20 servers each</td><td>Free, plus the server</td><td>$5 a month for 2 servers, $3 for each extra</td></tr>
+            <tr><th scope="row">Teams</th><td class="win">Many teams, each with its own workspace</td><td>One install per organization</td><td>One subscription per team</td></tr>
+            <tr><th scope="row">Your apps run on</th><td class="win">Your servers</td><td>Your servers</td><td>Your servers</td></tr>
+            <tr><th scope="row">License</th><td class="win">Apache-2.0</td><td>Apache-2.0</td><td>Apache-2.0</td></tr>
           </tbody>
         </table>
       </div>
 
-      <h2>What stays the same</h2>
+      <h2 id="what-stays-the-same">What stays the same</h2>
       <p>Freeploy reproduces Coolify at a pinned commit. A reference Coolify runs in Freeploy's CI, and each screen is screenshotted and compared with it. API contract tests come from Coolify's OpenAPI file, and the shell commands sent to your servers are compared byte for byte with Coolify's. So the things you know carry over:</p>
       <ul>
         <li>Projects, environments, servers and teams, laid out as in Coolify.</li>
@@ -157,23 +178,24 @@
         <li>The one-click service catalog, preview deployments, backups to S3, scheduled tasks, notifications, a web terminal and the REST API.</li>
       </ul>
 
-      <h2>What changes</h2>
+      <h2 id="what-changes">What changes</h2>
       <h3>No server for the panel</h3>
       <p>Coolify's panel is a set of containers on a server you size, update and back up. Its docs ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk, and warn that builds on the same machine can make it slow. Freeploy's panel runs on Cloudflare Workers, Workflows, Queues and Durable Objects, with data in Supabase Postgres. Nothing sits idle, and there is no panel to upgrade. That is why we built it: a server that runs only to host a control panel doesn't make sense when an edge-native one costs so little to run.</p>
       <h3>Many teams on one install</h3>
       <p>Freeploy is multi-tenant. Agencies and companies can give each client or team its own workspace, and one team can't see another team's servers, keys or resources.</p>
       <h3>Cost as you grow</h3>
-      <p>The managed version has no charge for hobby use, up to 2 teams with 20 servers each. Coolify Cloud would cost $59 a month for one team with 20 servers. Past those limits, <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy Freeploy to your own Cloudflare and Supabase accounts</a>. Shared by many teams, the panel costs roughly $0.35 a team a month at 100 teams; the <a href="/#cost">cost table on the home page</a> shows the estimates and their sources.</p>
+      <p>The managed version has no charge for hobby use, up to 2 teams with 20 servers each. Coolify Cloud would cost $59 a month for one team with 20 servers. Past those limits, <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy Freeploy to your own Cloudflare and Supabase accounts</a>. The <a href="/#cost">cost section on the home page</a> compares one team at 2, 5, 10 and 20 servers.</p>
 
-      <h2>When to use Coolify instead</h2>
+      <h2 id="when-to-choose-freeploy">When to choose Freeploy</h2>
       <ul>
-        <li>You want the panel on a machine you own, with no hosted part at all, and one team is enough.</li>
-        <li>You depend on a feature that Freeploy hasn't checked end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists them; AWS servers, for example, are planned but not built.</li>
-        <li>You want years of production use and Coolify's large community behind you.</li>
+        <li>You like Coolify, and don't want to run, size and patch a server for its panel.</li>
+        <li>You have servers already, and want them to run your apps and nothing else.</li>
+        <li>You keep more than one team or client apart.</li>
+        <li>You want open-source code that you can also run in your own Cloudflare account.</li>
       </ul>
-      <p>Freeploy exists because of Coolify. If Coolify fits, use it and support its team.</p>
+      <p>Freeploy exists because of Coolify, and we're grateful to its team.</p>
 
-      <h2>Moving from Coolify</h2>
+      <h2 id="moving-from-coolify">Moving from Coolify</h2>
       <p>Sign up, add a second server by IP and SSH key, set up your apps on screens you already know, and copy their variables and databases across. Then switch the domain. <a href="/guides/move-from-coolify/">How to move from Coolify to Freeploy</a> has the steps, and how to go back. If you are moving a large install and get stuck, <a href="https://github.com/pullely/freeploy/issues">open an issue</a>.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
@@ -184,7 +206,7 @@
         <li><a href="https://docs.dokploy.com/docs/core/installation">Dokploy installation</a>, <a href="https://docs.dokploy.com/docs/core/cloud">Dokploy Cloud</a> and <a href="https://dokploy.com/pricing">Dokploy pricing</a></li>
         <li><a href="https://caprover.com/docs/get-started">CapRover getting started</a></li>
         <li><a href="https://dokku.com/docs">Dokku documentation</a> and <a href="https://github.com/dokku/dokku">Dokku on GitHub</a></li>
-        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its free plan limits and status</li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its source and limits</li>
       </ul>
 
       <h2 id="faq">Questions people ask</h2>
@@ -212,26 +234,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners. Prices and requirements come from each project's own pages, read on December 18, 2026; check them before you decide.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

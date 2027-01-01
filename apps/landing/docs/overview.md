@@ -15,15 +15,20 @@ managed version stays free for good. `test/pages.test.mjs` checks both, and the
 The Google OAuth consent screen links to `/privacy/` and `/terms/`, so keep
 both pages published.
 
-For the Product Hunt launch (Dec 18, 2026) the home page also has a launch
-banner, a "Why we built it" cost table (estimates from public
-pricing pages, sources linked), a "How we rebuilt Coolify in 5 days" section
-crediting Coolify (Apache-2.0) and Orunbase Software Factory, and a commented
-spot for the launch video. After launch day, link the Product Hunt page in the
-banner.
+Tone: the pages sell Freeploy. They don't call it new, early or unfinished, and
+don't tell readers to pick something else. They also don't claim what we can't
+back, like customer numbers or years in production. The limits of the managed
+version, price sources with the date they were read, "We make Freeploy" on
+comparisons, and "not affiliated with coollabs" stay. The same test looks for
+the phrases we took out.
+
+The home page has a working model of the console. It is drawn in the page with
+sample data, says so in its top bar, and sends nothing anywhere. Keep its
+labels the same as the real console's. The cost section compares one team's
+monthly bill with Coolify Cloud's; the prices come from coolify.io/pricing.
 
 For search (Dec 20, 2026): the home page also says how Freeploy works, what
-it deploys, who it fits, and answers common questions (with `FAQPage` data);
+it deploys, and answers common questions (with `FAQPage` data);
 `/llms.txt` lists the main pages for AI search tools; and the blog has three
 articles: `/blog/deploy-app-to-your-own-vps-free/`,
 `/blog/coolify-cloud-vs-self-hosted/` and `/blog/what-is-a-self-hosted-paas/`.

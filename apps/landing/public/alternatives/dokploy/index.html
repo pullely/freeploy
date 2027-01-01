@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/alternatives/dokploy/",
       "name": "Dokploy alternatives in 2026: Coolify, Dokku, CapRover and Freeploy",
       "description": "Dokploy alternatives by where the control panel runs: hosted for you by Freeploy, or on your own server with Coolify, Dokku or CapRover. Prices, needs, gaps.",
-      "dateModified": "2026-12-25",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -99,7 +100,7 @@
           "name": "Which Dokploy alternative works on an Arm server?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Coolify, Dokku and CapRover all list arm64 in their install docs. Dokploy's install page doesn't mention it, though its published image has an arm64 build. Freeploy hasn't been tested on Arm yet."
+            "text": "Coolify, Dokku and CapRover all list arm64 in their install docs. Dokploy's install page doesn't mention it, though its published image has an arm64 build. With Freeploy, use an x86 server."
           }
         }
       ]
@@ -109,36 +110,59 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/" aria-current="true">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker"><a href="/alternatives/coolify/">Alternatives</a> · Updated <time datetime="2026-12-25">December 25, 2026</time></p>
+        <p class="post-kicker"><a href="/alternatives/coolify/">Alternatives</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Dokploy alternatives in 2026: Coolify, Dokku, CapRover and Freeploy</h1>
         <p class="post-dek">Start with one question: where should the control panel run? Freeploy hosts it for you and your apps stay on your servers. Dokploy, Coolify, Dokku and CapRover, in their free versions, run on a server that you look after.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#compare">Where each control panel runs</a>
+        <a href="#why">Why the panel's location matters</a>
+        <a href="#freeploy">Freeploy: an edge-native panel that we host</a>
+        <a href="#coolify">Coolify: the closest self-hosted match</a>
+        <a href="#dokku">Dokku: no panel at all</a>
+        <a href="#caprover">CapRover: a lighter panel on Swarm</a>
+        <a href="#move">Moving an app off Dokploy</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
       <aside class="note">
-        <strong>We make Freeploy,</strong> so read our part with that in mind. Dokploy is a good tool, and there is a section below on when to stay with it. Prices and requirements come from each project's own pages, checked December 25, 2026.
+        <strong>We make Freeploy.</strong> Prices and requirements come from each project's own pages, checked December 25, 2026.
       </aside>
 
       <h2 id="compare">Where each control panel runs</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Tool</th><th scope="col">Free version: the panel runs on</th><th scope="col">Hosted by its makers</th><th scope="col">Room the panel needs on your server</th></tr></thead>
           <tbody>
@@ -160,17 +184,16 @@
         <li><strong>One failure takes both.</strong> If that server fills its disk, you lose the app and the screen you would use to fix it.</li>
       </ul>
       <p>You can split them without changing tools. Dokploy can deploy to <a href="https://docs.dokploy.com/docs/core/remote-servers">remote servers</a> over SSH, and its docs put the panel at around 250 MB of RAM when it does only that. You then pay for one more small server and keep it patched.</p>
-      <p>A hosted panel removes those jobs, and asks for something in return: you trust its operator with SSH access to your servers, and you can't deploy while the panel is down. Containers that already run on your server don't depend on it. If that trade is wrong for you, pick a self-hosted tool from this list.</p>
+      <p>A hosted panel removes those jobs. It reaches your servers over SSH to deploy, and the containers that already run there keep running on their own.</p>
 
       <h2 id="freeploy">Freeploy: an edge-native panel that we host</h2>
       <p>Freeploy is Coolify's panel, rewritten in TypeScript to run on the edge. You sign up, add a server by its IP address and an SSH key, and deploy from Git, a Dockerfile, a Docker image or a Docker Compose file. It also runs databases with scheduled backups, and <a href="/services/">359 one-click services</a>. It is free for hobby use, up to 2 teams with 20 servers each, and the code is Apache-2.0.</p>
-      <p>What to know before you leave Dokploy for it:</p>
+      <p>What you gain when you move to it:</p>
       <ul>
-        <li><strong>It is new.</strong> It launched in December 2026. Tests hold its server commands to Coolify's own code, but most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified.</li>
-        <li><strong>Arm servers are untested.</strong> We haven't checked one end to end. If your server is an Ampere or Graviton machine, wait, or try it with an app you can afford to lose.</li>
-        <li><strong>There is no import from Dokploy.</strong> You set each app up again. Compose files come across as files.</li>
-        <li><strong>We don't suggest it for Docker Swarm clusters.</strong> Dokploy is the better tool for those.</li>
-        <li><strong>Hosting it yourself means Cloudflare and Supabase accounts.</strong> It isn't a panel you can run on a single Linux box.</li>
+        <li><strong>No panel server.</strong> Nothing to size, patch or back up, and your server's memory goes to your apps.</li>
+        <li><strong>Your Compose files come along.</strong> Set each app up once in Freeploy and reuse the files you have.</li>
+        <li><strong>Coolify's screens and API.</strong> Freeploy's tests compare each screen with a running Coolify, and its server commands with Coolify's own code.</li>
+        <li><strong>Your own copy when you want it.</strong> The same code runs in your own Cloudflare and Supabase accounts.</li>
       </ul>
 
       <h2 id="coolify">Coolify: the closest self-hosted match</h2>
@@ -184,14 +207,6 @@
       <h2 id="caprover">CapRover: a lighter panel on Swarm</h2>
       <p>CapRover keeps a web panel but asks for half of Dokploy's memory. It runs on Docker Swarm with NGINX, on amd64 or arm64, and you can add nodes for stateless apps. Apps with local data stay on the node that holds it. It needs a wildcard DNS record, and ports 80, 443 and 3000 open. Dokploy's own <a href="https://docs.dokploy.com/docs/core/comparison">comparison table</a> calls CapRover's Docker Compose support experimental, so check your files first if you rely on Compose.</p>
 
-      <h2 id="stay">When to stay with Dokploy</h2>
-      <ul>
-        <li>You run several nodes as one Docker Swarm. Dokploy builds on Swarm and documents <a href="https://docs.dokploy.com/docs/core/cluster">clusters</a>.</li>
-        <li>You want the panel on your own hardware, and it already works.</li>
-        <li>You need single sign-on, custom roles or audit logs, and are ready to pay for its enterprise license.</li>
-        <li>You would rather pay than run the panel. Dokploy's hosted plans use the same product, so you keep its screens.</li>
-      </ul>
-
       <h2 id="move">Moving an app off Dokploy</h2>
       <p>Use a second server, whichever tool you choose. Dokploy's Traefik holds ports 80 and 443, and the proxies of the other tools want the same two ports, so they can't both serve sites on one machine.</p>
       <ol>
@@ -201,7 +216,7 @@
         <li>Copy uploaded files. <a href="/guides/move-from-coolify/#volumes">Our Coolify guide has a command for volumes</a> that works between any two Docker hosts.</li>
         <li>Switch the DNS record, and keep the old server until you trust the new one.</li>
       </ol>
-      <p>We haven't tested a move from Dokploy to Freeploy. Start with one small app.</p>
+      <p>Start with one small app, then bring the rest.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="sources">Sources</h2>
@@ -210,7 +225,7 @@
         <li>Coolify: <a href="https://coolify.io/docs/get-started/installation">installation requirements</a>, <a href="https://coolify.io/pricing">pricing</a> and <a href="https://coolify.io/docs/knowledge-base/docker/swarm">Docker Swarm (deprecated)</a></li>
         <li>Dokku: <a href="https://dokku.com/docs/getting-started/installation/">installation</a>, <a href="https://dokku.com/docs/deployment/schedulers/k3s/">K3s clusters</a> and <a href="https://dokku.com/docs/enterprise/pro/">Dokku Pro</a></li>
         <li>CapRover: <a href="https://caprover.com/docs/get-started">getting started</a> and <a href="https://caprover.com/docs/scaling">scaling</a></li>
-        <li>Freeploy: <a href="https://github.com/pullely/freeploy">source and free plan limits</a>, and the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a></li>
+        <li>Freeploy: <a href="https://github.com/pullely/freeploy">source and limits</a></li>
       </ul>
 
       <h2 id="faq">Questions people ask</h2>
@@ -221,7 +236,7 @@
       <h3>Is Dokploy open source?</h3>
       <p>Mostly. Since January 2026 its code is under the Apache License 2.0, except for directories named proprietary. Those hold paid features such as single sign-on. You can read that code, but using it in production needs a license.</p>
       <h3>Which Dokploy alternative works on an Arm server?</h3>
-      <p>Coolify, Dokku and CapRover all list arm64 in their install docs. Dokploy's install page doesn't mention it, though its published image has an arm64 build. Freeploy hasn't been tested on Arm yet.</p>
+      <p>Coolify, Dokku and CapRover all list arm64 in their install docs. Dokploy's install page doesn't mention it, though its published image has an arm64 build. With Freeploy, use an x86 server.</p>
 
       <h2>More comparisons</h2>
       <ul class="post-links">
@@ -240,26 +255,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

@@ -12,8 +12,7 @@
   <meta property="og:title" content="Freeploy: Coolify rewritten in TypeScript for the edge">
   <meta property="og:description" content="Keeping a server on just for a control panel doesn't make sense any more. Freeploy runs Coolify's panel on Cloudflare Workers. Use our managed version, with up to 20 servers per team, or deploy it to your own Cloudflare.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" href="/fonts/inter-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
@@ -22,7 +21,7 @@
   <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -128,256 +127,250 @@
   </script>
 </head>
 <body class="home">
-  <!-- Launch banner. launch.js swaps the wording by date (India time): live on Dec 18-19,
-       "launched" from Dec 20 to Dec 29, then hides the bar. -->
-  <aside class="launch-bar" id="launch-bar" aria-label="Product Hunt launch">
-    <div class="wrap">
-      <p><span data-launch="live"><strong>Freeploy is live on Product Hunt today.</strong> Come say hi, and tell us what to build next.</span><span data-launch="after" hidden><strong>Freeploy launched on Product Hunt on December 18.</strong> Thanks for the support, and tell us what to build next.</span> <a href="https://www.producthunt.com/products/freeploy">See Freeploy on Product Hunt</a></p>
-    </div>
-  </aside>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /> <path d="m3.3 7 8.7 5 8.7-5" /> <path d="M12 22V12" /></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+    <symbol id="i-chevrons-up-down" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5" /> <path d="m7 9 5-5 5 5" /></symbol>
+    <symbol id="i-circle-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <rect x="9" y="9" width="6" height="6" rx="1" /></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></symbol>
+    <symbol id="i-code-xml" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4" /> <path d="m6 8-4 4 4 4" /> <path d="m14.5 4-5 16" /></symbol>
+    <symbol id="i-container" viewBox="0 0 24 24"><path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z" /> <path d="M10 21.9V14L2.1 9.1" /> <path d="m10 14 11.9-6.9" /> <path d="M14 19.8v-8.1" /> <path d="M18 17.5V9.4" /></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5V19A9 3 0 0 0 21 19V5" /> <path d="M3 12A9 3 0 0 0 21 12" /></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+    <symbol id="i-git-branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15" /> <circle cx="18" cy="6" r="3" /> <circle cx="6" cy="18" r="3" /> <path d="M18 9a9 9 0 0 1-9 9" /></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></symbol>
+    <symbol id="i-hard-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12" /> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /> <line x1="6" x2="6.01" y1="16" y2="16" /> <line x1="10" x2="10.01" y1="16" y2="16" /></symbol>
+    <symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+    <symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /> <path d="m7.5 4.27 9 5.15" /></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5" /> <path d="M9 8V2" /> <path d="M15 8V2" /> <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol>
+    <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol>
+    <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" /> <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" /> <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" /> <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" /></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2" /> <rect width="20" height="8" x="2" y="14" rx="2" ry="2" /> <line x1="6" x2="6.01" y1="6" y2="6" /> <line x1="6" x2="6.01" y1="18" y2="18" /></symbol>
+    <symbol id="i-tags" viewBox="0 0 24 24"><path d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19" /> <path d="M9.586 5.586A2 2 0 0 0 8.172 5H3a1 1 0 0 0-1 1v5.172a2 2 0 0 0 .586 1.414L8.29 18.29a2.426 2.426 0 0 0 3.42 0l3.58-3.58a2.426 2.426 0 0 0 0-3.42z" /> <circle cx="6.5" cy="9.5" r=".5" fill="currentColor" /></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5" /> <line x1="12" x2="20" y1="19" y2="19" /></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <path d="M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+    <symbol id="i-variable" viewBox="0 0 24 24"><path d="M8 21s-4-3-4-9 4-9 4-9" /> <path d="M16 3s4 3 4 9-4 9-4 9" /> <line x1="15" x2="9" y1="9" y2="15" /> <line x1="9" x2="15" y1="9" y2="15" /></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="hide-sm" href="https://openproduct.live/freeploy">OpenProduct</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main>
-    <div class="hero">
-      <div class="wrap intro-block">
-        <h1><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span>, rewritten for the edge. <span class="free">No server just for the panel.</span></h1>
-        <p class="lede">Freeploy is an edge-native rewrite of Coolify in TypeScript. The panel runs on Cloudflare Workers, and your apps stay on your own servers.</p>
-        <div class="cta">
-          <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Use the managed version</a>
-          <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Star on GitHub</a>
-          <a class="btn btn-ghost btn-op" href="https://openproduct.live/freeploy">Follow on OpenProduct</a>
+  <main id="main" tabindex="-1">
+    <section class="hero wrap">
+      <h1><span class="nb"><img class="cl" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify,</span> rewritten for the edge. <br>No server just for the panel.</h1>
+      <p class="lede">Deploy apps, databases and 359 one-click services to servers you own. The panel runs on Cloudflare Workers.</p>
+      <div class="row">
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Use the managed version</a>
+        <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Star on GitHub</a>
+        <a class="news" href="/compare/freeploy-vs-coolify/"><b>Compare</b><span>Freeploy vs Coolify</span><svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      </div>
+    </section>
+
+    <section class="stage" id="demo" aria-label="Interactive demo of the Freeploy panel">
+      <div class="ghost g2"></div><div class="ghost g1"></div>
+      <div class="app" id="app">
+        <div class="side" id="side"></div>
+        <div class="pane">
+          <div class="crumbs" id="crumbs"></div>
+          <div class="tools" id="tools"></div>
+          <div class="body" id="body" tabindex="-1"></div>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+      <div id="float"></div>
+      <noscript><style>.app,.ghost{display:none}</style><img class="shot" src="/blog/how-we-rebuilt-coolify-in-5-days/console-dashboard.webp" width="1600" height="900" alt="The Freeploy console dashboard, showing a team's projects, one server marked Ready, and a successful recent deployment."></noscript>
+    </section>
+
+    <section class="from wrap" aria-label="What Freeploy deploys from">
+      <p class="mono">Deploys from what you already have</p>
+      <ul><li>Git</li><li>Railpack</li><li>Nixpacks</li><li>Dockerfile</li><li>Docker image</li><li>Docker Compose</li><li>Static site</li></ul>
+    </section>
+
+    <section class="sec ruled" id="how">
+      <h2>The panel waits at the edge. <span>Your apps stay on your servers.</span></h2>
+      <div class="grid g21">
+        <div class="cell">
+          <div class="seg" role="group" aria-label="Show the panel when" id="idle">
+            <button aria-pressed="true" data-idle="1">Nobody is deploying</button><button aria-pressed="false" data-idle="0">Someone deploys</button>
+          </div>
+          <div class="arch" id="arch" data-idle="1">
+            <div class="zone edge">
+              <h4><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg>Cloudflare and Supabase</h4>
+              <div class="chips"><span>Panel</span><span>API</span><span>Deploy workflow</span><span>Postgres</span></div>
+              <p id="edge-note" aria-live="polite">No requests, so no CPU time is used.</p>
+            </div>
+            <div class="wire"><i></i><em>SSH</em></div>
+            <div class="zone own">
+              <h4><svg class="i" aria-hidden="true"><use href="#i-server"/></svg>Your servers</h4>
+              <div class="chips live"><span>storefront</span><span>orders-api</span><span>orders-db</span><span>cache</span></div>
+              <p>Running in Docker, whether the panel is busy or not.</p>
+            </div>
+          </div>
+          <p class="lead"><b>Two halves.</b> We host the panel, and you never patch it. The work runs on machines you own.</p>
+        </div>
+        <div class="cell">
+          <div class="vig old">
+            <h4><img class="cl" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify's panel, self-hosted</h4>
+            <dl><div><dt>CPU</dt><dd>2 cores</dd></div><div><dt>Memory</dt><dd>2 GB</dd></div><div><dt>Disk</dt><dd>10 GB</dd></div><div><dt>Time on</dt><dd>All day</dd></div></dl>
+          </div>
+          <p class="lead"><b>Why we built it.</b> A server that runs only to host a control panel doesn't make sense any more.</p>
         </div>
       </div>
-      <div class="wrap wrap-wide">
-        <!-- Launch video goes here, in place of the screenshot. When the file is ready, swap the figure for:
-        <figure class="shot">
-          <video controls playsinline preload="none" poster="/media/freeploy-launch-poster.png" src="/media/freeploy-launch.mp4" aria-label="Freeploy in 60 seconds"></video>
-        </figure>
-        -->
-        <figure class="shot">
-          <picture>
-            <source type="image/webp" srcset="/blog/how-we-rebuilt-coolify-in-5-days/console-dashboard-800.webp 800w, /blog/how-we-rebuilt-coolify-in-5-days/console-dashboard.webp 1600w" sizes="(min-width: 1240px) 1200px, 100vw">
-            <img src="/blog/how-we-rebuilt-coolify-in-5-days/console-dashboard.webp" width="1600" height="900" alt="The Freeploy console dashboard for Rahul Varghese's Team, showing the supa project, one server marked Ready, and a successful deployment from a week ago.">
-          </picture>
-        </figure>
-      </div>
-      <div class="wrap ways" id="run">
-        <h2>Two ways to run it</h2>
-        <ul class="facts fit">
-          <li>
-            <h3>Managed by us, for hobby use</h3>
-            <p>Up to <strong>2&nbsp;teams, with 20&nbsp;servers in each</strong>, on app.freeploy.io. There is no charge and no card. You bring the servers.</p>
-            <p class="go"><a href="https://app.freeploy.io/register">Open the managed version</a></p>
-          </li>
-          <li>
-            <h3>On your own Cloudflare</h3>
-            <p>Deploy the same code to your own Cloudflare and Supabase accounts and set your own limits. You pay both providers yourself: about $30 a month for their paid plans, by our estimate.</p>
-            <p class="go"><a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">How to deploy it</a></p>
-          </li>
-        </ul>
-      </div>
-    </div>
 
-    <section id="cost">
-      <div class="wrap">
-        <h2>Why we built it</h2>
-        <p class="intro">Coolify's panel needs a server that stays on all day, even when nobody is deploying. That made sense when a server was the only place to run it. Edge platforms work differently: Cloudflare Workers run code when a request arrives and bill for that, so the same panel costs very little to keep available.</p>
-        <p class="table-caption" id="cost-caption">Monthly cost of the control panel</p>
-        <div class="table-wrap" role="region" aria-labelledby="cost-caption" tabindex="0">
-          <table class="cost" aria-labelledby="cost-caption">
-            <thead>
-              <tr><th scope="col">Teams</th><th scope="col" class="win">Freeploy</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> Cloud</th><th scope="col"><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span> on Hetzner</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">100</th><td class="win">about $35</td><td>$500</td><td>€599</td></tr>
-              <tr><th scope="row">1,000</th><td class="win">about $120</td><td>$5,000</td><td>€5,990</td></tr>
-              <tr><th scope="row">10,000</th><td class="win">about $880</td><td>$50,000</td><td>€59,900</td></tr>
-            </tbody>
-          </table>
+      <div class="grid g3 steps">
+        <div class="cell">
+          <div class="vig form" aria-hidden="true"><label>IP address or domain<span>203.0.113.10</span></label><label>Private key<span>laptop-ed25519</span></label><b class="ok"><i></i>Ready</b></div>
+          <p class="lead"><b>Add a server.</b> Any Linux machine, by IP and SSH key.</p>
+          <button class="go" data-jump="servers" aria-label="Show servers in the demo"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
         </div>
-        <p class="fine">These are estimates, not quotes, from public pricing on December 15, 2026 (<a href="https://coolify.io/pricing">Coolify Cloud</a>, <a href="https://www.hetzner.com/cloud/cost-optimized">Hetzner</a>, <a href="https://developers.cloudflare.com/workers/platform/pricing/">Cloudflare</a>, <a href="https://supabase.com/pricing">Supabase</a>). Your own app servers are billed by your provider. The saving comes from sharing one panel: for a single team running its own copy, it is small. <a href="https://github.com/pullely/freeploy#what-it-costs-to-run">How we worked it out</a>.</p>
-      </div>
-    </section>
-
-    <section id="same" aria-label="What you get">
-      <div class="wrap">
-        <ul class="facts">
-          <li>
-            <h2><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span>'s screens and API</h2>
-            <p>Apps, databases, servers and teams, laid out as you know them. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what has been checked on live servers.</p>
-          </li>
-          <li>
-            <h2><span class="coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</span>'s one-click services</h2>
-            <p>All 359 <a href="/services/">templates</a>, from <a href="/services/supabase/">Supabase</a> to <a href="/services/n8n/">n8n</a>.</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="how">
-      <div class="wrap">
-        <h2>How Freeploy works</h2>
-        <p class="intro">A deploy panel has two halves. The panel, where you click and where the API answers, runs on Cloudflare Workers with its data in Supabase Postgres, so we host it and you never patch it. The work runs on your own servers: Freeploy reaches them over SSH, the way Coolify does, and runs Docker there.</p>
-        <ol class="facts steps">
-          <li>
-            <h3>1. Add a server</h3>
-            <p>Sign up with email, GitHub or Google. Add any Linux server by its IP address and an SSH key. Freeploy checks it, installs Docker if it's missing and starts the proxy that serves your domains.</p>
-          </li>
-          <li>
-            <h3>2. Deploy your app</h3>
-            <p>Point a resource at a public Git repository, a private one through a GitHub App, a Docker image or a Compose file. It builds on your server with Railpack, Nixpacks or your Dockerfile, behind your domain with HTTPS.</p>
-          </li>
-          <li>
-            <h3>3. Run it</h3>
-            <p>Add databases and one-click services next to it. Backups to S3, scheduled tasks, preview deployments, notifications and logs work as they do in Coolify.</p>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <section id="deploy">
-      <div class="wrap">
-        <h2>What you can deploy</h2>
-        <dl class="features">
-          <div>
-            <dt>Applications</dt>
-            <dd>From Git with Railpack, Nixpacks, a Dockerfile or as a static site, or from a Docker image or Docker Compose. Guides for <a href="/guides/deploy-nextjs/">Next.js</a>, <a href="/guides/deploy-laravel/">Laravel</a> and <a href="/guides/deploy-docker-compose/">Compose</a>.</dd>
-          </div>
-          <div>
-            <dt>Databases</dt>
-            <dd>PostgreSQL, MySQL, MariaDB, MongoDB, Redis, KeyDB, Dragonfly and ClickHouse, with scheduled backups to S3.</dd>
-          </div>
-          <div>
-            <dt>One-click services</dt>
-            <dd>The same 359 templates as Coolify, such as <a href="/services/umami/">Umami</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a> and <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>.</dd>
-          </div>
-          <div>
-            <dt>Servers</dt>
-            <dd>Any Linux server you can reach over SSH: Ubuntu, Debian, the Red Hat family, SUSE, Arch or Alpine, with Docker 24 or newer. <a href="/guides/coolify-server-requirements/">What a server needs</a>.</dd>
-          </div>
-          <div>
-            <dt>Teams</dt>
-            <dd>Each team is its own workspace. Its servers, SSH keys and resources belong to that team alone, so an agency can keep clients apart.</dd>
-          </div>
-          <div>
-            <dt>API</dt>
-            <dd>Coolify's <code>/api/v1</code> REST API with API tokens, so scripts written for Coolify have somewhere to point.</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-
-    <section id="fit">
-      <div class="wrap">
-        <h2>Is Freeploy right for you?</h2>
-        <ul class="facts fit">
-          <li>
-            <h3>Freeploy fits if</h3>
-            <p>You like Coolify but don't want to run, size and update a server just for its panel. You have more than one team or client to keep apart. Or you want an alternative to <a href="/coolify-cloud-alternative/">Coolify Cloud</a>, <a href="/alternatives/heroku/">Heroku</a> or <a href="/alternatives/vercel/">Vercel</a> that deploys to servers you already pay for.</p>
-          </li>
-          <li>
-            <h3>Coolify fits better if</h3>
-            <p>You want everything on hardware you own with nothing hosted, or you depend on a feature Freeploy hasn't checked end to end yet. Freeploy launched in December 2026; its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> goes through the differences.</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="rebuilt">
-      <div class="wrap">
-        <h2>Rebuilt in 5 days</h2>
-        <p class="intro">Coding agents on <a href="https://orunbase.com/">Orunbase Software Factory</a> converted Coolify from PHP to TypeScript. <a href="/blog/how-we-rebuilt-coolify-in-5-days/">Read how we did it</a>.</p>
-        <p class="credit">Built on <a class="coolify" href="https://github.com/coollabsio/coolify"><img class="coolify-mark" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify</a> by coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Freeploy is Apache-2.0 too.</p>
-      </div>
-    </section>
-
-    <section id="source">
-      <div class="wrap">
-        <h2>Build it with us</h2>
-        <div class="open-grid">
-          <a class="open-card" href="https://github.com/pullely/freeploy">
-            <h3>GitHub: pullely/freeploy</h3>
-            <p>Read the code, open an issue or send a pull request.</p>
-          </a>
-          <a class="open-card" href="https://openproduct.live/freeploy">
-            <h3>OpenProduct: Freeploy</h3>
-            <p>Follow progress and launches, and ask questions.</p>
-          </a>
+        <div class="cell">
+          <div class="vig log mono" aria-hidden="true"><p>Building docker image with Railpack.</p><p>Building docker image completed.</p><p>Rolling update started.</p><p>New container is healthy.</p><p>Rolling update completed.</p></div>
+          <p class="lead"><b>Deploy your app.</b> It builds on your server, behind your domain with HTTPS.</p>
+          <button class="go" data-jump="deploy" aria-label="Run a deploy in the demo"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
         </div>
-        <p class="read-more"><a href="/blog/how-we-rebuilt-coolify-in-5-days/#contribute">How to contribute</a></p>
-      </div>
-    </section>
-
-    <section id="learn">
-      <div class="wrap">
-        <h2>Learn more</h2>
-        <div class="open-grid">
-          <a class="open-card" href="/blog/deploy-app-to-your-own-vps-free/">
-            <h3>Deploy an app to your own VPS for free</h3>
-            <p>Where to get a server, what it needs, and how to go from a Git repository to a live domain.</p>
-          </a>
-          <a class="open-card" href="/blog/coolify-cloud-vs-self-hosted/">
-            <h3>Coolify pricing: Cloud vs self-hosted</h3>
-            <p>What each costs with servers included, and when one is cheaper than the other.</p>
-          </a>
-          <a class="open-card" href="/blog/what-is-a-self-hosted-paas/">
-            <h3>What is a self-hosted PaaS?</h3>
-            <p>How a deploy panel on your own servers works, what it saves you, and what it leaves to you.</p>
-          </a>
-          <a class="open-card" href="/alternatives/coolify/">
-            <h3>Coolify alternatives in 2026</h3>
-            <p>Freeploy, Dokploy, CapRover and Dokku compared, with requirements and prices from their own pages.</p>
-          </a>
+        <div class="cell">
+          <div class="vig tree" aria-hidden="true"><p><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>shop</p><p class="in"><i></i>orders-db<em>PostgreSQL</em></p><p class="in"><i></i>cache<em>Redis</em></p><p class="in"><i></i>analytics<em>Umami</em></p></div>
+          <p class="lead"><b>Run the rest.</b> Databases, backups to S3, previews and logs beside it.</p>
+          <button class="go" data-jump="project" aria-label="Show a project in the demo"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
         </div>
-        <p class="read-more">More: <a href="/guides/">all guides</a>, <a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a>, <a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a>, <a href="/alternatives/dokploy/">Dokploy alternatives</a> and the <a href="/blog/">blog</a>.</p>
       </div>
     </section>
 
-    <section id="faq">
-      <div class="wrap faq">
-        <h2>Questions people ask</h2>
-        <h3>Is Freeploy free?</h3>
-        <p>For hobby use, yes. The managed version at app.freeploy.io has no charge and needs no card for up to 2 teams, with up to 20 servers in each team. You pay your own provider for the servers you add. Those are today's limits, and we'll tell account holders before a change that affects them. If you need more, deploy Freeploy to your own Cloudflare.</p>
-        <h3>Do I need my own server?</h3>
-        <p>Yes. Freeploy hosts the panel only. Your apps, databases and services run on servers you add by IP address and SSH key, from any provider.</p>
-        <h3>How is Freeploy different from Coolify?</h3>
-        <p>Freeploy is an edge-native rewrite of Coolify in TypeScript that keeps its screens, flows and API. The difference is where the panel runs: on Cloudflare Workers and Supabase instead of a server of yours, with many teams on one install.</p>
-        <h3>Can I run Freeploy on my own Cloudflare?</h3>
-        <p>Yes. It is open source under Apache-2.0. Fork the repository and deploy it to your own Cloudflare (Workers Paid) and Supabase accounts, where you set your own limits. You pay both providers directly, and the deploys run through an Orunbase workspace.</p>
-        <h3>Is Freeploy made by the Coolify team?</h3>
-        <p>No. Freeploy is an independent project by Sourceplane, built on Coolify's open-source code. It is not affiliated with or endorsed by coollabs.</p>
+    <section class="sec" id="cost">
+      <h2>Freeploy charges you $0. <span>Coolify Cloud charges more with each server you add.</span></h2>
+      <div class="ask">
+        <p id="ask-n">My team has</p>
+        <div class="seg" role="group" aria-labelledby="ask-n" id="servers">
+          <button aria-pressed="false" data-n="2">2 servers</button><button aria-pressed="false" data-n="5">5 servers</button><button aria-pressed="true" data-n="10">10 servers</button><button aria-pressed="false" data-n="20">20 servers</button>
+        </div>
       </div>
+      <div class="grid g2 bills">
+        <div class="cell bill us">
+          <h3>You pay Freeploy</h3>
+          <dl><div><dt>First 2 servers</dt><dd>$0</dd></div><div><dt data-more>8 more servers</dt><dd>$0</dd></div><div class="sum"><dt>Each month</dt><dd>$0</dd></div></dl>
+          <p>The managed version, for hobby use. No card needed for up to 2 teams, with 20 servers in each.</p>
+        </div>
+        <div class="cell bill">
+          <h3><span>You pay</span> <img class="cl" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify Cloud</h3>
+          <dl><div><dt>First 2 servers</dt><dd>$5</dd></div><div><dt data-more>8 more servers</dt><dd><span id="sum-x">8 × $3 = </span><b id="sum-m">$24</b></dd></div><div class="sum"><dt>Each month</dt><dd id="sum-t">$29</dd></div></dl>
+          <p>For one team, paid monthly. Paid yearly, it costs less. From <a href="https://coolify.io/pricing">its pricing page</a>, January 1, 2027.</p>
+        </div>
+      </div>
+      <p class="both"><b>Not in either bill:</b> the servers themselves. You rent those from your own provider, such as Hetzner or AWS, and pay the same with both.</p>
+      <p class="vh" id="sum-say" role="status"></p>
+    </section>
+
+    <section class="ways" id="run" aria-label="Two ways to run Freeploy">
+      <a class="way w1" href="https://app.freeploy.io/register">
+        <h3>Managed by us, for hobby use. No charge and no card.</h3>
+        <div><b>2 teams</b><span>20 servers in each</span><em>Open the managed version <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></em></div>
+      </a>
+      <a class="way w2" href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">
+        <h3>On your own Cloudflare. The same code, and you set the limits.</h3>
+        <div><b>About $30 a month</b><span>Paid to Cloudflare and Supabase, our estimate</span><em>How to deploy it <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></em></div>
+      </a>
+    </section>
+
+    <section class="sec" id="deploy">
+      <h2><span class="nb in"><img class="cl" src="/coolify-logo.svg" alt="" width="24" height="24">Coolify's</span> screens and API. <span>Everything you would deploy with it.</span></h2>
+      <div class="grid g12">
+        <div class="cell">
+          <div class="vig dbs"><ul><li>PostgreSQL</li><li>MySQL</li><li>MariaDB</li><li>MongoDB</li><li>Redis</li><li>KeyDB</li><li>Dragonfly</li><li>ClickHouse</li></ul></div>
+          <p class="lead"><b>Databases.</b> Eight engines, with scheduled backups to S3.</p>
+        </div>
+        <div class="cell">
+          <div class="svc">
+            <label for="svc-q"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="svc-q" aria-label="Search services" type="search" placeholder="Search 359 services" autocomplete="off"></label>
+            <ul id="svc-list" tabindex="0" aria-label="Services"></ul>
+            <p id="svc-n" aria-live="polite"></p>
+          </div>
+          <p class="lead"><b>One-click services.</b> All 359 of Coolify's templates.</p>
+          <a class="go out" href="/services/" aria-label="See the service list"><svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+        </div>
+      </div>
+      <div class="cols">
+        <div><h4>Servers</h4><p>Ubuntu, Debian, the Red Hat family, SUSE, Arch or Alpine, with Docker 24 or newer.</p><a class="more" href="/guides/coolify-server-requirements/">What a server needs <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+        <div><h4>Teams</h4><p>Each team's servers, keys and resources belong to that team alone. Invite people to the teams they work in.</p><button class="more" data-jump="project">See a team's project <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+        <div><h4>API and MCP</h4><p>Coolify's <code>/api/v1</code> REST API with tokens, and its MCP server for AI agents.</p><a class="more" href="https://github.com/pullely/freeploy">Read the source <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+      </div>
+    </section>
+
+    <section class="sec" id="fit">
+      <h2>Who it's for. <span>Coolify's panel, without its server.</span></h2>
+      <div class="cols first">
+        <div><h4>You like Coolify</h4><p>You get its screens and API, and don't run a server just for the panel.</p><a class="more" href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+        <div><h4>You have servers already</h4><p>Deploy to the machines you pay for now, from any provider.</p><button class="more" data-jump="servers">See servers in the demo <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+        <div><h4>You keep clients apart</h4><p>Give each team or client its own projects, servers and keys.</p><button class="more" data-jump="team">Switch teams in the demo <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+      </div>
+    </section>
+
+    <section class="sec" id="source">
+      <h2>Open source. <span>Build it with us.</span></h2>
+      <div class="cols first">
+        <div><h4>GitHub</h4><p>Read the code, open an issue or <a href="/blog/how-we-rebuilt-coolify-in-5-days/#contribute">send a pull request</a>.</p><a class="more" href="https://github.com/pullely/freeploy">pullely/freeploy <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+        <div><h4>OpenProduct</h4><p>Follow progress and launches, and ask questions.</p><a class="more" href="https://openproduct.live/freeploy">Follow Freeploy <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+        <div><h4><img class="cl" src="/coolify-logo.svg" alt="" width="24" height="24"> Built on Coolify</h4><p>Converted from Coolify's code, by coollabs, with <a href="https://orunbase.com/">Orunbase Software Factory</a>. Both are <span class="nb">Apache-2.0</span>.</p><a class="more" href="https://github.com/coollabsio/coolify">See Coolify <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></div>
+      </div>
+    </section>
+
+    <section class="sec narrow" id="faq">
+      <h2>Questions people ask</h2>
+      <div class="faq">
+        <details><summary><h3>Is Freeploy free?</h3><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>For hobby use, yes. The managed version at app.freeploy.io has no charge and needs no card for up to 2 teams, with up to 20 servers in each team. You pay your own provider for the servers you add. Those are today's limits, and we'll tell account holders before a change that affects them. If you need more, deploy Freeploy to your own Cloudflare.</p></details>
+        <details><summary><h3>Do I need my own server?</h3><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Yes. Freeploy hosts the panel only. Your apps, databases and services run on servers you add by IP address and SSH key, from any provider.</p></details>
+        <details><summary><h3>How is Freeploy different from Coolify?</h3><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Freeploy is an edge-native rewrite of Coolify in TypeScript that keeps its screens, flows and API. The difference is where the panel runs: on Cloudflare Workers and Supabase instead of a server of yours, with many teams on one install.</p></details>
+        <details><summary><h3>Can I run Freeploy on my own Cloudflare?</h3><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>Yes. It is open source under Apache-2.0. Fork the repository and deploy it to your own Cloudflare (Workers Paid) and Supabase accounts, where you set your own limits. You pay both providers directly, and the deploys run through an Orunbase workspace.</p></details>
+        <details><summary><h3>Is Freeploy made by the Coolify team?</h3><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></summary><p>No. Freeploy is an independent project by Sourceplane, built on Coolify's open-source code. It is not affiliated with or endorsed by coollabs.</p></details>
+      </div>
+    </section>
+
+    <section class="end">
+      <h2>Your servers are <br>for your apps.</h2>
+      <div class="row"><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Use the managed version</a><a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Star on GitHub</a></div>
     </section>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a href="https://openproduct.live/freeploy">OpenProduct</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
-  <script src="/launch.js" defer></script>
+  <script src="/menu.js" defer></script>
+  <script src="/home.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

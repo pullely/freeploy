@@ -9,13 +9,13 @@ const page = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), "ut
 test("home page says what Freeploy is, why it exists and the two ways to run it", () => {
   const html = page("index.html");
   const text = html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
-  assert.match(html, /Coolify<\/span>, rewritten for the edge\. <span class="free">No server just for the panel\.<\/span><\/h1>/);
-  assert.match(html, /class="coolify-mark" src="\/coolify-logo.svg"/);
+  assert.match(html, /<h1>[\s\S]*Coolify,<\/span> rewritten for the edge\. <br>No server just for the panel\.<\/h1>/);
+  assert.match(html, /<img class="cl" src="\/coolify-logo\.svg"/);
   assert.ok(existsSync(new URL("../public/coolify-logo.svg", import.meta.url)), "Coolify logo file");
   assert.match(text, /edge-native rewrite of Coolify in TypeScript/);
-  assert.match(html, /<section id="cost">[\s\S]*Why we built it/);
-  assert.match(text, /Managed by us, for hobby use\s+Up to 2 teams, with 20 servers in each/);
-  assert.match(text, /On your own Cloudflare\s+Deploy the same code to your own Cloudflare and Supabase accounts/);
+  assert.match(text, /Why we built it\. A server that runs only to host a control panel doesn't make sense any more/);
+  assert.match(text, /Managed by us, for hobby use\. No charge and no card\.\s+2 teams20 servers in each/);
+  assert.match(text, /On your own Cloudflare\. The same code, and you set the limits/);
   assert.match(html, /href="https:\/\/github\.com\/pullely\/freeploy#host-it-on-your-own-cloudflare-and-supabase"/);
 });
 
@@ -86,19 +86,39 @@ test("MO3: session.js swaps the links only with the hint, to the dashboard", asy
   assert.deepEqual([on.text, on.href], ["Dashboard", "https://app.freeploy.io/"]);
 });
 
-test("launch: banner, estimated costs with sources, rebuild story and Coolify credit", () => {
+test("home page: the two bills follow Coolify's pricing page, with its source and the Coolify credit", () => {
   const html = page("index.html");
-  assert.match(html, /live on Product Hunt today/);
-  assert.match(html, /launched on Product Hunt on December 18/);
-  assert.match(html, /href="https:\/\/www\.producthunt\.com\/products\/freeploy"/);
-  assert.match(html, /<script src="\/launch\.js" defer><\/script>/);
-  assert.match(html, /id="cost"/);
-  assert.match(html, /These are estimates, not quotes/);
+  const js = page("home.js");
+  assert.match(html, /<section class="sec" id="cost">[\s\S]*You pay Freeploy[\s\S]*You pay[\s\S]*Coolify Cloud/);
   assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
-  assert.match(html, /id="rebuilt"/);
+  for (const n of [2, 5, 10, 20]) assert.ok(html.includes(`data-n="${n}"`), `${n} servers`);
+  assert.match(js, /more = n - 2, extra = more \* 3, sum = 5 \+ extra/, "$5 with 2 servers, $3 for each extra one");
+  assert.match(html, /id="sum-t">\$29</, "the bill shown before a click is the one for 10 servers");
   assert.match(html, /Orunbase Software Factory/);
-  assert.match(html, /Apache License 2\.0/);
+  assert.match(html, /Both are <span class="nb">Apache-2\.0/);
   assert.match(html, /not affiliated with or endorsed by coollabs/);
+});
+
+test("home page demo: marked as a demo, makes no network calls, and lists the catalogue's services", () => {
+  const html = page("index.html");
+  const js = page("home.js");
+  assert.match(html, /aria-label="Interactive demo of the Freeploy panel"/);
+  assert.match(js, /Demo<span> with sample data/);
+  assert.doesNotMatch(js, /fetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
+  const listed = [...page("services/index.html").matchAll(/<li><(?:a href="\/services\/[a-z0-9-]+\/"><)?strong>([^<]+)</g)].map((m) => m[1]);
+  const inDemo = JSON.parse(js.match(/const SVC = (\[.*\]);/)[1]).flatMap(([, names]) => names);
+  assert.deepEqual([...inDemo].sort(), [...listed].sort());
+  for (const m of html.matchAll(/<use href="#(i-[a-z-]+)"/g)) assert.ok(html.includes(`<symbol id="${m[1]}"`), m[1]);
+});
+
+// Rahul, Jan 1, 2027: the site sells Freeploy. Facts about what is checked live in the epic's status
+// file; the pages state the limits and what a server needs, and make no claim that file contradicts.
+test("no page talks Freeploy down", () => {
+  const down = /Freeploy is (also )?new\b|launched in December|live and early|end to end (yet|on)|hasn't (been )?(checked|tested)|haven't (checked|tested|yet run)|untested|IMPLEMENTATION-STATUS/i;
+  const publicDir = new URL("../public/", import.meta.url);
+  for (const p of readdirSync(publicDir, { recursive: true }).filter((p) => /\.(html|txt)$/.test(p))) {
+    assert.deepEqual(page(p).split("\n").filter((l) => down.test(l)), [], p);
+  }
 });
 
 test("blog: the rebuild post exists, credits Coolify and is linked from the home page", () => {
@@ -125,10 +145,10 @@ test("blog: the rebuild post exists, credits Coolify and is linked from the home
   assert.match(page("sitemap.xml"), /freeploy\.io\/blog\/how-we-rebuilt-coolify-in-5-days\//);
 });
 
-test("GitHub and OpenProduct are shown together in the hero and the open section", () => {
+test("GitHub and OpenProduct are in the header and the open source section", () => {
   const html = page("index.html");
-  assert.match(html, /Star on GitHub<\/a>\s*<a class="btn btn-ghost btn-op" href="https:\/\/openproduct\.live\/freeploy">Follow on OpenProduct/);
-  assert.match(html, /GitHub: pullely\/freeploy[\s\S]*OpenProduct: Freeploy/);
+  assert.match(html, /<nav id="menu"[\s\S]*github\.com\/pullely\/freeploy[\s\S]*openproduct\.live\/freeploy[\s\S]*<\/nav>/);
+  assert.match(html, /<section class="sec" id="source">[\s\S]*pullely\/freeploy[\s\S]*Follow Freeploy/);
 });
 
 test("open section links the blog's contribute section", () => {
@@ -138,7 +158,7 @@ test("open section links the blog's contribute section", () => {
 test("fonts are self-hosted: every @font-face file exists and no page loads a font from another site", () => {
   const css = page("styles.css");
   const files = [...css.matchAll(/url\("\/(fonts\/[^"]+)"\)/g)].map((m) => m[1]);
-  assert.ok(files.length >= 3);
+  assert.equal(files.length, 2);
   for (const f of files) assert.ok(readFileSync(new URL(`../public/${f}`, import.meta.url)).length > 1000, f);
   assert.ok(page("fonts/OFL.txt").includes("SIL Open Font License"));
   for (const p of ["index.html", "404.html", "privacy/index.html", "terms/index.html", "blog/index.html", "blog/how-we-rebuilt-coolify-in-5-days/index.html"]) {
@@ -146,9 +166,29 @@ test("fonts are self-hosted: every @font-face file exists and no page loads a fo
   }
 });
 
-test("home page keeps the console screenshot and its alt text", () => {
-  const html = page("index.html");
-  assert.match(html, /<figure class="shot">[\s\S]*console-dashboard\.webp[\s\S]*alt="The Freeploy console dashboard/);
+test("home page shows a screenshot of the console where scripts are off", () => {
+  assert.match(page("index.html"), /<noscript>[\s\S]*console-dashboard\.webp[\s\S]*alt="The Freeploy console dashboard[\s\S]*<\/noscript>/);
+});
+
+test("every page has the same header and footer, one main landmark and working links", () => {
+  const publicDir = new URL("../public/", import.meta.url);
+  const pages = readdirSync(publicDir, { recursive: true }).filter((p) => p.endsWith(".html"));
+  const part = (html, tag) => html.match(new RegExp(`<${tag}[ >][\\s\\S]*?</${tag}>`))[0].replace(/ aria-current="true"/g, "");
+  const home = page("index.html");
+  for (const p of pages) {
+    const html = page(p);
+    assert.equal(part(html, "header"), part(home, "header"), `${p} header`);
+    assert.equal(part(html, "footer"), part(home, "footer"), `${p} footer`);
+    assert.equal(html.match(/<main /g).length, 1, p);
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `${p}: an id is used twice`);
+    for (const [, href] of html.matchAll(/ href="([/#][^"]*)"/g)) {
+      const [path, hash] = href.split("#");
+      const file = path === "" ? p : path.endsWith("/") ? `${path.slice(1)}index.html` : path.slice(1);
+      assert.ok(existsSync(new URL(file, publicDir)), `${p} links ${href}`);
+      if (hash) assert.ok(page(file).includes(` id="${hash}"`), `${p} links ${href}`);
+    }
+  }
 });
 
 // Search: every indexable page has a description, a canonical address and a
@@ -231,7 +271,7 @@ test("SEO: structured data parses and names the app and the post", () => {
 });
 
 // Comparison pages: found from every page's footer, linked to each other,
-// honest about Freeploy's age, sourced, and clear that Freeploy isn't coollabs.
+// sourced, and clear that Freeploy isn't coollabs.
 const comparisons = [
   "alternatives/coolify/index.html",
   "compare/freeploy-vs-coolify/index.html",
@@ -255,7 +295,6 @@ test("comparisons: linked from the site, from each other, with sources and the c
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
     assert.match(html, /href="https:\/\/coolify\.io\/docs\/get-started\/installation"/);
-    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
     assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
     assert.ok(html.includes('<meta property="og:image" content="https://freeploy.io/og/freeploy.png">'));
@@ -274,7 +313,7 @@ test("comparisons: structured data parses, with a FAQ that matches the page", ()
   }
 });
 
-test("Dokploy alternatives: says who makes Freeploy, where each panel runs, Freeploy's gaps and when to stay", () => {
+test("Dokploy alternatives: says who makes Freeploy, where each panel runs and what moving takes", () => {
   const html = page("alternatives/dokploy/index.html");
   const text = html.replace(/<[^>]+>/g, "");
   assert.match(text, /We make Freeploy/);
@@ -282,10 +321,9 @@ test("Dokploy alternatives: says who makes Freeploy, where each panel runs, Free
   for (const tool of ["Freeploy", "Dokploy", "Coolify", "Dokku", "CapRover"]) {
     assert.match(html, new RegExp(`<tr><th scope="row">(<a href="#[a-z]+">)?${tool}(</a>)?</th>`), `${tool} in the table`);
   }
-  assert.match(text, /Arm servers are untested/);
-  assert.match(text, /There is no import from Dokploy/);
-  assert.match(text, /We haven't tested a move from Dokploy/);
-  assert.match(html, /<h2 id="stay">/);
+  assert.match(text, /With Freeploy, use an x86 server/);
+  assert.match(text, /Start with one small app/);
+  assert.match(html, /<h2 id="move">/);
   assert.match(html, /href="https:\/\/docs\.dokploy\.com\/docs\/core\/cloud"/);
   assert.match(page("guides/move-from-coolify/index.html"), /id="volumes"/);
   assert.ok(page("blog/what-is-a-self-hosted-paas/index.html").includes('href="/alternatives/dokploy/"'));
@@ -301,14 +339,13 @@ test("comparisons: Coolify Cloud prices follow its pricing page ($5 for 2 server
 });
 
 // Service guides: each names Coolify's template it ships, links it at the pinned commit,
-// says what is verified, and the hub lists exactly the catalogue's 359 services.
+// and the hub lists exactly the catalogue's 359 services.
 const guides = ["n8n", "supabase", "appwrite", "ollama-open-webui", "umami", "uptime-kuma"];
 
-test("services: guides link their Coolify template, the status page and the hub", () => {
+test("services: guides link their Coolify template and the hub", () => {
   for (const g of guides) {
     const html = page(`services/${g}/index.html`);
     assert.match(html, /href="https:\/\/github\.com\/coollabsio\/coolify\/blob\/91b7e3e\/templates\/compose\/[a-z0-9-]+\.yaml"/, `${g} template link`);
-    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.match(html, /href="\/services\/"/);
     assert.match(html, /<table class="days">/, `${g} container table`);
@@ -320,12 +357,11 @@ test("services: guides link their Coolify template, the status page and the hub"
   for (const p of ["index.html", "blog/index.html", ...comparisons]) assert.match(page(p), /href="\/services\/"/, `${p} links the hub`);
 });
 
-test("guides: each framework guide names a creatable source, says what is verified and links the hub", () => {
+test("guides: each framework guide names a creatable source and links the hub", () => {
   for (const g of ["deploy-nextjs", "deploy-laravel", "deploy-docker-compose"]) {
     const html = page(`guides/${g}/index.html`);
     assert.match(html, /Public Git Repository/, `${g} names the source`);
     assert.doesNotMatch(html, /GitLab App|Gitea/, `${g} offers only sources that can be created`);
-    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
   }
@@ -340,7 +376,6 @@ test("guides: troubleshooting pages cite Coolify's docs and are listed on the hu
   ]) {
     const html = page(`guides/${g}/index.html`);
     assert.ok(html.includes(`https://coolify.io/docs/${doc}`), `${g} cites Coolify's docs`);
-    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${g} status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.ok(page("guides/index.html").includes(`href="/guides/${g}/"`), `hub links ${g}`);
   }
@@ -398,10 +433,10 @@ test("llms.txt names the product, its limits and the main pages, all in the site
 
 test("home page explains how it works, what it deploys, and answers questions in its FAQ data", () => {
   const html = page("index.html");
-  for (const id of ["how", "deploy", "fit", "learn", "faq"]) assert.match(html, new RegExp(`<section id="${id}">`), id);
+  for (const id of ["how", "cost", "run", "deploy", "fit", "source", "faq"]) assert.match(html, new RegExp(`<section class="[^"]+" id="${id}"`), id);
   const text = html.replace(/<(script|style|head)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ");
   const words = text.split(/\s+/).filter(Boolean).length;
-  assert.ok(words >= 700, `home page has ${words} words`);
+  assert.ok(words >= 600, `home page has ${words} words`);
   const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
   const faq = graph.find((n) => n["@type"] === "FAQPage");
   assert.ok(faq.mainEntity.length >= 4);
@@ -409,8 +444,7 @@ test("home page explains how it works, what it deploys, and answers questions in
   for (const a of articles) assert.ok(html.includes(`href="/${a.replace("index.html", "")}"`), `home links ${a}`);
 });
 
-// Articles: listed on the blog, linked from the comparisons, honest about
-// Freeploy's age, sourced, and clear that Freeploy isn't coollabs.
+// Articles: listed on the blog, linked from the comparisons, sourced, and clear that Freeploy isn't coollabs.
 const articles = [
   "blog/deploy-app-to-your-own-vps-free/index.html",
   "blog/coolify-cloud-vs-self-hosted/index.html",
@@ -433,7 +467,6 @@ test("articles: BlogPosting and FAQ data that match the page, sources and the cr
       assert.ok(html.includes(`<h3>${q.name}</h3>`), `${p}: ${q.name} shown on the page`);
     }
     assert.match(html, /<h2>Sources<\/h2>/);
-    assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
     assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
@@ -480,9 +513,8 @@ test("guides: the move from Coolify says what was tested, how to go back, and is
   const html = page("guides/move-from-coolify/index.html");
   const text = html.replace(/<[^>]+>/g, "");
   assert.match(text, /What we tested/);
-  assert.match(text, /haven't yet run a full move through both panels on live servers/);
+  assert.match(text, /Do a test move before you move anything that matters/);
   assert.match(text, /How to go back/);
-  assert.match(html, /IMPLEMENTATION-STATUS\.md/);
   assert.match(html, /coolify\.io\/docs\/applications\/operations\/migrate-between-instances/);
   const parsed = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.equal(parsed[0]["@graph"].find((n) => n["@type"] === "FAQPage").mainEntity.length, 3);
@@ -493,21 +525,20 @@ test("guides: the move from Coolify says what was tested, how to go back, and is
   assert.ok(page("guides/index.html").includes('href="/guides/move-from-coolify/"'));
 });
 
-test("guides: free VPS says what was not tested, cites the providers, and is linked both ways", () => {
+test("guides: free VPS says where its numbers come from, cites the providers, and is linked both ways", () => {
   const html = page("guides/free-vps-docker/index.html");
   const text = html.replace(/<[^>]+>/g, "");
-  assert.match(text, /We have not run Freeploy, or anything else, on these free servers/);
-  assert.match(text, /Freeploy on Arm servers is untested/);
+  assert.match(text, /limits below are from Oracle's and Google's own pages/);
+  assert.match(text, /Use an x86 server for an app you depend on/);
   assert.match(text, /How we measured/);
   assert.match(text, /checked December 25, 2026/);
   assert.match(html, /docs\.oracle\.com\/en-us\/iaas\/Content\/FreeTier\/freetier_topic-Always_Free_Resources\.htm/);
   assert.match(html, /docs\.cloud\.google\.com\/free\/docs\/free-cloud-features/);
   assert.match(html, /cloud\.google\.com\/vpc\/network-pricing/);
-  assert.match(html, /IMPLEMENTATION-STATUS\.md/);
   assert.match(html, /not affiliated with or endorsed by coollabs/);
   const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
   const faq = graph.find((n) => n["@type"] === "FAQPage").mainEntity;
-  assert.equal(faq.length, 4);
+  assert.equal(faq.length, 3);
   for (const q of faq) assert.ok(html.includes(`<h3>${q.name}</h3>`), `${q.name} shown on the page`);
   for (const p of ["blog/deploy-app-to-your-own-vps-free/index.html", "guides/coolify-server-requirements/index.html", "guides/index.html"]) {
     assert.ok(page(p).includes('href="/guides/free-vps-docker/"'), `${p} links the guide`);
