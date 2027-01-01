@@ -187,6 +187,13 @@ footer .note { flex-basis: 100%; font-size: 14px; max-width: 80ch; }
 .byline { display: flex; align-items: center; gap: 12px; margin-top: 28px; font-size: 15px; line-height: 1.4; color: var(--muted); }
 .byline strong { color: var(--ink); font-weight: 600; }
 .avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--line-strong); color: #fff; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+/* The sign-up offer under a post's heading: one line and the button. */
+.start { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 28px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.post .start p { margin: 0; font-size: 16px; line-height: 1.5; }
+.start strong { color: var(--ink); }
+.start .btn { flex: none; }
+@media (max-width: 640px) { .start { flex-direction: column; align-items: stretch; } .post p .btn + .btn { margin-top: 8px; } }
+
 .post-figure { margin: 40px 0 0; }
 .post-figure img, .post-figure video { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line-strong); background: #050408; }
 .post-figure video { aspect-ratio: 16 / 9; }
