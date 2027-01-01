@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -127,6 +127,11 @@
         <p class="post-dek">NocoDB turns a database into a shared spreadsheet, much like Airtable. It is one container and takes a minute to start. Do one thing before you share the address: in our test, anyone who could open it could make an account.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <h2 id="needs">What it needs</h2>
       <p>NocoDB's docs don't give a minimum. In our test it used about 850 MB of memory with one small table, so a server with 2 GB is a sensible start if nothing else runs there. The image takes 1.3 GB of disk.</p>
       <div class="table-wrap">
@@ -175,7 +180,7 @@
       <h2 id="test">What we tested, and what we didn't</h2>
       <p>We ran the template on December 31, 2026 on our own Docker server, with the files and commands Freeploy generates. We made accounts, a table, a record and an attachment through NocoDB's API, not by clicking through its pages. We didn't use the hosted Freeploy panel, HTTPS, email or an outside database. Freeploy's <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists what has been verified in the product.</p>
 
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Is self-hosted NocoDB a free Airtable alternative?</h3>
@@ -194,7 +199,7 @@
         <li><a href="https://nocodb.com/docs/self-hosting/license">NocoDB: licence</a></li>
         <li><a href="https://nocodb.com/docs/self-hosting/maintenance/upgrading">NocoDB: upgrading</a></li>
         <li><a href="https://community.nocodb.com/t/self-hosted-unknown-user-appeared-in-my-self-hosted-nocodb-instance/2062">NocoDB community: unknown user on a self-hosted server</a></li>
-        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its free plan limits</li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its limits</li>
       </ul>
 
       <h2>Related</h2>

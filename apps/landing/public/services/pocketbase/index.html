@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -127,6 +127,11 @@
         <p class="post-dek">PocketBase is a whole backend in one small program: a SQLite database, sign-in, file storage, a realtime API and an admin dashboard. The part that trips people up in a container is the first superuser, because the setup link it prints points at the wrong address.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <h2 id="needs">What it needs</h2>
       <p>Very little. In our test the container used 14 MB of memory with a small collection in it, and the image is 61 MB. PocketBase's own FAQ says it can serve more than 10,000 open realtime connections on a $4 a month server. The limit is a different one: it runs on one server only, and SQLite is the only database it supports.</p>
       <p>One warning from its makers matters more than hardware. PocketBase hasn't reached version 1.0, and until it does they don't promise that updates stay backward compatible.</p>
@@ -181,7 +186,7 @@
       <h2 id="test">What we tested, and what we didn't</h2>
       <p>On December 31, 2026 we ran the template on a Docker server of our own, using the Compose file, proxy and start commands that Freeploy's code produces for it. We didn't deploy it through the hosted panel at app.freeploy.io, and we didn't test an HTTPS certificate, sending mail or S3. Freeploy is new: its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what has been verified.</p>
 
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Is PocketBase free to self-host?</h3>
@@ -198,7 +203,7 @@
         <li><a href="https://pocketbase.io/docs/going-to-production/">PocketBase: going to production</a></li>
         <li><a href="https://pocketbase.io/faq/">PocketBase FAQ, for limits and support</a></li>
         <li><a href="https://github.com/pocketbase/pocketbase">PocketBase on GitHub, for the licence and the version 1.0 warning</a></li>
-        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its free plan limits</li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its limits</li>
       </ul>
 
       <h2>Related</h2>

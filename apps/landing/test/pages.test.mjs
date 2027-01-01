@@ -538,15 +538,15 @@ test("guides: free VPS says what was not tested, cites the providers, and is lin
 });
 
 // Sign-up: every post, guide and comparison offers the same button under its heading and again where it ends.
-// Not here yet: services/ (written by a generator), and freeploy-vs-heroku, in its own pull request when this was written.
+// Not here yet: freeploy-vs-heroku, in its own pull request when this was written.
 const noButtonYet = ["compare/freeploy-vs-heroku/index.html"];
 
 test("sign-up: every post, guide and comparison has the button at the top and at the end", () => {
   const root = new URL("../public/", import.meta.url);
   const posts = readdirSync(root, { recursive: true })
     .map((p) => p.replaceAll("\\", "/"))
-    .filter((p) => /^((blog|guides|alternatives|compare)\/[^/]+|coolify-cloud-alternative)\/index\.html$/.test(p) && !noButtonYet.includes(p));
-  assert.ok(posts.length >= 21);
+    .filter((p) => /^((blog|guides|services|alternatives|compare)\/[^/]+|coolify-cloud-alternative)\/index\.html$/.test(p) && !noButtonYet.includes(p));
+  assert.ok(posts.length >= 30);
   const button = '<a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>';
   for (const p of posts) {
     const html = page(p);
