@@ -1,14 +1,14 @@
 # Freeploy
 
-> Freeploy is free hosted deploys to your own servers: Coolify, rebuilt in TypeScript to run on Cloudflare Workers and Supabase Postgres. The panel is hosted for you; your apps, databases and one-click services run on servers you add by IP address and SSH key. The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. It is open source under Apache-2.0.
+> Freeploy is an edge-native rewrite of Coolify in TypeScript, on Cloudflare Workers and Supabase Postgres. We built it because a server that runs only to host a control panel doesn't make sense when edge-native architecture can run one at very low cost. Your apps, databases and one-click services run on servers you add by IP address and SSH key. The managed version at app.freeploy.io is for hobby use, at no charge, for up to 2 teams, with up to 20 servers in each team. Anyone can deploy it to their own Cloudflare and Supabase accounts and set their own limits. It is open source under Apache-2.0.
 
 Freeploy is an independent port of Coolify, the open-source deploy panel by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs. It launched in December 2026; what is verified end to end is listed on its status page.
 
 ## Product
 
-- [Home](https://freeploy.io/): what Freeploy is, how it works, what you can deploy, and why it can stay free
+- [Home](https://freeploy.io/): what Freeploy is, how it works, what you can deploy, and why the panel runs on the edge
 - [Sign up](https://app.freeploy.io/register): the hosted console
-- [Source code](https://github.com/pullely/freeploy): the repository, with the free plan limits and how to host your own copy
+- [Source code](https://github.com/pullely/freeploy): the repository, with the managed limits and how to deploy it to your own Cloudflare
 - [Status](https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md): what is ported and what is verified
 
 ## Comparisons

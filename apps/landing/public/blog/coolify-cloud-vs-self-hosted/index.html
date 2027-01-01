@@ -17,7 +17,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Coolify pricing: Coolify Cloud vs self-hosted, with server costs">
   <meta name="twitter:description" content="What Coolify Cloud and self-hosted Coolify cost in 2027, what the servers add on top, and how many servers it takes before one is cheaper than the other.">
@@ -103,7 +103,7 @@
           "name": "Is Coolify free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Self-hosted Coolify is free forever, with no license fee and no features held back. You still pay for the server it runs on. Coolify Cloud, the hosted version, is paid and has no free plan."
+            "text": "Self-hosted Coolify is free, with no license fee and no features held back. You still pay for the server it runs on. Coolify Cloud, the hosted version, is paid and has no free plan."
           }
         },
         {
@@ -135,7 +135,7 @@
           "name": "Is there a free hosted version of Coolify?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Not from the Coolify team. Freeploy, an independent TypeScript port of Coolify, hosts the panel for free for up to 2 teams with 20 servers each."
+            "text": "Not from the Coolify team. Freeploy, an independent TypeScript port of Coolify, hosts the panel, free for hobby use up to 2 teams with 20 servers each."
           }
         }
       ]
@@ -171,8 +171,8 @@
         <table class="days">
           <thead><tr><th scope="col"></th><th scope="col">Self-hosted Coolify</th><th scope="col">Coolify Cloud</th><th scope="col">Freeploy</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Price of the panel</th><td>Free</td><td>$5 a month with 2 servers, then $3 each</td><td>Free for 2 teams, 20 servers each</td></tr>
-            <tr><th scope="row">Paid yearly</th><td>Free</td><td>$4 a month with 2 servers, then $2.70 each</td><td>Free</td></tr>
+            <tr><th scope="row">Price of the panel</th><td>Free</td><td>$5 a month with 2 servers, then $3 each</td><td>Free for hobby use: 2 teams, 20 servers each</td></tr>
+            <tr><th scope="row">Paid yearly</th><td>Free</td><td>$4 a month with 2 servers, then $2.70 each</td><td>No yearly plan</td></tr>
             <tr><th scope="row">Servers included</th><td>No</td><td>No</td><td>No</td></tr>
             <tr><th scope="row">Server for the panel</th><td>You provide it: 2 CPU cores, 2 GB RAM, 10 GB disk</td><td>Not needed</td><td>Not needed</td></tr>
             <tr><th scope="row">Teams</th><td>Unlimited</td><td>One subscription per team</td><td>2 per account</td></tr>
@@ -181,7 +181,7 @@
           </tbody>
         </table>
       </div>
-      <p>We make Freeploy, a free hosted port of Coolify, so it has a column here. Coolify's own two options come first because they are what most people asking about Coolify's price want to know.</p>
+      <p>We make Freeploy, an edge-native port of Coolify, so it has a column here. Coolify's own two options come first because they are what most people asking about Coolify's price want to know.</p>
 
       <h2>Coolify Cloud pricing by number of servers</h2>
       <p>The price depends only on how many servers you connect. Apps, deployments and team members are unlimited. For one team, before tax:</p>
@@ -254,8 +254,8 @@
         <li><strong>Coolify Cloud</strong> if you want the panel run by the people who build Coolify, with years of use behind it. $5 a month is a small price for that, and it funds the project.</li>
       </ul>
 
-      <h2>The free hosted option: Freeploy</h2>
-      <p>Freeploy is our port of Coolify to TypeScript. It keeps Coolify's screens, flows and API, and runs the panel on Cloudflare Workers with Supabase Postgres. The hosted panel at app.freeploy.io is free for up to 2 teams, with up to 20 servers in each. You bring your own servers, as with Coolify Cloud. It is open source under Apache-2.0, so you can also host your own copy.</p>
+      <h2>A hosted option for hobby use: Freeploy</h2>
+      <p>Freeploy is our port of Coolify to TypeScript. It keeps Coolify's screens, flows and API, and runs the panel on Cloudflare Workers with Supabase Postgres. The hosted panel at app.freeploy.io is free for hobby use, up to 2 teams with up to 20 servers in each. You bring your own servers, as with Coolify Cloud. It is open source under Apache-2.0, so you can also <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to your own Cloudflare and Supabase accounts</a>.</p>
       <p>The price isn't the only difference:</p>
       <ul>
         <li><strong>It is new.</strong> Freeploy launched in December 2026, and not every path has been checked end to end on a live server. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists what is verified. Check it for anything you depend on.</li>
@@ -283,7 +283,7 @@
       <h3>How much does Coolify cost?</h3>
       <p>Self-hosted Coolify is free, with every feature, and you pay only for your server. Coolify Cloud costs $5 a month with 2 servers included and $3 a month for each server after that, before tax. You bring and pay for the servers in both cases.</p>
       <h3>Is Coolify free?</h3>
-      <p>Self-hosted Coolify is free forever, with no license fee and no features held back. You still pay for the server it runs on. Coolify Cloud, the hosted version, is paid and has no free plan.</p>
+      <p>Self-hosted Coolify is free, with no license fee and no features held back. You still pay for the server it runs on. Coolify Cloud, the hosted version, is paid and has no free plan.</p>
       <h3>Does Coolify Cloud have a free trial or refunds?</h3>
       <p>There is no trial, by Coolify's pricing FAQ. Its refund policy lets you ask for your money back within 30 days of buying, minus any payment processor fees.</p>
       <h3>Does Coolify Cloud include servers or app backups?</h3>
@@ -291,7 +291,7 @@
       <h3>What happens if I stop paying for Coolify Cloud?</h3>
       <p>Your servers and apps keep running. You lose access to the Cloud panel at the end of the billing period, so you can't deploy through it any more.</p>
       <h3>Is there a free hosted version of Coolify?</h3>
-      <p>Not from the Coolify team. Freeploy, an independent TypeScript port of Coolify, hosts the panel for free for up to 2 teams with 20 servers each.</p>
+      <p>Not from the Coolify team. Freeploy, an independent TypeScript port of Coolify, hosts the panel, free for hobby use up to 2 teams with 20 servers each.</p>
 
       <h2>Related</h2>
       <ul class="post-links">

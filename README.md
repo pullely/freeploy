@@ -1,19 +1,23 @@
 # Freeploy
 
-![Freeploy: Coolify, written in TypeScript. Free forever.](docs/images/freeploy-banner.png)
+![Freeploy: Coolify, rewritten for the edge. No server just for the panel.](docs/images/freeploy-banner.png)
 
-**Freeploy**: free hosted deploys to your own servers. Coolify, rebuilt in
-TypeScript to run on the edge.
+**Freeploy** is an edge-native rewrite of Coolify in TypeScript. The control
+panel runs on Cloudflare Workers, and your apps deploy to your own servers.
 
 [Try it at app.freeploy.io](https://app.freeploy.io/register) ·
 [freeploy.io](https://freeploy.io) ·
 [Follow on OpenProduct](https://openproduct.live/freeploy) ·
 Converted with [Orunbase Software Factory](https://orunbase.com/)
 
-**Free forever on app.freeploy.io: up to 2 teams, and up to 20 servers in each
-team.** You pay only for your own servers. Need more? [Host it
-yourself](#host-it-on-your-own-cloudflare-and-supabase) on your own Cloudflare
-and Supabase, where you set the limits.
+There are two ways to run it:
+
+- **Managed by us, for hobby use:** [app.freeploy.io](https://app.freeploy.io/register),
+  at no charge for up to 2 teams, with up to 20 servers in each team. You bring
+  and pay for the servers.
+- **On your own Cloudflare:** [deploy it to your own Cloudflare and Supabase
+  accounts](#host-it-on-your-own-cloudflare-and-supabase), set your own limits
+  and pay those providers directly.
 
 Add a server by IP and SSH key, then deploy applications (Nixpacks, static,
 Dockerfile, Docker image, Docker Compose), databases (PostgreSQL, MySQL,
@@ -42,15 +46,17 @@ and the [parity report](specs/epics/freeploy-coolify-parity/parity/README.md).
 ## Why it exists
 
 Coolify is a great self-hosted deploy panel, but you run a whole server just to
-host the panel itself. Freeploy keeps Coolify's screens and API and moves the
-panel to Cloudflare Workers and Supabase, so there is nothing idle to keep
-alive. Your apps, databases and one-click services still deploy to your own
-servers over SSH.
+host the panel itself. We found that this doesn't make sense any more: newer,
+edge-native platforms can run a control panel at very low cost, because they
+bill for the requests it handles and not for the hours it waits. So we rewrote
+it for them. Freeploy keeps Coolify's screens and API and moves the panel to
+Cloudflare Workers and Supabase. Your apps, databases and one-click services
+still deploy to your own servers over SSH.
 
-- **Free forever, within clear limits.** The hosted panel at
-  [app.freeploy.io](https://app.freeploy.io/register) costs you nothing for up
-  to 2 teams and up to 20 servers in each team; you only pay for your own
-  servers. See [Free plan limits](#free-plan-limits).
+- **Managed for hobby use, within clear limits.** The hosted panel at
+  [app.freeploy.io](https://app.freeploy.io/register) has no charge for up to 2
+  teams and up to 20 servers in each team; you pay for your own servers. See
+  [Managed version limits](#managed-version-limits).
 - **Open source.** Apache-2.0. Fork it and [deploy it to your own Cloudflare
   and Supabase accounts](#host-it-on-your-own-cloudflare-and-supabase).
 - **Multi-tenant.** Each team gets its own workspace: its servers, keys and
@@ -131,14 +137,17 @@ and updates and launches are posted on
 [openproduct.live/freeploy](https://openproduct.live/freeploy). Orunbase, the
 platform it was built and deployed with, is at [orunbase.com](https://orunbase.com/).
 
-## Free plan limits
+## Managed version limits
 
-The hosted panel at [app.freeploy.io](https://app.freeploy.io/register) is free
-forever for:
+The managed version at [app.freeploy.io](https://app.freeploy.io/register) is
+for hobby use. It has no charge today for:
 
 - **Up to 2 teams** per account. Each team is its own workspace.
 - **Up to 20 servers in each team.** The 21st server is refused, whichever way
   it is added.
+
+If these limits change in a way that affects you, we tell account holders
+first, as the [terms](https://freeploy.io/terms/) say.
 
 Both limits are set in this repository, so a self-hosted install can change
 them:
@@ -150,8 +159,8 @@ them:
 
 ## Host it on your own Cloudflare and Supabase
 
-For enterprises and big teams that want the panel in their own accounts, with
-their own limits, domain and data. Everything is Apache-2.0, so you can run it
+For anyone who wants the panel in their own accounts, with their own limits,
+domain and data. Everything is Apache-2.0, so you can run it
 for your company without asking.
 
 What you need:
@@ -177,7 +186,7 @@ Steps:
    [`apps/deploy-core-worker/wrangler.template.jsonc`](apps/deploy-core-worker/wrangler.template.jsonc)
    should match the region of your Supabase projects.
 4. **Set your limits.** Change `SERVER_LIMIT` and `limit.organizations` as in
-   [Free plan limits](#free-plan-limits), or turn the server limit off.
+   [Managed version limits](#managed-version-limits), or turn the server limit off.
 5. **Merge to `main`.** CI plans every component, then deploys `stage`, and
    `prod` once `stage` has converged. Check each environment's `/health`, as
    [the operating contract](ai/context/operations.md#verifying-the-system-do-this-not-vibes)
