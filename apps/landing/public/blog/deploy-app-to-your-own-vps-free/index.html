@@ -16,7 +16,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="How to deploy an app to your own VPS for free">
   <meta name="twitter:description" content="From an empty server to a live app with HTTPS: free and cheap servers, preparing them, and deploying with a free hosted panel.">
@@ -94,7 +94,7 @@
           "name": "Can I host an app on a VPS for free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes, within limits. Oracle Cloud's Always Free tier and Google Cloud's free tier both include a small virtual machine, and Freeploy's hosted panel is free for up to 2 teams with 20 servers each. Free tiers have limits on size, region and idle use, so check them before you rely on one."
+            "text": "Yes, within limits. Oracle Cloud's Always Free tier and Google Cloud's free tier both include a small virtual machine, and Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. Free tiers have limits on size, region and idle use, so check them before you rely on one."
           }
         },
         {
@@ -147,13 +147,18 @@
         <p class="post-dek">From an empty server to a live app with a domain and HTTPS. Where to get a server for free or a few euros a month, how to prepare it, and how to deploy without paying for a panel.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <p>Managed platforms are easy because someone else runs the servers. You pay for that, usually per app, per seat or per gigabyte. A virtual private server (VPS) of your own, with a deploy panel on top, gives you most of the same workflow for the price of the server: push your code, get a URL with HTTPS. This guide walks through it from an empty server to a live app, and is honest about which parts cost money.</p>
 
       <h2>What "free" can mean here</h2>
       <p>Running an app on your own server has three costs:</p>
       <ul>
         <li><strong>The server.</strong> A few cloud providers have free tiers with a small virtual machine. Otherwise a small VPS is a few euros or dollars a month.</li>
-        <li><strong>The deploy panel.</strong> This is the software that builds your code, starts containers and routes domains. Coolify, Dokploy, CapRover and Dokku are free to self-host. Freeploy hosts Coolify's panel for you, free for up to 2 teams with 20 servers each.</li>
+        <li><strong>The deploy panel.</strong> This is the software that builds your code, starts containers and routes domains. Coolify, Dokploy, CapRover and Dokku are free to self-host. Freeploy hosts Coolify's panel for you, free for hobby use, up to 2 teams with 20 servers each.</li>
         <li><strong>A domain.</strong> Optional, but you'll want one for a real app. Domains are cheap but rarely free.</li>
       </ul>
       <p>So the panel can cost nothing, and the server can too if a free tier fits your app. Your time is the cost that never goes to zero: you look after the server's system, firewall and backups yourself.</p>
@@ -188,10 +193,10 @@
       <h3>A self-hosted panel</h3>
       <p>Install a panel such as <a href="https://coolify.io/docs/get-started/installation">Coolify</a>, Dokploy, CapRover or Dokku on the server. You get Git deploys, databases and a web UI, for free. The catch is that the panel lives on your server too. Coolify's docs ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk for it, and builds on the same machine need more on top. On a free-tier VM that leaves little room for your app. <a href="/alternatives/coolify/">Coolify alternatives in 2026</a> compares these panels.</p>
       <h3>A hosted panel</h3>
-      <p>Let someone else run the panel and keep only your apps on the server. Coolify Cloud does this for $5 a month with 2 servers included and $3 for each extra server. Freeploy does it for free, for up to 2 teams with up to 20 servers in each. Both reach your server over SSH and run Docker there, so the whole server is left for your apps.</p>
+      <p>Let someone else run the panel and keep only your apps on the server. Coolify Cloud does this for $5 a month with 2 servers included and $3 for each extra server. Freeploy does it at no charge for hobby use, up to 2 teams with up to 20 servers in each. Both reach your server over SSH and run Docker there, so the whole server is left for your apps.</p>
 
       <h2>Step 4: Deploy your app with Freeploy</h2>
-      <p>The rest of this guide uses Freeploy, because the panel is free and the server only has to hold your app. The steps are the same screens as Coolify, so they carry over if you use Coolify instead.</p>
+      <p>The rest of this guide uses Freeploy, because its panel is free for hobby use and the server only has to hold your app. The steps are the same screens as Coolify, so they carry over if you use Coolify instead.</p>
       <ol>
         <li><strong>Sign up</strong> at app.freeploy.io with email, GitHub or Google. No card is needed.</li>
         <li><strong>Add a private key.</strong> Paste the SSH private key that matches the public key on your server. Freeploy stores it encrypted for your team.</li>
@@ -214,13 +219,13 @@
         <li><strong>Install security updates</strong> on the server regularly. The panel doesn't update your operating system for you.</li>
         <li><strong>Watch the disk.</strong> Docker images and build caches pile up. Freeploy runs Coolify's Docker cleanup on a schedule, but a small disk still fills faster than you expect.</li>
         <li><strong>Test a restore</strong> from your backups once, before you need it.</li>
-        <li><strong>Grow when you need to.</strong> Add a second server to the same team and deploy to it. The free plan allows up to 20 servers in each team.</li>
+        <li><strong>Grow when you need to.</strong> Add a second server to the same team and deploy to it. The managed version allows up to 20 servers in each team.</li>
       </ul>
 
       <h2>Before you start</h2>
       <p>Freeploy is new: it launched in December 2026. Its server setup, build packs and deploys are ported from Coolify and held to Coolify's own code by tests, and applications deploy, stop, restart and delete on your server over SSH. Not every path has been checked end to end on a live server yet, and Arm servers such as Oracle's A1 haven't been. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified.</p>
 
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <p>Prices, limits and requirements come from each provider's own pages, read on December 20, 2026. They change, so check them before you decide.</p>
@@ -238,7 +243,7 @@
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Can I host an app on a VPS for free?</h3>
-      <p>Yes, within limits. Oracle Cloud's Always Free tier and Google Cloud's free tier both include a small virtual machine, and Freeploy's hosted panel is free for up to 2 teams with 20 servers each. Free tiers have limits on size, region and idle use, so check them before you rely on one.</p>
+      <p>Yes, within limits. Oracle Cloud's Always Free tier and Google Cloud's free tier both include a small virtual machine, and Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each. Free tiers have limits on size, region and idle use, so check them before you rely on one.</p>
       <h3>Do I need to know Docker?</h3>
       <p>Not much. The panel builds your app into a container with a build pack such as Railpack, or from your Dockerfile, and runs it for you. Knowing what a port and an environment variable are is enough to start.</p>
       <h3>Do I need a separate server for the panel?</h3>

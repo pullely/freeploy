@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Coolify vs Easypanel vs Freeploy (2026)</title>
-  <meta name="description" content="Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, a free hosted Coolify port, fits in.">
+  <meta name="description" content="Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, an edge-native Coolify port, fits in.">
   <link rel="canonical" href="https://freeploy.io/compare/coolify-vs-easypanel/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://freeploy.io/compare/coolify-vs-easypanel/">
   <meta property="og:title" content="Coolify vs Easypanel vs Freeploy: price, license and setup">
-  <meta property="og:description" content="Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, a free hosted Coolify port, fits in.">
+  <meta property="og:description" content="Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, an edge-native Coolify port, fits in.">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -30,7 +30,7 @@
       "@id": "https://freeploy.io/compare/coolify-vs-easypanel/#page",
       "url": "https://freeploy.io/compare/coolify-vs-easypanel/",
       "name": "Coolify vs Easypanel vs Freeploy: price, license and setup",
-      "description": "Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, a free hosted Coolify port, fits in.",
+      "description": "Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, an edge-native Coolify port, fits in.",
       "dateModified": "2026-12-20",
       "isPartOf": {
         "@type": "WebSite",
@@ -89,7 +89,7 @@
           "name": "Which is cheaper, Coolify or Easypanel?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Self-hosted Coolify is free with every feature. Easypanel's paid plans start at $10.90 per server a month. Freeploy's hosted panel is free for up to 2 teams with 20 servers each."
+            "text": "Self-hosted Coolify is free with every feature. Easypanel's paid plans start at $10.90 per server a month. Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each."
           }
         },
         {
@@ -123,15 +123,20 @@
       <header class="post-head">
         <p class="post-kicker">Compare · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
         <h1>Coolify vs Easypanel vs Freeploy</h1>
-        <p class="post-dek">Coolify and Easypanel both turn a Linux server into a place to deploy apps with a few clicks. Coolify is open source and free to self-host. Easypanel is a freemium product priced per server. Freeploy hosts a port of Coolify's panel for you, for free.</p>
+        <p class="post-dek">Coolify and Easypanel both turn a Linux server into a place to deploy apps with a few clicks. Coolify is open source and free to self-host. Easypanel is a freemium product priced per server. Freeploy is an edge-native rewrite of Coolify, hosted for you within set limits.</p>
       </header>
+
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
 
       <h2>The short version</h2>
       <table class="days">
         <thead><tr><th scope="col"></th><th scope="col">Coolify</th><th scope="col">Easypanel</th><th scope="col">Freeploy</th></tr></thead>
         <tbody>
           <tr><th scope="row">License</th><td>Open source, Apache-2.0</td><td>Proprietary, freemium</td><td>Open source, Apache-2.0</td></tr>
-          <tr><th scope="row">Free tier</th><td>Self-hosted, all features</td><td>Up to 3 projects</td><td>2 teams, 20 servers each, hosted</td></tr>
+          <tr><th scope="row">Free tier</th><td>Self-hosted, all features</td><td>Up to 3 projects</td><td>Hobby use, hosted: 2 teams, 20 servers each</td></tr>
           <tr><th scope="row">Paid</th><td>Cloud: $5 a month with 2 servers, $3 each after</td><td>$10.90, $16.90 or $29.90 per server a month</td><td>None</td></tr>
           <tr><th scope="row">Panel runs on</th><td>Your server (2 cores, 2 GB, 10 GB disk), or Coolify Cloud</td><td>Your Ubuntu server, 2 GB RAM or more</td><td>Cloudflare Workers and Supabase, hosted</td></tr>
           <tr><th scope="row">Builds</th><td>Railpack, Nixpacks, Dockerfile, Compose, static</td><td>Railpack, Nixpacks, Buildpacks, Dockerfile</td><td>Coolify's build packs, ported</td></tr>
@@ -146,9 +151,9 @@
       <p>Coolify is open source under Apache-2.0 and free to self-host with every feature. Its panel runs on a server of yours, which its docs size at 2 CPU cores, 2 GB of RAM and 10 GB of disk, and from there it deploys to that server or others over SSH. Coolify Cloud hosts the panel for you at $5 a month with 2 servers and $3 for each server after that.</p>
 
       <h2>Where Freeploy fits</h2>
-      <p>Freeploy is a TypeScript port of Coolify that runs the panel on Cloudflare and Supabase, so you don't run a panel server. You add servers by IP and SSH key and get Coolify's screens, API, build packs and one-click services, free for up to 2 teams with 20 servers each.</p>
+      <p>Freeploy is a TypeScript port of Coolify that runs the panel on Cloudflare and Supabase, so you don't run a panel server. You add servers by IP and SSH key and get Coolify's screens, API, build packs and one-click services, free for hobby use, up to 2 teams with 20 servers each.</p>
       <p>Freeploy is new: it launched in December 2026, and some server-side features are still being checked end to end against Coolify. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists what works today.</p>
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <ul class="post-links">
@@ -165,7 +170,7 @@
       <h3>Is Easypanel open source?</h3>
       <p>No. AlternativeTo lists it as proprietary and freemium, and its free plan is limited to 3 projects. Coolify and Freeploy are open source under Apache-2.0.</p>
       <h3>Which is cheaper, Coolify or Easypanel?</h3>
-      <p>Self-hosted Coolify is free with every feature. Easypanel's paid plans start at $10.90 per server a month. Freeploy's hosted panel is free for up to 2 teams with 20 servers each.</p>
+      <p>Self-hosted Coolify is free with every feature. Easypanel's paid plans start at $10.90 per server a month. Freeploy's hosted panel is free for hobby use, up to 2 teams with 20 servers each.</p>
       <h3>Can I move from Easypanel to Coolify or Freeploy?</h3>
       <p>Both deploy from Git, Dockerfiles and Docker Compose, so most apps move by pointing a new resource at the same repository. Databases need a dump and restore.</p>
 

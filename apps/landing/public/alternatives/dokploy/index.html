@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -75,7 +75,7 @@
           "name": "What is the best free self-hosted PaaS?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "It depends on where you want the panel. To run everything on your own server, Dokploy and Coolify have the most features, and Dokku and CapRover ask for the least memory. To run only your apps there, Freeploy hosts the panel for free, for up to 2 teams with 20 servers each. All of them still need a server from you."
+            "text": "It depends on where you want the panel. To run everything on your own server, Dokploy and Coolify have the most features, and Dokku and CapRover ask for the least memory. To run only your apps there, Freeploy hosts the panel, free for hobby use up to 2 teams with 20 servers each. All of them still need a server from you."
           }
         },
         {
@@ -128,6 +128,11 @@
         <p class="post-dek">Start with one question: where should the control panel run? Freeploy hosts it for you and your apps stay on your servers. Dokploy, Coolify, Dokku and CapRover, in their free versions, run on a server that you look after.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <aside class="note">
         <strong>We make Freeploy,</strong> so read our part with that in mind. Dokploy is a good tool, and there is a section below on when to stay with it. Prices and requirements come from each project's own pages, checked December 25, 2026.
       </aside>
@@ -137,7 +142,7 @@
         <table class="days">
           <thead><tr><th scope="col">Tool</th><th scope="col">Free version: the panel runs on</th><th scope="col">Hosted by its makers</th><th scope="col">Room the panel needs on your server</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><a href="#freeploy">Freeploy</a></th><td>Our Cloudflare Workers and Supabase</td><td>Yes, and that is the free version: 2 teams, 20 servers each</td><td>None</td></tr>
+            <tr><th scope="row"><a href="#freeploy">Freeploy</a></th><td>Our Cloudflare Workers and Supabase</td><td>Yes, free for hobby use: 2 teams, 20 servers each</td><td>None</td></tr>
             <tr><th scope="row">Dokploy</th><td>Your server</td><td>From $4.50 a month per server you bring, or from $19.99 a month with a server included</td><td>2 GB RAM, 30 GB disk</td></tr>
             <tr><th scope="row"><a href="#coolify">Coolify</a></th><td>Your server</td><td>$5 a month with 2 servers connected, $3 for each extra</td><td>2 CPU cores, 2 GB RAM, 10 GB disk</td></tr>
             <tr><th scope="row"><a href="#dokku">Dokku</a></th><td>Your server</td><td>None listed in its install docs</td><td>1 GB RAM, or swap</td></tr>
@@ -157,8 +162,8 @@
       <p>You can split them without changing tools. Dokploy can deploy to <a href="https://docs.dokploy.com/docs/core/remote-servers">remote servers</a> over SSH, and its docs put the panel at around 250 MB of RAM when it does only that. You then pay for one more small server and keep it patched.</p>
       <p>A hosted panel removes those jobs, and asks for something in return: you trust its operator with SSH access to your servers, and you can't deploy while the panel is down. Containers that already run on your server don't depend on it. If that trade is wrong for you, pick a self-hosted tool from this list.</p>
 
-      <h2 id="freeploy">Freeploy: a free panel that we host</h2>
-      <p>Freeploy is Coolify's panel, ported to TypeScript. You sign up, add a server by its IP address and an SSH key, and deploy from Git, a Dockerfile, a Docker image or a Docker Compose file. It also runs databases with scheduled backups, and <a href="/services/">359 one-click services</a>. It is free for up to 2 teams with 20 servers each, and the code is Apache-2.0.</p>
+      <h2 id="freeploy">Freeploy: an edge-native panel that we host</h2>
+      <p>Freeploy is Coolify's panel, rewritten in TypeScript to run on the edge. You sign up, add a server by its IP address and an SSH key, and deploy from Git, a Dockerfile, a Docker image or a Docker Compose file. It also runs databases with scheduled backups, and <a href="/services/">359 one-click services</a>. It is free for hobby use, up to 2 teams with 20 servers each, and the code is Apache-2.0.</p>
       <p>What to know before you leave Dokploy for it:</p>
       <ul>
         <li><strong>It is new.</strong> It launched in December 2026. Tests hold its server commands to Coolify's own code, but most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified.</li>
@@ -197,7 +202,7 @@
         <li>Switch the DNS record, and keep the old server until you trust the new one.</li>
       </ol>
       <p>We haven't tested a move from Dokploy to Freeploy. Start with one small app.</p>
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="sources">Sources</h2>
       <ul class="post-links">
@@ -210,7 +215,7 @@
 
       <h2 id="faq">Questions people ask</h2>
       <h3>What is the best free self-hosted PaaS?</h3>
-      <p>It depends on where you want the panel. To run everything on your own server, Dokploy and Coolify have the most features, and Dokku and CapRover ask for the least memory. To run only your apps there, Freeploy hosts the panel for free, for up to 2 teams with 20 servers each. All of them still need a server from you.</p>
+      <p>It depends on where you want the panel. To run everything on your own server, Dokploy and Coolify have the most features, and Dokku and CapRover ask for the least memory. To run only your apps there, Freeploy hosts the panel, free for hobby use up to 2 teams with 20 servers each. All of them still need a server from you.</p>
       <h3>Is Dokploy free?</h3>
       <p>Self-hosted Dokploy is free; you pay for the server it runs on. The hosted versions are paid: from $4.50 a month for each server you connect, or from $19.99 a month with a server included. Its docs say there is no free trial.</p>
       <h3>Is Dokploy open source?</h3>

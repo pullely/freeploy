@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: landing
-  description: The freeploy.io landing page — Coolify in TypeScript, free forever — with Freeploy's privacy policy and terms (static files on Workers Static Assets)
+  description: The freeploy.io landing page — Coolify rewritten in TypeScript for the edge — with Freeploy's privacy policy and terms (static files on Workers Static Assets)
 spec:
   docs:
     overview: docs/overview.md
@@ -46,7 +46,7 @@ spec:
     workersDevSubdomain: nexo-7be
     installCommand: pnpm install --frozen-lockfile
     buildCommand: pnpm exec turbo run build --filter=@saas/landing
-    smokeCommand: "for i in $(seq 1 12); do html=$(curl -sfL \"${DEPLOYED_URL}/\") && break; sleep 5; done; echo \"${html}\" | grep -q 'Free forever' && privacy=$(curl -sfL \"${DEPLOYED_URL}/privacy/\") && echo \"${privacy}\" | grep -q 'Privacy Policy'"
+    smokeCommand: "for i in $(seq 1 12); do html=$(curl -sfL \"${DEPLOYED_URL}/\") && break; sleep 5; done; echo \"${html}\" | grep -q 'rewritten for the edge' && privacy=$(curl -sfL \"${DEPLOYED_URL}/privacy/\") && echo \"${privacy}\" | grep -q 'Privacy Policy'"
   labels:
     team: platform
     layer: delivery
