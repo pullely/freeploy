@@ -33,6 +33,7 @@
         "headline": "How we rebuilt Coolify in TypeScript in 5 days",
         "description": "Coding agents, a parity harness and one pull request per task: how Freeploy was ported from Coolify, and what is still missing.",
         "datePublished": "2026-12-17",
+        "dateModified": "2027-01-01",
         "mainEntityOfPage": "https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/",
         "url": "https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/",
         "image": "https://freeploy.io/og/how-we-rebuilt-coolify-in-5-days.png",
@@ -95,7 +96,7 @@
   <main class="post">
     <article>
       <header class="post-head">
-        <p class="post-kicker"><a href="/blog/">Engineering</a> · <time datetime="2026-12-17">December 17, 2026</time> · 9 min read</p>
+        <p class="post-kicker"><a href="/blog/">Engineering</a> · <time datetime="2026-12-17">December 17, 2026</time>, updated <time datetime="2027-01-01">January 1, 2027</time> · 9 min read</p>
         <h1>How we rebuilt Coolify in TypeScript in 5 days</h1>
         <p class="post-dek">We gave coding agents Coolify's PHP source, a harness that compares every screen and API call with a running Coolify, and one rule: one task, one pull request. This is what they built, what we did by hand, what broke, and what still doesn't work.</p>
         <div class="byline">
@@ -109,7 +110,7 @@
           <source type="image/webp" srcset="console-dashboard-800.webp 800w, console-dashboard.webp 1600w" sizes="(min-width: 960px) 920px, 100vw">
           <img src="console-dashboard.webp" width="1600" height="900" alt="The Freeploy console dashboard, showing a team's projects, one server marked Ready, and a successful recent deployment.">
         </picture>
-        <figcaption>The Freeploy console on app.freeploy.io. Screens, copy and API follow Coolify; the server name is blurred.</figcaption>
+        <figcaption>The Freeploy console on app.freeploy.io. Screens, copy and API follow Coolify.</figcaption>
       </figure>
 
       <aside class="note">
@@ -136,7 +137,8 @@
       -->
 
       <h2>Why</h2>
-      <p>Coolify deploys apps, databases and one-click services to your own servers. The panel itself is a Laravel app that needs an always-on server of its own (2 CPU cores, 2 GB of RAM), and one install serves one team. We wanted the same panel hosted once for many teams, with no idle server to pay for.</p>
+      <p>Coolify deploys apps, databases and one-click services to your own servers. The panel itself is a Laravel app that needs an always-on server of its own (2 CPU cores, 2 GB of RAM), and one install serves one team.</p>
+      <p>Keeping a server running just for a control panel stopped making sense to us. A panel spends much of its time waiting, and Cloudflare Workers bill for the requests it handles, not for the hours it waits. So we rewrote it to run there: one panel shared by many teams, with no idle server to pay for.</p>
       <p>The goal was narrow enough to check: the same screens and the same REST API, rewritten in TypeScript as a multi-tenant app on Cloudflare Workers and Supabase Postgres. Apps still deploy to your servers over SSH, as they do with Coolify.</p>
 
       <h2>The setup</h2>
@@ -231,7 +233,7 @@
       </ul>
 
       <h2>What it costs</h2>
-      <p>This is why the hosted panel can be free. Workers bill for CPU time and scale to zero, so one shared deployment costs little per team. Control panel only, per month, before your own app servers:</p>
+      <p>This is the case for running a panel on the edge. Workers bill for CPU time and scale to zero, so one shared deployment costs little per team. Control panel only, per month, before your own app servers:</p>
       <div class="table-wrap" role="region" aria-label="Monthly cost of the control panel" tabindex="0">
         <table class="cost">
           <thead>
@@ -263,10 +265,11 @@
         <li>The shared Freeploy GitHub App isn't registered yet. A team connects GitHub with its own GitHub App or a deploy key, as in Coolify.</li>
         <li>The Files page can't browse images without a shell, or upload files over 16 MB.</li>
         <li>The parity report still marks most rows as planned; the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">epic status page</a> is current.</li>
-        <li>Left out on purpose: switching into another user, the self-updater and server limits.</li>
+        <li>Left out on purpose: switching into another user and the self-updater.</li>
         <li>AWS servers are planned, not built.</li>
       </ul>
-      <p>The hosted panel is free forever for up to 2 teams per account, with up to 20 servers in each team. For more, run your own copy on your own Cloudflare and Supabase accounts, from <a href="https://github.com/pullely/freeploy">the repo</a>.</p>
+      <h3>Two ways to run it</h3>
+      <p>Hobby users can use the managed version on app.freeploy.io at no charge, for up to 2 teams per account with up to 20 servers in each team. Anyone who wants more, or wants it in their own account, can <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to their own Cloudflare and Supabase</a>, set their own limits and pay those providers directly.</p>
       <p>If something you rely on in Coolify is missing, <a href="https://github.com/pullely/freeploy/issues">open an issue</a>. Issues decide what we port next.</p>
 
       <h2 id="contribute">Contributing</h2>
@@ -287,7 +290,7 @@
       <h2>Links</h2>
       <ul class="post-links">
         <li><a href="https://www.producthunt.com/products/freeploy">producthunt.com/products/freeploy</a>: our Product Hunt launch, December 18</li>
-        <li><a href="https://app.freeploy.io/register">app.freeploy.io</a>: the hosted panel, free for up to 2 teams, with 20 servers in each</li>
+        <li><a href="https://app.freeploy.io/register">app.freeploy.io</a>: the managed version, for hobby use: up to 2 teams, with 20 servers in each</li>
         <li><a href="https://github.com/pullely/freeploy">github.com/pullely/freeploy</a>: source, Apache-2.0</li>
         <li><a href="https://openproduct.live/freeploy">openproduct.live/freeploy</a>: progress and launches</li>
         <li><a href="https://orunbase.com/">orunbase.com</a>: the software factory that ran the port</li>

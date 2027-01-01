@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Freeploy vs Coolify: same panel, no server to run</title>
-  <meta name="description" content="Freeploy is Coolify ported to TypeScript on Cloudflare Workers and Supabase: same screens and API, no panel server, free for 2 teams with 20 servers each.">
+  <meta name="description" content="Freeploy is Coolify rewritten in TypeScript for the edge: same screens and API, no panel server. Managed for hobby use, or on your own Cloudflare.">
   <link rel="canonical" href="https://freeploy.io/compare/freeploy-vs-coolify/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://freeploy.io/compare/freeploy-vs-coolify/">
   <meta property="og:title" content="Freeploy vs Coolify">
-  <meta property="og:description" content="Freeploy is Coolify ported to TypeScript on Cloudflare Workers and Supabase. Same screens and API, no server for the panel, free for 2 teams with 20 servers each. Here is how they differ and when to use Coolify instead.">
+  <meta property="og:description" content="Freeploy is Coolify rewritten in TypeScript for Cloudflare Workers and Supabase. Same screens and API, no server for the panel. Here is how they differ and when to use Coolify instead.">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -30,7 +30,7 @@
       "@id": "https://freeploy.io/compare/freeploy-vs-coolify/#page",
       "url": "https://freeploy.io/compare/freeploy-vs-coolify/",
       "name": "Freeploy vs Coolify",
-      "description": "Freeploy is Coolify ported to TypeScript on Cloudflare Workers and Supabase: same screens and API, no panel server, free for 2 teams with 20 servers each.",
+      "description": "Freeploy is Coolify rewritten in TypeScript for the edge: same screens and API, no panel server. Managed for hobby use, or on your own Cloudflare.",
       "dateModified": "2026-12-18",
       "isPartOf": {
         "@type": "WebSite",
@@ -86,10 +86,10 @@
         },
         {
           "@type": "Question",
-          "name": "Is Freeploy really free?",
+          "name": "Is Freeploy free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. You pay your own server provider for the servers you add."
+            "text": "For hobby use, yes: the managed version at app.freeploy.io has no charge for up to 2 teams, with up to 20 servers in each team. You pay your own server provider for the servers you add. If you need more, you can deploy it to your own Cloudflare and Supabase accounts and pay those providers directly."
           }
         },
         {
@@ -121,7 +121,7 @@
   <main class="post">
     <article>
       <header class="post-head">
-        <p class="post-kicker"><a href="/alternatives/coolify/">Compare</a> · Updated <time datetime="2026-12-18">December 18, 2026</time></p>
+        <p class="post-kicker"><a href="/alternatives/coolify/">Compare</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Freeploy vs Coolify</h1>
         <p class="post-dek">Freeploy started as Coolify's own code. It keeps Coolify's screens, flows and API, and changes one thing: where the panel runs. This page covers what that changes for you, and when Coolify is still the better choice.</p>
       </header>
@@ -134,7 +134,7 @@
             <tr><th scope="row">Language</th><td>PHP (Laravel)</td><td>PHP (Laravel)</td><td>TypeScript</td></tr>
             <tr><th scope="row">Panel runs on</th><td>A server you keep running</td><td>Coolify's servers in Germany</td><td>Cloudflare Workers and Supabase</td></tr>
             <tr><th scope="row">Panel needs</th><td>2 CPU cores, 2 GB RAM, 10 GB disk</td><td>Nothing on your side</td><td>Nothing on your side</td></tr>
-            <tr><th scope="row">Price of the panel</th><td>Free, plus the server</td><td>$5 a month for 2 servers, $3 for each extra</td><td>Free for 2 teams, 20 servers each</td></tr>
+            <tr><th scope="row">Price of the panel</th><td>Free, plus the server</td><td>$5 a month for 2 servers, $3 for each extra</td><td>Free for hobby use: 2 teams, 20 servers each</td></tr>
             <tr><th scope="row">Teams</th><td>One install per organization</td><td>One subscription per team</td><td>Many teams, each with its own workspace</td></tr>
             <tr><th scope="row">Your apps run on</th><td>Your servers</td><td>Your servers</td><td>Your servers</td></tr>
             <tr><th scope="row">License</th><td>Apache-2.0</td><td>Apache-2.0</td><td>Apache-2.0</td></tr>
@@ -154,11 +154,11 @@
 
       <h2>What changes</h2>
       <h3>No server for the panel</h3>
-      <p>Coolify's panel is a set of containers on a server you size, update and back up. Its docs ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk, and warn that builds on the same machine can make it slow. Freeploy's panel runs on Cloudflare Workers, Workflows, Queues and Durable Objects, with data in Supabase Postgres. Nothing sits idle, and there is no panel to upgrade.</p>
+      <p>Coolify's panel is a set of containers on a server you size, update and back up. Its docs ask for 2 CPU cores, 2 GB of RAM and 10 GB of disk, and warn that builds on the same machine can make it slow. Freeploy's panel runs on Cloudflare Workers, Workflows, Queues and Durable Objects, with data in Supabase Postgres. Nothing sits idle, and there is no panel to upgrade. That is why we built it: a server that runs only to host a control panel doesn't make sense when an edge-native one costs so little to run.</p>
       <h3>Many teams on one install</h3>
       <p>Freeploy is multi-tenant. Agencies and companies can give each client or team its own workspace, and one team can't see another team's servers, keys or resources.</p>
       <h3>Cost as you grow</h3>
-      <p>On the hosted panel you pay nothing for up to 2 teams with 20 servers each. Coolify Cloud would cost $59 a month for one team with 20 servers. If you run your own copy of Freeploy for many teams, the panel costs roughly $0.35 a team a month at 100 teams; the <a href="/#cost">cost table on the home page</a> shows the estimates and their sources.</p>
+      <p>The managed version has no charge for hobby use, up to 2 teams with 20 servers each. Coolify Cloud would cost $59 a month for one team with 20 servers. Past those limits, <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy Freeploy to your own Cloudflare and Supabase accounts</a>. Shared by many teams, the panel costs roughly $0.35 a team a month at 100 teams; the <a href="/#cost">cost table on the home page</a> shows the estimates and their sources.</p>
 
       <h2>When to use Coolify instead</h2>
       <ul>
@@ -185,8 +185,8 @@
       <h2 id="faq">Questions people ask</h2>
       <h3>Is Freeploy a fork of Coolify?</h3>
       <p>It is a port. Coolify's PHP code was used as the spec and rewritten in TypeScript for Cloudflare Workers and Supabase, keeping its screens and API. Both are Apache-2.0, and Freeploy is not affiliated with coollabs.</p>
-      <h3>Is Freeploy really free?</h3>
-      <p>The hosted panel at app.freeploy.io is free forever for up to 2 teams, with up to 20 servers in each team. You pay your own server provider for the servers you add.</p>
+      <h3>Is Freeploy free?</h3>
+      <p>For hobby use, yes: the managed version at app.freeploy.io has no charge for up to 2 teams, with up to 20 servers in each team. You pay your own server provider for the servers you add. If you need more, you can deploy it to your own Cloudflare and Supabase accounts and pay those providers directly.</p>
       <h3>Can I self-host Freeploy?</h3>
       <p>Yes. Fork the repository and deploy it to your own Cloudflare (Workers Paid) and Supabase accounts, where you set your own limits.</p>
 

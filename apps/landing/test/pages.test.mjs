@@ -2,21 +2,42 @@
 // legal pages the Google OAuth consent screen points at exist.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const page = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), "utf8");
 
-test("home page says free forever and Coolify in TypeScript", () => {
+test("home page says what Freeploy is, why it exists and the two ways to run it", () => {
   const html = page("index.html");
-  assert.match(html, /Free forever/);
-  assert.match(html, /Coolify<\/span>, written in TypeScript/);
+  const text = html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+  assert.match(html, /Coolify<\/span>, rewritten for the edge\. <span class="free">No server just for the panel\.<\/span><\/h1>/);
   assert.match(html, /class="coolify-mark" src="\/coolify-logo.svg"/);
   assert.ok(existsSync(new URL("../public/coolify-logo.svg", import.meta.url)), "Coolify logo file");
-  assert.match(html, /works exactly like Coolify/i);
-  assert.match(html.replace(/<[^>]+>/g, ""), /Every Coolify service, here too/);
-  // The free plan always states its limits, so nobody reads "free forever" as unlimited.
-  assert.match(html.replace(/<[^>]+>/g, ""), /Free forever for up to 2(\u00a0|&nbsp;)teams, with 20(\u00a0|&nbsp;)servers in each/);
-  assert.match(html, /Free forever<\/span> for up to 2&nbsp;teams, with 20&nbsp;servers in each/);
+  assert.match(text, /edge-native rewrite of Coolify in TypeScript/);
+  assert.match(html, /<section id="cost">[\s\S]*Why we built it/);
+  assert.match(text, /Managed by us, for hobby use\s+Up to 2 teams, with 20 servers in each/);
+  assert.match(text, /On your own Cloudflare\s+Deploy the same code to your own Cloudflare and Supabase accounts/);
+  assert.match(html, /href="https:\/\/github\.com\/pullely\/freeploy#host-it-on-your-own-cloudflare-and-supabase"/);
+});
+
+// The managed version is offered within limits, not for good. Two pages quote other
+// products: Coolify's own template slogans, and a question about free cloud servers.
+test("no page, nor the README, says Freeploy is free forever", () => {
+  const claim = /free[\s-]*for[\s-]*ever|forever[\s-]+free|can stay free/i;
+  const publicDir = new URL("../public/", import.meta.url);
+  const pages = readdirSync(publicDir, { recursive: true }).filter((p) => /\.(html|txt|js)$/.test(p));
+  assert.ok(pages.length > 30);
+  for (const p of pages) {
+    const lines = page(p).split("\n").filter((l) => claim.test(l));
+    const quoted = { "services/index.html": /<strong>(docuseal|docuseal-with-postgres|vert)<\/strong>/, "guides/free-vps-docker/index.html": /Is there a VPS that is free forever\?/ }[p];
+    assert.deepEqual(lines.filter((l) => !quoted?.test(l)), [], p);
+  }
+  assert.doesNotMatch(readFileSync(new URL("../../../README.md", import.meta.url), "utf8"), claim);
+});
+
+test("the server limit on the pages is the one the managed version enforces", () => {
+  const config = readFileSync(new URL("../../deploy-core-worker/wrangler.template.jsonc", import.meta.url), "utf8");
+  const limits = [...config.matchAll(/"SERVER_LIMIT": "(\w+)"/g)].map((m) => m[1]);
+  assert.ok(limits.length > 0 && limits.every((l) => l === "20"), limits.join());
 });
 
 test("home page links GitHub, openproduct.live and the console", () => {
@@ -41,7 +62,7 @@ test("MO3: every page swaps Sign in for Dashboard when the console left the sign
     assert.match(html, /href="https:\/\/app\.freeploy\.io\/login" data-signed-in-text="Dashboard">Sign in<\/a>/);
     assert.doesNotMatch(html, /href="https:\/\/app\.freeploy\.io\/login">/);
   }
-  assert.match(page("index.html"), /data-signed-in-text="Go to dashboard">Start for free</);
+  assert.match(page("index.html"), /data-signed-in-text="Go to dashboard">Use the managed version</);
 });
 
 test("MO3: session.js swaps the links only with the hint, to the dashboard", async () => {
@@ -235,7 +256,7 @@ test("comparisons: linked from the site, from each other, with sources and the c
     assert.match(html, /href="https:\/\/coolify\.io\/pricing"/);
     assert.match(html, /href="https:\/\/coolify\.io\/docs\/get-started\/installation"/);
     assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
-    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the free plan limits`);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,10}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
     assert.ok(html.includes('<meta property="og:image" content="https://freeploy.io/og/freeploy.png">'));
   }
@@ -364,7 +385,7 @@ test("SEO: every indexable page has Open Graph and Twitter tags", () => {
   }
 });
 
-test("llms.txt names the product, its free plan and the main pages, all in the sitemap", () => {
+test("llms.txt names the product, its limits and the main pages, all in the sitemap", () => {
   const txt = page("llms.txt");
   assert.match(txt, /^# Freeploy\n\n> /);
   assert.match(txt, /up to 2 teams, with up to 20 servers in each team/);
@@ -414,7 +435,7 @@ test("articles: BlogPosting and FAQ data that match the page, sources and the cr
     assert.match(html, /<h2>Sources<\/h2>/);
     assert.match(html, /IMPLEMENTATION-STATUS\.md/, `${p} links Freeploy's status page`);
     assert.match(html, /not affiliated with or endorsed by coollabs/);
-    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the free plan limits`);
+    assert.match(html.replace(/<[^>]+>/g, ""), /2 teams.{0,15}20 servers/, `${p} states the limits`);
     assert.match(html, /src="\/session\.js"/);
     assert.ok(list.includes(`href="${href}"`), `blog lists ${p}`);
     assert.ok(blog.blogPost.some((b) => b.url === post.url), `blog data lists ${p}`);
