@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Freeploy vs Heroku: costs, limits and who runs the server</title>
+  <meta name="description" content="Heroku starts at $5 a month and bills each process and database. Freeploy is free for hobby use and deploys to a server you rent. Compare the costs.">
+  <link rel="canonical" href="https://freeploy.io/compare/freeploy-vs-heroku/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/compare/freeploy-vs-heroku/">
+  <meta property="og:title" content="Freeploy vs Heroku">
+  <meta property="og:description" content="Heroku starts at $5 a month and bills each process and database. Freeploy is free for hobby use and deploys to a server you rent. Compare the costs.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/compare/freeploy-vs-heroku/#page",
+      "url": "https://freeploy.io/compare/freeploy-vs-heroku/",
+      "name": "Freeploy vs Heroku",
+      "description": "Heroku starts at $5 a month and bills each process and database. Freeploy is free for hobby use and deploys to a server you rent. Compare the costs.",
+      "dateModified": "2027-01-04",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Heroku alternatives",
+          "item": "https://freeploy.io/alternatives/heroku/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Freeploy vs Heroku",
+          "item": "https://freeploy.io/compare/freeploy-vs-heroku/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does Heroku still have a free plan?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Heroku started removing its free dynos, free Postgres and free Key-Value Store plans on November 28, 2022. The cheapest way to run an app there is the Eco plan at $5 a month, and those apps sleep after 30 minutes without web traffic. Students can apply for credits through the Heroku for GitHub Students program."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Freeploy a free Heroku alternative?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "For hobby use, yes: the managed panel has no charge for up to 2 teams with 20 servers each, and it doesn't put your apps to sleep. The server is not included: you rent one from any provider and pay them directly, or use a cloud's free tier, within its limits. We haven't tested Freeploy on Arm servers, which includes Oracle Cloud's larger free one."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I still sign up for Heroku in 2027?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, as of its status post, last updated December 4, 2026. New customers can sign up on heroku.com and pay with a credit card, and Heroku says it will keep maintaining and improving the platform. New Enterprise Account contracts are only available in limited cases."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will my Procfile work on Freeploy?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Partly. Freeploy's default build pack, Railpack, reads a Procfile and starts its web process, but its docs call Procfiles deprecated, so set the start command in Freeploy instead. Each application runs one start command, so add a worker as a second application from the same repository."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/alternatives/heroku/">Heroku alternatives</a> · Updated <time datetime="2027-01-04">January 4, 2027</time></p>
+        <h1>Freeploy vs Heroku</h1>
+        <p class="post-dek">Both take your code from Git and give you a running app. Heroku runs it on its own machines and charges for each process and database. Freeploy gives you the panel, free for hobby use, and runs the app on a server that you rent and look after.</p>
+      </header>
+
+      <div class="start">
+        <p><strong>Git deploys to your own server.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
+      <p><strong>We make Freeploy,</strong> so read our side with that in mind. The short answer: with one small app and no wish to run a server, stay on Heroku. With several apps, workers and databases, one server with Freeploy can cost much less. Heroku's prices and limits below come from its own pages, checked December 31, 2026.</p>
+
+      <h2>Side by side</h2>
+      <div class="table-wrap">
+        <table class="days versus">
+          <thead><tr><th scope="col"></th><th scope="col">Heroku</th><th scope="col">Freeploy</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Where apps run</th><td>Heroku's dynos</td><td>Your own Linux server, over SSH</td></tr>
+            <tr><th scope="row">Who patches the server</th><td>Heroku</td><td>You</td></tr>
+            <tr><th scope="row">What you pay for</th><td>Dynos, databases and add-ons</td><td>Your server. The panel is free for hobby use: 2 teams, 20 servers each</td></tr>
+            <tr><th scope="row">Cheapest app</th><td>$5 a month (Eco), sleeps after 30 minutes without web traffic</td><td>The price of a server. Apps don't sleep</td></tr>
+            <tr><th scope="row">Memory</th><td>0.5 GB per Eco, Basic or Standard-1X dyno</td><td>Whatever your server has, shared by everything on it</td></tr>
+            <tr><th scope="row">Files your app writes</th><td>Lost when the dyno restarts, at least once a day on most plans</td><td>Kept, if you attach a volume</td></tr>
+            <tr><th scope="row">Scaling out</th><td>More dynos from Standard up; autoscaling from Performance up ($250 a month)</td><td>No autoscaling. You resize the server or add another</td></tr>
+            <tr><th scope="row">Preview apps</th><td>Yes, billed like normal apps while they exist</td><td>Yes, on your own server</td></tr>
+            <tr><th scope="row">Database backups</th><td>Managed; daily ones kept 7 days on the Essential plans</td><td>You schedule them, to S3-compatible storage</td></tr>
+            <tr><th scope="row">Regions</th><td>US and Europe; ten more with Private Spaces</td><td>Wherever your provider has servers</td></tr>
+            <tr><th scope="row">HIPAA and PCI</th><td>Offered on its Shield plans</td><td>Not offered</td></tr>
+            <tr><th scope="row">Host the panel yourself</th><td>No</td><td>Yes, on your own Cloudflare and Supabase accounts; the code is Apache-2.0</td></tr>
+            <tr><th scope="row">Track record</th><td>Many years, large add-on catalog</td><td>New, launched December 2026</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="cost">What the same apps cost</h2>
+      <p>Heroku bills each process and each database. These totals add up the list prices on its pricing page. The memory column is what the dynos give your code, not counting the database.</p>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">What you run</th><th scope="col">Heroku, a month</th><th scope="col">Heroku plans</th><th scope="col">Dyno memory</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Several small apps that may sleep</th><td>$5</td><td>Eco: one pool of 1,000 hours for the whole account</td><td>0.5 GB each</td></tr>
+            <tr><th scope="row">One app that stays on, with a database</th><td>$12</td><td>Basic, Essential-0</td><td>0.5 GB</td></tr>
+            <tr><th scope="row">The same, with a worker and a small Redis-style store</th><td>$22</td><td>2 Basic, Essential-0, Key-Value Mini</td><td>1 GB</td></tr>
+            <tr><th scope="row">Five apps that stay on, each with its own database</th><td>$60</td><td>5 Basic, 5 Essential-0</td><td>2.5 GB</td></tr>
+            <tr><th scope="row">Two web dynos, a worker and a bigger database</th><td>$125</td><td>3 Standard-1X, Standard-0</td><td>1.5 GB</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>For hobby use, Freeploy's panel adds $0 to these totals, and the server is the bill. Past 2 teams or 20 servers in a team, <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">you run the panel on your own Cloudflare and Supabase accounts</a> and pay those two. As one example, Hetzner lists a server with 2 vCPUs, 4 GB of memory and 40 GB of disk at €5.99 a month before VAT, though it was marked unavailable the day we checked. A server that size also has to hold the operating system, Docker, the proxy, your databases and the builds, so measure your apps before you put five on it. The last row's database alone comes with 4 GB of memory on Heroku, so match it with a larger server, or two.</p>
+      <p>Your time isn't in the table. For the first two rows it probably costs more than you would save.</p>
+
+      <h2>Where Heroku is the better choice</h2>
+      <ul>
+        <li><strong>Nobody on your team wants a server.</strong> On Freeploy, security updates, disk space, firewall and uptime are yours. If the server goes down at night, you are the one who fixes it.</li>
+        <li><strong>Your traffic jumps.</strong> On Heroku you add dynos without touching a server, and Performance web dynos can scale by themselves.</li>
+        <li><strong>You need compliance or a managed database with an uptime target.</strong> Heroku has Shield plans for HIPAA and PCI, and lists its Premium Postgres plans at no more than 15 minutes of downtime a month.</li>
+        <li><strong>You need something proven.</strong> Freeploy is weeks old. Tests hold its server commands to Coolify's own code, but most build paths have not been checked end to end on a live server yet, and Arm servers are untested. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified.</li>
+      </ul>
+      <p>You may have read that Heroku is closing. Its <a href="https://heroku.com/blog/an-update-on-heroku">status post</a>, last updated December 4, 2026, says otherwise: pricing and service stay as they are, new customers can sign up with a credit card, and only new Enterprise contracts are limited.</p>
+
+      <h2>Where Freeploy is the better choice</h2>
+      <ul>
+        <li><strong>You run several apps.</strong> A tenth app on a server with room to spare adds nothing to the bill.</li>
+        <li><strong>Your app writes files, or runs for days.</strong> Attach a volume and uploads stay. Nothing restarts your containers once a day.</li>
+        <li><strong>You want your data in a place you choose.</strong> The app and its database sit on your server, with the provider and country you pick.</li>
+        <li><strong>You want common tools next to your app.</strong> The catalog has <a href="/services/">359 one-click services</a>, such as analytics and uptime monitoring.</li>
+      </ul>
+
+      <h2 id="limits">Heroku limits that send people looking</h2>
+      <ul>
+        <li>A web request has 30 seconds to start answering, or Heroku ends it.</li>
+        <li>When the 1,000 Eco hours run out, all Eco apps on the account sleep until the next month.</li>
+        <li>Eco and Basic allow one dyno per process type.</li>
+        <li>Heroku keeps the last 1,500 lines of an app's log.</li>
+        <li>Built-in Postgres backups are meant for databases up to 20 GB.</li>
+      </ul>
+      <p>If none of these bother you, that's a good reason to stay.</p>
+
+      <h2 id="move">Moving an app from Heroku to Freeploy</h2>
+      <p>This is a plan, not a tested guide: we haven't moved a live Heroku app yet. We did test step 5, as described below. Start with an app that you can afford to have offline for an hour.</p>
+      <ol>
+        <li><strong>Add a server.</strong> Sign up, then add it by IP address and SSH key. <a href="/blog/deploy-app-to-your-own-vps-free/">Our VPS guide</a> covers choosing and preparing one.</li>
+        <li><strong>Add the app from Git.</strong> Freeploy deploys from a Git repository, not from <code>git push heroku</code>. If Heroku holds your only copy, push it to a Git host first. Set the port, and use the <code>web</code> line of your <code>Procfile</code> as the start command.</li>
+        <li><strong>Copy the settings.</strong> <code>heroku config</code> lists them. Leave out <code>DATABASE_URL</code> and the other add-on addresses, because they point at Heroku.</li>
+        <li><strong>Replace the extras.</strong> A worker becomes a second application from the same repository. Heroku Scheduler jobs become scheduled tasks. A <code>release</code> command can go in the post-deployment command, but that runs after the new version is up, so check that your migrations are safe that way.</li>
+        <li><strong>Move the database.</strong> Turn on Heroku's maintenance mode and stop your workers so that nothing new is written, then make a backup and download it. Create a PostgreSQL database in Freeploy, open its import page and restore the file.
+<pre><code>heroku maintenance:on --app your-app
+heroku ps:scale worker=0 --app your-app
+heroku pg:backups:capture --app your-app
+heroku pg:backups:download --app your-app</code></pre></li>
+        <li><strong>Check, then switch the domain.</strong> Test on a temporary domain first. Keep the Heroku app until you trust the new one: going back is starting the workers, turning maintenance mode off and pointing the domain at Heroku again, without the data written since.</li>
+      </ol>
+      <h3>What we tested</h3>
+      <p>On December 31, 2026 we made a small PostgreSQL 17 database with 55,000 rows, dumped it in the custom format that Heroku's backups use, and restored it into PostgreSQL 18 with the script that Freeploy generates. Row counts, totals and ID counters matched, and the tables belonged to the new database user. It was not a real Heroku backup, and we ran the script in Docker directly, not through the hosted panel.</p>
+      <p>We also restored a backup that used an extension the new database didn't have. The import stopped at that error and left the new database empty. So run <code>\dx</code> on your Heroku database first, and pick a PostgreSQL image that has the same extensions.</p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2>If you don't want a hosted panel either</h2>
+      <p>Freeploy is a port of Coolify, which you can run entirely on your own machines. It's free to self-host and its docs ask for 2 CPU cores, 2 GB of memory and 10 GB of disk for the panel; Coolify Cloud starts at $5 a month. <a href="/alternatives/heroku/">Self-hosted Heroku alternatives</a> lists it with Dokploy, CapRover and Dokku, and <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> goes into the differences.</p>
+
+      <h2 id="sources">Sources</h2>
+      <ul class="post-links">
+        <li>Heroku: <a href="https://www.heroku.com/pricing">pricing</a>, <a href="https://heroku.com/blog/an-update-on-heroku">an update on Heroku</a> and <a href="https://help.heroku.com/RSBRUH58/removal-of-heroku-free-product-plans-faq">the end of its free plans</a></li>
+        <li>Heroku dynos: <a href="https://devcenter.heroku.com/articles/eco-dyno-hours">Eco hours and sleeping</a>, <a href="https://devcenter.heroku.com/articles/dyno-tiers">features by tier</a>, <a href="https://devcenter.heroku.com/articles/dyno-restarts">restarts</a>, <a href="https://devcenter.heroku.com/articles/dynos">the file system</a> and <a href="https://devcenter.heroku.com/articles/autoscaling">autoscaling</a></li>
+        <li>Heroku: <a href="https://devcenter.heroku.com/articles/limits">limits</a>, <a href="https://devcenter.heroku.com/articles/regions">regions</a>, <a href="https://devcenter.heroku.com/articles/github-integration-review-apps">review apps</a> and <a href="https://devcenter.heroku.com/articles/heroku-postgres-backups">Postgres backups</a></li>
+        <li><a href="https://railpack.com/config/procfile">Railpack: Procfile support</a></li>
+        <li><a href="https://www.hetzner.com/cloud/cost-optimized/">Hetzner cost-optimized servers</a></li>
+        <li>Coolify: <a href="https://coolify.io/docs/get-started/installation">installation requirements</a> and <a href="https://coolify.io/pricing">pricing</a></li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a> and its <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a></li>
+      </ul>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Does Heroku still have a free plan?</h3>
+      <p>No. Heroku started removing its free dynos, free Postgres and free Key-Value Store plans on November 28, 2022. The cheapest way to run an app there is the Eco plan at $5 a month, and those apps sleep after 30 minutes without web traffic. Students can apply for credits through the Heroku for GitHub Students program.</p>
+      <h3>Is Freeploy a free Heroku alternative?</h3>
+      <p>For hobby use, yes: the managed panel has no charge for up to 2 teams with 20 servers each, and it doesn't put your apps to sleep. The server is not included: you rent one from any provider and pay them directly, or use <a href="/guides/free-vps-docker/">a cloud's free tier</a>, within its limits. We haven't tested Freeploy on Arm servers, which includes Oracle Cloud's larger free one.</p>
+      <h3>Can I still sign up for Heroku in 2027?</h3>
+      <p>Yes, as of its status post, last updated December 4, 2026. New customers can sign up on heroku.com and pay with a credit card, and Heroku says it will keep maintaining and improving the platform. New Enterprise Account contracts are only available in limited cases.</p>
+      <h3>Will my Procfile work on Freeploy?</h3>
+      <p>Partly. Freeploy's default build pack, Railpack, reads a Procfile and starts its web process, but its docs call Procfiles deprecated, so set the start command in Freeploy instead. Each application runs one start command, so add a worker as a second application from the same repository.</p>
+
+      <h2>More comparisons</h2>
+      <ul class="post-links">
+        <li><a href="/alternatives/heroku/">Self-hosted Heroku alternatives</a></li>
+        <li><a href="/alternatives/vercel/">Self-hosted Vercel alternatives</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+        <li><a href="/alternatives/coolify/">Coolify alternatives in 2026</a></li>
+        <li><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy vs Freeploy</a></li>
+        <li><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel vs Freeploy</a></li>
+        <li><a href="/coolify-cloud-alternative/">A free alternative to Coolify Cloud</a></li>
+        <li><a href="/alternatives/dokploy/">Dokploy alternatives in 2026</a></li>
+        <li><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/guides/">Guides</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>

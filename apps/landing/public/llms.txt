@@ -21,6 +21,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 - [Coolify vs Easypanel vs Freeploy](https://freeploy.io/compare/coolify-vs-easypanel/)
 - [Self-hosted Vercel alternatives](https://freeploy.io/alternatives/vercel/)
 - [Self-hosted Heroku alternatives](https://freeploy.io/alternatives/heroku/)
+- [Freeploy vs Heroku](https://freeploy.io/compare/freeploy-vs-heroku/)
 
 ## Articles
 
