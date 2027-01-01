@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Self-host Dify: the init password, backups and memory</title>
+  <meta name="description" content="Run Dify on your own server with Freeploy. Where to find the initialization password, how much memory its 14 containers use, and the two databases to back up.">
+  <link rel="canonical" href="https://freeploy.io/services/dify/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://freeploy.io/services/dify/">
+  <meta property="og:title" content="Self-host Dify on your own server">
+  <meta property="og:description" content="Run Dify on your own server with Freeploy. Where to find the initialization password, how much memory its 14 containers use, and the two databases to back up.">
+  <meta property="og:site_name" content="Freeploy">
+  <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0a10">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://freeploy.io/services/dify/#page",
+      "url": "https://freeploy.io/services/dify/",
+      "name": "Self-host Dify on your own server",
+      "description": "Run Dify on your own server with Freeploy. Where to find the initialization password, how much memory its 14 containers use, and the two databases to back up.",
+      "datePublished": "2027-01-04",
+      "dateModified": "2027-01-04",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://freeploy.io/#website",
+        "name": "Freeploy",
+        "url": "https://freeploy.io/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Dify",
+        "url": "https://dify.ai/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://freeploy.io/#org",
+        "name": "Sourceplane Technologies Private Limited",
+        "url": "https://sourceplane.ai/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Freeploy",
+          "item": "https://freeploy.io/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "One-click services",
+          "item": "https://freeploy.io/services/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Dify",
+          "item": "https://freeploy.io/services/dify/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is self-hosted Dify free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, for your own use. Its licence is Apache 2.0 with two extra conditions: you need Dify's written permission to run it as a service for several separate customers, and you can't remove its logo or copyright notice from the pages. Model providers still charge you for the calls you make."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can Dify run on a 2 GB server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Not comfortably. Dify asks for 4 GB, and in our test it held about 2.1 GB before anyone used it."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the Dify initialization password in Freeploy?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It's the value of SERVICE_USER_INITPASSWORD on the service's Environment Variables page. You need it once, to create the admin account."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
+      <nav aria-label="Main">
+        <a class="hide-sm" href="/blog/">Blog</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="post">
+    <article>
+      <header class="post-head">
+        <p class="post-kicker"><a href="/guides/">Guides</a> · <a href="/services/">One-click services</a> · Updated <time datetime="2027-01-04">January 4, 2027</time></p>
+        <h1>Self-host Dify on your own server</h1>
+        <p class="post-dek">Dify is a visual builder for AI apps, agents and workflows, with your own documents and your own model keys. It is a big install: 14 containers that stay running, and a setup page that asks for a password you never chose. Here is how to get through it.</p>
+      </header>
+
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
+      <h2 id="needs">What it needs</h2>
+      <p>Dify asks for at least 2 CPU cores and 4 GB of memory. That fits what we saw: right after setup, with nobody using it, the containers held about 2.1 GB together. Three of them took most of it, at over 500 MB each: the server, the worker and the scheduler.</p>
+      <p>Disk is easier to underestimate. The images alone take around 11 GB unpacked, before you upload a single document. Give it 30 GB or more.</p>
+      <p>Dify doesn't come with a language model. You add a key for a provider such as OpenAI or Anthropic, or point it at a model you run yourself, for example with <a href="/services/ollama-open-webui/">Ollama</a>.</p>
+
+      <h2 id="deploy">Deploy it</h2>
+      <ol>
+        <li>In Freeploy, add a resource to a project and search the one-click services for <strong>Dify</strong>.</li>
+        <li>Choose the server. On the <strong>Domains</strong> page, give the address to <strong>nginx</strong>, the container that passes requests on to the rest.</li>
+        <li>On the <strong>Environment Variables</strong> page, set <code>CONSOLE_WEB_URL</code> and <code>APP_WEB_URL</code> to that same address. The template leaves both empty, and <a href="#invites">invitations break</a> without them.</li>
+        <li>Press <strong>Deploy</strong>. Wait until the <code>api</code> container is healthy before you open the page.</li>
+      </ol>
+      <p>That wait is real. The page itself loads after a few seconds, while the server behind it is still setting up its database. For the first minute our requests got "502 Bad Gateway" from nginx, then everything worked with no change.</p>
+
+      <h2 id="init">The initialization password</h2>
+      <p>Before you can create the admin account, Dify asks for an initialization password. Freeploy made one for you, so that a stranger who finds the address first can't claim your install.</p>
+      <p>It's on the service's <strong>Environment Variables</strong> page, as <code>SERVICE_USER_INITPASSWORD</code>. Despite the name, it is the password and not a user name. It has 16 characters.</p>
+      <ol>
+        <li>Open <code>/install</code> on your address and enter that value.</li>
+        <li>Create the admin account with your email and a password of your own.</li>
+        <li>Sign in. The initialization password has now done its job, and Dify ignores it from here on.</li>
+      </ol>
+      <p>We checked both sides: creating an account without it was refused, and with it setup finished. Public registration is off afterwards, so other people join by invitation.</p>
+
+      <h2 id="containers">What runs on your server</h2>
+      <div class="table-wrap">
+        <table class="days">
+          <thead><tr><th scope="col">Container</th><th scope="col">Image</th><th scope="col">What it does</th><th scope="col">Data kept in</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">init_permissions</th><td><code>busybox:latest</code></td><td>Sets folder permissions once, then exits</td><td><code>dify-storage</code></td></tr>
+            <tr><th scope="row">api</th><td><code>langgenius/dify-api:1.19.0</code></td><td>Main server</td><td><code>dify-storage</code></td></tr>
+            <tr><th scope="row">worker</th><td><code>langgenius/dify-api:1.19.0</code></td><td>Background jobs, such as indexing documents</td><td><code>dify-storage</code></td></tr>
+            <tr><th scope="row">worker_beat</th><td><code>langgenius/dify-api:1.19.0</code></td><td>Scheduled jobs</td><td>None</td></tr>
+            <tr><th scope="row">web</th><td><code>langgenius/dify-web:1.19.0</code></td><td>The pages you see</td><td>None</td></tr>
+            <tr><th scope="row">db</th><td><code>postgres:15-alpine</code></td><td>Main database</td><td><code>dify-db-data</code></td></tr>
+            <tr><th scope="row">redis</th><td><code>redis:6-alpine</code></td><td>Queue and cache</td><td><code>dify-redis-data</code></td></tr>
+            <tr><th scope="row">sandbox</th><td><code>langgenius/dify-sandbox:0.2.15</code></td><td>Runs code steps</td><td><code>dify-sandbox-dependencies</code></td></tr>
+            <tr><th scope="row">plugin_daemon</th><td><code>langgenius/dify-plugin-daemon:0.6.14-local</code></td><td>Installs and runs plugins</td><td><code>dify-plugin-daemon</code></td></tr>
+            <tr><th scope="row">agent_backend</th><td><code>langgenius/dify-agent-backend:1.19.0</code></td><td>Runs agents</td><td>None</td></tr>
+            <tr><th scope="row">local_sandbox</th><td><code>langgenius/dify-agent-local-sandbox:1.19.0</code></td><td>Workspace for agents</td><td><code>dify-agent-local-sandbox-home</code>, <code>dify-agent-local-sandbox-workspace</code></td></tr>
+            <tr><th scope="row">agent_ssrf_proxy</th><td><code>ubuntu/squid:latest</code></td><td>Limits what agents can reach</td><td>None</td></tr>
+            <tr><th scope="row">ssrf_proxy</th><td><code>ubuntu/squid:latest</code></td><td>Limits what code steps can reach</td><td>None</td></tr>
+            <tr><th scope="row">nginx</th><td><code>nginx:latest</code></td><td>Front door</td><td>None</td></tr>
+            <tr><th scope="row">weaviate</th><td><code>cr.weaviate.io/semitechnologies/weaviate:1.39.13</code></td><td>Vector database for your documents</td><td><code>dify-weaviate-data</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="invites">Invitations and email</h2>
+      <p>Dify builds links from <code>CONSOLE_WEB_URL</code> and <code>APP_WEB_URL</code>. With both empty, the invitation link we got back was just <code>/activate?email=...</code>, with no address in front of it.</p>
+      <p>To have Dify send the invitations, also set <code>MAIL_TYPE</code> to <code>smtp</code>, then fill in <code>MAIL_DEFAULT_SEND_FROM</code>, <code>SMTP_SERVER</code>, <code>SMTP_PORT</code>, <code>SMTP_USERNAME</code> and <code>SMTP_PASSWORD</code>. All of them are already on the Environment Variables page, waiting for a value.</p>
+
+      <h2 id="backups">Backups: two databases, not one</h2>
+      <p>This is easy to miss. Dify keeps two databases in the same Postgres container: <code>dify</code>, and <code>dify_plugin</code> for the plugins you install. A backup schedule on Freeploy's <strong>Backups</strong> page saves the default database, <code>dify</code>, unless you name others. Enter <code>dify,dify_plugin</code> under "Databases to back up".</p>
+      <p>A database dump isn't everything either. Add volume schedules for these:</p>
+      <ul>
+        <li><strong><code>dify-storage</code>:</strong> the files people upload.</li>
+        <li><strong><code>dify-plugin-daemon</code>:</strong> installed plugins.</li>
+        <li><strong>The Weaviate volume:</strong> the search index. Dify can rebuild it from your documents, but that costs time and embedding calls.</li>
+      </ul>
+      <p>Keep a copy of the environment variables too, above all <code>SERVICE_PASSWORD_64_SECRETKEY</code>. Dify signs sign-ins and file links with it. We restored a dump of the main database into an empty one and got our app back. We didn't restore a whole Dify install.</p>
+
+      <h2 id="problems">Problems people hit</h2>
+      <ul>
+        <li><strong>502 after a deploy.</strong> Give the server a minute. If it stays, read the <code>api</code> container's log on the Runtime Logs page.</li>
+        <li><strong>Forgotten admin password.</strong> Open the Terminal page for the <code>api</code> container and run <code>flask reset-password</code>. It asks for the account's email and a new password. We used it, and the new password worked at once.</li>
+        <li><strong>Large files are refused.</strong> Documents stop at 15 MB by default. <code>UPLOAD_FILE_SIZE_LIMIT</code> raises that, up to the 100 MB that nginx lets through in this template.</li>
+      </ul>
+
+      <h2 id="update">Updating</h2>
+      <p>The template pins Dify 1.19.0. Dify's containers have to match, so change the <code>dify-api</code>, <code>dify-web</code>, <code>dify-agent-backend</code> and <code>dify-agent-local-sandbox</code> tags together, and check the release notes for the sandbox and plugin versions that go with them. Back up first: Dify's docs warn that its database changes only run forward, so going back to an older image doesn't undo them. We haven't tested an update.</p>
+
+      <h2 id="test">What we tested, and what we didn't</h2>
+      <p>On December 31, 2026 we started the full template on our own Docker server, using the files, proxy and commands Freeploy generates. We finished setup, signed in, created a workflow app and ran a line of Python in the sandbox. That server had no internet access, so plugins from Dify's marketplace and calls to a model are untested. So are HTTPS, email and the hosted Freeploy panel. The Weaviate image came from its maker's Docker Hub page, in the same version. Freeploy's <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified in the product.</p>
+
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
+
+      <h2 id="faq">Questions people ask</h2>
+      <h3>Is self-hosted Dify free?</h3>
+      <p>Yes, for your own use. Its licence is Apache 2.0 with two extra conditions: you need Dify's written permission to run it as a service for several separate customers, and you can't remove its logo or copyright notice from the pages. Model providers still charge you for the calls you make.</p>
+      <h3>Can Dify run on a 2 GB server?</h3>
+      <p>Not comfortably. Dify asks for 4 GB, and in our test it held about 2.1 GB before anyone used it.</p>
+      <h3>What is the Dify initialization password in Freeploy?</h3>
+      <p>It's the value of <code>SERVICE_USER_INITPASSWORD</code> on the service's Environment Variables page. You need it once, to create the admin account.</p>
+
+      <h2 id="sources">Sources</h2>
+      <p>Read on December 31, 2026.</p>
+      <ul class="post-links">
+        <li><a href="https://github.com/coollabsio/coolify/blob/91b7e3e/templates/compose/dify.yaml">Coolify's Dify template</a> (Apache-2.0), which Freeploy ships unchanged</li>
+        <li><a href="https://docs.dify.ai/en/self-host/quick-start/docker-compose">Dify: deploy with Docker Compose, for requirements and updates</a></li>
+        <li><a href="https://docs.dify.ai/en/self-host/configuration/environments">Dify: environment variables</a></li>
+        <li><a href="https://docs.dify.ai/learn-more/faq/install-faq">Dify: install FAQ</a></li>
+        <li><a href="https://github.com/langgenius/dify/blob/main/LICENSE">Dify licence</a></li>
+        <li><a href="https://github.com/pullely/freeploy">Freeploy on GitHub</a>, with its limits</li>
+      </ul>
+
+      <h2>Related</h2>
+      <ul class="post-links">
+        <li><a href="/services/ollama-open-webui/">Run Ollama with Open WebUI</a></li>
+        <li><a href="/services/n8n/">Deploy n8n on your own server</a></li>
+        <li><a href="/services/">All one-click services</a></li>
+        <li><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a></li>
+      </ul>
+
+      <aside class="note">
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs or by the makers of Dify. Product names belong to their owners.
+      </aside>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Sourceplane Technologies Private Limited</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/blog/">Blog</a>
+        <a href="/services/">One-click services</a>
+        <a href="/alternatives/coolify/">Coolify alternatives</a>
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+        <a href="https://github.com/pullely/freeploy">GitHub</a>
+      </nav>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+    </div>
+  </footer>
+  <script src="/session.js" defer></script>
+</body>
+</html>
