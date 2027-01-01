@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Coolify vs Dokploy (and Freeploy): which panel to use</title>
-  <meta name="description" content="Coolify vs Dokploy on stack, panel requirements, cloud pricing and workflow, plus Freeploy, a free hosted port of Coolify. Figures from each project's pages.">
+  <meta name="description" content="Coolify vs Dokploy on stack, panel requirements, cloud pricing and workflow, plus Freeploy, an edge-native port of Coolify. Figures from each project's pages.">
   <link rel="canonical" href="https://freeploy.io/compare/coolify-vs-dokploy/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://freeploy.io/compare/coolify-vs-dokploy/">
   <meta property="og:title" content="Coolify vs Dokploy vs Freeploy">
-  <meta property="og:description" content="Coolify vs Dokploy compared on stack, panel requirements, cloud pricing and workflow, plus Freeploy, a free hosted port of Coolify. Prices and requirements from each project's own pages.">
+  <meta property="og:description" content="Coolify vs Dokploy compared on stack, panel requirements, cloud pricing and workflow, plus Freeploy, an edge-native port of Coolify. Prices and requirements from each project's own pages.">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/freeploy.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Freeploy: Coolify, written in TypeScript. Free forever.">
+  <meta property="og:image:alt" content="Freeploy: Coolify, rewritten for the edge. No server just for the panel.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -30,7 +30,7 @@
       "@id": "https://freeploy.io/compare/coolify-vs-dokploy/#page",
       "url": "https://freeploy.io/compare/coolify-vs-dokploy/",
       "name": "Coolify vs Dokploy vs Freeploy",
-      "description": "Coolify vs Dokploy on stack, panel requirements, cloud pricing and workflow, plus Freeploy, a free hosted port of Coolify. Figures from each project's pages.",
+      "description": "Coolify vs Dokploy on stack, panel requirements, cloud pricing and workflow, plus Freeploy, an edge-native port of Coolify. Figures from each project's pages.",
       "dateModified": "2026-12-18",
       "isPartOf": {
         "@type": "WebSite",
@@ -81,7 +81,7 @@
           "name": "Is Dokploy better than Coolify?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Neither is better for everyone. Coolify has the larger service catalog and community; Dokploy is built around Compose and Swarm. If you like Coolify but not running its server, Freeploy gives you Coolify's panel hosted for free."
+            "text": "Neither is better for everyone. Coolify has the larger service catalog and community; Dokploy is built around Compose and Swarm. If you like Coolify but not running its server, Freeploy hosts a rewrite of its panel for you, free for hobby use."
           }
         },
         {
@@ -89,7 +89,7 @@
           "name": "Which is cheaper, Coolify Cloud or Dokploy Cloud?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "For 2 servers, Coolify Cloud is $5 a month and Dokploy Cloud is $9 a month at $4.50 a server. For 20 servers, Coolify Cloud is $59 and Dokploy Cloud is $90. Freeploy's hosted panel is free up to 20 servers in each of 2 teams."
+            "text": "For 2 servers, Coolify Cloud is $5 a month and Dokploy Cloud is $9 a month at $4.50 a server. For 20 servers, Coolify Cloud is $59 and Dokploy Cloud is $90. Freeploy's hosted panel is free for hobby use, up to 20 servers in each of 2 teams."
           }
         }
       ]
@@ -119,7 +119,7 @@
       </header>
 
       <div class="start">
-        <p><strong>Coolify's panel, hosted for you.</strong> Free for 2 teams with 20 servers in each. You bring the server.</p>
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
@@ -130,7 +130,7 @@
           <tbody>
             <tr><th scope="row">Written in</th><td>PHP (Laravel)</td><td>TypeScript</td><td>TypeScript</td></tr>
             <tr><th scope="row">Self-hosted panel needs</th><td>2 CPU cores, 2 GB RAM, 10 GB disk</td><td>2 GB RAM, 30 GB disk</td><td>No server; or your own Cloudflare and Supabase</td></tr>
-            <tr><th scope="row">Hosted panel</th><td>$5 a month for 2 servers, $3 for each extra</td><td>$4.50 a server a month, no free trial</td><td>Free for 2 teams, 20 servers each</td></tr>
+            <tr><th scope="row">Hosted panel</th><td>$5 a month for 2 servers, $3 for each extra</td><td>$4.50 a server a month, no free trial</td><td>Free for hobby use: 2 teams, 20 servers each</td></tr>
             <tr><th scope="row">Builds</th><td>Nixpacks, Dockerfile, image, Compose, static</td><td>Nixpacks, buildpacks, Dockerfile, Compose</td><td>Same as Coolify</td></tr>
             <tr><th scope="row">Several servers</th><td>Yes, over SSH</td><td>Yes, with Docker Swarm</td><td>Yes, over SSH, as Coolify</td></tr>
             <tr><th scope="row">One-click services</th><td>360+</td><td>Template catalog</td><td>Coolify's catalog</td></tr>
@@ -145,7 +145,7 @@
       <p>Dokploy is newer and written in TypeScript. It leans on Docker Compose and uses Docker Swarm to spread work across nodes. Its own install needs more disk than Coolify's, and its hosted plan charges per server from the first one. If you use Dokploy today and are looking around, <a href="/alternatives/dokploy/">Dokploy alternatives</a> also covers Dokku and CapRover, and when to stay.</p>
 
       <h2>Freeploy</h2>
-      <p>Freeploy is Coolify's panel, ported to TypeScript and hosted on Cloudflare Workers and Supabase. You get Coolify's screens and workflow without a panel server, and many teams can share one install. It is free for up to 2 teams with 20 servers each. It is also much newer than both, so check the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> for anything you rely on.</p>
+      <p>Freeploy is Coolify's panel, ported to TypeScript and hosted on Cloudflare Workers and Supabase. You get Coolify's screens and workflow without a panel server, and many teams can share one install. It is free for hobby use, up to 2 teams with 20 servers each. It is also much newer than both, so check the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> for anything you rely on.</p>
 
       <h2>Which one should you use?</h2>
       <ul>
@@ -167,9 +167,9 @@
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Is Dokploy better than Coolify?</h3>
-      <p>Neither is better for everyone. Coolify has the larger service catalog and community; Dokploy is built around Compose and Swarm. If you like Coolify but not running its server, Freeploy gives you Coolify's panel hosted for free.</p>
+      <p>Neither is better for everyone. Coolify has the larger service catalog and community; Dokploy is built around Compose and Swarm. If you like Coolify but not running its server, Freeploy hosts a rewrite of its panel for you, free for hobby use.</p>
       <h3>Which is cheaper, Coolify Cloud or Dokploy Cloud?</h3>
-      <p>For 2 servers, Coolify Cloud is $5 a month and Dokploy Cloud is $9 a month at $4.50 a server. For 20 servers, Coolify Cloud is $59 and Dokploy Cloud is $90. Freeploy's hosted panel is free up to 20 servers in each of 2 teams.</p>
+      <p>For 2 servers, Coolify Cloud is $5 a month and Dokploy Cloud is $9 a month at $4.50 a server. For 20 servers, Coolify Cloud is $59 and Dokploy Cloud is $90. Freeploy's hosted panel is free for hobby use, up to 20 servers in each of 2 teams.</p>
 
       <h2>More comparisons</h2>
       <ul class="post-links">

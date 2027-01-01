@@ -80,7 +80,7 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 /* Hero */
 .hero { padding: 88px 0 0; }
 .hero h1 { font-family: var(--display); font-weight: 700; font-size: clamp(40px, 6.4vw, 72px); line-height: 1.04; letter-spacing: -.032em; margin: 0 auto; max-width: 15ch; text-wrap: balance; }
-.hero h1 .free { color: var(--free); }
+.hero h1 .free { color: var(--free); display: block; }
 .hero .lede { font-size: 21px; line-height: 1.55; color: var(--muted); max-width: 46ch; margin: 24px auto 0; }
 .hero .intro-block { text-align: center; }
 .hero .cta { justify-content: center; }
@@ -101,12 +101,12 @@ section .intro { color: var(--body); max-width: var(--measure); margin-top: 20px
 
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 72px; align-items: start; }
 
-/* Three plain facts under the "free" heading */
+/* Plain facts in columns */
 .facts { list-style: none; padding: 0; margin: 48px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .facts li { border-top: 2px solid var(--line-strong); padding-top: 18px; }
 .facts h3, section .facts h2 { font-family: inherit; font-size: 21px; max-width: none; line-height: 1.3; font-weight: 600; margin: 0 0 8px; }
 .facts p { color: var(--muted); font-size: 17px; }
-#free .facts { margin-top: 0; }
+#same .facts { margin-top: 0; }
 
 /* Feature list beside a heading */
 .features { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
@@ -266,14 +266,13 @@ a.coolify .coolify-mark { margin-right: .28em; }
 [hidden] { display: none !important; }
 .hero .lede .limit { color: var(--ink); font-weight: 600; white-space: nowrap; }
 
-/* Free plan block, its own beat right after the screenshot */
-.free-plan { text-align: center; padding-top: 72px; }
-.free-plan h2 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.12; letter-spacing: -.022em; margin: 0 auto; max-width: 22ch; text-wrap: balance; }
-.free-plan h2 .free { color: var(--free); }
-.free-plan p { color: var(--muted); font-size: 19px; line-height: 1.55; max-width: 46ch; margin: 16px auto 0; }
-.free-plan a { color: var(--ink); }
-#free .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 640px) { .free-plan { padding-top: 48px; } .free-plan p { font-size: 17px; } #free .facts { grid-template-columns: 1fr; } }
+/* Two ways to run it, right after the screenshot */
+.ways { padding-top: 72px; }
+.ways h2 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.12; letter-spacing: -.022em; margin: 0; text-align: center; }
+.ways strong { color: var(--ink); font-weight: 600; }
+.facts .go { margin-top: 12px; }
+#same .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .ways { padding-top: 48px; } #same .facts { grid-template-columns: 1fr; } }
 
 /* Home: how it works, what you can deploy, fit, questions */
 #deploy .features { margin-top: 40px; }
