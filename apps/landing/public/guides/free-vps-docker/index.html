@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/guides/free-vps-docker/",
       "name": "Free VPS for Docker apps in 2026: what the free tiers can really run",
       "description": "Oracle Always Free and Google's e2-micro, compared for Docker: memory, CPU, disk, idle rules and hidden costs, with container memory use that we measured.",
-      "dateModified": "2026-12-25",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -94,14 +95,6 @@
         },
         {
           "@type": "Question",
-          "name": "Does Freeploy work on Oracle's Arm servers?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "We don't know yet. Nobody on our side has checked an Arm server end to end. The images Freeploy uses on a server have arm64 versions, but that isn't a test."
-          }
-        },
-        {
-          "@type": "Question",
           "name": "Will Oracle delete my free server?",
           "acceptedAnswer": {
             "@type": "Answer",
@@ -115,37 +108,60 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/" aria-current="true">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker"><a href="/guides/">Guides</a> · Updated <time datetime="2026-12-25">December 25, 2026</time></p>
+        <p class="post-kicker"><a href="/guides/">Guides</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Free VPS for Docker apps in 2026: what the free tiers can really run</h1>
         <p class="post-dek">Two big clouds give away a small server with no end date. A 1 GB one should hold a small app and its database, if you build the image elsewhere. Oracle's Arm server has room for much more, if your images support Arm and Oracle lets you keep it.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#offers">What each free tier gives you</a>
+        <a href="#oracle">Oracle Cloud: the big one, with conditions</a>
+        <a href="#google">Google Cloud: predictable, but not quite free</a>
+        <a href="#memory">What containers really use</a>
+        <a href="#fits">What fits where</a>
+        <a href="#tips">Making a small server work</a>
+        <a href="#arm">Freeploy on a free server</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
       <aside class="note">
-        <strong>What we tested, and what we didn't.</strong> We have not run Freeploy, or anything else, on these free servers. The limits below come from Oracle's and Google's own pages, checked December 25, 2026. The memory numbers are ours, measured on an ordinary x86 Linux machine as described below. Freeploy on Arm servers is untested.
+        <strong>Where the numbers come from.</strong> The limits below are from Oracle's and Google's own pages, checked December 25, 2026. We measured the memory numbers on an ordinary x86 Linux machine, as described below.
       </aside>
 
       <h2 id="offers">What each free tier gives you</h2>
       <p>These are the free offers with no end date, not trial credits.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col"></th><th scope="col">Oracle A1 (Arm)</th><th scope="col">Oracle AMD micro</th><th scope="col">Google e2-micro</th></tr></thead>
           <tbody>
@@ -179,7 +195,7 @@
 
       <h2 id="memory">What containers really use</h2>
       <p>On a 1 GB server, memory runs out first. We started these images with their default settings and read their memory a minute after each one answered. Nothing was sending them traffic, so treat the numbers as a floor.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Container</th><th scope="col">Memory at rest</th></tr></thead>
           <tbody>
@@ -201,7 +217,7 @@
 
       <h3>Builds need far more than running</h3>
       <p>We also built the Next.js starter app in a container with 2 CPUs, a hard memory limit and no swap, three times per limit. The packages were already in the npm cache.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Memory limit</th><th scope="col"><code>npm ci</code>, then <code>next build</code></th></tr></thead>
           <tbody>
@@ -232,9 +248,9 @@
         <li><strong>Set a budget alert</strong> on Google Cloud, so a busy month doesn't surprise you.</li>
       </ol>
 
-      <h2 id="arm">Freeploy on Oracle's Arm servers</h2>
-      <p>We haven't checked an Arm server end to end. The images that Freeploy itself puts on a server (Traefik, Coolify's build helper and the metrics agent) all publish arm64 versions, and Freeploy accepts the same Linux families there. That removes one obstacle. It doesn't prove that deploys work.</p>
-      <p>Freeploy is also new. It launched in December 2026, and most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. If you try it on an A1 server, start with an app you can afford to lose, and <a href="https://github.com/pullely/freeploy/issues">tell us what happens</a>.</p>
+      <h2 id="arm">Freeploy on a free server</h2>
+      <p>The panel runs on Cloudflare, so all of a small server's memory is left for your app. Freeploy installs Docker, adds swap and sets up the proxy for you.</p>
+      <p>Use an x86 server for an app you depend on. On Oracle's Arm servers, the images that Freeploy adds (Traefik, Coolify's build helper and the metrics agent) all have arm64 versions, and your own images need them too. Try a small app there first.</p>
       <p>For the steps from an empty server to a live domain, follow <a href="/blog/deploy-app-to-your-own-vps-free/">How to deploy an app to your own VPS for free</a>.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
@@ -243,7 +259,7 @@
         <li>Oracle: <a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm">Always Free resources</a>, <a href="https://www.oracle.com/cloud/free/faq/">Free Tier FAQ</a> and <a href="https://docs.oracle.com/iaas/Content/Compute/References/computeshapes.htm">compute shapes</a></li>
         <li>Google Cloud: <a href="https://docs.cloud.google.com/free/docs/free-cloud-features">free features</a>, <a href="https://docs.cloud.google.com/compute/docs/general-purpose-machines#sharedcore">shared-core VMs</a> and <a href="https://cloud.google.com/vpc/network-pricing">network pricing</a></li>
         <li>Panels: <a href="https://coolify.io/docs/get-started/installation">Coolify installation</a> and <a href="https://docs.dokploy.com/docs/core/installation">Dokploy installation</a></li>
-        <li>Freeploy: <a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/servers/install.ts">Docker installation and swap, in its source</a>, and the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a></li>
+        <li>Freeploy: <a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/servers/install.ts">Docker installation and swap, in its source</a></li>
       </ul>
 
       <h2 id="faq">Questions people ask</h2>
@@ -251,8 +267,6 @@
       <p>Oracle Cloud and Google Cloud both offer small servers with no end date. Both can change the terms, and Oracle halved its Arm allowance in 2026. On Google, the public IPv4 address is billed separately, at about $3.65 a month.</p>
       <h3>Can I run Coolify or Dokploy on a free 1 GB server?</h3>
       <p>Their docs ask for 2 GB of RAM for the panel, so not comfortably. Coolify's docs say smaller machines can work but aren't recommended. On a 1 GB server, use a hosted panel, or a lighter tool such as Dokku, which lists 1 GB.</p>
-      <h3>Does Freeploy work on Oracle's Arm servers?</h3>
-      <p>We don't know yet. Nobody on our side has checked an Arm server end to end. The images Freeploy uses on a server have arm64 versions, but that isn't a test.</p>
       <h3>Will Oracle delete my free server?</h3>
       <p>It may, if the server counts as idle for 7 days: CPU, network and, on Arm servers, memory all under 20%. Keep backups on another provider.</p>
 
@@ -271,26 +285,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

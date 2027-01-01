@@ -48,6 +48,15 @@ purpose of measuring parity.
 basement.studio), both under the SIL Open Font License 1.1
 (<https://openfontlicense.org>).
 
+`apps/landing/public/fonts/` carries **Inter** and **Geist Mono** as variable
+fonts for freeploy.io, under the same licence (`OFL.txt` beside them).
+
+### Icons
+
+The home page of freeploy.io (`apps/landing/public/index.html`) inlines icons
+from **Lucide** (<https://lucide.dev>), ISC licence, Copyright (c) Lucide
+Contributors.
+
 ### Vendored views
 
 `apps/deploy-web/public/svgs/` carries Coolify's `public/svgs/` icons for the

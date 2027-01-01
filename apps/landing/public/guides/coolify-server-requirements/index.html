@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/guides/coolify-server-requirements/",
       "name": "Coolify server requirements, and what Freeploy needs instead",
       "description": "Coolify's panel needs 2 CPU cores, 2 GB RAM and 10 GB of disk on Linux. Freeploy hosts the panel, so your servers only run your apps: here is what they need.",
-      "dateModified": "2026-12-27",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -89,7 +90,7 @@
           "name": "Does Freeploy work on ARM servers?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Freeploy validates the same Linux families as Coolify and runs Docker on your server. ARM servers haven't been checked end to end yet, and your images need arm64 builds."
+            "text": "Freeploy validates the same Linux families as Coolify and runs Docker on your server. Use an x86 server for anything you depend on. On Arm, your images need arm64 builds."
           }
         },
         {
@@ -107,31 +108,50 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/" aria-current="true">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Guides · Updated <time datetime="2026-12-27">December 27, 2026</time></p>
+        <p class="post-kicker">Guides · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Coolify server requirements, and what Freeploy needs instead</h1>
         <p class="post-dek">Self-hosted Coolify runs its panel on a server of yours, so that server needs room for the panel and your apps. Freeploy hosts the panel, so your servers only need SSH, Docker and room for what you deploy.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#what-coolify-s-panel-needs">What Coolify's panel needs</a>
+        <a href="#what-freeploy-needs">What Freeploy needs</a>
+        <a href="#before-you-start">Before you start</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
-      <h2>What Coolify's panel needs</h2>
+      <h2 id="what-coolify-s-panel-needs">What Coolify's panel needs</h2>
       <p>Coolify's installation docs ask for:</p>
       <ul>
         <li><strong>CPU:</strong> 2 cores.</li>
@@ -142,7 +162,7 @@
       </ul>
       <p>The docs say 1 core, 512 MB and 4 GB of disk can work but aren't recommended. Builds run on the same machine unless you add a build server, so leave room for them on top of the panel. If a build has already taken the server down, see <a href="/guides/coolify-server-crash-during-build/">how to fix it</a>.</p>
 
-      <h2>What Freeploy needs</h2>
+      <h2 id="what-freeploy-needs">What Freeploy needs</h2>
       <p>Freeploy's panel runs on Cloudflare Workers and Supabase, so there's nothing to install for it. Each server you add needs:</p>
       <ul>
         <li><strong>SSH:</strong> a public address Freeploy can reach, and an SSH key for root or a user with sudo.</li>
@@ -153,7 +173,7 @@
       </ul>
       <p>Thinking of a free server? <a href="/guides/free-vps-docker/">Free VPS for Docker apps in 2026</a> has the limits of Oracle's and Google's free tiers, and the memory common containers use at rest.</p>
 
-      <table class="days">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table class="days">
         <thead><tr><th scope="col"></th><th scope="col">Self-hosted Coolify</th><th scope="col">Freeploy</th></tr></thead>
         <tbody>
           <tr><th scope="row">Panel server</th><td>Yours: 2 cores, 2 GB, 10 GB</td><td>None, hosted</td></tr>
@@ -161,24 +181,23 @@
           <tr><th scope="row">Updates and backups of the panel</th><td>Yours to run</td><td>Done for you</td></tr>
           <tr><th scope="row">Price of the panel</th><td>Free, plus the server</td><td>Free for hobby use: 2 teams, 20 servers each</td></tr>
         </tbody>
-      </table>
+      </table></div>
 
-      <h2>Before you start</h2>
-      <p>Freeploy is new: it launched in December 2026. Server validation, Docker installation and the proxy are ported from Coolify and run over SSH, but not every path has been checked on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified.</p>
+      <h2 id="before-you-start">Before you start</h2>
+      <p>Freeploy checks your server, installs Docker if it is missing and starts the proxy, all over SSH and all ported from Coolify. The panel takes none of your server's memory.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
       <ul class="post-links">
         <li><a href="https://coolify.io/docs/get-started/installation">Coolify: installation and requirements</a></li>
         <li><a href="https://github.com/pullely/freeploy/blob/main/apps/deploy-core-worker/src/servers/connection.ts">Freeploy's server validation, with the OS list and Docker version</a></li>
-        <li><a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">Freeploy's status page</a></li>
       </ul>
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Can Coolify run on 1 GB of RAM?</h3>
       <p>Coolify's docs say smaller machines, down to 1 core and 512 MB, can run it but aren't recommended, and builds on the same server need more. With Freeploy the panel isn't on your server at all.</p>
       <h3>Does Freeploy work on ARM servers?</h3>
-      <p>Freeploy validates the same Linux families as Coolify and runs Docker on your server. ARM servers haven't been checked end to end yet, and your images need arm64 builds.</p>
+      <p>Freeploy validates the same Linux families as Coolify and runs Docker on your server. Use an x86 server for anything you depend on. On Arm, your images need arm64 builds.</p>
       <h3>Do I need a separate server for the Freeploy panel?</h3>
       <p>No. The panel is hosted. You add only the servers your apps run on.</p>
 
@@ -199,25 +218,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

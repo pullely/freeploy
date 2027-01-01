@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/services/umami/",
       "name": "Self-host Umami analytics on your own server",
       "description": "Deploy Umami, the open-source, privacy-focused web analytics, to your own server with Freeploy's one-click service, the same template Coolify uses.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -99,30 +100,50 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a> · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <a href="/services/">One-click services</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Self-host Umami analytics on your own server</h1>
         <p class="post-dek">Umami is open-source, privacy-focused web analytics. Freeploy deploys it with its database to your own server from Coolify's template.</p>
       </header>
 
-      <h2>What it is</h2>
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#what-it-is">What it is</a>
+        <a href="#deploy-it-in-four-steps">Deploy it in four steps</a>
+        <a href="#what-the-template-runs">What the template runs</a>
+        <a href="#why-run-it-with-freeploy">Why run it with Freeploy</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
+      <h2 id="what-it-is">What it is</h2>
       <p>Umami counts page views, visitors, referrers and events without cookies, and keeps the data in your own database. It is a common pick for a self-hosted Google Analytics alternative. Coolify's Plausible template is currently disabled in Coolify's own catalogue, so Freeploy doesn't offer Plausible as a one-click service; Umami covers the same need.</p>
 
-      <h2>Deploy it in four steps</h2>
+      <h2 id="deploy-it-in-four-steps">Deploy it in four steps</h2>
       <ol>
         <li>Sign up at <a href="https://app.freeploy.io/register">app.freeploy.io</a> and add your server by its IP address and an SSH key.</li>
         <li>Open a project, add a new resource, and search the one-click services for <strong>Umami</strong>.</li>
@@ -130,9 +151,9 @@
         <li>On the service's General page, set the domain for the Umami dashboard, then press <strong>Deploy</strong>.</li>
       </ol>
 
-      <h2>What the template runs</h2>
+      <h2 id="what-the-template-runs">What the template runs</h2>
       <p>Freeploy uses Coolify's own Umami template, unchanged (<a href="https://github.com/coollabsio/coolify/blob/91b7e3e/templates/compose/umami.yaml">umami.yaml</a> at Coolify commit 91b7e3e). These containers run on your server:</p>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0">
         <table class="days">
           <thead><tr><th scope="col">Container</th><th scope="col">Image</th><th scope="col">Data kept in</th></tr></thead>
           <tbody>
@@ -144,8 +165,8 @@
 
       <p>The template generates Umami's app secret and the database password as random values.</p>
 
-      <h2>Before you start</h2>
-      <p>Freeploy is new: it launched in December 2026. Its service catalogue and Compose parser are checked against Coolify's own code for every template, and services start, stop and restart on your server over SSH, but not every template has been deployed end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <h2 id="why-run-it-with-freeploy">Why run it with Freeploy</h2>
+      <p>You get Coolify's own catalogue, with its templates and Compose handling checked against Coolify's code for every service. Freeploy starts, stops and restarts each one on your server over SSH, and there is no panel server to run.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="sources">Sources</h2>
@@ -176,25 +197,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

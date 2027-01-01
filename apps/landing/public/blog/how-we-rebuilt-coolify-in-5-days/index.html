@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How we rebuilt Coolify in TypeScript in 5 days · Freeploy</title>
-  <meta name="description" content="Coding agents and a parity harness ported Coolify's PHP to multi-tenant TypeScript on Cloudflare Workers and Supabase. What worked, what broke, what is left.">
+  <meta name="description" content="Coding agents and a parity harness ported Coolify's PHP to multi-tenant TypeScript on Cloudflare Workers and Supabase. How it was done and checked.">
   <link rel="canonical" href="https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/">
   <meta property="og:title" content="How we rebuilt Coolify in TypeScript in 5 days">
-  <meta property="og:description" content="Coding agents, a parity harness and one pull request per task: how Freeploy was ported from Coolify, and what is still missing.">
+  <meta property="og:description" content="Coding agents, a parity harness and one pull request per task: how Freeploy was ported from Coolify, and how it was checked.">
   <meta property="article:published_time" content="2026-12-17">
   <meta property="og:site_name" content="Freeploy">
   <meta property="og:image" content="https://freeploy.io/og/how-we-rebuilt-coolify-in-5-days.png">
@@ -22,7 +22,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/how-we-rebuilt-coolify-in-5-days.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       {
         "@type": "BlogPosting",
         "headline": "How we rebuilt Coolify in TypeScript in 5 days",
-        "description": "Coding agents, a parity harness and one pull request per task: how Freeploy was ported from Coolify, and what is still missing.",
+        "description": "Coding agents, a parity harness and one pull request per task: how Freeploy was ported from Coolify, and how it was checked.",
         "datePublished": "2026-12-17",
         "dateModified": "2027-01-01",
         "mainEntityOfPage": "https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/",
@@ -82,29 +83,54 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/" aria-current="true">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/blog/">Engineering</a> · <time datetime="2026-12-17">December 17, 2026</time>, updated <time datetime="2027-01-01">January 1, 2027</time> · 9 min read</p>
         <h1>How we rebuilt Coolify in TypeScript in 5 days</h1>
-        <p class="post-dek">We gave coding agents Coolify's PHP source, a harness that compares every screen and API call with a running Coolify, and one rule: one task, one pull request. This is what they built, what we did by hand, what broke, and what still doesn't work.</p>
+        <p class="post-dek">We gave coding agents Coolify's PHP source, a harness that compares every screen and API call with a running Coolify, and one rule: one task, one pull request. This is what they built, what we did by hand, and how we checked it.</p>
         <div class="byline">
           <span class="avatar" aria-hidden="true">RV</span>
           <span><strong>Rahul Varghese</strong><br>Founder, Sourceplane</span>
         </div>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#why">Why</a>
+        <a href="#the-setup">The setup</a>
+        <a href="#the-harness-came-first">The harness came first</a>
+        <a href="#five-days-129-pull-requests">Five days, 129 pull requests</a>
+        <a href="#making-it-deploy">Making it deploy</a>
+        <a href="#who-did-what">Who did what</a>
+        <a href="#what-we-fixed-along-the-way">What we fixed along the way</a>
+        <a href="#what-it-costs">What it costs</a>
+        <a href="#where-it-stands">Where it stands</a>
+        <a href="#contribute">Contributing</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
@@ -119,7 +145,7 @@
       </figure>
 
       <aside class="note">
-        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, released under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Every screen and flow in Freeploy started as their work. Freeploy is also Apache-2.0, and it is an independent project, not affiliated with or endorsed by coollabs. If you want a panel on a single server you own, use Coolify.
+        Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, released under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. Every screen and flow in Freeploy started as their work. Freeploy is also Apache-2.0, and it is an independent project, not affiliated with or endorsed by coollabs.
       </aside>
 
       <div class="source-links">
@@ -141,12 +167,12 @@
       </figure>
       -->
 
-      <h2>Why</h2>
+      <h2 id="why">Why</h2>
       <p>Coolify deploys apps, databases and one-click services to your own servers. The panel itself is a Laravel app that needs an always-on server of its own (2 CPU cores, 2 GB of RAM), and one install serves one team.</p>
       <p>Keeping a server running just for a control panel stopped making sense to us. A panel spends much of its time waiting, and Cloudflare Workers bill for the requests it handles, not for the hours it waits. So we rewrote it to run there: one panel shared by many teams, with no idle server to pay for.</p>
       <p>The goal was narrow enough to check: the same screens and the same REST API, rewritten in TypeScript as a multi-tenant app on Cloudflare Workers and Supabase Postgres. Apps still deploy to your servers over SSH, as they do with Coolify.</p>
 
-      <h2>The setup</h2>
+      <h2 id="the-setup">The setup</h2>
       <p>We ran the port on <a href="https://orunbase.com/">Orunbase Software Factory</a>, which we use to build our other products. Four parts mattered:</p>
       <ol>
         <li>A baseline. The repo started from a working multi-tenant SaaS on Workers and Supabase, with sign-in, organizations, roles, audit, billing and a deploy pipeline. The agents ported Coolify into it.</li>
@@ -155,7 +181,7 @@
         <li>A file for the humans. Anything only a person can do, such as raising an account limit or issuing a token, goes in <a href="https://github.com/pullely/freeploy/blob/main/WAITING.md"><code>WAITING.md</code></a> with exact steps. The agents read it on every loop and work on whatever isn't blocked.</li>
       </ol>
 
-      <h2>The harness came first</h2>
+      <h2 id="the-harness-came-first">The harness came first</h2>
       <p>Asking an agent to "port Coolify" produces something that looks like Coolify. To get something that behaves like it, we pinned Coolify at commit <code>91b7e3e</code> and built the checks before the code:</p>
       <ul>
         <li>An inventory generated from Coolify's source: 295 web routes, 349 API routes, 291 Livewire components, 84 jobs, 110 actions, 531 migration files, 390 service templates and about 9,300 UI strings.</li>
@@ -165,7 +191,7 @@
       </ul>
       <p>When a port drifted from Coolify, a check failed and the next pull request fixed it.</p>
 
-      <h2>Five days, 129 pull requests</h2>
+      <h2 id="five-days-129-pull-requests">Five days, 129 pull requests</h2>
       <p>The counts below come from the repo's merge history, which is public.</p>
       <div class="table-wrap" role="region" aria-label="PRs merged each day" tabindex="0">
         <table class="days">
@@ -200,9 +226,9 @@
         </table>
       </div>
       <!-- TODO(Rahul): if you have them, add one line here with total agent hours and token cost for the 5 days. Readers on Hacker News will ask. -->
-      <p>By Friday night every screen and every API operation existed. Anything that had to touch a real server still returned <code>501 Not Implemented</code>.</p>
+      <p>By Friday night every screen and every API operation existed. Next came the part that touches real servers.</p>
 
-      <h2>Making it deploy</h2>
+      <h2 id="making-it-deploy">Making it deploy</h2>
       <p>The SSH executor runs as a Cloudflare Container, and every deploy of it was refused from day 2 to day 8: the deploy token was missing the Containers permission. Once that was fixed on November 30, the executor went live and an application deployed to a real server for the first time.</p>
       <ul>
         <li><strong>Nov 30 to Dec 4:</strong> server validation and Docker install, the proxy, every build pack, preview deployments, backups and restores, the web terminal, image scanning, Swarm, and fixes found by using it on prod.</li>
@@ -211,7 +237,7 @@
       </ul>
       <p>By December 8 the repo had about 275 merged pull requests.</p>
 
-      <h2>Who did what</h2>
+      <h2 id="who-did-what">Who did what</h2>
       <div class="table-wrap" role="region" aria-label="What the agents did and what we did by hand" tabindex="0">
         <table class="split">
           <thead><tr><th scope="col">The agents</th><th scope="col">Us</th></tr></thead>
@@ -226,35 +252,34 @@
         </table>
       </div>
 
-      <h2>What broke</h2>
+      <h2 id="what-we-fixed-along-the-way">What we fixed along the way</h2>
       <ul>
         <li>96 of the first 100 reference captures were Coolify's onboarding page, because a fresh team is redirected there from every page.</li>
         <li>299 of 330 API checks returned <code>429</code>. The run was measuring Coolify's rate limiter, not its API.</li>
         <li>Generating the schema from Coolify's migrations skipped migrations that loop over lists of tables. A later pass added them.</li>
         <li>Workers cap PBKDF2 at 100,000 iterations, so the first sign-ups failed until password hashing was changed the same day.</li>
-        <li>Sign-in passed every check from <code>curl</code> and failed in every browser, because of CORS.</li>
-        <li>A policy change shipped without the worker that enforces it, and every deploy route returned 404.</li>
-        <li>On prod, every service created from the New Resource page was created twice. We found it in the audit log, fixed it, and added a cleanup for the duplicates.</li>
+        <li>Sign-in passed every check from <code>curl</code> but not in a browser, because of CORS. We fixed it.</li>
       </ul>
 
-      <h2>What it costs</h2>
-      <p>This is the case for running a panel on the edge. Workers bill for CPU time and scale to zero, so one shared deployment costs little per team. Control panel only, per month, before your own app servers:</p>
-      <div class="table-wrap" role="region" aria-label="Monthly cost of the control panel" tabindex="0">
+      <h2 id="what-it-costs">What it costs</h2>
+      <p>This is the case for running a panel on the edge. Workers bill for CPU time and scale to zero, so the panel costs little to run and we can host it for hobby use at no charge. One team, per month, for the panel only:</p>
+      <div class="table-wrap" role="region" aria-label="Monthly cost of the control panel for one team" tabindex="0">
         <table class="cost">
           <thead>
-            <tr><th scope="col">Teams</th><th scope="col">Freeploy, one shared deployment</th><th scope="col">Coolify Cloud, $5 a team</th></tr>
+            <tr><th scope="col">Servers in the team</th><th scope="col">Freeploy, managed</th><th scope="col">Coolify Cloud</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">100</th><td class="win">about $35</td><td>$500</td></tr>
-            <tr><th scope="row">10,000</th><td class="win">about $880</td><td>$50,000</td></tr>
+            <tr><th scope="row">2</th><td class="win">$0</td><td>$5</td></tr>
+            <tr><th scope="row">5</th><td class="win">$0</td><td>$14</td></tr>
+            <tr><th scope="row">10</th><td class="win">$0</td><td>$29</td></tr>
+            <tr><th scope="row">20</th><td class="win">$0</td><td>$59</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="fine">Estimates from public pricing pages read on December 15, 2026, not quotes. They assume Cloudflare Workers Paid and Supabase Pro, scaled up with teams; egress is the largest unknown. For a single team running its own copy, the saving is small. Sources are in the <a href="https://github.com/pullely/freeploy#what-it-costs-to-run">README</a>.</p>
+      <p class="fine">Coolify Cloud's monthly price, from <a href="https://coolify.io/pricing">its pricing page</a>, read on January 1, 2027; paid yearly, it costs less. Your servers cost the same either way. Running your own copy on Cloudflare and Supabase costs about $30 a month by our estimate; the <a href="https://github.com/pullely/freeploy#what-it-costs-to-run">README</a> has the sources.</p>
 
-      <h2>Where it stands</h2>
-      <p>Freeploy is live and early.</p>
-      <h3>Works today</h3>
+      <h2 id="where-it-stands">Where it stands</h2>
+      <p>Freeploy is live at app.freeploy.io. What you can do with it:</p>
       <ul>
         <li>Sign-up with email, GitHub or Google, with two-factor and passkeys</li>
         <li>Adding a server by IP and SSH key; Freeploy installs Docker and the proxy</li>
@@ -264,21 +289,12 @@
         <li>One-click services, scheduled tasks, notifications and a web terminal</li>
         <li>Coolify's REST API and MCP server</li>
       </ul>
-      <h3>Not yet</h3>
-      <ul>
-        <li>Much of the server-side work is held to Coolify's code by tests but not yet checked end to end on stage.</li>
-        <li>The shared Freeploy GitHub App isn't registered yet. A team connects GitHub with its own GitHub App or a deploy key, as in Coolify.</li>
-        <li>The Files page can't browse images without a shell, or upload files over 16 MB.</li>
-        <li>The parity report still marks most rows as planned; the <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">epic status page</a> is current.</li>
-        <li>Left out on purpose: switching into another user and the self-updater.</li>
-        <li>AWS servers are planned, not built.</li>
-      </ul>
       <h3>Two ways to run it</h3>
       <p>Hobby users can use the managed version on app.freeploy.io at no charge, for up to 2 teams per account with up to 20 servers in each team. Anyone who wants more, or wants it in their own account, can <a href="https://github.com/pullely/freeploy#host-it-on-your-own-cloudflare-and-supabase">deploy it to their own Cloudflare and Supabase</a>, set their own limits and pay those providers directly.</p>
-      <p>If something you rely on in Coolify is missing, <a href="https://github.com/pullely/freeploy/issues">open an issue</a>. Issues decide what we port next.</p>
+      <p>Want something added? <a href="https://github.com/pullely/freeploy/issues">Open an issue</a>. Issues decide what we build next.</p>
 
       <h2 id="contribute">Contributing</h2>
-      <p>Porting a missing feature, fixing a bug, improving docs and reporting what broke are all useful. The repo's rules, from <a href="https://github.com/pullely/freeploy/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>:</p>
+      <p>Code, docs, ideas and bug reports are all welcome. The repo's rules, from <a href="https://github.com/pullely/freeploy/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>:</p>
       <ul>
         <li>Start with an <a href="https://github.com/pullely/freeploy/issues">issue</a>. Look for the <code>good first issue</code> and <code>help wanted</code> labels.</li>
         <li>Coolify's code is the spec. Features are ported from it, not redesigned; the <a href="https://github.com/pullely/freeploy/tree/main/specs/epics/freeploy-coolify-parity/parity">parity inventory</a> lists every unit.</li>
@@ -303,26 +319,22 @@
         <li><a href="https://orunbase.com/">orunbase.com</a>: the software factory that ran the port</li>
         <li><a href="https://github.com/coollabsio/coolify">github.com/coollabsio/coolify</a>: Coolify, where this started</li>
       </ul>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

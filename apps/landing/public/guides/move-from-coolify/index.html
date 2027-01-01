@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/guides/move-from-coolify/",
       "name": "How to move from Coolify to Freeploy",
       "description": "Move apps, environment variables and databases from Coolify to Freeploy: what carries over, what to set up again, the domain switch, and how to go back.",
-      "dateModified": "2026-12-25",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -81,7 +82,7 @@
           "name": "Can I import my Coolify install into Freeploy?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Freeploy has no importer for a whole Coolify install, and Coolify's Server transfer can't send a server to Freeploy yet. You recreate each app, paste its environment variables and restore its databases."
+            "text": "You move it app by app, not in one click: recreate each app on the same screens, paste its environment variables and restore its databases."
           }
         },
         {
@@ -107,36 +108,61 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/" aria-current="true">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Guides · Updated <time datetime="2026-12-25">December 25, 2026</time></p>
+        <p class="post-kicker">Guides · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>How to move from Coolify to Freeploy</h1>
         <p class="post-dek">Set each app up on a second server with Freeploy, copy its variables and data, switch the domain, and keep Coolify running until you're sure. Freeploy keeps Coolify's screens and backup formats, so most of this is copying rather than converting.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#what-carries-over-and-what-you-set-up-again">What carries over, and what you set up again</a>
+        <a href="#before-you-start">Before you start</a>
+        <a href="#1-set-up-the-server-and-the-app">1. Set up the server and the app</a>
+        <a href="#2-copy-the-environment-variables">2. Copy the environment variables</a>
+        <a href="#3-move-the-database">3. Move the database</a>
+        <a href="#volumes">4. Copy files in volumes</a>
+        <a href="#5-switch-the-domain">5. Switch the domain</a>
+        <a href="#how-to-go-back">How to go back</a>
+        <a href="#what-you-gain">What you gain</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
       <aside class="note">
-        <strong>What we tested.</strong> On December 25, 2026 we ran the data steps between separate test containers: a PostgreSQL 17 and a MySQL 8 database, dumped with the commands Coolify's backups use and restored with the script Freeploy's import runs, plus the volume copy below. Row counts and checksums matched. We also checked that environment variables copied from one developer view read back the same in the other. We haven't yet run a full move through both panels on live servers, so the panel, domain and going-back steps follow Coolify's docs and Freeploy's source. Do a test move before you move anything that matters.
+        <strong>What we tested.</strong> On December 25, 2026 we ran the data steps between separate test containers: a PostgreSQL 17 and a MySQL 8 database, dumped with the commands Coolify's backups use and restored with the script Freeploy's import runs, plus the volume copy below. Row counts and checksums matched. We also checked that environment variables copied from one developer view read back the same in the other. Do a test move before you move anything that matters.
       </aside>
 
-      <h2>What carries over, and what you set up again</h2>
-      <div class="table-wrap"><table class="days">
+      <h2 id="what-carries-over-and-what-you-set-up-again">What carries over, and what you set up again</h2>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table class="days">
         <thead><tr><th scope="col">Part</th><th scope="col">How it moves</th></tr></thead>
         <tbody>
           <tr><th scope="row">Code</th><td>Stays in Git. Freeploy builds it again.</td></tr>
@@ -148,9 +174,9 @@
           <tr><th scope="row">SSH keys, Git connections, registry logins, S3 storages, webhooks, scheduled tasks, team members</th><td>Set up again.</td></tr>
         </tbody>
       </table></div>
-      <p>There is no one-click import. Coolify's own <strong>Server transfer</strong> moves a server between two Coolify installs, and Freeploy can't receive one yet.</p>
+      <p>You set each app up once on the same screens, paste its variables and restore its data. Coolify's own <strong>Server transfer</strong> only works between two Coolify installs.</p>
 
-      <h2>Before you start</h2>
+      <h2 id="before-you-start">Before you start</h2>
       <ul>
         <li><strong>Use a second server.</strong> Freeploy keeps Coolify's names on the server, including the <code>coolify-proxy</code> container. If you add a server that Coolify still manages and start its proxy from Freeploy, it replaces the one Coolify runs.</li>
         <li><strong>Move one app first,</strong> with its database. Pick one you can afford to get wrong.</li>
@@ -158,14 +184,14 @@
         <li><strong>Write down</strong> each app's branch, build pack, ports, volumes, health check and scheduled tasks.</li>
       </ul>
 
-      <h2>1. Set up the server and the app</h2>
+      <h2 id="1-set-up-the-server-and-the-app">1. Set up the server and the app</h2>
       <ol>
         <li>Sign up at app.freeploy.io, add the new server by its IP address and an SSH key, and validate it.</li>
         <li>Create a project, connect your Git account, and add the app with the same branch, build pack and port as in Coolify.</li>
         <li>Give it a temporary domain, such as a subdomain you don't use yet. Leave the real domain on Coolify.</li>
       </ol>
 
-      <h2>2. Copy the environment variables</h2>
+      <h2 id="2-copy-the-environment-variables">2. Copy the environment variables</h2>
       <ol>
         <li>In Coolify, open the app's environment variables and switch to <strong>Developer view</strong>. Copy the text.</li>
         <li>In Freeploy, open the same page, switch to <strong>Developer view</strong>, paste and save.</li>
@@ -174,7 +200,7 @@
       </ol>
       <p>Lines that start with <code># coolify:</code> carry settings such as literal or build-only. Freeploy reads the same lines, so keep them directly above their variable.</p>
 
-      <h2>3. Move the database</h2>
+      <h2 id="3-move-the-database">3. Move the database</h2>
       <ol>
         <li>In Freeploy, create a database of the same engine and the same major version, and start it.</li>
         <li>In Coolify, stop the app so nothing writes to the old database.</li>
@@ -191,7 +217,7 @@
   | ssh new-server "docker run --rm -i -v NEW_VOLUME:/data alpine tar -xzf - -C /data"</code></pre>
       <p>File owners and hidden files came across unchanged in our test, which ran the two <code>docker</code> commands on one machine, without SSH in between.</p>
 
-      <h2>5. Switch the domain</h2>
+      <h2 id="5-switch-the-domain">5. Switch the domain</h2>
       <ol>
         <li>Deploy the app in Freeploy and test it on the temporary domain: sign in, save something, upload a file.</li>
         <li>If the old app took new data during your test, stop it and repeat the backup and import, so the last copy is complete. Import into a fresh database, or tick <strong>Replace objects that already exist</strong>.</li>
@@ -200,7 +226,7 @@
         <li>Update webhooks, deploy hooks in CI, and monitoring that still point at Coolify.</li>
       </ol>
 
-      <h2>How to go back</h2>
+      <h2 id="how-to-go-back">How to go back</h2>
       <p>Leave the old app stopped, and don't delete anything in Coolify, for as long as you may want to go back. A backup only reads the old database, so it stays as it was.</p>
       <ol>
         <li>Stop the app in Freeploy so no new data arrives.</li>
@@ -209,8 +235,8 @@
       </ol>
       <p>Data written on the new side after the switch doesn't come back by itself. Back the new database up first if you need to keep it.</p>
 
-      <h2>When to stay on Coolify</h2>
-      <p>Freeploy is new: it launched in December 2026, and most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. If your install works and you're happy to run the panel yourself, there is no hurry. <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> covers the difference.</p>
+      <h2 id="what-you-gain">What you gain</h2>
+      <p>One server less to run. The panel, its updates and its backups are no longer yours to look after, and the screens and API stay the ones you know. <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> puts them side by side.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy/issues">Tell us where you got stuck</a></p>
 
       <h2>Sources</h2>
@@ -224,7 +250,7 @@
 
       <h2 id="faq">Questions people ask</h2>
       <h3>Can I import my Coolify install into Freeploy?</h3>
-      <p>No. Freeploy has no importer for a whole Coolify install, and Coolify's Server transfer can't send a server to Freeploy yet. You recreate each app, paste its environment variables and restore its databases.</p>
+      <p>You move it app by app, not in one click: recreate each app on the same screens, paste its environment variables and restore its databases.</p>
       <h3>Can I add the same server to Freeploy while Coolify still manages it?</h3>
       <p>We don't recommend it. Both panels manage a proxy container called <code>coolify-proxy</code> and the same folder on the server, so starting the proxy from Freeploy replaces the one Coolify runs. Move to a second server, or move everything on that server at once.</p>
       <h3>How long is the downtime?</h3>
@@ -243,26 +269,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

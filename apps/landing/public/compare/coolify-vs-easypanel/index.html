@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/compare/coolify-vs-easypanel/",
       "name": "Coolify vs Easypanel vs Freeploy: price, license and setup",
       "description": "Coolify vs Easypanel: open source vs freemium, what each costs per server, what the panel needs, and where Freeploy, an edge-native Coolify port, fits in.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -107,32 +108,52 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/" aria-current="true">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
-        <p class="post-kicker">Compare · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <p class="post-kicker">Compare · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>Coolify vs Easypanel vs Freeploy</h1>
         <p class="post-dek">Coolify and Easypanel both turn a Linux server into a place to deploy apps with a few clicks. Coolify is open source and free to self-host. Easypanel is a freemium product priced per server. Freeploy is an edge-native rewrite of Coolify, hosted for you within set limits.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#the-short-version">The short version</a>
+        <a href="#easypanel">Easypanel</a>
+        <a href="#coolify">Coolify</a>
+        <a href="#where-freeploy-fits">Where Freeploy fits</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <div class="start">
         <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
         <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
       </div>
 
-      <h2>The short version</h2>
-      <table class="days">
+      <h2 id="the-short-version">The short version</h2>
+      <div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table class="days">
         <thead><tr><th scope="col"></th><th scope="col">Coolify</th><th scope="col">Easypanel</th><th scope="col">Freeploy</th></tr></thead>
         <tbody>
           <tr><th scope="row">License</th><td>Open source, Apache-2.0</td><td>Proprietary, freemium</td><td>Open source, Apache-2.0</td></tr>
@@ -142,17 +163,17 @@
           <tr><th scope="row">Builds</th><td>Railpack, Nixpacks, Dockerfile, Compose, static</td><td>Railpack, Nixpacks, Buildpacks, Dockerfile</td><td>Coolify's build packs, ported</td></tr>
           <tr><th scope="row">One-click templates</th><td>Hundreds, in its repository</td><td>890 or more, by its site</td><td>Coolify's 359</td></tr>
         </tbody>
-      </table>
+      </table></div>
 
-      <h2>Easypanel</h2>
+      <h2 id="easypanel">Easypanel</h2>
       <p>Easypanel installs with one command on a fresh Ubuntu server as root. It sets up Docker Swarm, puts Traefik in front of your apps for HTTPS, and builds with Railpack, Nixpacks, Cloud Native Buildpacks or a Dockerfile. The free plan has up to 3 projects with unlimited services and deployments. Hobby, at $10.90 per server a month, adds unlimited projects, notifications and database backups; Growth ($16.90) adds more users and access control; Business ($29.90) adds clusters in alpha, white-labeling and priority support. Paying yearly saves up to 33%.</p>
 
-      <h2>Coolify</h2>
+      <h2 id="coolify">Coolify</h2>
       <p>Coolify is open source under Apache-2.0 and free to self-host with every feature. Its panel runs on a server of yours, which its docs size at 2 CPU cores, 2 GB of RAM and 10 GB of disk, and from there it deploys to that server or others over SSH. Coolify Cloud hosts the panel for you at $5 a month with 2 servers and $3 for each server after that.</p>
 
-      <h2>Where Freeploy fits</h2>
+      <h2 id="where-freeploy-fits">Where Freeploy fits</h2>
       <p>Freeploy is a TypeScript port of Coolify that runs the panel on Cloudflare and Supabase, so you don't run a panel server. You add servers by IP and SSH key and get Coolify's screens, API, build packs and one-click services, free for hobby use, up to 2 teams with 20 servers each.</p>
-      <p>Freeploy is new: it launched in December 2026, and some server-side features are still being checked end to end against Coolify. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> lists what works today.</p>
+      <p>There is no panel server to run, size or patch: the panel lives on Cloudflare Workers, and your servers only run your apps. Freeploy's tests compare each screen with a running Coolify, and the commands it sends to your servers with Coolify's own code.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2>Sources</h2>
@@ -191,25 +212,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>

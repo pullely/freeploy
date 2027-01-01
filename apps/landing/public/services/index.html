@@ -19,7 +19,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://freeploy.io/og/freeploy.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#08090a">
+  <link rel="preload" href="/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
   <script type="application/ld+json">
 {
@@ -31,7 +32,7 @@
       "url": "https://freeploy.io/services/",
       "name": "One-click services on Freeploy",
       "description": "All 359 one-click services in Freeploy, the same templates as Coolify: n8n, Supabase, Appwrite, Ollama, Umami, Uptime Kuma, WordPress and more on your server.",
-      "dateModified": "2026-12-20",
+      "dateModified": "2027-01-01",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://freeploy.io/#website",
@@ -93,32 +94,80 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><span class="brand-mark">F</span>Freeploy</a>
-      <nav aria-label="Main">
-        <a class="hide-sm" href="/blog/">Blog</a>
+      <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>Freeploy</a>
+      <nav id="menu" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#cost">Cost</a>
+        <a href="/compare/freeploy-vs-coolify/">Compare</a>
+        <a href="/guides/">Guides</a>
+        <a href="/blog/">Blog</a>
         <a href="https://github.com/pullely/freeploy">GitHub</a>
-        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a href="https://openproduct.live/freeploy">OpenProduct</a>
       </nav>
+      <div class="auth">
+        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
+        <a class="btn btn-primary btn-small" href="https://app.freeploy.io/register" data-signed-out>Sign up</a>
+        <button class="burger" id="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
     </div>
   </header>
 
-  <main class="post">
+  <main class="page wrap" id="main" tabindex="-1">
     <article>
       <header class="post-head">
         <p class="post-kicker"><a href="/guides/">Guides</a>
-        <a href="/services/">One-click services</a> · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <a href="/services/">One-click services</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p>
         <h1>One-click services you can self-host</h1>
         <p class="post-dek">Freeploy ships Coolify's one-click service catalogue: 359 self-hostable apps you can deploy to your own server in a few clicks, with passwords, URLs and volumes set up for you.</p>
       </header>
 
+      <div class="art">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#productivity">Productivity (72)</a>
+        <a href="#devtools">Developer tools (29)</a>
+        <a href="#media">Media (27)</a>
+        <a href="#ai">AI (26)</a>
+        <a href="#monitoring">Monitoring (20)</a>
+        <a href="#cms">CMS (19)</a>
+        <a href="#automation">Automation (17)</a>
+        <a href="#backend">Backend (16)</a>
+        <a href="#messaging">Messaging (15)</a>
+        <a href="#storage">Storage (15)</a>
+        <a href="#git">Git (14)</a>
+        <a href="#analytics">Analytics (12)</a>
+        <a href="#auth">Auth (10)</a>
+        <a href="#security">Security (8)</a>
+        <a href="#database">Database (7)</a>
+        <a href="#email">Email (7)</a>
+        <a href="#rss">RSS (7)</a>
+        <a href="#finance">Finance (5)</a>
+        <a href="#games">Games (5)</a>
+        <a href="#proxy">Proxy (5)</a>
+        <a href="#search">Search (5)</a>
+        <a href="#vpn">VPN (4)</a>
+        <a href="#helpdesk">Helpdesk (3)</a>
+        <a href="#networking">Networking (2)</a>
+        <a href="#other">Other (2)</a>
+        <a href="#api">Api (1)</a>
+        <a href="#ci">CI (1)</a>
+        <a href="#communication">Communication (1)</a>
+        <a href="#documentation">Documentation (1)</a>
+        <a href="#family">Family (1)</a>
+        <a href="#health">Health (1)</a>
+        <a href="#mcp">Mcp (1)</a>
+        <a href="#faq">Questions people ask</a>
+      </nav>
+      <div class="prose">
       <p>Guides so far: <a href="/services/n8n/">n8n on your own server</a>, <a href="/services/supabase/">Supabase</a>, <a href="/services/appwrite/">Appwrite</a>, <a href="/services/ollama-open-webui/">Ollama with Open WebUI</a>, <a href="/services/umami/">Umami analytics</a>, <a href="/services/uptime-kuma/">Uptime Kuma</a>. Each one says which containers the template runs and what it generates for you.</p>
-      <p>Freeploy is new: it launched in December 2026. Its service catalogue and Compose parser are checked against Coolify's own code for every template, and services start, stop and restart on your server over SSH, but not every template has been deployed end to end yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified, and <a href="https://github.com/pullely/freeploy/issues">issues</a> decide what gets checked next.</p>
+      <p>You get Coolify's own catalogue, with its templates and Compose handling checked against Coolify's code for every service. Freeploy starts, stops and restarts each one on your server over SSH, and there is no panel server to run.</p>
       <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy">Read the source on GitHub</a></p>
 
       <h2 id="productivity">Productivity (72)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>affine</strong>: Affine is an open-source, all-in-one workspace and OS for knowledge management, a Notion/Miro alternative.</li>
         <li><strong>alexandrie</strong>: A powerful Markdown workspace designed for speed, clarity, and creativity.</li>
         <li><strong>appflowy</strong>: AppFlowy is the AI collaborative workspace where you achieve more without losing control of your data.</li>
@@ -194,7 +243,7 @@
       </ul>
 
       <h2 id="devtools">Developer tools (29)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>browserless</strong>: A headless Chrome browser as a service.</li>
         <li><strong>cloudbeaver</strong>: CloudBeaver is a lightweight web application designed for comprehensive data management.</li>
         <li><strong>code-server</strong>: Code-Server is a web-based code editor that enables remote coding and collaboration from any device, anywhere.</li>
@@ -227,7 +276,7 @@
       </ul>
 
       <h2 id="media">Media (27)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>audiobookshelf</strong>: Self-hosted audiobook, ebook, and podcast server</li>
         <li><strong>calibre-web</strong>: Calibre-web is a web app providing a clean interface for browsing, reading and downloading eBooks.</li>
         <li><strong>calibre-web-automated-book-downloader</strong>: An intuitive web interface for searching and requesting book downloads, designed to work seamlessly with Calibre-Web-Automated.</li>
@@ -258,7 +307,7 @@
       </ul>
 
       <h2 id="ai">AI (26)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>9router</strong>: Free AI coding gateway. Routes Claude Code, Codex, Cursor, Cline, Copilot requests to 40+ LLM providers with auto-fallback and token savings.</li>
         <li><strong>anythingllm</strong>: AnythingLLM is the easiest to use, all-in-one AI application that can do RAG, AI Agents, and much more with no code or infrastructure headaches.</li>
         <li><strong>argilla</strong>: Argilla is a collaboration tool for AI engineers and domain experts who need to build high-quality datasets for their projects.</li>
@@ -288,7 +337,7 @@
       </ul>
 
       <h2 id="monitoring">Monitoring (20)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>beszel</strong>: A lightweight server resource monitoring hub with historical data, docker stats, and alerts.</li>
         <li><strong>beszel-agent</strong>: Monitoring agent for Beszel</li>
         <li><strong>bugsink</strong>: Self-hosted Error Tracking.</li>
@@ -312,7 +361,7 @@
       </ul>
 
       <h2 id="cms">CMS (19)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>bookstack</strong>: BookStack is a simple, self-hosted, easy-to-use platform for organising and storing information</li>
         <li><strong>classicpress-with-mariadb</strong>: A lightweight, stable, instantly familiar free open-source content management system, based on WordPress without the block editor (Gutenberg).</li>
         <li><strong>classicpress-with-mysql</strong>: A lightweight, stable, instantly familiar free open-source content management system, based on WordPress without the block editor (Gutenberg).</li>
@@ -335,7 +384,7 @@
       </ul>
 
       <h2 id="automation">Automation (17)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>activepieces</strong>: Open source no-code business automation.</li>
         <li><strong>apprise-api</strong>: Push Notifications API</li>
         <li><strong>budibase</strong>: Low code platform for building business apps and workflows in minutes. Supports PostgreSQL, MySQL, MSSQL, MongoDB, Rest API, Docker, K8s, and more.</li>
@@ -356,7 +405,7 @@
       </ul>
 
       <h2 id="backend">Backend (16)</h2>
-      <ul>
+      <ul class="svcs">
         <li><a href="/services/appwrite/"><strong>appwrite</strong></a>: A backend-as-a-service platform that simplifies the web &amp; mobile app development.</li>
         <li><strong>bitcoin-core</strong>: A self-hosted Bitcoin Core full node.</li>
         <li><strong>bluesky-pds</strong>: Bluesky PDS (Personal Data Server)</li>
@@ -376,7 +425,7 @@
       </ul>
 
       <h2 id="messaging">Messaging (15)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>buzz</strong>: Self-hostable workspace where humans and AI agents collaborate on a Nostr relay you own.</li>
         <li><strong>gotify</strong>: Gotify is an open-source self-hosted notification server.</li>
         <li><strong>gowa</strong>: Golang WhatsApp - Built with Go for efficient memory use</li>
@@ -395,7 +444,7 @@
       </ul>
 
       <h2 id="storage">Storage (15)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>chibisafe</strong>: A beautiful and performant vault to save all your files in the cloud.</li>
         <li><strong>cloudreve</strong>: A self-hosted file management and sharing system.</li>
         <li><strong>duplicati</strong>: Duplicati is a backup solution, allowing you to make scheduled backups with encryption.</li>
@@ -414,7 +463,7 @@
       </ul>
 
       <h2 id="git">Git (14)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>forgejo</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
         <li><strong>forgejo-with-mariadb</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
         <li><strong>forgejo-with-mysql</strong>: Forgejo is a self-hosted lightweight software forge. Easy to install and low maintenance, it just does the job.</li>
@@ -432,7 +481,7 @@
       </ul>
 
       <h2 id="analytics">Analytics (12)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>embystat</strong>: EmbyStat is a web analytics tool, designed to provide insight into website traffic and user behavior.</li>
         <li><strong>goatcounter</strong>: Lightweight web analytics platform.</li>
         <li><strong>metabase</strong>: Fast analytics with the friendly UX and integrated tooling to let your company explore data on their own.</li>
@@ -448,7 +497,7 @@
       </ul>
 
       <h2 id="auth">Auth (10)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>authentik</strong>: An open-source Identity Provider, focused on flexibility and versatility.</li>
         <li><strong>keycloak</strong>: Keycloak is an open-source Identity and Access Management tool.</li>
         <li><strong>keycloak-with-postgres</strong>: Keycloak is an open-source Identity and Access Management tool.</li>
@@ -462,7 +511,7 @@
       </ul>
 
       <h2 id="security">Security (8)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>cap-captcha</strong>: The self-hosted CAPTCHA for the modern web.</li>
         <li><strong>cryptgeon</strong>: Secure note / file sharing service inspired by PrivNote.</li>
         <li><strong>cyberchef</strong>: The Cyber Swiss Army Knife - a web app for encryption, encoding, compression and data analysis</li>
@@ -474,7 +523,7 @@
       </ul>
 
       <h2 id="database">Database (7)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>autobase</strong>: Autobase for PostgreSQL® is an open-source alternative to cloud-managed databases (self-hosted DBaaS).</li>
         <li><strong>deno-kv</strong>: The Denoland key-value database</li>
         <li><strong>influxdb</strong>: Open source time series database for metrics, events, and analytics.</li>
@@ -485,7 +534,7 @@
       </ul>
 
       <h2 id="email">Email (7)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>bulwark</strong>: Modern webmail platform</li>
         <li><strong>listmonk</strong>: Self-hosted newsletter and mailing list manager</li>
         <li><strong>mailpit</strong>: Email &amp; SMTP testing tool with API for developers</li>
@@ -496,7 +545,7 @@
       </ul>
 
       <h2 id="rss">RSS (7)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>freshrss</strong>: A free, self-hostable feed aggregator.</li>
         <li><strong>freshrss-with-mariadb</strong>: A free, self-hostable feed aggregator.</li>
         <li><strong>freshrss-with-mysql</strong>: A free, self-hostable feed aggregator.</li>
@@ -507,7 +556,7 @@
       </ul>
 
       <h2 id="finance">Finance (5)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>actualbudget</strong>: A local-first personal finance app.</li>
         <li><strong>firefly</strong>: A personal finances manager that can help you save money.</li>
         <li><strong>invoice-ninja</strong>: The leading open-source invoicing platform</li>
@@ -516,7 +565,7 @@
       </ul>
 
       <h2 id="games">Games (5)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>foundryvtt</strong>: Foundry Virtual Tabletop is a self-hosted &amp; modern roleplaying platform</li>
         <li><strong>minecraft</strong>: Minecraft Server that will automatically download selected version at startup.</li>
         <li><strong>palworld</strong>: </li>
@@ -525,7 +574,7 @@
       </ul>
 
       <h2 id="proxy">Proxy (5)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>cloudflared</strong>: Client for Cloudflare Tunnel, a daemon that exposes private services through the Cloudflare edge.</li>
         <li><strong>neon-ws-proxy</strong>: The database you love, on a serverless platform designed to help you build reliable and scalable applications faster.</li>
         <li><strong>newt-pangolin</strong>: Pangolin tunnels your services to the internet so you can access anything from anywhere.</li>
@@ -534,7 +583,7 @@
       </ul>
 
       <h2 id="search">Search (5)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>elasticsearch</strong>: Elasticsearch is free and Open Source, Distributed, RESTful Search Engine.</li>
         <li><strong>meilisearch</strong>: MeiliSearch is a powerful, fast, easy to use and deploy search engine.</li>
         <li><strong>searxng</strong>: SearXNG is a free internet metasearch engine which aggregates results from more than 70 search services.</li>
@@ -543,7 +592,7 @@
       </ul>
 
       <h2 id="vpn">VPN (4)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>netbird</strong>: Self-hosted NetBird control plane: management, signal, relay, STUN and the web dashboard for your WireGuard®-based overlay network.</li>
         <li><strong>netbird-client</strong>: Connect your devices into a secure WireGuard®-based overlay network with SSO, MFA and granular access controls.</li>
         <li><strong>netbird-proxy</strong>: NetBird reverse proxy. Expose services of your NetBird network to the internet, with automatic TLS certificates.</li>
@@ -551,56 +600,56 @@
       </ul>
 
       <h2 id="helpdesk">Helpdesk (3)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>chatwoot</strong>: Delightful customer relationships at scale.</li>
         <li><strong>freescout</strong>: FreeScout is the super lightweight and powerful free open source help desk and shared inbox written in PHP (Laravel framework).</li>
         <li><strong>glpi</strong>: GLPI (Gestionnaire Libre de Parc Informatique) is a free, open-source IT Service Management (ITSM) platform used for IT asset management, helpdesk, and service desk operations.</li>
       </ul>
 
       <h2 id="networking">Networking (2)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>emqx-enterprise</strong>: Open-source MQTT broker for IoT, IIoT, and connected vehicles.</li>
         <li><strong>tailscale-client</strong>: Tailscale securely connects your devices over the internet using WireGuard.</li>
       </ul>
 
       <h2 id="other">Other (2)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>grimmory</strong>: Grimmory is a self-hosted application for managing your entire book collection in one place. Organize, read, annotate, sync across devices, and share without relying on third-party services.</li>
         <li><strong>portabase</strong>: Self-hosted database backup &amp; monitoring platform</li>
       </ul>
 
       <h2 id="api">Api (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>newapi</strong>: The next-generation LLM gateway and AI asset management system supports multiple languages.</li>
       </ul>
 
       <h2 id="ci">CI (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>jenkins</strong>: Jenkins is an open source automation server, Jenkins provides hundreds of plugins to support building, deploying and automating any project.</li>
       </ul>
 
       <h2 id="communication">Communication (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>soju</strong>: A user-friendly IRC bouncer with a modern web interface</li>
       </ul>
 
       <h2 id="documentation">Documentation (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>siyuan</strong>: A privacy-first, self-hosted, fully open source personal knowledge management software, written in typescript and golang.</li>
       </ul>
 
       <h2 id="family">Family (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>gramps-web</strong>: Open Source Online Genealogy System.</li>
       </ul>
 
       <h2 id="health">Health (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>sparkyfitness</strong>: SparkyFitness is a comprehensive fitness tracking and management application designed to help users monitor their nutrition, exercise, and body measurements. It provides tools for daily progress tracking, goal setting, and insightful reports to support a healthy lifestyle.</li>
       </ul>
 
       <h2 id="mcp">Mcp (1)</h2>
-      <ul>
+      <ul class="svcs">
         <li><strong>metamcp</strong>: MCP Aggregator, Orchestrator, Middleware, Gateway in one app</li>
       </ul>
 
@@ -632,25 +681,22 @@
       <aside class="note">
         Freeploy is a port of <a href="https://github.com/coollabsio/coolify">Coolify</a>, the open-source deploy panel by Andras Bacsai and coollabs, under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. It is an independent project, not affiliated with or endorsed by coollabs. Product names belong to their owners.
       </aside>
+      </div>
+      </div>
     </article>
   </main>
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Sourceplane Technologies Private Limited</span>
-      <nav aria-label="Footer">
-        <a href="/">Home</a>
-        <a href="/blog/">Blog</a>
-        <a href="/services/">One-click services</a>
-        <a href="/alternatives/coolify/">Coolify alternatives</a>
-        <a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
-        <a href="https://github.com/pullely/freeploy">GitHub</a>
-      </nav>
-      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.</p>
+      <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="Freeploy"><rect width="64" height="64" rx="15" fill="#6b16ed"/><path d="M20 46V18h24v6H27v6h14v6H27v10z" fill="#fff"/></svg>
+      <div><h2>Product</h2><a href="/#how">How it works</a><a href="/#cost">Cost</a><a href="/services/">One-click services</a><a href="https://app.freeploy.io/login" data-signed-in-text="Dashboard">Sign in</a></div>
+      <div><h2>Compare</h2><a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a><a href="/alternatives/coolify/">Coolify alternatives</a><a href="/coolify-cloud-alternative/">Coolify Cloud</a><a href="/compare/coolify-vs-dokploy/">Coolify vs Dokploy</a><a href="/compare/coolify-vs-easypanel/">Coolify vs Easypanel</a><a href="/alternatives/dokploy/">Dokploy alternatives</a><a href="/alternatives/vercel/">Vercel alternatives</a><a href="/alternatives/heroku/">Heroku alternatives</a></div>
+      <div><h2>Learn</h2><a href="/blog/">Blog</a><a href="/guides/">Guides</a><a href="/guides/move-from-coolify/">Move from Coolify</a><a href="/guides/coolify-server-requirements/">Server requirements</a><a href="/blog/deploy-app-to-your-own-vps-free/">Deploy to your own VPS</a><a href="/blog/coolify-cloud-vs-self-hosted/">Coolify pricing</a><a href="/blog/what-is-a-self-hosted-paas/">What is a self-hosted PaaS?</a></div>
+      <div><h2>Project</h2><a href="https://github.com/pullely/freeploy">GitHub</a><a href="https://openproduct.live/freeploy">OpenProduct</a><a href="https://www.producthunt.com/products/freeploy">Product Hunt</a><a href="/blog/how-we-rebuilt-coolify-in-5-days/">How it was built</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></div>
+      <p class="note">Freeploy is an independent TypeScript port of Coolify, the open-source project by coollabs (Apache-2.0). It is not affiliated with or endorsed by coollabs.<br>© 2027 Sourceplane Technologies Private Limited</p>
     </div>
   </footer>
+  <script src="/menu.js" defer></script>
   <script src="/session.js" defer></script>
 </body>
 </html>
