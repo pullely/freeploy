@@ -514,3 +514,24 @@ test("guides: free VPS says what was not tested, cites the providers, and is lin
     assert.ok(html.includes(`href="/${p.replace("index.html", "")}"`), `the guide links ${p}`);
   }
 });
+
+// Sign-up: every post, guide and comparison offers the same button under its heading and again where it ends.
+// Not here yet: services/ (written by a generator), and freeploy-vs-heroku, in its own pull request when this was written.
+const noButtonYet = ["compare/freeploy-vs-heroku/index.html"];
+
+test("sign-up: every post, guide and comparison has the button at the top and at the end", () => {
+  const root = new URL("../public/", import.meta.url);
+  const posts = readdirSync(root, { recursive: true })
+    .map((p) => p.replaceAll("\\", "/"))
+    .filter((p) => /^((blog|guides|alternatives|compare)\/[^/]+|coolify-cloud-alternative)\/index\.html$/.test(p) && !noButtonYet.includes(p));
+  assert.ok(posts.length >= 21);
+  const button = '<a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>';
+  for (const p of posts) {
+    const html = page(p);
+    const firstSection = html.indexOf("<h2");
+    const [top, end, more] = [...html.matchAll(new RegExp(button, "g"))].map((m) => m.index);
+    assert.ok(top > html.indexOf("<h1") && top < firstSection, `${p}: a button under the heading`);
+    assert.ok(end > firstSection && more === undefined, `${p}: one more where it ends`);
+    assert.match(html, /<div class="start">\s*<p>[^\n]*for hobby use, up to 2 teams with 20 servers in each/, `${p}: the limits beside the button`);
+  }
+});

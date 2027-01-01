@@ -30,3 +30,7 @@ articles: `/blog/deploy-app-to-your-own-vps-free/`,
 Every indexable page keeps its title to 60 characters and its description to
 158, and `test/pages.test.mjs` checks both. Prices quoted from other
 providers' pages carry the date they were read; re-check them when you edit.
+
+Every post, guide and comparison carries the sign-up button twice: in the
+`.start` block under its heading, with the managed version's limits beside it, and
+where the article ends. The same test checks it.

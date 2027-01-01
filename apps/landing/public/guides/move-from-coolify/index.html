@@ -126,6 +126,11 @@
         <p class="post-dek">Set each app up on a second server with Freeploy, copy its variables and data, switch the domain, and keep Coolify running until you're sure. Freeploy keeps Coolify's screens and backup formats, so most of this is copying rather than converting.</p>
       </header>
 
+      <div class="start">
+        <p><strong>Coolify's panel, hosted for you.</strong> Free for hobby use, up to 2 teams with 20 servers in each. You bring the server.</p>
+        <a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a>
+      </div>
+
       <aside class="note">
         <strong>What we tested.</strong> On December 25, 2026 we ran the data steps between separate test containers: a PostgreSQL 17 and a MySQL 8 database, dumped with the commands Coolify's backups use and restored with the script Freeploy's import runs, plus the volume copy below. Row counts and checksums matched. We also checked that environment variables copied from one developer view read back the same in the other. We haven't yet run a full move through both panels on live servers, so the panel, domain and going-back steps follow Coolify's docs and Freeploy's source. Do a test move before you move anything that matters.
       </aside>
@@ -206,7 +211,7 @@
 
       <h2>When to stay on Coolify</h2>
       <p>Freeploy is new: it launched in December 2026, and most build paths have not been checked end to end on a live server yet. The <a href="https://github.com/pullely/freeploy/blob/main/specs/epics/freeploy-coolify-parity/IMPLEMENTATION-STATUS.md">status page</a> says what is verified. If your install works and you're happy to run the panel yourself, there is no hurry. <a href="/compare/freeploy-vs-coolify/">Freeploy vs Coolify</a> covers the difference.</p>
-      <p><a class="btn btn-primary" href="https://app.freeploy.io/register">Start free on app.freeploy.io</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy/issues">Tell us where you got stuck</a></p>
+      <p><a class="btn btn-primary" href="https://app.freeploy.io/register" data-signed-in-text="Go to dashboard">Deploy your first app free</a> <a class="btn btn-ghost" href="https://github.com/pullely/freeploy/issues">Tell us where you got stuck</a></p>
 
       <h2>Sources</h2>
       <ul class="post-links">
