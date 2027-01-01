@@ -25,7 +25,7 @@ Freeploy is an independent port of Coolify, the open-source deploy panel by cool
 ## Articles
 
 - [How to deploy an app to your own VPS for free](https://freeploy.io/blog/deploy-app-to-your-own-vps-free/)
-- [Coolify Cloud vs self-hosted Coolify](https://freeploy.io/blog/coolify-cloud-vs-self-hosted/)
+- [Coolify pricing: Coolify Cloud vs self-hosted, with server costs](https://freeploy.io/blog/coolify-cloud-vs-self-hosted/)
 - [What is a self-hosted PaaS?](https://freeploy.io/blog/what-is-a-self-hosted-paas/)
 - [How we rebuilt Coolify in TypeScript in 5 days](https://freeploy.io/blog/how-we-rebuilt-coolify-in-5-days/)
 
